@@ -13,8 +13,8 @@ final class Sounds {
     private Sounds() {}
 
     /**
-     * The registry entry of the key (vanilla or a mod's), else a direct holder, so that a sound of a
-     * resource pack plays. {@code null} when the key is no resource location.
+     * The registry entry of the key (vanilla or a mod's), else a direct holder, so that a sound of
+     * a resource pack plays. {@code null} when the key is no resource location.
      */
     static Holder<SoundEvent> holder(String soundKey) {
         ResourceLocation id = ResourceLocation.tryParse(soundKey);

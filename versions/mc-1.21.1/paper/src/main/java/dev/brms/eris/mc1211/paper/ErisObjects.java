@@ -463,8 +463,9 @@ final class ErisObjects {
 
     /**
      * The shape of an entity type. A vanilla key keeps exactly the interface Paper's {@code
-     * EntityType} gives it (the API class); category and tameable flag decide only for keys the API
-     * does not know (a mod's). A test asserts the two derivations agree for every vanilla type.
+     * EntityType} gives it (the API class); category and tameable flag decide for a mod's key,
+     * whose added constant has only a placeholder class (ADR-057), and for a key with no constant.
+     * A test asserts the two derivations agree for every vanilla type.
      */
     static EntityShape shapeOf(
             String typeKey,
@@ -472,7 +473,10 @@ final class ErisObjects {
             boolean tameable,
             boolean living) {
         EntityType type = ErisEntity.typeOf(typeKey);
-        if (type != EntityType.UNKNOWN && type.getEntityClass() != null) {
+        // An added constant's class is only a placeholder (ADR-057): the category decides.
+        if (type != EntityType.UNKNOWN
+                && !ModdedEnums.isAdded(type)
+                && type.getEntityClass() != null) {
             return fromApi(type.getEntityClass(), living);
         }
         return fromCategory(category, tameable, living);
@@ -584,30 +588,50 @@ final class ErisObjects {
 
     /** A block state snapshot; a placed one reads the pending loot of its block once. */
     ErisBlockState blockState(ErisBlock block, ErisBlockData data, boolean placed) {
-        return blockState(block, data, placed, placed ? pendingLoot(block, data) : null, false);
+        return blockState(
+                block, data, placed, placed ? pendingLoot(block, data) : null, false, null);
     }
 
-    /** A block state snapshot with a loot value already captured ({@code null}: not lootable). */
+    /** {@code getState(false)}: a placed state whose persistent data is the block entity's. */
+    ErisBlockState liveBlockState(ErisBlock block, ErisBlockData data) {
+        return blockState(
+                block,
+                data,
+                true,
+                pendingLoot(block, data),
+                false,
+                StateData.live(block, data.getMaterial()));
+    }
+
+    /**
+     * A block state with a loot value already captured ({@code null}: not lootable). Without {@code
+     * held} persistent data, a typed state captures it from the world.
+     */
     ErisBlockState blockState(
             ErisBlock block,
             ErisBlockData data,
             boolean placed,
             dev.brms.eris.bridge.BlockLoot loot,
-            boolean lootChanged) {
+            boolean lootChanged,
+            StateData held) {
         String name = data.getMaterial().name();
         if (name.endsWith("_SIGN") || name.endsWith("_HANGING_SIGN")) {
-            ErisSign sign = new ErisSign(block, data, placed);
+            ErisSign sign =
+                    new ErisSign(block, data, placed, pluginData(block, data, placed, held));
             return facade == null ? sign : facade.newSignState(block, data, placed, sign);
         }
         if (name.equals("CHEST") || name.equals("TRAPPED_CHEST")) {
-            ErisChest chest = new ErisChest(block, data, placed, loot);
+            ErisChest chest =
+                    new ErisChest(block, data, placed, loot, pluginData(block, data, placed, held));
             if (lootChanged) {
                 chest.copiedChange();
             }
             return facade == null ? chest : facade.newChestState(block, data, placed, chest);
         }
         if (name.equals("HOPPER")) {
-            ErisHopper hopper = new ErisHopper(block, data, placed, loot);
+            ErisHopper hopper =
+                    new ErisHopper(
+                            block, data, placed, loot, pluginData(block, data, placed, held));
             if (lootChanged) {
                 hopper.copiedChange();
             }
@@ -625,6 +649,11 @@ final class ErisObjects {
         return facade == null
                 ? new ErisBlockState(block, data, placed)
                 : facade.newBlockState(block, data, placed);
+    }
+
+    private static StateData pluginData(
+            ErisBlock block, ErisBlockData data, boolean placed, StateData held) {
+        return held != null ? held : StateData.capture(block, data.getMaterial(), placed);
     }
 
     /** The holder state of a block without a typed state, for an item transfer (ADR-039). */

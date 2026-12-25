@@ -102,8 +102,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
 
     @Override
     public void sendPlayerListHeaderAndFooter(
-            net.kyori.adventure.text.Component header,
-            net.kyori.adventure.text.Component footer) {
+            net.kyori.adventure.text.Component header, net.kyori.adventure.text.Component footer) {
         playerDelegate().sendPlayerListHeaderAndFooter(header, footer);
     }
 

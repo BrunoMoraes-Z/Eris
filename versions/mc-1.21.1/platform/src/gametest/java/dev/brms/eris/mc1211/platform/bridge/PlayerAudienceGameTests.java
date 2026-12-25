@@ -3,8 +3,8 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
-import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
@@ -234,7 +234,11 @@ public final class PlayerAudienceGameTests {
             require(
                     helper,
                     placed.get(1).getSound().unwrapKey().isEmpty()
-                            && placed.get(1).getSound().value().getLocation().toString()
+                            && placed.get(1)
+                                    .getSound()
+                                    .value()
+                                    .getLocation()
+                                    .toString()
                                     .equals(PACK_SOUND)
                             && placed.get(1).getSeed() == 43L,
                     "pack sound");

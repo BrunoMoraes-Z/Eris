@@ -103,6 +103,22 @@ public final class TestModBlocks {
     /** A mod's block that answers a piston per state: powered, it stops the piston. */
     public static volatile ShifterBlock SHIFTER;
 
+    /**
+     * A mod's block whose block entity saves and loads without calling {@code super}. The block
+     * counts the neighbour changes it is told about, which is how a comparator update reaches it.
+     */
+    public static volatile BoxBlock BOX;
+
+    static volatile BlockEntityType<BoxEntity> BOX_ENTITY;
+
+    /** Neighbour change notifications of the box block. */
+    public static final java.util.concurrent.atomic.AtomicInteger NEIGHBOUR_CHANGES =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Calls of the box entity's {@code setChanged} override. */
+    public static final java.util.concurrent.atomic.AtomicInteger BOX_CHANGED =
+            new java.util.concurrent.atomic.AtomicInteger();
+
     private TestModBlocks() {}
 
     @SubscribeEvent
@@ -125,6 +141,8 @@ public final class TestModBlocks {
                     SHIFTER = new ShifterBlock(BlockBehaviour.Properties.of().strength(1.0f));
                     helper.register(
                             ResourceLocation.fromNamespaceAndPath("erismod", "shifter"), SHIFTER);
+                    BOX = new BoxBlock(BlockBehaviour.Properties.of().strength(1.0f));
+                    helper.register(ResourceLocation.fromNamespaceAndPath("erismod", "box"), BOX);
                 });
         event.register(
                 Registries.BLOCK_ENTITY_TYPE,
@@ -134,6 +152,9 @@ public final class TestModBlocks {
                     helper.register(MACHINE_ID, MACHINE_ENTITY);
                     CRATE_ENTITY = BlockEntityType.Builder.of(CrateEntity::new, CRATE).build(null);
                     helper.register(CRATE_ID, CRATE_ENTITY);
+                    BOX_ENTITY = BlockEntityType.Builder.of(BoxEntity::new, BOX).build(null);
+                    helper.register(
+                            ResourceLocation.fromNamespaceAndPath("erismod", "box"), BOX_ENTITY);
                 });
     }
 
@@ -339,6 +360,63 @@ public final class TestModBlocks {
         @Override
         protected AbstractContainerMenu createMenu(int id, Inventory inventory) {
             return ChestMenu.threeRows(id, inventory, this);
+        }
+    }
+
+    /** The block that counts neighbour changes. */
+    public static final class BoxBlock extends BaseEntityBlock {
+
+        BoxBlock(BlockBehaviour.Properties properties) {
+            super(properties);
+        }
+
+        @Override
+        protected MapCodec<? extends BaseEntityBlock> codec() {
+            return simpleCodec(BoxBlock::new);
+        }
+
+        @Override
+        public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+            return new BoxEntity(pos, state);
+        }
+
+        @Override
+        protected RenderShape getRenderShape(BlockState state) {
+            return RenderShape.MODEL;
+        }
+
+        @Override
+        public void onNeighborChange(
+                BlockState state,
+                net.minecraft.world.level.LevelReader level,
+                BlockPos pos,
+                BlockPos neighbor) {
+            NEIGHBOUR_CHANGES.incrementAndGet();
+        }
+    }
+
+    /** The box's block entity: its own data only, without the game's. */
+    public static final class BoxEntity extends BlockEntity {
+        BoxEntity(BlockPos pos, BlockState state) {
+            super(BOX_ENTITY, pos, state);
+        }
+
+        @Override
+        protected void saveAdditional(
+                net.minecraft.nbt.CompoundTag tag,
+                net.minecraft.core.HolderLookup.Provider registries) {
+            tag.putInt("erismod:box", 1);
+        }
+
+        @Override
+        protected void loadAdditional(
+                net.minecraft.nbt.CompoundTag tag,
+                net.minecraft.core.HolderLookup.Provider registries) {}
+
+        @Override
+        public void setChanged() {
+            BOX_CHANGED.incrementAndGet();
+            super.setChanged();
         }
     }
 

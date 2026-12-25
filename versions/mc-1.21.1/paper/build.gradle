@@ -68,11 +68,16 @@ dependencies {
     // 1.7.36 (commons-logging excluded), the exact versions of Paper's libraries.list.
 
     generatorImplementation libs.paper.api
+    // EnumRewriter (ADR-057).
+    generatorImplementation libs.asm
+    generatorImplementation libs.asm.tree
 
     // Fixture plugins are built jars, not classpath entries: on the classpath, parent-first loading
     // would load the plugin's main class from the application loader and JavaPlugin would reject it.
     testImplementation project(':bridge-api')
     testImplementation testFixtures(project(':plugin-runtime'))
+    // EnumRewriterTest feeds the rewrite a class of another shape.
+    testImplementation sourceSets.generator.output
     // The binding jar carries the shadow classes at its root; the tests run on its class directories.
     testRuntimeOnly sourceSets.shadow.output
 }
@@ -183,6 +188,18 @@ configurations.create('stubGeneratorElements') {
 }
 artifacts.add('stubGeneratorElements', generatorJar)
 
+// The fake bridge and the test classes over it, for the facade module to run the same cases with the
+// CraftBukkit classes (ADR-019 Amendment A).
+def testSupportJar = tasks.register('testSupportJar', Jar) {
+    archiveClassifier = 'test-support'
+    from sourceSets.test.output
+}
+configurations.create('testSupportElements') {
+    canBeConsumed = true
+    canBeResolved = false
+}
+artifacts.add('testSupportElements', testSupportJar)
+
 def generateStubs = tasks.register('generateStubs', JavaExec) {
     description = 'Generates the Unsupported* base classes from the Paper API interfaces.'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
@@ -198,6 +215,20 @@ def generateStubs = tasks.register('generateStubs', JavaExec) {
 }
 
 sourceSets.main.java.srcDir(generateStubs.map { generatedDir })
+
+// ADR-057: EntityType, Biome and EntityTags of paper-api, rewritten for the constants of ModdedEnums. Like
+// the shadow classes they go to the root of the binding jar, ahead of paper-api on the layer class
+// path. They are not a source set output: nothing compiles against them.
+def enumsDir = layout.buildDirectory.dir('generated/enum-classes')
+def rewriteEnums = tasks.register('rewriteEnums', JavaExec) {
+    description = 'Writes the EntityType, Biome and EntityTags classes for modded constants.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.generator.runtimeClasspath
+    mainClass = 'dev.brms.eris.mc1211.paper.generator.EnumRewriter'
+    outputs.dir(enumsDir)
+    inputs.files(sourceSets.generator.runtimeClasspath)
+    argumentProviders.add({ [enumsDir.get().asFile.absolutePath] } as CommandLineArgumentProvider)
+}
 
 // The generated sources live under build/, outside Spotless's `src/**/*.java` target (see
 // eris.java-conventions), so they are never reformatted and never carry the licence header check.
@@ -283,7 +314,12 @@ artifacts.add('pluginLayerElements', layerDir) {
 tasks.named('jar') {
     from(sourceSets.gate.output) { into 'eris-gate-stubs' }
     from(sourceSets.shadow.output)
+    from(rewriteEnums)
 }
+
+// The tests run against the rewritten enums, ahead of paper-api's (ADR-057).
+sourceSets.test.runtimeClasspath =
+        files(enumsDir).builtBy(rewriteEnums) + sourceSets.test.runtimeClasspath
 
 tasks.withType(Test).configureEach {
     // Bukkit.setServer can run once per JVM: every test class gets a fresh one.
@@ -302,6 +338,7 @@ tasks.withType(Test).configureEach {
     // OverrideAuditTest reads the hand-written sources.
     inputs.dir('src/main/java').withPropertyName('bindingSources')
     dependsOn fixtureJars
+    systemProperty 'eris.enumsDir', enumsDir.get().asFile.absolutePath
     systemProperty 'eris.fixtureJars', fixtureJars.files.collect { it.absolutePath }.join(File.pathSeparator)
     // ADR-025: the table of category and tameable flag per vanilla entity type, written and checked by
     // the platform's GameTest, which this module's key mapping must agree with.

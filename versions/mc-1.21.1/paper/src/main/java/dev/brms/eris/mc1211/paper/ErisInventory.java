@@ -519,7 +519,16 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public InventoryHolder getHolder(boolean useSnapshot) {
-        return getHolder();
+        InventoryHolder found = getHolder();
+        // Without a snapshot, a write to the holder's persistent data must reach the block.
+        if (!useSnapshot
+                && found instanceof org.bukkit.block.TileState state
+                && state.isPlaced()
+                && state.isSnapshot()
+                && state.getBlock().getState(false) instanceof InventoryHolder live) {
+            return live;
+        }
+        return found;
     }
 
     @Override

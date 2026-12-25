@@ -2,15 +2,7 @@
 
 package dev.brms.eris.mc1211.platform;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtAccounter;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -29,12 +21,6 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 public final class EntityPluginData {
 
     private static final String KEY = "BukkitValues";
-    private static final byte[] NONE = new byte[0];
-
-    // What a compound of a given size may allocate while it is read: the accounter charges about 52
-    // bytes for each byte of the cheapest input (an empty compound in a list).
-    private static final long QUOTA_PER_BYTE = 128;
-    private static final long QUOTA_FLOOR = 1L << 20;
 
     private volatile CompoundTag values;
 
@@ -42,17 +28,7 @@ public final class EntityPluginData {
 
     /** The stored data as binary NBT with an empty root name, empty when there is none. */
     public static byte[] read(Entity entity) {
-        CompoundTag current = current(entity);
-        if (current == null) {
-            return NONE;
-        }
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (DataOutputStream out = new DataOutputStream(bytes)) {
-            NbtIo.write(current, out);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        return bytes.toByteArray();
+        return PluginDataBytes.write(current(entity));
     }
 
     /**
@@ -62,26 +38,7 @@ public final class EntityPluginData {
      * @throws IllegalArgumentException when the bytes are not exactly one compound
      */
     public static CompoundTag parse(byte[] nbt) {
-        if (nbt == null) {
-            throw new IllegalArgumentException("Entity persistent data is null");
-        }
-        if (nbt.length == 0) {
-            return null;
-        }
-        CompoundTag parsed;
-        ByteArrayInputStream bytes = new ByteArrayInputStream(nbt);
-        try {
-            parsed =
-                    NbtIo.read(
-                            new DataInputStream(bytes),
-                            NbtAccounter.create(QUOTA_FLOOR + QUOTA_PER_BYTE * nbt.length));
-        } catch (IOException | RuntimeException e) {
-            throw new IllegalArgumentException("Entity persistent data is not a compound tag", e);
-        }
-        if (bytes.available() != 0) {
-            throw new IllegalArgumentException("Bytes after the entity persistent data");
-        }
-        return parsed.isEmpty() ? null : parsed;
+        return PluginDataBytes.parse(nbt, "Entity");
     }
 
     /**

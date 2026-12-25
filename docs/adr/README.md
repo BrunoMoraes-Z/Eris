@@ -23,7 +23,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [015](015-modded-content-and-world-naming.md) | Modded items/blocks and world naming | Accepted |
 | [016](016-fake-player-and-machine-event-policy.md) | Plugin control over fake-player and machine events | Accepted (requirement); API proposed |
 | [017](017-spigot-mapped-plugin-remapper.md) | Spigot-mapped plugin remapper (L1): licences, per-jar stage, cache |  Accepted |
-| [019](019-entity-persistent-data.md) | Persistent data of entities: Paper's `BukkitValues` format, kept through save, load, dimension change and respawn; `EntityBridge#persistentData` | Platform half implemented (also without plugins, confirmed by the owner); binding pending |
+| [019](019-entity-persistent-data.md) | Persistent data of entities: Paper's `BukkitValues` format, kept through save, load, dimension change and respawn; `EntityBridge#persistentData`. Amendment A: block entities (signs, chests, hoppers) under `PublicBukkitValues` | Platform half implemented (also without plugins, confirmed by the owner); binding implemented. Amendment A: contract only |
 | [018](018-packet-access-and-netty-pipeline.md) | Packet access and the Netty pipeline (ProtocolLib): real channel for NMS-granted plugins, `MinecraftServer#getServer` accessor Mixin as an exception to the M5 member rule, `CraftChatMessage`, negotiation guard (no payload hiding, decided by owner 2026-12-21), configuration send queue and pong hold for granted plugins (Amendments C to E) | Accepted |
 | [020](020-items-and-inventories.md) | Items, inventories and the Material strategy (M3) | Accepted (amended after the architect review) |
 | [021](021-bundled-spark.md) | Bundled spark profiler (replaces `/timings`) | Implemented |
@@ -55,7 +55,8 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [053](053-boss-bars.md) | Boss bars: Bukkit, keyed and Adventure bars over the game's own boss events; viewers matched by UUID | Implemented; accepted differences in section 6 |
 | [054](054-ban-writes.md) | Bans written by plugins: profile and IP bans in the game's own lists, names resolved without blocking, a ban of an unknown name waits for the lookup; `ServerInfoBridge` and `ProfileBridge` | Accepted; P1 and B1 implemented, no differential |
 | [055](055-world-writes-power-and-facade-text.md) | World writes (biome, chunk refresh, game rules), redstone power, `giveExp` with mending, the live world folder, and `CraftPlayer` forwarding every Adventure default the binding implements | Accepted; implemented |
-| [056](056-player-audience.md) | Adventure on players: action bar, titles, sounds and the tab list header and footer as components; the server as an audience; the missing Bukkit forms and `World#playSound` | Accepted; implemented, GameTests pending |
+| [056](056-player-audience.md) | Adventure on players: action bar, titles, sounds and the tab list header and footer as components; the server as an audience; the missing Bukkit forms and `World#playSound` | Accepted; implemented |
+| [057](057-modded-entity-types-and-biomes.md) | Entity types and biomes of mods as real `EntityType` and `Biome` constants, from Paper API classes changed at build time | Accepted; track 1 implemented |
 
 ## Template
 

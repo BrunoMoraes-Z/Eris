@@ -19,7 +19,8 @@ import org.bukkit.block.data.BlockData;
  * call, as Paper does, because a {@code BlockData} is mutable.
  *
  * <p>Known differences from Paper: the legacy {@code getData} is unsupported; a modded block is the
- * placeholder material (its key stays on the block data) and a modded biome is {@code CUSTOM}.
+ * placeholder material (its key stays on the block data); a modded biome has its own constant
+ * (ADR-057).
  */
 @SuppressWarnings({"removal", "deprecation"})
 final class ErisChunkSnapshot extends UnsupportedChunkSnapshot {

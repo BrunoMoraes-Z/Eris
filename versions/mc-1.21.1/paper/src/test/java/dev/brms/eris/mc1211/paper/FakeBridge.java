@@ -57,6 +57,15 @@ final class FakeBridge implements GameBridge {
     final FakeItems items = new FakeItems(this);
     final FakeItems.FakeInventoryHooks inventoryHooks = new FakeItems.FakeInventoryHooks();
 
+    /** Mod entity types the fake game has (ADR-057). */
+    final java.util.Set<String> moddedEntityTypes = new java.util.HashSet<>();
+
+    boolean creates(String entityTypeKey) {
+        return moddedEntityTypes.contains(entityTypeKey)
+                || entityTypeKey.startsWith("minecraft:")
+                        && !entityTypeKey.equals("minecraft:player");
+    }
+
     /** A sender that records what it is sent. */
     static class FakeSender implements CommandSenderBridge {
         final String name;

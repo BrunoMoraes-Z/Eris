@@ -8,6 +8,7 @@ import org.bukkit.block.Hopper;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.loot.LootTable;
+import org.bukkit.persistence.PersistentDataContainer;
 
 /**
  * A hopper state (ADR-039): protection plugins branch on {@code instanceof Hopper}. The inventory
@@ -19,16 +20,38 @@ import org.bukkit.loot.LootTable;
 public final class ErisHopper extends UnsupportedHopper {
 
     private final StateLoot loot;
+    private final StateData pluginData;
     private volatile Hopper holder = this;
 
-    ErisHopper(ErisBlock block, ErisBlockData data, boolean placed, BlockLoot captured) {
+    ErisHopper(
+            ErisBlock block,
+            ErisBlockData data,
+            boolean placed,
+            BlockLoot captured,
+            StateData pluginData) {
         super(block, data, placed);
         this.loot = new StateLoot(captured);
+        this.pluginData = pluginData;
     }
 
     /** The object plugins hold when this one only does the work for it (the CraftBukkit facade). */
     public void adoptedBy(Hopper outer) {
         this.holder = outer;
+    }
+
+    @Override
+    public StateData stateData() {
+        return pluginData;
+    }
+
+    @Override
+    public PersistentDataContainer getPersistentDataContainer() {
+        return pluginData.container();
+    }
+
+    @Override
+    public boolean isSnapshot() {
+        return !pluginData.isLive();
     }
 
     @Override

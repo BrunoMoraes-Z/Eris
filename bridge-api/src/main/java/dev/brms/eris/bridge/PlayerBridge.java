@@ -428,8 +428,8 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     /**
      * Plays a sound at a place to this player only. {@code soundKey} is a registry key or a
      * free-form resource location, as the game's {@code /playsound} accepts; a key that is no
-     * resource location plays nothing. {@code category} is the sound source name in upper case,
-     * for example {@code MASTER}. Neither may be {@code null}.
+     * resource location plays nothing. {@code category} is the sound source name in upper case, for
+     * example {@code MASTER}. Neither may be {@code null}.
      *
      * @param seed picks the variant of the sound; equal seeds give the same one on every client
      */

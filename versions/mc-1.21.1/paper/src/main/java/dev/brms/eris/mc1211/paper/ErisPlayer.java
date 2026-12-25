@@ -806,17 +806,20 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     /** Times, subtitle and title as one queued action; a {@code null} part is not sent. */
     private void showTitleNow(String method, int[] times, String subtitleJson, String titleJson) {
-        AsyncGuard.run(server, method, () -> {
-            if (times != null) {
-                bridge.setTitleTimes(times[0], times[1], times[2]);
-            }
-            if (subtitleJson != null) {
-                bridge.sendSubtitleComponent(subtitleJson);
-            }
-            if (titleJson != null) {
-                bridge.sendTitleComponent(titleJson);
-            }
-        });
+        AsyncGuard.run(
+                server,
+                method,
+                () -> {
+                    if (times != null) {
+                        bridge.setTitleTimes(times[0], times[1], times[2]);
+                    }
+                    if (subtitleJson != null) {
+                        bridge.sendSubtitleComponent(subtitleJson);
+                    }
+                    if (titleJson != null) {
+                        bridge.sendTitleComponent(titleJson);
+                    }
+                });
     }
 
     private static String bungeeJson(net.md_5.bungee.api.chat.BaseComponent[] components) {
@@ -916,11 +919,9 @@ public class ErisPlayer extends UnsupportedPlayer {
         java.util.Objects.requireNonNull(part, "part");
         java.util.Objects.requireNonNull(value, "value");
         if (part == net.kyori.adventure.title.TitlePart.TITLE) {
-            showTitleNow(
-                    "Player#sendTitlePart", null, null, Presentation.json((Component) value));
+            showTitleNow("Player#sendTitlePart", null, null, Presentation.json((Component) value));
         } else if (part == net.kyori.adventure.title.TitlePart.SUBTITLE) {
-            showTitleNow(
-                    "Player#sendTitlePart", null, Presentation.json((Component) value), null);
+            showTitleNow("Player#sendTitlePart", null, Presentation.json((Component) value), null);
         } else if (part == net.kyori.adventure.title.TitlePart.TIMES) {
             showTitleNow(
                     "Player#sendTitlePart",
@@ -946,8 +947,7 @@ public class ErisPlayer extends UnsupportedPlayer {
     }
 
     private void actionBar(String componentJson) {
-        AsyncGuard.run(
-                server, "Player#sendActionBar", () -> bridge.sendActionBar(componentJson));
+        AsyncGuard.run(server, "Player#sendActionBar", () -> bridge.sendActionBar(componentJson));
     }
 
     @Override
@@ -1342,25 +1342,34 @@ public class ErisPlayer extends UnsupportedPlayer {
     @Override
     public void playSound(net.kyori.adventure.sound.Sound sound) {
         AdventureSound played = AdventureSound.of(sound);
-        AsyncGuard.run(server, "Player#playSound", () -> bridge.playSound(
-                bridge.location(),
-                played.key(),
-                played.category(),
-                played.volume(),
-                played.pitch(),
-                played.seed()));
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () ->
+                        bridge.playSound(
+                                bridge.location(),
+                                played.key(),
+                                played.category(),
+                                played.volume(),
+                                played.pitch(),
+                                played.seed()));
     }
 
     @Override
     public void playSound(net.kyori.adventure.sound.Sound sound, double x, double y, double z) {
         AdventureSound played = AdventureSound.of(sound);
-        AsyncGuard.run(server, "Player#playSound", () -> bridge.playSound(
-                new dev.brms.eris.bridge.LocationRecord(bridge.worldKey(), x, y, z, 0, 0),
-                played.key(),
-                played.category(),
-                played.volume(),
-                played.pitch(),
-                played.seed()));
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () ->
+                        bridge.playSound(
+                                new dev.brms.eris.bridge.LocationRecord(
+                                        bridge.worldKey(), x, y, z, 0, 0),
+                                played.key(),
+                                played.category(),
+                                played.volume(),
+                                played.pitch(),
+                                played.seed()));
     }
 
     @Override
@@ -1377,13 +1386,17 @@ public class ErisPlayer extends UnsupportedPlayer {
             throw new IllegalArgumentException(
                     "Sound emitter must be an Entity or self(), but was: " + emitter);
         }
-        AsyncGuard.run(server, "Player#playSound", () -> bridge.playSound(
-                from,
-                played.key(),
-                played.category(),
-                played.volume(),
-                played.pitch(),
-                played.seed()));
+        AsyncGuard.run(
+                server,
+                "Player#playSound",
+                () ->
+                        bridge.playSound(
+                                from,
+                                played.key(),
+                                played.category(),
+                                played.volume(),
+                                played.pitch(),
+                                played.seed()));
     }
 
     @Override
@@ -1416,13 +1429,16 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     /** Queued after the fields are written and read when it runs: the last write wins. */
     private void sendTabList() {
-        AsyncGuard.run(server, "Player#setPlayerListHeaderFooter", () -> {
-            Component header = tabHeader;
-            Component footer = tabFooter;
-            bridge.setTabListComponents(
-                    header == null ? null : Presentation.json(header),
-                    footer == null ? null : Presentation.json(footer));
-        });
+        AsyncGuard.run(
+                server,
+                "Player#setPlayerListHeaderFooter",
+                () -> {
+                    Component header = tabHeader;
+                    Component footer = tabFooter;
+                    bridge.setTabListComponents(
+                            header == null ? null : Presentation.json(header),
+                            footer == null ? null : Presentation.json(footer));
+                });
     }
 
     @Override

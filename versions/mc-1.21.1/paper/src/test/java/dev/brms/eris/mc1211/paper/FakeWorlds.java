@@ -110,8 +110,24 @@ final class FakeWorlds implements WorldDirectory {
                 float volume,
                 float pitch,
                 long seed) {
-            sounds.add(at.worldKey() + " " + at.x() + "," + at.y() + "," + at.z() + " "
-                    + soundKey + "|" + category + "|" + volume + "|" + pitch + "|" + seed);
+            sounds.add(
+                    at.worldKey()
+                            + " "
+                            + at.x()
+                            + ","
+                            + at.y()
+                            + ","
+                            + at.z()
+                            + " "
+                            + soundKey
+                            + "|"
+                            + category
+                            + "|"
+                            + volume
+                            + "|"
+                            + pitch
+                            + "|"
+                            + seed);
         }
 
         @Override
@@ -122,8 +138,18 @@ final class FakeWorlds implements WorldDirectory {
                 float volume,
                 float pitch,
                 long seed) {
-            sounds.add(emitter.uuid() + " " + soundKey + "|" + category + "|" + volume + "|"
-                    + pitch + "|" + seed);
+            sounds.add(
+                    emitter.uuid()
+                            + " "
+                            + soundKey
+                            + "|"
+                            + category
+                            + "|"
+                            + volume
+                            + "|"
+                            + pitch
+                            + "|"
+                            + seed);
         }
 
         @Override
@@ -159,6 +185,10 @@ final class FakeWorlds implements WorldDirectory {
         final java.util.Set<String> blockEntities =
                 java.util.concurrent.ConcurrentHashMap.newKeySet();
         final List<String> blockWrites = new CopyOnWriteArrayList<>();
+
+        /** The plugin data of block entities by position, as binary NBT (ADR-019 Amendment A). */
+        final Map<String, byte[]> blockData = new java.util.concurrent.ConcurrentHashMap<>();
+
         final List<String> explosions = new CopyOnWriteArrayList<>();
         volatile int rainTime;
         volatile int thunderTime;
@@ -190,6 +220,7 @@ final class FakeWorlds implements WorldDirectory {
         public boolean setBiome(int x, int y, int z, String biomeKey) {
             game.requireMain("biome change");
             biomeWrites.add(at(x, y, z) + "=" + biomeKey);
+            biomes.put(at(x, y, z), biomeKey);
             return true;
         }
 
@@ -316,12 +347,39 @@ final class FakeWorlds implements WorldDirectory {
             }
             blocks.put(at(x, y, z), "minecraft:air");
             blockEntities.remove(at(x, y, z));
+            blockData.remove(at(x, y, z));
             return true;
         }
 
         @Override
         public boolean hasBlockEntity(int x, int y, int z) {
             return blockEntities.contains(at(x, y, z));
+        }
+
+        @Override
+        public Optional<byte[]> blockPersistentData(int x, int y, int z) {
+            String key = at(x, y, z);
+            return blockEntities.contains(key)
+                    ? Optional.of(blockData.getOrDefault(key, new byte[0]).clone())
+                    : Optional.empty();
+        }
+
+        @Override
+        public boolean setBlockPersistentData(int x, int y, int z, byte[] nbt) {
+            game.requireMain("block entity persistent data");
+            if (nbt == null) {
+                throw new IllegalArgumentException("Block entity persistent data is null");
+            }
+            String key = at(x, y, z);
+            if (!blockEntities.contains(key)) {
+                return false;
+            }
+            if (nbt.length == 0) {
+                blockData.remove(key);
+            } else {
+                blockData.put(key, nbt.clone());
+            }
+            return true;
         }
 
         // ADR-022 Amendment E: pending loot and stored biomes by position.
@@ -378,6 +436,7 @@ final class FakeWorlds implements WorldDirectory {
             if (blockEntities.contains(key)
                     && !old.replaceAll("\\[.*", "").equals(parsed.get().replaceAll("\\[.*", ""))) {
                 blockEntities.remove(key);
+                blockData.remove(key);
             }
             if (info.hasBlockEntity()) {
                 blockEntities.add(key);
@@ -447,8 +506,7 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
             game.requireMain("entity spawn");
-            if (!entityTypeKey.startsWith("minecraft:")
-                    || entityTypeKey.equals("minecraft:player")) {
+            if (!game.creates(entityTypeKey)) {
                 return Optional.empty();
             }
             FakeLiving spawned = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);
@@ -474,8 +532,7 @@ final class FakeWorlds implements WorldDirectory {
         public Optional<EntityBridge> createEntity(
                 LocationRecord at, String entityTypeKey, boolean finalizeSpawn) {
             game.requireMain("entity create");
-            if (!entityTypeKey.startsWith("minecraft:")
-                    || entityTypeKey.equals("minecraft:player")) {
+            if (!game.creates(entityTypeKey)) {
                 return Optional.empty();
             }
             FakeLiving entity = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);

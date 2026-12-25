@@ -14,12 +14,14 @@ import org.bukkit.DyeColor;
 import org.bukkit.block.sign.Side;
 import org.bukkit.block.sign.SignSide;
 import org.bukkit.entity.Player;
+import org.bukkit.persistence.PersistentDataContainer;
 
 /**
  * A snapshot of a sign (M4): both sides' lines as Adventure components, read from the block entity
  * when {@code getState} ran and written back by {@link #update}. Legacy accessors use the section
- * sign. Known differences from Paper: dye colour and glowing text are not tracked (black, not
- * glowing), the allowed editor is always absent, and {@code setWaxed} is kept on the snapshot only.
+ * sign. The persistent data container is that of {@link StateData}. Known differences from Paper:
+ * dye colour and glowing text are not tracked (black, not glowing), the allowed editor is always
+ * absent, and {@code setWaxed} is kept on the snapshot only.
  */
 @SuppressWarnings({"unchecked", "removal", "deprecation"})
 public final class ErisSign extends UnsupportedSign {
@@ -33,8 +35,11 @@ public final class ErisSign extends UnsupportedSign {
     private final SignSide frontSide = new Face(front);
     private final SignSide backSide = new Face(back);
 
-    ErisSign(ErisBlock block, ErisBlockData data, boolean placed) {
+    private final StateData pluginData;
+
+    ErisSign(ErisBlock block, ErisBlockData data, boolean placed, StateData pluginData) {
         super(block, data, placed);
+        this.pluginData = pluginData;
         if (placed) {
             block.bridge().sign(block.getX(), block.getY(), block.getZ()).ifPresent(this::load);
         }
@@ -62,6 +67,21 @@ public final class ErisSign extends UnsupportedSign {
             out.add(gson.serialize(line));
         }
         return out;
+    }
+
+    @Override
+    public StateData stateData() {
+        return pluginData;
+    }
+
+    @Override
+    public PersistentDataContainer getPersistentDataContainer() {
+        return pluginData.container();
+    }
+
+    @Override
+    public boolean isSnapshot() {
+        return !pluginData.isLive();
     }
 
     @Override

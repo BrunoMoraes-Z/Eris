@@ -82,21 +82,23 @@ class FacadeAudienceTest {
         PlayerBridge bridgePlayer =
                 answering(
                         PlayerBridge.class,
-                        presentationAnswers(presented, Map.of(
-                                "uuid",
-                                args -> id,
-                                "name",
-                                args -> "Craft",
-                                "sendComponent",
-                                args -> {
-                                    text.add("json:" + args[0]);
-                                    return null;
-                                },
-                                "sendMessage",
-                                args -> {
-                                    text.add("legacy:" + args[0]);
-                                    return null;
-                                })));
+                        presentationAnswers(
+                                presented,
+                                Map.of(
+                                        "uuid",
+                                        args -> id,
+                                        "name",
+                                        args -> "Craft",
+                                        "sendComponent",
+                                        args -> {
+                                            text.add("json:" + args[0]);
+                                            return null;
+                                        },
+                                        "sendMessage",
+                                        args -> {
+                                            text.add("legacy:" + args[0]);
+                                            return null;
+                                        })));
         List<String> calls = new ArrayList<>();
         List<PlayerBridge> viewers = new ArrayList<>();
         BossBarBridge handle =
@@ -190,10 +192,12 @@ class FacadeAudienceTest {
                         "setTabListComponents",
                         "playSound",
                         "stopSound")) {
-            all.put(name, args -> {
-                calls.add(name);
-                return null;
-            });
+            all.put(
+                    name,
+                    args -> {
+                        calls.add(name);
+                        return null;
+                    });
         }
         all.put("location", args -> new dev.brms.eris.bridge.LocationRecord("w", 0, 0, 0, 0, 0));
         all.put("worldKey", args -> "w");

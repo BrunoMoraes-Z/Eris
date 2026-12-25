@@ -319,7 +319,9 @@ public class ErisBlock extends UnsupportedBlock {
 
     @Override
     public BlockState getState(boolean useSnapshot) {
-        return getState();
+        return useSnapshot
+                ? getState()
+                : server.objects().liveBlockState(this, server.blocks().data(stateString()));
     }
 
     @Override

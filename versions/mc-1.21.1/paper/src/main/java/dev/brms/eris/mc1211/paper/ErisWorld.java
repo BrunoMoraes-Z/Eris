@@ -558,7 +558,8 @@ public class ErisWorld extends UnsupportedWorld {
                         ? org.bukkit.entity.LargeFireball.class
                         : clazz;
         for (org.bukkit.entity.EntityType candidate : org.bukkit.entity.EntityType.values()) {
-            if (candidate.getEntityClass() == wanted) {
+            // A mod's constant has a placeholder class and never stands for a class (ADR-057).
+            if (!ModdedEnums.isAdded(candidate) && candidate.getEntityClass() == wanted) {
                 type = candidate;
             }
         }
@@ -1242,7 +1243,8 @@ public class ErisWorld extends UnsupportedWorld {
     }
 
     @Override
-    public void playSound(org.bukkit.entity.Entity entity, org.bukkit.Sound sound, float volume, float pitch) {
+    public void playSound(
+            org.bukkit.entity.Entity entity, org.bukkit.Sound sound, float volume, float pitch) {
         playSound(entity, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
     }
 
@@ -1268,7 +1270,8 @@ public class ErisWorld extends UnsupportedWorld {
     }
 
     @Override
-    public void playSound(org.bukkit.entity.Entity entity, String sound, float volume, float pitch) {
+    public void playSound(
+            org.bukkit.entity.Entity entity, String sound, float volume, float pitch) {
         playSound(entity, sound, org.bukkit.SoundCategory.MASTER, volume, pitch);
     }
 

@@ -116,27 +116,31 @@ class PlayerAudienceTest {
                         "bar " + json(hex),
                         "bar " + json(text("plain")),
                         "bar "
-                                + json(text("plain")
-                                        .color(net.kyori.adventure.text.format.NamedTextColor
-                                                .GREEN)),
+                                + json(
+                                        text("plain")
+                                                .color(
+                                                        net.kyori.adventure.text.format
+                                                                .NamedTextColor.GREEN)),
                         "bar " + bungeeJson("b"));
     }
 
     @Test
     void titlesAreSentTimesThenSubtitleThenTitle() {
         Joined j = join();
-        j.player.showTitle(net.kyori.adventure.title.Title.title(
-                text("t"),
-                text("s"),
-                net.kyori.adventure.title.Title.Times.times(
-                        Duration.ofMillis(100), Duration.ofSeconds(1), Duration.ofMillis(49))));
+        j.player.showTitle(
+                net.kyori.adventure.title.Title.title(
+                        text("t"),
+                        text("s"),
+                        net.kyori.adventure.title.Title.Times.times(
+                                Duration.ofMillis(100),
+                                Duration.ofSeconds(1),
+                                Duration.ofMillis(49))));
         assertThat(j.fake.presentation)
                 .containsExactly(
                         "times 2,20,0", "subtitle " + json(text("s")), "title " + json(text("t")));
 
         j.fake.presentation.clear();
-        j.player.showTitle(
-                net.kyori.adventure.title.Title.title(text("t"), text("s"), null));
+        j.player.showTitle(net.kyori.adventure.title.Title.title(text("t"), text("s"), null));
         assertThat(j.fake.presentation)
                 .containsExactly("subtitle " + json(text("s")), "title " + json(text("t")));
 
@@ -149,13 +153,13 @@ class PlayerAudienceTest {
                         Duration.ofSeconds(1), Duration.ofSeconds(2), Duration.ofSeconds(3)));
         assertThat(j.fake.presentation)
                 .containsExactly(
-                        "title " + json(text("t")), "subtitle " + json(text("s")),
+                        "title " + json(text("t")),
+                        "subtitle " + json(text("s")),
                         "times 20,40,60");
         assertThatThrownBy(() -> j.player.sendTitlePart(TitlePart.TITLE, null))
                 .isInstanceOf(NullPointerException.class)
                 .hasMessage("value");
-        assertThatThrownBy(() -> j.player.sendTitlePart(null, text("x")))
-                .hasMessage("part");
+        assertThatThrownBy(() -> j.player.sendTitlePart(null, text("x"))).hasMessage("part");
         TitlePart<Component> unknown = new TitlePart<>() {};
         assertThatThrownBy(() -> j.player.sendTitlePart(unknown, text("x")))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -206,8 +210,7 @@ class PlayerAudienceTest {
                         "times 1,2,3", "subtitle {\"text\":\"\"}", "title " + bungeeJson("t"));
         j.fake.presentation.clear();
         j.player.updateTitle(bare);
-        assertThat(j.fake.presentation)
-                .containsExactly("times 1,2,3", "title " + bungeeJson("t"));
+        assertThat(j.fake.presentation).containsExactly("times 1,2,3", "title " + bungeeJson("t"));
     }
 
     @Test
@@ -248,14 +251,14 @@ class PlayerAudienceTest {
         Joined j = join();
         List<String> names = new ArrayList<>();
         for (Sound.Source source : Sound.Source.values()) {
-            j.player.playSound(
-                    Sound.sound(Key.key(KEY), source, 1f, 1f), Sound.Emitter.self());
-            names.add(switch (source) {
-                case RECORD -> "RECORDS";
-                case BLOCK -> "BLOCKS";
-                case PLAYER -> "PLAYERS";
-                default -> source.name();
-            });
+            j.player.playSound(Sound.sound(Key.key(KEY), source, 1f, 1f), Sound.Emitter.self());
+            names.add(
+                    switch (source) {
+                        case RECORD -> "RECORDS";
+                        case BLOCK -> "BLOCKS";
+                        case PLAYER -> "PLAYERS";
+                        default -> source.name();
+                    });
         }
         assertThat(j.fake.sounds)
                 .containsExactlyElementsOf(
@@ -280,16 +283,14 @@ class PlayerAudienceTest {
         Sound.Emitter stranger = new Sound.Emitter() {};
         assertThatThrownBy(() -> j.player.playSound(seeded, stranger))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage(
-                        "Sound emitter must be an Entity or self(), but was: " + stranger);
+                .hasMessage("Sound emitter must be an Entity or self(), but was: " + stranger);
 
         j.fake.sounds.clear();
         j.player.stopSound(Sound.sound(Key.key(KEY), Sound.Source.BLOCK, 1f, 1f));
         j.player.stopSound(SoundStop.source(Sound.Source.PLAYER));
         j.player.stopSound(SoundStop.all());
         assertThat(j.fake.sounds)
-                .containsExactly(
-                        "stop " + KEY + "|BLOCKS", "stop null|PLAYERS", "stop null|null");
+                .containsExactly("stop " + KEY + "|BLOCKS", "stop null|PLAYERS", "stop null|null");
     }
 
     @Test
@@ -395,12 +396,15 @@ class PlayerAudienceTest {
     void offThreadCallsAreQueuedAndBadOnesAreRefusedAtOnce() throws Exception {
         Joined j = join();
         offThread(() -> j.player.sendActionBar(text("later")));
-        offThread(() -> assertThatThrownBy(() -> j.player.playSound(
-                        Sound.sound(Key.key(KEY), Sound.Source.MASTER, 1f, 1f),
-                        new Sound.Emitter() {}))
-                .isInstanceOf(IllegalArgumentException.class));
-        offThread(() -> assertThatThrownBy(() -> j.player.sendTitlePart(TitlePart.TITLE, null))
-                .isInstanceOf(NullPointerException.class));
+        offThread(() ->
+                assertThatThrownBy(() ->
+                                j.player.playSound(
+                                        Sound.sound(Key.key(KEY), Sound.Source.MASTER, 1f, 1f),
+                                        new Sound.Emitter() {}))
+                        .isInstanceOf(IllegalArgumentException.class));
+        offThread(() ->
+                assertThatThrownBy(() -> j.player.sendTitlePart(TitlePart.TITLE, null))
+                        .isInstanceOf(NullPointerException.class));
         assertThat(j.fake.presentation).isEmpty();
         bridge.tick(1);
         assertThat(j.fake.presentation).containsExactly("bar " + json(text("later")));

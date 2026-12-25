@@ -1,6 +1,6 @@
 # ADR-056: Action bar, titles, sounds and tab list texts
 
-- Status: Accepted; implemented, unit tests green, GameTests not yet run to the end
+- Status: Accepted; implemented, unit tests and GameTests green
 - Date: 2026-12-25
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-022 (presentation packets), ADR-053 (server audience), ADR-055 (facade defaults)
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133 and adventure-api 4.17.0, game facts in the NeoForge 21.1.268 patched sources. No server was run.
