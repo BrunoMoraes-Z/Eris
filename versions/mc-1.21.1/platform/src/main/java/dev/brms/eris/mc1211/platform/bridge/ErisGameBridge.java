@@ -108,8 +108,14 @@ public final class ErisGameBridge implements GameBridge {
         this.permissions = PermissionService.of(server, logger);
         permissions.setAsyncOps(true);
         this.offlinePlayers = new McOfflinePlayers(server, permissions, () -> this);
-        this.profiles = new McProfiles(server, offlinePlayers);
-        this.serverInfo = new McServerInfo(server, permissions);
+        this.profiles =
+                new McProfiles(
+                        server,
+                        offlinePlayers,
+                        server.getProfileRepository(),
+                        this::requireMainThread);
+        this.serverInfo =
+                new McServerInfo(server, permissions, offlinePlayers, this::requireMainThread);
         this.chunkLoads = new ChunkLoads(this);
         this.worlds = new McWorlds(this, worldHooks);
         this.pluginMessaging = new McPluginMessaging(this, logger);

@@ -28,9 +28,10 @@ import org.spongepowered.asm.mixin.injection.At;
  * ban, whitelist and limit verdict, and its outcome decides whether the player is placed.
  *
  * <ul>
- *   <li>{@code canPlayerLogin} (wrapped call): the verdict goes through {@code LoginFlow#login},
- *       which creates the {@code ServerPlayer}, fires the hook and returns the final refusal (the
- *       game then disconnects with it, exactly as for a ban);
+ *   <li>{@code canPlayerLogin} (wrapped call): expired bans are removed first, because the game
+ *       fails the first login after a ban ends (ADR-052). The verdict then goes through {@code
+ *       LoginFlow#login}, which creates the {@code ServerPlayer}, fires the hook and returns the
+ *       final refusal (the game then disconnects with it, exactly as for a ban);
  *   <li>{@code getPlayerForLogin} (wrapped call): reuses that player, so the object plugins saw is
  *       the one that joins and no second player is built;
  *   <li>{@code placeNewPlayer} (wrapped call): lets the platform forget the wrapper when placing
@@ -59,10 +60,11 @@ abstract class ServerConfigurationPacketListenerImplMixin {
             SocketAddress address,
             GameProfile profile,
             Operation<Component> original) {
-        Component verdict = original.call(list, address, profile);
         if (!PlatformHooks.LOGIN.active()) {
-            return verdict;
+            return original.call(list, address, profile);
         }
+        LoginFlow.dropExpiredBans(list, address, profile);
+        Component verdict = original.call(list, address, profile);
         LoginFlow.LoginDecision decision =
                 LoginFlow.login(list, address, profile, clientInformation, verdict);
         Component refusal = decision == null ? verdict : decision.refusal();

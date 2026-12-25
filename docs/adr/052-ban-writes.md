@@ -1,6 +1,6 @@
 # ADR-052: Bans written by plugins
 
-- Status: Accepted; the contract is in `bridge-api`, the platform (P1) and binding (B1) tracks are not implemented
+- Status: Accepted; the contract is in `bridge-api` and the platform track (P1) is implemented; the binding track (B1) is not
 - Date: 2026-12-25
 - Relates to: ADR-009 (threads), ADR-032 Amendment A (`[proxy]` flags), ARCHITECTURE sections 1, 4 and 9.2
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133, game facts in the NeoForge 21.1.268 patched sources. Nothing was run

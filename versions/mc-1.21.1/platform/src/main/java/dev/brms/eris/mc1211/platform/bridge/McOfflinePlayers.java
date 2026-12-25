@@ -11,17 +11,23 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.ServerOpListEntry;
@@ -41,12 +47,26 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
  */
 final class McOfflinePlayers implements OfflinePlayerDirectory {
 
+    /** An older data file proves nothing about who holds a name now (ADR-052). */
+    private static final Duration OWNER_PROOF = Duration.ofDays(30);
+
     private final MinecraftServer server;
     private final McPermissions permissions;
     private final Supplier<ErisGameBridge> bridge;
+    private final Function<UUID, Optional<GameProfile>> profileCache;
 
     McOfflinePlayers(
             MinecraftServer server, McPermissions permissions, Supplier<ErisGameBridge> bridge) {
+        this(server, permissions, bridge, uuid -> cacheEntry(server, uuid));
+    }
+
+    /** The GameTest server has no profile cache, so the tests bring their own. */
+    McOfflinePlayers(
+            MinecraftServer server,
+            McPermissions permissions,
+            Supplier<ErisGameBridge> bridge,
+            Function<UUID, Optional<GameProfile>> profileCache) {
+        this.profileCache = profileCache;
         this.server = server;
         this.permissions = permissions;
         this.bridge = bridge;
@@ -160,8 +180,94 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
 
     /** The profile cache entry of a UUID; cache-only, empty when the server has no cache. */
     Optional<GameProfile> cachedProfile(UUID uuid) {
+        return profileCache.apply(uuid);
+    }
+
+    private static Optional<GameProfile> cacheEntry(MinecraftServer server, UUID uuid) {
         var cache = server.getProfileCache();
         return cache == null ? Optional.empty() : cache.get(uuid);
+    }
+
+    /**
+     * The player who holds {@code name} now, with the server's proof for it (ADR-052 section 2):
+     * the online player; else the only UUID recorded under the name, if its cached profile still
+     * has it and it played recently; else, without authentication, the offline UUID of the name.
+     * Empty when in doubt, because the caller bans by the answer.
+     */
+    Optional<GameProfile> currentOwner(String name) {
+        List<GameProfile> online = new ArrayList<>();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.getGameProfile().getName().equalsIgnoreCase(name)) {
+                online.add(player.getGameProfile());
+            }
+        }
+        if (!online.isEmpty()) {
+            return only(online, name);
+        }
+        Optional<List<UUID>> dataFiles = listPlayerData();
+        if (dataFiles.isEmpty()) {
+            return Optional.empty(); // a second holder could be among the files
+        }
+        Map<UUID, Set<String>> recorded = new LinkedHashMap<>();
+        for (ServerOpListEntry entry : server.getPlayerList().getOps().getEntries()) {
+            record(recorded, entry.getUser(), name);
+        }
+        for (UserWhiteListEntry entry : server.getPlayerList().getWhiteList().getEntries()) {
+            record(recorded, entry.getUser(), name);
+        }
+        for (UserBanListEntry entry : server.getPlayerList().getBans().getEntries()) {
+            record(recorded, entry.getUser(), name);
+        }
+        for (UUID uuid : dataFiles.get()) {
+            cachedProfile(uuid).ifPresent(profile -> record(recorded, profile, name));
+        }
+        if (recorded.size() == 1) {
+            UUID uuid = recorded.keySet().iterator().next();
+            Optional<GameProfile> cached =
+                    cachedProfile(uuid).filter(profile -> name.equalsIgnoreCase(profile.getName()));
+            if (cached.isPresent() && playedRecently(uuid)) {
+                return cached;
+            }
+        }
+        if (server.usesAuthentication()) {
+            return Optional.empty();
+        }
+        List<GameProfile> offline = new ArrayList<>();
+        recorded.forEach((uuid, spellings) -> {
+            for (String spelling : spellings) {
+                if (UUIDUtil.createOfflinePlayerUUID(spelling).equals(uuid)) {
+                    offline.add(new GameProfile(uuid, spelling));
+                }
+            }
+        });
+        return only(offline, name);
+    }
+
+    private static void record(Map<UUID, Set<String>> recorded, GameProfile profile, String name) {
+        if (profile != null && name.equalsIgnoreCase(profile.getName())) {
+            recorded.computeIfAbsent(profile.getId(), id -> new LinkedHashSet<>())
+                    .add(profile.getName());
+        }
+    }
+
+    /** The single candidate, or among several the only one with the exact spelling. */
+    private static Optional<GameProfile> only(List<GameProfile> candidates, String name) {
+        if (candidates.size() == 1) {
+            return Optional.of(candidates.get(0));
+        }
+        List<GameProfile> exact =
+                candidates.stream().filter(profile -> name.equals(profile.getName())).toList();
+        return exact.size() == 1 ? Optional.of(exact.get(0)) : Optional.empty();
+    }
+
+    private boolean playedRecently(UUID uuid) {
+        try {
+            return Files.getLastModifiedTime(playerData().resolve(uuid + ".dat"))
+                    .toInstant()
+                    .isAfter(Instant.now().minus(OWNER_PROOF));
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private GameProfile listedProfile(UUID uuid) {
@@ -229,10 +335,15 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
     }
 
     private List<UUID> playerDataUuids() {
+        return listPlayerData().orElse(List.of());
+    }
+
+    /** The UUIDs with a data file; empty when the directory could not be read. */
+    private Optional<List<UUID>> listPlayerData() {
         Path dir = playerData();
         List<UUID> result = new ArrayList<>();
         if (!Files.isDirectory(dir)) {
-            return result;
+            return Optional.of(result);
         }
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.dat")) {
             for (Path file : files) {
@@ -247,8 +358,9 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
             permissions
                     .logger()
                     .log(System.Logger.Level.WARNING, "Could not list " + dir + ": " + e);
+            return Optional.empty();
         }
-        return result;
+        return Optional.of(result);
     }
 
     private GameProfile profile(UUID uuid) {
@@ -323,7 +435,8 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
 
         @Override
         public boolean isBanned() {
-            return server.getPlayerList().getBans().isBanned(profile(uuid));
+            // Not isBanned: that one still counts an expired entry. get drops those first.
+            return server.getPlayerList().getBans().get(profile(uuid)) != null;
         }
 
         @Override
