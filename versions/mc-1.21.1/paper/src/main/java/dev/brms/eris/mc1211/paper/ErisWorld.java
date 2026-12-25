@@ -555,6 +555,7 @@ public class ErisWorld extends UnsupportedWorld {
         if (!randomizeData && org.bukkit.entity.Mob.class.isAssignableFrom(type.getEntityClass())) {
             throw Unsupported.method("World#spawn without randomized data for a mob");
         }
+        location.checkFinite();
         AsyncGuard.catchOp(server, "entity add");
         String key = type.getKey().asString();
         LocationRecord at =
@@ -574,10 +575,25 @@ public class ErisWorld extends UnsupportedWorld {
         var previousSetup = PluginSpawn.expect(setup);
         try {
             Entity spawned = bridge.spawnEntity(at, key).map(server.objects()::entity).orElse(null);
-            return setup == null ? spawned : setup.finish(spawned);
+            Entity result = setup == null ? spawned : setup.finish(spawned);
+            detachIfRefused(result);
+            return result;
         } finally {
             PluginSpawn.restore(previousSetup);
             PluginSpawn.end(previousReason);
+        }
+    }
+
+    /**
+     * A plugin's entity the game did not take in (a mod's late veto): nothing may stay attached to
+     * it. Without the facade a plugin cannot have mounted anything.
+     */
+    private void detachIfRefused(Entity spawned) {
+        CraftFacade facade = server.objects().facade();
+        if (facade != null
+                && spawned instanceof ErisEntity entity
+                && !facade.inLevel(entity.entityBridge())) {
+            PendingSpawns.detach(facade, entity.entityBridge());
         }
     }
 

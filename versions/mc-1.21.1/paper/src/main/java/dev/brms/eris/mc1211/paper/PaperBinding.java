@@ -1170,6 +1170,21 @@ public final class PaperBinding implements AutoCloseable {
      * ({@link PluginSpawn}).
      */
     private void onEntitySpawn(EntitySpawn spawn) {
+        CraftFacade facade = server.objects().facade();
+        if (facade == null || spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
+            spawnEvent(spawn);
+            return;
+        }
+        PendingSpawns pending = server.objects().pendingSpawns();
+        pending.begin(spawn.entity());
+        try {
+            spawnEvent(spawn);
+        } finally {
+            pending.end(facade, spawn);
+        }
+    }
+
+    private void spawnEvent(EntitySpawn spawn) {
         if (spawn.item()) {
             itemEvents.onSpawn(spawn);
             return;

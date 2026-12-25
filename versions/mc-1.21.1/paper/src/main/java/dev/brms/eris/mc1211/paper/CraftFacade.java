@@ -196,6 +196,13 @@ public interface CraftFacade {
         throw Unsupported.method("Lootable#getLootTable()");
     }
 
+    /**
+     * Whether the game entity is in a level ({@code Entity#isAddedToLevel}), on the server thread.
+     */
+    default boolean inLevel(EntityBridge entity) {
+        throw Unsupported.method("Entity#addPassenger(Entity)");
+    }
+
     /** {@code Entity#stopRiding()} on the live game entity, on the server thread. */
     default void stopRiding(EntityBridge passenger) {
         throw Unsupported.method("Entity#removePassenger(Entity)");

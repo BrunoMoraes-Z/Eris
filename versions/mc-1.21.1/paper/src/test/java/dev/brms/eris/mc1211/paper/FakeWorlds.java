@@ -878,6 +878,7 @@ final class FakeWorlds implements WorldDirectory {
         public boolean ejectPassengers() {
             game.requireMain("entity eject");
             boolean any = !passengers.isEmpty();
+            passengers.forEach(rider -> rider.vehicle = null);
             passengers.clear();
             if (any) {
                 ejected++;

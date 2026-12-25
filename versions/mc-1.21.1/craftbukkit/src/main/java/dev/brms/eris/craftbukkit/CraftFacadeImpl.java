@@ -290,6 +290,12 @@ public final class CraftFacadeImpl implements CraftFacade {
     }
 
     @Override
+    public boolean inLevel(EntityBridge entity) {
+        net.minecraft.world.entity.Entity live = handle(entity);
+        return live != null && live.isAddedToLevel();
+    }
+
+    @Override
     public void stopRiding(EntityBridge passenger) {
         net.minecraft.world.entity.Entity rider = handle(passenger);
         if (rider != null) {

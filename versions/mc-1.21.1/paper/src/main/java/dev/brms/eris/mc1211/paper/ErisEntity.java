@@ -522,6 +522,22 @@ public class ErisEntity extends UnsupportedEntity {
     // entities, which only the CraftBukkit facade reaches; without it only the removal that
     // ejecting can express works.
 
+    /**
+     * Only an entity that is in the world, or on its way in (the spawn hook), is ridden or rides:
+     * one whose spawn was refused is neither.
+     */
+    private boolean mountable(CraftFacade facade, EntityBridge entity) {
+        return server.objects().pendingSpawns().contains(entity) || facade.inLevel(entity);
+    }
+
+    private boolean ride(CraftFacade facade, EntityBridge rider, boolean force) {
+        if (!facade.startRiding(bridge, rider, force)) {
+            return false;
+        }
+        server.objects().pendingSpawns().mounted(bridge, rider);
+        return true;
+    }
+
     @Override
     public boolean setPassenger(Entity passenger) {
         if (equals(passenger)) {
@@ -536,8 +552,11 @@ public class ErisEntity extends UnsupportedEntity {
             // Before the eject: a refused call changes nothing.
             throw Unsupported.method("Entity#setPassenger(Entity)");
         }
+        if (!mountable(facade, bridge) || !mountable(facade, other.bridge)) {
+            return false;
+        }
         eject();
-        return facade.startRiding(bridge, other.bridge, false);
+        return ride(facade, other.bridge, false);
     }
 
     @Override
@@ -554,7 +573,9 @@ public class ErisEntity extends UnsupportedEntity {
         if (facade == null) {
             throw Unsupported.method("Entity#addPassenger(Entity)");
         }
-        return facade.startRiding(bridge, other.bridge, true);
+        return mountable(facade, bridge)
+                && mountable(facade, other.bridge)
+                && ride(facade, other.bridge, true);
     }
 
     /** As Paper: the passenger leaves whatever it rides, this entity or not; always true. */

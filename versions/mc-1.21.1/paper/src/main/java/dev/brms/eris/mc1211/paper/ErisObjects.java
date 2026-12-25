@@ -108,6 +108,12 @@ final class ErisObjects {
                 });
     }
 
+    private final PendingSpawns pendingSpawns = new PendingSpawns();
+
+    PendingSpawns pendingSpawns() {
+        return pendingSpawns;
+    }
+
     /** The CraftBukkit facade, null on a server without it. */
     CraftFacade facade() {
         return facade;
