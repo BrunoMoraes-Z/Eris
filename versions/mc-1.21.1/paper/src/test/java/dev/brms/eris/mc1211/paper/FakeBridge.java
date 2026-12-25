@@ -681,6 +681,10 @@ final class FakeBridge implements GameBridge {
     final FakeHook<WorldUnload> worldUnload = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.WeatherChange> weather = new FakeHook<>(); // ADR-050
     final FakeHook<dev.brms.eris.bridge.LightningStrike> lightning = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityCombust> combust = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityTame> tame = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityConversion> convert = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.CreeperPower> creeperPower = new FakeHook<>();
     final FakeHook<EntitySpawn> entitySpawn = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingPlace> hangingPlace = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingBreak> hangingBreak = new FakeHook<>();
@@ -1052,6 +1056,31 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.ItemDespawn> itemDespawn() {
                 return itemDespawn;
+            }
+
+            @Override
+            public dev.brms.eris.bridge.EntityStateHooks entityState() {
+                return new dev.brms.eris.bridge.EntityStateHooks() {
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityCombust> combust() {
+                        return combust;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityTame> tame() {
+                        return tame;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityConversion> convert() {
+                        return convert;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.CreeperPower> creeperPower() {
+                        return creeperPower;
+                    }
+                };
             }
         };
     }

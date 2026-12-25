@@ -587,6 +587,25 @@ public final class PaperBinding implements AutoCloseable {
                                                         org.bukkit.event.weather
                                                                 .LightningStrikeEvent.class)),
                 org.bukkit.event.weather.LightningStrikeEvent.class);
+        // ADR-050: entity state. One subscription per hook, whichever of its events is heard.
+        var entityState = entityHooks.entityState();
+        var stateEvents = new EntityStateEvents(server, manager);
+        lazy(
+                () -> entityState.combust().subscribe(stateEvents::onCombust),
+                org.bukkit.event.entity.EntityCombustEvent.class,
+                org.bukkit.event.entity.EntityCombustByBlockEvent.class,
+                org.bukkit.event.entity.EntityCombustByEntityEvent.class);
+        lazy(
+                () -> entityState.tame().subscribe(stateEvents::onTame),
+                org.bukkit.event.entity.EntityTameEvent.class);
+        lazy(
+                () -> entityState.convert().subscribe(stateEvents::onConvert),
+                org.bukkit.event.entity.EntityTransformEvent.class,
+                com.destroystokyo.paper.event.entity.EntityZapEvent.class,
+                org.bukkit.event.entity.PigZapEvent.class);
+        lazy(
+                () -> entityState.creeperPower().subscribe(stateEvents::onCreeperPower),
+                org.bukkit.event.entity.CreeperPowerEvent.class);
         manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();

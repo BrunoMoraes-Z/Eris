@@ -72,6 +72,15 @@ public interface CraftFacade {
      */
     LivingEntity newLivingEntity(ErisServer server, LivingEntityBridge entity, EntityShape shape);
 
+    /**
+     * A wrapper of the given vanilla type for an entity of another key, a mod's subclass of a pig
+     * or creeper, which an event demands by type (ADR-050). Not cached.
+     */
+    default LivingEntity newTypedEntity(
+            ErisServer server, LivingEntityBridge entity, String typeKey) {
+        return ErisObjects.typed(server, entity, typeKey);
+    }
+
     /** A detached item stack (ADR-020); the facade's {@code CraftItemStack} overrides it. */
     default ErisItemStack newItemStack(
             ErisServer server, dev.brms.eris.bridge.ItemSnapshot snapshot) {

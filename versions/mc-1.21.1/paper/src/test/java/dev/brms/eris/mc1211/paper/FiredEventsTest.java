@@ -371,6 +371,30 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.HealthRegain(
                             zombie, 1, dev.brms.eris.bridge.HealthRegain.Cause.MAGIC, false));
 
+            // ADR-050: entity state.
+            var mob = new FakeWorlds.FakeLiving(bridge, "minecraft:cow", at);
+            var bolt = new FakeWorlds.FakeBolt(bridge, at, false);
+            bridge.combust.fire(dev.brms.eris.bridge.EntityCombust.plain(mob, 1));
+            bridge.combust.fire(
+                    dev.brms.eris.bridge.EntityCombust.byBlock(mob, java.util.Optional.empty(), 1));
+            bridge.combust.fire(dev.brms.eris.bridge.EntityCombust.byEntity(mob, mob, 1));
+            bridge.tame.fire(new dev.brms.eris.bridge.EntityTame(mob, player));
+            for (String[] kinds :
+                    new String[][] {
+                        {"minecraft:pig", "minecraft:zombified_piglin"},
+                        {"minecraft:villager", "minecraft:witch"}
+                    }) {
+                bridge.convert.fire(
+                        new dev.brms.eris.bridge.EntityConversion(
+                                new FakeWorlds.FakeLiving(bridge, kinds[0], at),
+                                new FakeWorlds.FakeLiving(bridge, kinds[1], at),
+                                dev.brms.eris.bridge.EntityConversion.Reason.LIGHTNING,
+                                java.util.Optional.of(bolt)));
+            }
+            bridge.creeperPower.fire(
+                    new dev.brms.eris.bridge.CreeperPower(
+                            new FakeWorlds.FakeLiving(bridge, "minecraft:creeper", at), bolt));
+
             // ADR-039 T5
             bridge.command.fire(new dev.brms.eris.bridge.PlayerCommand(player, "/hello"));
 

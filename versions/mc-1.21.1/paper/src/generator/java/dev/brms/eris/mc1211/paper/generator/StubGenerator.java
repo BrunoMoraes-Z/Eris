@@ -134,10 +134,13 @@ public final class StubGenerator {
         }
         List<Method> parent = List.of();
         if (options.containsKey("minus")) {
-            try {
-                parent = abstractMethods(Class.forName(options.get("minus"), false, loader()));
-            } catch (ClassNotFoundException e) {
-                throw new IllegalStateException(e);
+            parent = new java.util.ArrayList<>();
+            for (String name : options.get("minus").split(",")) {
+                try {
+                    parent.addAll(abstractMethods(Class.forName(name, false, loader())));
+                } catch (ClassNotFoundException e) {
+                    throw new IllegalStateException(e);
+                }
             }
         }
         for (Method method : abstractMethods(type)) {

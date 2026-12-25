@@ -131,6 +131,21 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     // CraftAnimals has the members of Animals, some answered by the game entity.
                     ';minus=org.bukkit.entity.Animals' +
                     ';delegate=org.bukkit.entity.Tameable;accessor=tameableDelegate',
+            'CraftPigBase=org.bukkit.entity.Pig' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftAnimals' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Animals' +
+                    ';delegate=org.bukkit.entity.Pig;accessor=pigDelegate',
+            'CraftCreeperBase=org.bukkit.entity.Creeper' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftMonster' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Monster' +
+                    ';delegate=org.bukkit.entity.Creeper;accessor=creeperDelegate',
+            'CraftPigZombieBase=org.bukkit.entity.PigZombie' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftAgeableMonster' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Monster,org.bukkit.entity.Ageable' +
+                    ';delegate=org.bukkit.entity.PigZombie;accessor=pigZombieDelegate',
             'CraftProjectileBase=org.bukkit.entity.Projectile' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +

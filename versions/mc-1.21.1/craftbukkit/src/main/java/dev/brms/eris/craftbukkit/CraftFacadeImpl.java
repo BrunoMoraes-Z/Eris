@@ -111,6 +111,10 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:armor_stand".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftArmorStand(craft, entity);
         }
+        LivingEntity typed = newTypedEntity(server, entity, entity.typeKey());
+        if (typed != null) {
+            return typed;
+        }
         return switch (shape) {
             case TAMEABLE -> new CraftTameable(craft, entity);
             case ANIMALS -> new CraftAnimals(craft, entity);
@@ -123,12 +127,35 @@ public final class CraftFacadeImpl implements CraftFacade {
         };
     }
 
+    @Override
+    public LivingEntity newTypedEntity(
+            ErisServer server, LivingEntityBridge entity, String typeKey) {
+        CraftServer craft = (CraftServer) server;
+        return switch (typeKey) {
+            case "minecraft:pig" -> new org.bukkit.craftbukkit.entity.CraftPig(craft, entity);
+            case "minecraft:creeper" ->
+                    new org.bukkit.craftbukkit.entity.CraftCreeper(craft, entity);
+            case "minecraft:zombified_piglin" ->
+                    new org.bukkit.craftbukkit.entity.CraftPigZombie(craft, entity);
+            default -> null;
+        };
+    }
+
     /** Mirrors {@link #newEntity} and {@link #newLivingEntity}; a test holds them together. */
     @Override
     public Class<?> wrapperClass(String typeKey, EntityShape shape, boolean living) {
         if (living) {
             if ("minecraft:armor_stand".equals(typeKey)) {
                 return org.bukkit.craftbukkit.entity.CraftArmorStand.class;
+            }
+            if ("minecraft:pig".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftPig.class;
+            }
+            if ("minecraft:creeper".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftCreeper.class;
+            }
+            if ("minecraft:zombified_piglin".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftPigZombie.class;
             }
             return switch (shape) {
                 case TAMEABLE -> CraftTameable.class;

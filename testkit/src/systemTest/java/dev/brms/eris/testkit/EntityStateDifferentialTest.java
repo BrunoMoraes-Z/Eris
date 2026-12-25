@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.testkit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.brms.eris.testkit.DifferentialRun.Result;
+import java.time.Duration;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/**
+ * ADR-050 E2b: the entity state events against the real WorldGuard 7.0.12 on Paper build 133 and on
+ * Eris. The game causes everything: {@code /summon}, fire, lava, sunlight, water, and a bow and
+ * bones used by the client. No driver calls an event.
+ */
+class EntityStateDifferentialTest {
+
+    private static final String ZAPS_REFUSED =
+            "weather:\n  disable-pig-zombification: true\n"
+                    + "  disable-villager-witchification: true\n"
+                    + "  disable-powered-creepers: true\n";
+
+    private static final String[] ZAPS = {"zap pig", "zap villager", "zap creeper"};
+
+    private static final String[] OTHERS = {
+        "fire refused", "fire control", "lava refused", "lava control", "sun shortened",
+        "sun control", "tame refused", "tame control", "arrow refused", "arrow control",
+        "drown refused", "drown control", "cure",
+    };
+
+    private static FixtureScript.Builder drive(String scenario) {
+        return FixtureScript.named("state-" + scenario)
+                .plugin(TestEnvironment.stateDrivePlugin())
+                .plugin(TestEnvironment.worldEditPlugin())
+                .plugin(TestEnvironment.worldGuardPlugin())
+                .file("plugins/WorldEdit/config.yml", WorldEditDifferentialTest.OPT_IN)
+                .file("plugins/StateDrive/scenario.txt", scenario)
+                .awaitConsole("drive enabled", "state: enabled")
+                .joinAndWalk("ErisBot", Duration.ofMinutes(8), "wg: welcome", "wg: scenario done");
+    }
+
+    private static FixtureScript script(FixtureScript.Builder script, String[]... rows) {
+        for (String[] labels : rows) {
+            for (String label : labels) {
+                script.awaitConsole(label, "state: " + label + ": .*");
+            }
+        }
+        return script.stop().build();
+    }
+
+    /** The WorldEdit line about its missing Bukkit adapter, which only Eris shows (ADR-012). */
+    private static final String ADAPTER_NOTICE = "enginehub.org";
+
+    private static List<String> rows(DifferentialRun.Observed side) {
+        return side.observations().stream()
+                .map(DifferentialRun.Observation::text)
+                .filter(text -> !text.contains(ADAPTER_NOTICE))
+                // The game's own echo of the harness's console commands to an operator.
+                .filter(text -> !text.startsWith("heard by ErisBot: <chat.type.admin"))
+                .toList();
+    }
+
+    private static void requireSame(Result result) throws java.io.IOException {
+        System.out.println(result.markdown());
+        assertThat(result.failures()).isEmpty();
+        assertThat(rows(result.eris())).containsExactlyElementsOf(rows(result.reference()));
+        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
+    }
+
+    /** Both servers show each of these: equal rows alone would also pass if nothing happened. */
+    private static void requireOnBoth(Result result, String... texts) {
+        for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
+            for (String text : texts) {
+                assertThat(rows(side))
+                        .as("%s on %s", text, side.target())
+                        .anyMatch(row -> row.contains(text));
+            }
+        }
+    }
+
+    @Test
+    void theEntityStateEventsAreTheSameOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(script(drive("events"), ZAPS, OTHERS));
+
+        requireSame(result);
+        requireOnBoth(
+                result,
+                "zap pig: now=ZOMBIFIED_PIGLIN",
+                "PigZapEvent PIG",
+                "zap villager: now=WITCH",
+                "zap creeper: now=CREEPER hurt=true powered=true",
+                "fire refused: alight=false",
+                "fire control: alight=true",
+                "lava refused: alight=false",
+                "lava control: alight=true",
+                "sun shortened: alight=true short=true",
+                "sun control: alight=true short=false",
+                "tame refused: tamed=false",
+                "tame control: tamed=true",
+                "arrow refused: hurt=true alight=false",
+                "arrow control: hurt=true alight=true",
+                "drown refused: now=ZOMBIE asks=1",
+                "drown control: now=DROWNED",
+                "cure: now=VILLAGER");
+    }
+
+    @Test
+    void worldGuardRefusesTheSameZapsOnPaperAndOnEris() throws Exception {
+        Result result =
+                DifferentialRun.both(
+                        script(
+                                drive("zaps").file("plugins/WorldGuard/config.yml", ZAPS_REFUSED),
+                                ZAPS));
+
+        requireSame(result);
+        requireOnBoth(
+                result,
+                "zap pig: now=PIG",
+                "zap villager: now=VILLAGER",
+                "zap creeper: now=CREEPER hurt=true powered=false");
+    }
+}

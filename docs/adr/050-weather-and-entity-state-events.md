@@ -1,6 +1,6 @@
 # ADR-050: Weather and entity state events
 
-- Status: Proposed; design by `eris-architect`. Weather and lightning (tracks E1a and E1b) are implemented, the platform half of the entity state events (E2a) is implemented, the binding (E2b) is not. Owner questions at the end carry defaults
+- Status: Proposed; design by `eris-architect`. Weather and lightning (tracks E1a and E1b) are implemented, the entity state events (E2a and E2b) are implemented. Owner questions at the end carry defaults
 - Date: 2026-12-24
 - Relates to: ADR-016 (fake players), ADR-019 (persistent data format, not written), ADR-022 (`strikeLightning`, `ErisLightning`), ADR-027 (mob targets), ADR-028 and ADR-031 (mod veto, plugin cancel), ADR-039 (hook form), ADR-042 (handler lists), ADR-044 (entity spawn hook)
 - Not here: ADR-043 (player actions), ADR-045 (entities changing blocks), ADR-046 (growth), ADR-047 (vehicles, brewed and thrown potions, portals)
@@ -132,6 +132,8 @@ No subscriber: one volatile read per site and 0 B, proved in `NoPluginAllocation
 | lightning, tame, transform, zap, creeper, weather | rare | 10 us, no allocation limit |
 
 The first accepted run records the baseline; twice the baseline blocks the merge.
+
+**As built (E2b):** differential rows 1 to 7 are in `EntityStateDifferentialTest`, without the GriefPrevention half of row 2. The WorldGuard keys are `weather.disable-pig-zombification`, `weather.disable-villager-witchification` and `weather.disable-powered-creepers`. The rows were not each run with their hook off.
 
 ## Contracts
 

@@ -24,6 +24,13 @@ public class CraftAgeableMonster extends CraftMonster implements org.bukkit.enti
         super(server, bridge);
     }
 
+    protected CraftAgeableMonster(
+            CraftServer server,
+            LivingEntityBridge bridge,
+            dev.brms.eris.mc1211.paper.ErisLivingEntity delegate) {
+        super(server, bridge, delegate);
+    }
+
     private boolean baby() {
         LivingEntity handle = getHandle();
         if (handle instanceof Zombie zombie) {
