@@ -325,7 +325,7 @@ Missing:
 
 ## Pending: Material enum extension (stage 2)
 
-- [ ] ADR-029 (proposed, 2026-12-20): stage 2 of modded content is mandatory, not opt-in; load-time rewrite of `Material` in the plugin layer, `MaterialTags` isolated from modded constants, persisted name table. Not implemented; awaiting user and architect sign-off.
+- [ ] ADR-029 (proposed, 2026-12-20): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed. Brought forward by the owner on 2026-12-25 for WorldEdit; five tracks in Amendment A. Not implemented; awaiting sign-off of the amendment.
 
 ## Known differences and open items (recorded 2026-12-23)
 

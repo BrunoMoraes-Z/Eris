@@ -482,7 +482,7 @@ Total to "F5 list works excluding ProtocolLib and NMS adapters" (M0-M5): about 2
 
 | # | Question | Decision | Record |
 |---|---|---|---|
-| 1 | Material enum vs modded content | Key-based parallel API first (`NamespacedKey`/`ItemType`); enum extension at plugin-layer load, mandatory, ADR-029 (proposed) | ADR-015, ADR-029 |
+| 1 | Material enum vs modded content | Key-based parallel API first (`NamespacedKey`/`ItemType`); enum extension, mandatory, brought forward on 2026-12-25, ADR-029 Amendment A (proposed) | ADR-015, ADR-029 |
 | 2 | World naming | `world`, `world_nether`, `world_the_end`; modded `namespace_path` | ADR-015 |
 | 3 | Fake players and machines | Plugins decide through an `ActorPolicy` API; safe default `SKIP`; zero cost without subscribers | ADR-016 |
 | 4 | Licence and clean-room line | Delegated; tiered policy decided | ADR-011 (lawyer items below) |

@@ -83,7 +83,7 @@ Names follow ADR-029 section 2: upper-case namespace and path, other characters 
 ### 4. `Material` and the other enums
 
 - **`Material` stays with ADR-029**: until then a modded block or item is `STRUCTURE_VOID` and `Registry.BLOCK`, `Registry.ITEM` and the key API carry the real key. Its names use the same rule, so all three enums look alike.
-- ADR-029 should use this build-time mechanism instead of its run-time transformer. Its size worry disappears, since constants are built in a loop, and so do the dry run and the hash check. Its name table and tag isolation stay. That is an amendment to make when its work starts, not part of this ADR.
+- **Done in ADR-029 Amendment A (2026-12-25).** ADR-029 should use this build-time mechanism instead of its run-time transformer. Its size worry disappears, since constants are built in a loop, and so do the dry run and the hash check. Its name table and tag isolation stay. That is an amendment to make when its work starts, not part of this ADR.
 - `BlockType` and `ItemType` are interfaces with a registry and already hold mod entries.
 - Arclight and Youer also extend `Statistic`, `PotionType`, `Particle`, `Sound`, `Attribute`, `Art`, `Fluid`, `SpawnCategory`, `Pose` and `World.Environment`. Eris adds one only when a real plugin fails on it.
 
