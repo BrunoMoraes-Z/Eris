@@ -29,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.At;
  *
  * <ul>
  *   <li>{@code canPlayerLogin} (wrapped call): expired bans are removed first, because the game
- *       fails the first login after a ban ends (ADR-052). The verdict then goes through {@code
+ *       fails the first login after a ban ends (ADR-054). The verdict then goes through {@code
  *       LoginFlow#login}, which creates the {@code ServerPlayer}, fires the hook and returns the
  *       final refusal (the game then disconnects with it, exactly as for a ban);
  *   <li>{@code getPlayerForLogin} (wrapped call): reuses that player, so the object plugins saw is

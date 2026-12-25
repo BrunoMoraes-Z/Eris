@@ -51,7 +51,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
  */
 final class McOfflinePlayers implements OfflinePlayerDirectory {
 
-    /** An older data file proves nothing about who holds a name now (ADR-052). */
+    /** An older data file proves nothing about who holds a name now (ADR-054). */
     private static final Duration OWNER_PROOF = Duration.ofDays(30);
 
     private final MinecraftServer server;
@@ -218,7 +218,7 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
     }
 
     /**
-     * The player who holds {@code name} now, with the server's proof for it (ADR-052 section 2):
+     * The player who holds {@code name} now, with the server's proof for it (ADR-054 section 2):
      * the online player; else the only UUID recorded under the name, if its cached profile still
      * has it and it played recently; else, without Mojang identities, the offline UUID of the name.
      * Empty when in doubt, because the caller bans by the answer.

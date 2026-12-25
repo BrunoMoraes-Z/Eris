@@ -1098,7 +1098,7 @@ public class ErisServer extends UnsupportedServer {
         return isPrimaryThread();
     }
 
-    /** {@code NAME} and {@code PROFILE} are one list, keyed by UUID (ADR-052). */
+    /** {@code NAME} and {@code PROFILE} are one list, keyed by UUID (ADR-054). */
     @Override
     @SuppressWarnings("rawtypes")
     public org.bukkit.BanList getBanList(io.papermc.paper.ban.BanListType type) {
@@ -1326,7 +1326,7 @@ public class ErisServer extends UnsupportedServer {
     }
 
     /**
-     * The UUID the game can prove holds the name (ADR-052 section 2). Main thread only: anything
+     * The UUID the game can prove holds the name (ADR-054 section 2). Main thread only: anything
      * else found by name, here or in the cache, may be a former holder and is never banned by.
      */
     private Optional<UUID> currentOwner(String name) {

@@ -24,7 +24,7 @@ import org.bukkit.Bukkit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The server stops while a ban waits for Mojang, and calls during the stop (ADR-052). */
+/** The server stops while a ban waits for Mojang, and calls during the stop (ADR-054). */
 @SuppressWarnings({"deprecation", "unchecked"})
 class BanStopTest {
 

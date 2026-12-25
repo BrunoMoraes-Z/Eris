@@ -59,7 +59,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * Bans written by plugins (ADR-052, platform side). Every test runs in one tick and in its own
+ * Bans written by plugins (ADR-054, platform side). Every test runs in one tick and in its own
  * batch, and removes what it added: the ban lists are server-wide.
  */
 @GameTestHolder(ErisPlatform.MOD_ID)

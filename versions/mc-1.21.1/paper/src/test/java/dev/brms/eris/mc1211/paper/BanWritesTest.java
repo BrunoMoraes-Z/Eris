@@ -40,7 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 
-/** Bans written by plugins (ADR-052): both lists, names that wait for Mojang, and threads. */
+/** Bans written by plugins (ADR-054): both lists, names that wait for Mojang, and threads. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @SuppressWarnings({"deprecation", "unchecked", "rawtypes", "removal"})
 class BanWritesTest {

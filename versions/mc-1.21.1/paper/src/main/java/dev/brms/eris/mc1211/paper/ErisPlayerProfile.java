@@ -256,7 +256,7 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
 
     /**
      * The current holder of the name first. The cache's match alone may be a former holder, so a
-     * profile completed from it is marked: a ban of it goes by the name (ADR-052).
+     * profile completed from it is marked: a ban of it goes by the name (ADR-054).
      */
     private void completeByName(String asked) {
         var profiles = server.bridge().profiles();

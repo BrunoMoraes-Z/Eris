@@ -245,7 +245,7 @@ public class ErisPlayer extends UnsupportedPlayer {
         return offline.isBanned();
     }
 
-    // --- Bans (ADR-052). Off the main thread the ban is written first and the kick then throws
+    // --- Bans (ADR-054). Off the main thread the ban is written first and the kick then throws
     // Paper's "Asynchronous player kick!".
 
     @Override

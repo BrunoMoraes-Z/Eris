@@ -36,7 +36,7 @@ import org.spongepowered.asm.mixin.injection.At;
  *       override the verdict; the second one stays and carries the verdict to the event. The game's
  *       next step, disconnecting an online session of the same profile, is skipped for a connection
  *       the game would have refused (vanilla's order: verdict first). Before the check, expired
- *       bans are removed: the game fails the first login after a ban ends (ADR-052).
+ *       bans are removed: the game fails the first login after a ban ends (ADR-054).
  * </ul>
  *
  * With no plugins {@link PlatformHooks#LOGIN} is off and both handlers call the original.

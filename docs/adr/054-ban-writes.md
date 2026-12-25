@@ -1,4 +1,4 @@
-# ADR-052: Bans written by plugins
+# ADR-054: Bans written by plugins
 
 - Status: Accepted; the contract, the platform track (P1) and the binding track (B1) are implemented. The system track (S1, the differential script against Paper) is not built
 - Date: 2026-12-25

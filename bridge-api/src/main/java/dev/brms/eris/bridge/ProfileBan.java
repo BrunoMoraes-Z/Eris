@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * A ban of a player profile (ADR-052). The UUID is the identity: the game keys its list by it and
+ * A ban of a player profile (ADR-054). The UUID is the identity: the game keys its list by it and
  * checks it at login. The name is only what the list shows.
  *
  * @param uuid the banned player

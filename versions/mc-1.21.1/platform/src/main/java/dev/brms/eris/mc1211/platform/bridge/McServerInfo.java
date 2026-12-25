@@ -207,7 +207,7 @@ final class McServerInfo implements ServerInfoBridge {
         return result;
     }
 
-    // The game's add and remove save the file and log an IOException themselves (ADR-052).
+    // The game's add and remove save the file and log an IOException themselves (ADR-054).
 
     @Override
     public void banProfile(ProfileBan ban) {

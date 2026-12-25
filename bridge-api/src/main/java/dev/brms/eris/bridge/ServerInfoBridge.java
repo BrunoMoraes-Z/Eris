@@ -55,7 +55,7 @@ public interface ServerInfoBridge {
 
     /**
      * The profile bans of the game's own list ({@code banned-players.json}) with the banned UUIDs,
-     * without the expired ones (ADR-052).
+     * without the expired ones (ADR-054).
      */
     @MainThread
     List<ProfileBan> profileBans();

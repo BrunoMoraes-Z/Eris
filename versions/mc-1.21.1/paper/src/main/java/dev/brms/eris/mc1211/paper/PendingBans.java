@@ -22,7 +22,7 @@ import java.util.logging.Logger;
 import org.bukkit.entity.Player;
 
 /**
- * The bans of unknown names that wait for Mojang's answer (ADR-052 section 3), by lower-case name.
+ * The bans of unknown names that wait for Mojang's answer (ADR-054 section 3), by lower-case name.
  * Server thread only; the lookup itself runs elsewhere and its answer comes back through the main
  * queue. Every outcome is logged, because the plugin got {@code null} and will not learn more.
  */

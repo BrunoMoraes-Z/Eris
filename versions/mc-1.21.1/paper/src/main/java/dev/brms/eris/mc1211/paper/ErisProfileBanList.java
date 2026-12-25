@@ -24,7 +24,7 @@ import org.bukkit.ban.ProfileBanList;
 
 /**
  * Paper's {@code CraftProfileBanList} (build 133) over {@code ServerInfoBridge}, for {@code NAME}
- * and {@code PROFILE} (ADR-052). The game keys its list by UUID; a call that takes a name finds the
+ * and {@code PROFILE} (ADR-054). The game keys its list by UUID; a call that takes a name finds the
  * UUID with {@code ProfileBridge#currentOwner}, which never touches the network, and an unknown
  * name on a server with Mojang identities waits in {@link PendingBans}. Every operation runs as one
  * unit on the server thread; off it the caller waits for the next tick.

@@ -74,7 +74,7 @@ final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
         return view.isBanned();
     }
 
-    // Paper's CraftOfflinePlayer: a ban never kicks. Null when it waits for Mojang (ADR-052).
+    // Paper's CraftOfflinePlayer: a ban never kicks. Null when it waits for Mojang (ADR-054).
     @Override
     public BanEntry ban(String reason, Date expires, String source) {
         ErisProfileBanList list = new ErisProfileBanList(view.server());
@@ -93,7 +93,7 @@ final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
         return ban(reason, duration == null ? null : Instant.now().plus(duration), source);
     }
 
-    /** The API default bans by name; this bans this player's own profile (ADR-052). */
+    /** The API default bans by name; this bans this player's own profile (ADR-054). */
     @Override
     public BanEntry banPlayer(String reason, Date expires, String source, boolean kickIfOnline) {
         BanEntry entry = ban(reason, expires, source);

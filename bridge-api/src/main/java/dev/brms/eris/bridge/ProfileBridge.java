@@ -30,7 +30,7 @@ public interface ProfileBridge {
 
     /**
      * The player who holds {@code name} now, as far as the server can tell without the network
-     * (ADR-052). Unlike {@link #cached(String)}, which returns the first match, this is safe to ban
+     * (ADR-054). Unlike {@link #cached(String)}, which returns the first match, this is safe to ban
      * by: it is empty when the server has no recent proof, or when several players are recorded
      * under the name. The match ignores case.
      */
