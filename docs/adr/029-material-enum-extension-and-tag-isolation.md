@@ -3,6 +3,7 @@
 - Status: proposed
 - Date: 2026-12-20
 - Relates to: ADR-015 (decision 2 is replaced by this ADR), ADR-007 (plugin class loading), ADR-020 (items, `MaterialMapping`), ADR-022 (blocks), ADR-024 (ASM in the plugin layer), ADR-011 (reuse policy), roadmap 4.3, M2, M3, guard-rail G6
+- See also: ADR-057 extends `EntityType` and `Biome` with a simpler build-time mechanism and proposes it for decision 1 of this ADR. Decide that before implementing.
 - Numbering: 029 because 028 is the highest on `origin/main` and ADR-017 (the Spigot remapper) already exists on `origin/main`. ADR-015 is amended, not rewritten, so its history stays readable; this ADR owns the whole stage-2 design because it is large enough to need its own alternatives and acceptance sections.
 
 User decisions of 2026-12-20 applied in this revision: name table at server scope (decision 2); `Registry.MATERIAL` includes modded constants (decision 4, supersedes ADR-020 decision 3); modded constants inside `MaterialTags`/`MaterialSetTag` by real data tag only (decision 3); transformer failure falls back to stage 1 with a SEVERE log (decision 1); boot-time budget fixed from an ATM10 measurement (acceptance 6).
