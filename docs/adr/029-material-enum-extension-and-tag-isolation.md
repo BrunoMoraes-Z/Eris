@@ -1,6 +1,6 @@
 # ADR-029: Material enum extension (stage 2, mandatory) and tag isolation
 
-- Status: proposed
+- Status: accepted with Amendment A; track 1 (saved data) implemented
 - Date: 2026-12-20
 - Relates to: ADR-015 (decision 2 is replaced by this ADR), ADR-007 (plugin class loading), ADR-020 (items, `MaterialMapping`), ADR-022 (blocks), ADR-024 (ASM in the plugin layer), ADR-011 (reuse policy), roadmap 4.3, M2, M3, guard-rail G6
 - **Read Amendment A first.** It replaces the run-time mechanism of decision 1 with the build-time one of ADR-057, adds the saved-data rules and has the current tracks.
@@ -181,7 +181,7 @@ ADR-015 and ADR-020 are accepted and amended here (ADR-015 decision 2, ADR-020 d
 
 ## Amendment A: classes changed at build time, saved data, and WorldEdit (2026-12-25)
 
-- Status: proposed. The owner decided on 2026-12-25 to bring this ADR forward so that WorldEdit handles mod blocks.
+- Status: accepted by the owner; track 1 implemented. The owner decided on 2026-12-25 to bring this ADR forward so that WorldEdit handles mod blocks.
 - Relates to: ADR-057 (same mechanism for `EntityType` and `Biome`), ADR-059 (WorldEdit adapter; this is its track E), ADR-026 (replaced classes), ADR-020 (items).
 - **Replaces** decision 1 (run-time transformer, dry run, hash check, `LayerClassTransformer`), edit 2 of decision 3 (the deferred lock) and the part of decision 8 about them, with their tests. **Keeps** the names, the name table, the tag rule and `Registry.MATERIAL`.
 
@@ -236,6 +236,11 @@ Today a mod's item is saved as `type: STRUCTURE_VOID` with the real key in its m
 3. **Every item without a vanilla key is saved with its meta**, even an empty one. Today that depends on the placeholder type.
 
 `MaterialMapping` derives keys from names today; it must use `Material#getKey()`.
+
+**Found while implementing rule 1 (track 1).** Two more places decided what is saved:
+
+- `ItemStack.deserialize` and `new ItemStack` give Bukkit's own stack class, whose `serialize` leaves out the meta when `ItemFactory#equals(meta, null)` is true **[bytecode]**. A mod item without components lost its key the second time it was saved. The factory now answers false for the meta of an item without a vanilla key.
+- A stack handed out by the binding was saved under its own class name (`==: dev.brms.eris.mc1211.paper.ErisObjects$1`, or `CraftItemStack` with the facade). Nothing registered those names, so the file did not load at all, for vanilla items too. Both classes are now saved as `org.bukkit.inventory.ItemStack`, as Paper does, and the old names are registered so that existing files load.
 
 Limits:
 

@@ -59,10 +59,19 @@ final class ErisItemFactory extends UnsupportedItemFactory {
         }
         boolean empty1 = meta1 == null || ((ErisItemMeta) meta1).isEmptyMeta();
         boolean empty2 = meta2 == null || ((ErisItemMeta) meta2).isEmptyMeta();
+        // ItemStack#serialize leaves out a meta that equals null, and the meta of a mod item is
+        // what names it (ADR-029 Amendment A, rule A4).
+        if (meta1 == null && namesModItem(meta2) || meta2 == null && namesModItem(meta1)) {
+            return false;
+        }
         if (empty1 || empty2) {
             return empty1 && empty2;
         }
         return meta1.equals(meta2);
+    }
+
+    private static boolean namesModItem(ItemMeta meta) {
+        return meta != null && !MaterialMapping.isVanilla(((ErisItemMeta) meta).data().typeKey());
     }
 
     @Override
@@ -89,7 +98,7 @@ final class ErisItemFactory extends UnsupportedItemFactory {
         }
         String key = server.items().keyOf(material);
         String own = erisMeta.stored().typeKey();
-        if (material == ErisItems.PLACEHOLDER && MaterialMapping.materialOf(own) == null) {
+        if (material == ErisItems.PLACEHOLDER && !MaterialMapping.isVanilla(own)) {
             key = own; // as setType: the placeholder of a modded item is that item
         }
         return metaFor(erisMeta, key);

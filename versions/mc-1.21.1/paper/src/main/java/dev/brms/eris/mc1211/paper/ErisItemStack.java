@@ -16,6 +16,8 @@ import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.HoverEvent;
 import org.bukkit.Material;
+import org.bukkit.configuration.serialization.ConfigurationSerialization;
+import org.bukkit.configuration.serialization.DelegateDeserialization;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -179,6 +181,46 @@ public class ErisItemStack extends ItemStack {
         super();
         this.server = server;
         this.cell = new Live(stack);
+    }
+
+    /** A stack of its own over {@code snapshot}. */
+    static ErisItemStack detached(ErisServer server, ItemSnapshot snapshot) {
+        return new Plain(server, snapshot);
+    }
+
+    /** A view of a game stack object (ADR-049). */
+    static ErisItemStack mirror(ErisServer server, LiveStack stack) {
+        return new Plain(server, stack);
+    }
+
+    /**
+     * The stack class without the CraftBukkit facade. Saved under {@code ItemStack}'s name, as
+     * Paper's {@code CraftItemStack}: a subclass is otherwise saved under its own class name, which
+     * nothing registers, and cannot be loaded.
+     */
+    @DelegateDeserialization(ItemStack.class)
+    private static final class Plain extends ErisItemStack {
+        private Plain(ErisServer server, ItemSnapshot snapshot) {
+            super(server, snapshot);
+        }
+
+        private Plain(ErisServer server, LiveStack stack) {
+            super(server, stack);
+        }
+    }
+
+    /**
+     * Class names that earlier builds wrote under {@code ==:}. Registered so that the files they
+     * left still load. The literals must not follow a rename of these classes.
+     */
+    static void registerSavedNames() {
+        for (String name :
+                List.of(
+                        "dev.brms.eris.mc1211.paper.ErisObjects$1",
+                        "dev.brms.eris.mc1211.paper.ErisObjects$2",
+                        "org.bukkit.craftbukkit.inventory.CraftItemStack")) {
+            ConfigurationSerialization.registerClass(ItemStack.class, name);
+        }
     }
 
     private ErisItems items() {
@@ -379,7 +421,7 @@ public class ErisItemStack extends ItemStack {
         // reports the same Material and must not turn into another modded item.
         if (key.equals(items().keyOf(ErisItems.PLACEHOLDER))
                 && !ItemSnapshot.EMPTY_KEY.equals(data.typeKey())
-                && MaterialMapping.materialOf(data.typeKey()) == null) {
+                && !MaterialMapping.isVanilla(data.typeKey())) {
             key = data.typeKey(); // a serialised modded item comes back through its meta
         }
         snapshot(new ItemSnapshot(key, now.count(), data.set(), data.removed(), now.origin()));
@@ -560,8 +602,11 @@ public class ErisItemStack extends ItemStack {
             result.put("amount", getAmount());
         }
         ItemMeta meta = getItemMeta();
+        // The meta of a mod item is what names it, so it is saved even when it is empty.
         if (meta instanceof ErisItemMeta erisMeta
-                && (!erisMeta.isEmptyMeta() || getType() == ErisItems.PLACEHOLDER)) {
+                && (!erisMeta.isEmptyMeta()
+                        || getType() == ErisItems.PLACEHOLDER
+                        || !MaterialMapping.isVanilla(erisMeta.data().typeKey()))) {
             result.put("meta", meta);
         }
         return result;

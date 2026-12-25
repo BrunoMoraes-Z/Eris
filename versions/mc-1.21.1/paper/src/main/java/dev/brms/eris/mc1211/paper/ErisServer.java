@@ -117,6 +117,7 @@ public class ErisServer extends UnsupportedServer {
         // ItemMeta is stored in YAML under the alias "ItemMeta" (ADR-020).
         org.bukkit.configuration.serialization.ConfigurationSerialization.registerClass(
                 ErisItemMeta.class);
+        ErisItemStack.registerSavedNames();
     }
 
     @SuppressWarnings("removal")

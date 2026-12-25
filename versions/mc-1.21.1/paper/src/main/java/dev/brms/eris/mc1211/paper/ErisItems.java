@@ -100,7 +100,10 @@ public final class ErisItems {
         ItemMeta meta = stack.getItemMeta();
         if (meta instanceof ErisItemMeta erisMeta) {
             ItemSnapshot data = erisMeta.data();
-            String key = type == PLACEHOLDER ? data.typeKey() : base.typeKey();
+            String key =
+                    type == PLACEHOLDER && !MaterialMapping.isVanilla(data.typeKey())
+                            ? data.typeKey()
+                            : base.typeKey();
             return new ItemSnapshot(
                     key, stack.getAmount(), data.set(), data.removed(), data.origin());
         }

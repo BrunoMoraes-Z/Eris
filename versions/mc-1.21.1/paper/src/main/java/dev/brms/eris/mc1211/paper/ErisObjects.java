@@ -684,7 +684,7 @@ final class ErisObjects {
     /** A detached stack over a snapshot. */
     ErisItemStack itemStack(dev.brms.eris.bridge.ItemSnapshot snapshot) {
         return facade == null
-                ? new ErisItemStack(server, snapshot) {}
+                ? ErisItemStack.detached(server, snapshot)
                 : facade.newItemStack(server, snapshot);
     }
 
@@ -716,7 +716,7 @@ final class ErisObjects {
     /** A view of a game stack object (ADR-049). */
     ErisItemStack mirror(dev.brms.eris.bridge.LiveStack stack) {
         return facade == null
-                ? new ErisItemStack(server, stack) {}
+                ? ErisItemStack.mirror(server, stack)
                 : facade.newItemStackMirror(server, stack);
     }
 
