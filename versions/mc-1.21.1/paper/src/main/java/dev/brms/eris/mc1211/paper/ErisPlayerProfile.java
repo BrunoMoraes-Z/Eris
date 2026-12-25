@@ -30,6 +30,23 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
     private volatile String name;
     private final Map<String, ProfileProperty> properties = new LinkedHashMap<>();
 
+    // Set by an OfflinePlayer found by an unproven name; see unprovenName().
+    private volatile String askedName;
+    private volatile UUID askedUuid;
+
+    void unproven(String name) {
+        this.askedUuid = uuid;
+        this.askedName = name;
+    }
+
+    /**
+     * The name a ban or pardon of this profile must go by, or null. Null too once a plugin has set
+     * another UUID.
+     */
+    String unprovenName() {
+        return askedName != null && java.util.Objects.equals(askedUuid, uuid) ? askedName : null;
+    }
+
     ErisPlayerProfile(ErisServer server, UUID uuid, String name) {
         this.server = server;
         this.uuid = uuid;
@@ -286,6 +303,8 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
     public synchronized ErisPlayerProfile clone() {
         ErisPlayerProfile copy = new ErisPlayerProfile(server, uuid, name);
         copy.properties.putAll(properties);
+        copy.askedName = askedName;
+        copy.askedUuid = askedUuid;
         return copy;
     }
 

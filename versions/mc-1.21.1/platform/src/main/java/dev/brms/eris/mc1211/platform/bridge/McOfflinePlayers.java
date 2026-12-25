@@ -6,6 +6,8 @@ import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.OfflinePlayerBridge;
 import dev.brms.eris.bridge.OfflinePlayerDirectory;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.meta.config.ErisConfigDefaults;
+import dev.brms.eris.meta.config.ErisConfigFile;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -24,6 +26,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -54,10 +57,16 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
     private final McPermissions permissions;
     private final Supplier<ErisGameBridge> bridge;
     private final Function<UUID, Optional<GameProfile>> profileCache;
+    private final BooleanSupplier mojangProxy;
 
     McOfflinePlayers(
             MinecraftServer server, McPermissions permissions, Supplier<ErisGameBridge> bridge) {
-        this(server, permissions, bridge, uuid -> cacheEntry(server, uuid));
+        this(
+                server,
+                permissions,
+                bridge,
+                uuid -> cacheEntry(server, uuid),
+                () -> mojangProxy(server.getServerDirectory().resolve(ErisConfigFile.FILE_NAME)));
     }
 
     /** The GameTest server has no profile cache, so the tests bring their own. */
@@ -65,8 +74,10 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
             MinecraftServer server,
             McPermissions permissions,
             Supplier<ErisGameBridge> bridge,
-            Function<UUID, Optional<GameProfile>> profileCache) {
+            Function<UUID, Optional<GameProfile>> profileCache,
+            BooleanSupplier mojangProxy) {
         this.profileCache = profileCache;
+        this.mojangProxy = mojangProxy;
         this.server = server;
         this.permissions = permissions;
         this.bridge = bridge;
@@ -191,7 +202,7 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
     /**
      * The player who holds {@code name} now, with the server's proof for it (ADR-052 section 2):
      * the online player; else the only UUID recorded under the name, if its cached profile still
-     * has it and it played recently; else, without authentication, the offline UUID of the name.
+     * has it and it played recently; else, without Mojang identities, the offline UUID of the name.
      * Empty when in doubt, because the caller bans by the answer.
      */
     Optional<GameProfile> currentOwner(String name) {
@@ -240,7 +251,35 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
                 }
             }
         });
+        // Behind a proxy with Mojang identities an offline UUID is a leftover, not the player.
+        // The file is read only when the answer depends on it.
+        if (offline.isEmpty() || mojangProxy.getAsBoolean()) {
+            return Optional.empty();
+        }
         return only(offline, name);
+    }
+
+    /**
+     * Whether {@code eris.toml} declares a proxy that forwards Mojang identities (Paper's {@code
+     * isProxyOnlineMode}). An unreadable file counts as yes: the caller must not guess an owner.
+     */
+    static boolean mojangProxy(Path file) {
+        ErisConfigFile config;
+        try {
+            config = ErisConfigFile.read(file);
+        } catch (IOException | RuntimeException unreadable) {
+            return true;
+        }
+        return config.getBoolean(
+                        ErisConfigDefaults.PROXY, "bungeecord", ErisConfigDefaults.PROXY_BUNGEECORD)
+                || config.getBoolean(
+                                ErisConfigDefaults.PROXY_VELOCITY,
+                                "enabled",
+                                ErisConfigDefaults.PROXY_VELOCITY_ENABLED)
+                        && config.getBoolean(
+                                ErisConfigDefaults.PROXY_VELOCITY,
+                                "online-mode",
+                                ErisConfigDefaults.PROXY_VELOCITY_ONLINE_MODE);
     }
 
     private static void record(Map<UUID, Set<String>> recorded, GameProfile profile, String name) {

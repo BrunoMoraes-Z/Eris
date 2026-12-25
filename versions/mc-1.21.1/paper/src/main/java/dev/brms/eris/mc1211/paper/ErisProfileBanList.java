@@ -89,7 +89,8 @@ final class ErisProfileBanList implements ProfileBanList {
         Preconditions.checkArgument(target != null, "PlayerProfile cannot be null");
         Preconditions.checkArgument(
                 target.getId() != null, "The PlayerProfile UUID cannot be null");
-        return addProfile(target.getId(), target.getName(), reason, expires, source);
+        return addProfile(
+                target.getId(), target.getName(), unprovenName(target), reason, expires, source);
     }
 
     @Override
@@ -98,7 +99,13 @@ final class ErisProfileBanList implements ProfileBanList {
         Preconditions.checkArgument(target != null, "PlayerProfile cannot be null");
         Preconditions.checkArgument(
                 target.getUniqueId() != null, "The PlayerProfile UUID cannot be null");
-        return addProfile(target.getUniqueId(), target.getName(), reason, expires, source);
+        return addProfile(
+                target.getUniqueId(),
+                target.getName(),
+                unprovenName(target),
+                reason,
+                expires,
+                source);
     }
 
     @Override
@@ -134,11 +141,29 @@ final class ErisProfileBanList implements ProfileBanList {
     /** A profile with a UUID; null when the ban waits for Mojang. */
     BanEntry<PlayerProfile> addProfile(
             UUID uuid, String name, String reason, Date expires, String source) {
+        return addProfile(uuid, name, null, reason, expires, source);
+    }
+
+    private BanEntry<PlayerProfile> addProfile(
+            UUID uuid,
+            String name,
+            String unprovenName,
+            String reason,
+            Date expires,
+            String source) {
         Instant end = instant(expires);
-        return write(() ->
-                standsForName(uuid, name)
-                        ? banName(name, reason, source, end)
-                        : ban(uuid, name, reason, source, Instant.now(), end));
+        return write(() -> {
+            if (unprovenName != null) {
+                return banName(unprovenName, reason, source, end);
+            }
+            return standsForName(uuid, name)
+                    ? banName(name, reason, source, end)
+                    : ban(uuid, name, reason, source, Instant.now(), end);
+        });
+    }
+
+    private static String unprovenName(Object profile) {
+        return profile instanceof ErisPlayerProfile ours ? ours.unprovenName() : null;
     }
 
     /** A connected (or once connected) player: the object is the identity, never its name. */
@@ -175,13 +200,13 @@ final class ErisProfileBanList implements ProfileBanList {
     @Override
     public void pardon(PlayerProfile target) {
         Preconditions.checkArgument(target != null, "Target cannot be null");
-        pardonOfProfile(target.getId(), target.getName());
+        pardonOfProfile(target.getId(), target.getName(), unprovenName(target));
     }
 
     @Override
     public void pardon(org.bukkit.profile.PlayerProfile target) {
         Preconditions.checkArgument(target != null, "Target cannot be null");
-        pardonOfProfile(target.getUniqueId(), target.getName());
+        pardonOfProfile(target.getUniqueId(), target.getName(), unprovenName(target));
     }
 
     private BanEntry<PlayerProfile> entryOfProfile(UUID uuid, String name) {
@@ -198,12 +223,14 @@ final class ErisProfileBanList implements ProfileBanList {
         return read(() -> standsForName(uuid, name) ? entryByName(name) != null : banned(uuid));
     }
 
-    private void pardonOfProfile(UUID uuid, String name) {
+    private void pardonOfProfile(UUID uuid, String name, String unprovenName) {
         if (uuid == null) {
             return;
         }
         write(() -> {
-            if (standsForName(uuid, name)) {
+            if (unprovenName != null) {
+                pardonName(unprovenName);
+            } else if (standsForName(uuid, name)) {
                 pardonName(name);
             } else {
                 pardonUuid(uuid);

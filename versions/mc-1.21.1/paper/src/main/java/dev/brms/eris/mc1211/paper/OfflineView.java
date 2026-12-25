@@ -76,12 +76,16 @@ final class OfflineView {
         return known.played;
     }
 
+    /**
+     * Off the main thread it waits for the tick, as the ban list does: a cached answer would
+     * outlive an expiry or a pardon. While the server stops no tick follows and the cache answers.
+     */
     boolean isBanned() {
         PlayerCache.Known known = cached();
-        if (server.isPrimaryThread()) {
-            known.banned = live().isBanned();
+        if (!server.isPrimaryThread() && server.isStopping()) {
+            return known.banned;
         }
-        return known.banned;
+        return server.readOnMainThread("ban list read", () -> known.banned = live().isBanned());
     }
 
     boolean isWhitelisted() {

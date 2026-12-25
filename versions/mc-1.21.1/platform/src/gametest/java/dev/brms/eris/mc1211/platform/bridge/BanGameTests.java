@@ -455,7 +455,16 @@ public final class BanGameTests {
                         server,
                         PermissionService.of(server, new Silent()),
                         BanGameTests::bridge,
-                        uuid -> Optional.ofNullable(cache.get(uuid)));
+                        uuid -> Optional.ofNullable(cache.get(uuid)),
+                        () -> false);
+        McOfflinePlayers proxied =
+                new McOfflinePlayers(
+                        server,
+                        PermissionService.of(server, new Silent()),
+                        BanGameTests::bridge,
+                        uuid -> Optional.ofNullable(cache.get(uuid)),
+                        () -> true);
+        Path toml = Files.createTempFile("eris-proxy", ".toml");
         List<Path> files = new ArrayList<>();
         List<GameProfile> bans = new ArrayList<>();
         ServerPlayer online = join(helper, "BanOwnerOn");
@@ -517,8 +526,40 @@ public final class BanGameTests {
                     directory.currentOwner("BANOFFLINE").isEmpty(),
                     "two spellings and neither is exact");
             require(helper, directory.currentOwner("BanNobody").isEmpty(), "an unknown name");
+
+            // Behind a proxy with Mojang identities a leftover offline UUID proves nothing.
+            UUID leftover = UUIDUtil.createOfflinePlayerUUID("BanLeftover");
+            GameProfile gone = new GameProfile(leftover, "BanLeftover");
+            list.getBans().add(new UserBanListEntry(gone));
+            bans.add(gone);
+            require(
+                    helper,
+                    owner(directory, "BanLeftover", leftover, "BanLeftover"),
+                    "a leftover offline UUID without a proxy");
+            require(
+                    helper,
+                    proxied.currentOwner("BanLeftover").isEmpty(),
+                    "a leftover offline UUID behind a proxy");
+            // Offline-mode BungeeCord forwards offline UUIDs: the recent player is still proof.
+            UUID bungee = UUIDUtil.createOfflinePlayerUUID("BanBungee");
+            cache.put(bungee, new GameProfile(bungee, "BanBungee"));
+            files.add(dataFile(dir, bungee, Duration.ZERO));
+            require(
+                    helper,
+                    owner(proxied, "banbungee", bungee, "BanBungee"),
+                    "a recent offline UUID behind a proxy");
+
+            require(helper, !McOfflinePlayers.mojangProxy(toml), "no proxy flag");
+            Files.writeString(toml, "[proxy]\nbungeecord = true\n");
+            require(helper, McOfflinePlayers.mojangProxy(toml), "bungeecord");
+            Files.writeString(toml, "[proxy.velocity]\nenabled = true\n");
+            require(helper, McOfflinePlayers.mojangProxy(toml), "velocity");
+            Files.writeString(toml, "[proxy.velocity]\nenabled = true\nonline-mode = false\n");
+            require(helper, !McOfflinePlayers.mojangProxy(toml), "velocity in offline mode");
         } finally {
             directory.close();
+            proxied.close();
+            Files.deleteIfExists(toml);
             bans.forEach(list.getBans()::remove);
             for (Path file : files) {
                 Files.deleteIfExists(file);

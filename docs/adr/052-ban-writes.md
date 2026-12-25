@@ -63,7 +63,7 @@ A single ban is read from `profileBans()`; the common question at join, `isBanne
 
 1. The online player with that name.
 2. Otherwise it collects every UUID recorded under the name: the three lists, and the player data files whose cached profile has the name. If there is exactly one, its **cached profile** has the name and its data file was written in the last 30 days, that is the owner. The limit matches the month after which Paper asks Mojang again.
-3. On a server without authentication, a UUID that is the offline UUID of its recorded name never changes hands, so its age does not matter. If several differ only in case, the exact spelling wins.
+3. On a server without authentication and without a proxy that forwards Mojang identities, a UUID that is the offline UUID of its recorded name never changes hands, so its age does not matter. If several differ only in case, the exact spelling wins.
 4. Otherwise empty.
 
 The binding uses it for every call that takes a name:
@@ -130,11 +130,19 @@ The two existing wraps of `canPlayerLogin` (login and configuration phase) first
 - `banPlayerFull` is overridden: the address is read before the first kick, after which the player has none and the API default would lose the IP ban.
 - A waiting ban kicks through `Player#kickPlayer`, so a plugin that cancels `PlayerKickEvent` keeps the player online until the next login.
 
+- `getOfflinePlayer(name)`, `getOfflinePlayerIfCached` and `getPlayerUniqueId` ask `currentOwner` first. What only the directory or the cache knows may be a former holder: the UUID is kept for reads, but `ban`, `banPlayer`, and a ban or pardon of its `getPlayerProfile()` go by the name, as in section 2. Off the main thread every such result is unproven.
+- `OfflinePlayer#isBanned` off the main thread uses the hop too; while the server stops it answers from the cache.
+
 ## Consequences
 
 - No new hook, Mixin or idle cost. The calls cost something only when a plugin makes them.
 - One list for everything, so the commands, the file and the login check always agree with the plugins.
-- **Known gaps.** A player banned under an old name cannot be pardoned by the new name; the WARN says so and the old name or the UUID works. A temporary ban that is still in the file after the plugins were removed breaks one login, which is the game's own fault. `/ban` and `/pardon` still ask Mojang on the main thread, as in the game.
+- **Known gaps.**
+  - A `/pardon` while a lookup is pending does not reach the waiting ban: after `/ban` and `/pardon`, or a lone `/pardon` (which only says that the player is not banned), the answer still bans. The binding does not see vanilla commands, and seeing them needs a new bridge hook. `/pardon` again after the INFO line that reports the ban. A plugin's pardon does cancel it.
+  - An IPv6 address ban is saved but never matches at login: the game cuts the address at the first colon. Vanilla and Paper do the same. A WARN says so when a plugin writes one.
+  - An offline-mode server behind BungeeCord with `bungeecord = true` counts as Mojang identity: the ban of a name nobody is proven to hold waits for Mojang and can land on a Mojang UUID that never joins, or not at all.
+  - A UUID from `getPlayerUniqueId(name)`, or a profile a plugin builds itself from an unproven UUID, is banned as that UUID.
+  - A player banned under an old name cannot be pardoned by the new name; the WARN says so and the old name or the UUID works. A temporary ban that is still in the file after the plugins were removed breaks one login, which is the game's own fault. `/ban` and `/pardon` still ask Mojang on the main thread, as in the game.
 
 ## Compared with the reference projects
 

@@ -1265,16 +1265,16 @@ public class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online;
         }
+        Optional<UUID> owner = currentOwner(name);
+        if (owner.isPresent()) {
+            return objects.offlinePlayer(owner.get(), playerCache.name(owner.get()));
+        }
         Optional<UUID> known = lookUp(name);
         if (known.isPresent()) {
-            return objects.offlinePlayer(known.get(), playerCache.name(known.get()));
+            return objects.unprovenOfflinePlayer(known.get(), playerCache.name(known.get()), name);
         }
         // Paper: a name without a profile gets the offline-mode UUID of that name.
-        UUID offline =
-                UUID.nameUUIDFromBytes(
-                        ("OfflinePlayer:" + name)
-                                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return objects.offlinePlayer(offline, name);
+        return objects.unprovenOfflinePlayer(ErisProfileBanList.offlineUuid(name), name, name);
     }
 
     @Override
@@ -1283,8 +1283,12 @@ public class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online;
         }
+        Optional<UUID> owner = currentOwner(name);
+        if (owner.isPresent()) {
+            return objects.offlinePlayer(owner.get(), playerCache.name(owner.get()));
+        }
         return lookUp(name)
-                .map(uuid -> objects.offlinePlayer(uuid, playerCache.name(uuid)))
+                .map(uuid -> objects.unprovenOfflinePlayer(uuid, playerCache.name(uuid), name))
                 .orElse(null);
     }
 
@@ -1294,7 +1298,23 @@ public class ErisServer extends UnsupportedServer {
         if (online != null) {
             return online.getUniqueId();
         }
-        return lookUp(name).orElse(null);
+        return currentOwner(name).or(() -> lookUp(name)).orElse(null);
+    }
+
+    /**
+     * The UUID the game can prove holds the name (ADR-052 section 2). Main thread only: anything
+     * else found by name, here or in the cache, may be a former holder and is never banned by.
+     */
+    private Optional<UUID> currentOwner(String name) {
+        if (!isPrimaryThread()) {
+            return Optional.empty();
+        }
+        return bridge.profiles()
+                .currentOwner(name)
+                .map(owner -> {
+                    playerCache.name(owner.uuid(), owner.name());
+                    return owner.uuid();
+                });
     }
 
     /** A UUID by name: the directory on the main thread (refreshing the cache), else the cache. */

@@ -311,6 +311,87 @@ class BanWritesTest {
         assertThat(bridge.serverInfo.profileBans).isEmpty();
     }
 
+    // ---- a name found without proof ------------------------------------------------------
+
+    @Test
+    void aFormerHolderIsReadButNeverBannedByName() {
+        UUID former = UUID.randomUUID();
+        bridge.directory.known(former, "Former");
+        OfflinePlayer found = Bukkit.getOfflinePlayer("Former");
+        assertThat(found.getUniqueId()).isEqualTo(former);
+
+        assertThat((Object) found.ban("r", (Date) null, "s")).isNull();
+        assertThat((Object) bans().addBan(found.getPlayerProfile(), "r", (Date) null, "s"))
+                .isNull();
+        assertThat((Object) found.banPlayer("r")).isNull();
+        assertThat((Object) Bukkit.getOfflinePlayerIfCached("Former").ban("r", (Date) null, "s"))
+                .isNull();
+        assertThat(isListed(former)).isFalse();
+        UUID now = UUID.randomUUID();
+        answer(0, now, "Former");
+        assertThat(isListed(now)).isTrue();
+        assertThat(isListed(former)).isFalse();
+
+        owner("Former");
+        bans().addBan(found.getPlayerProfile().getId().toString(), "old", (Date) null, "s");
+        assertThat(found.isBanned()).isTrue();
+    }
+
+    @Test
+    void theCurrentOwnerIsAskedBeforeTheDirectory() {
+        bridge.directory.known(UUID.randomUUID(), "Taken");
+        UUID holder = owner("Taken");
+        OfflinePlayer found = Bukkit.getOfflinePlayer("Taken");
+        assertThat(found.getUniqueId()).isEqualTo(holder);
+        assertThat(Bukkit.getPlayerUniqueId("Taken")).isEqualTo(holder);
+        found.ban("r", (Date) null, "s");
+        assertThat(isListed(holder)).isTrue();
+    }
+
+    @Test
+    void pardonOfAnUnprovenProfileGoesByTheName() {
+        UUID former = stored("Old", Instant.EPOCH);
+        bridge.directory.known(former, "Lent");
+        OfflinePlayer found = Bukkit.getOfflinePlayer("Lent");
+        UUID holder = stored("Lent", Instant.EPOCH);
+        bans().pardon(found.getPlayerProfile());
+        assertThat(isListed(holder)).isFalse();
+        assertThat(isListed(former)).isTrue();
+    }
+
+    @Test
+    void anOffThreadViewIsUnprovenToo() {
+        UUID former = UUID.randomUUID();
+        bridge.directory.known(former, "Cached");
+        Bukkit.getOfflinePlayer("Cached"); // learned on the main thread
+        offThread(() -> Bukkit.getOfflinePlayer("Cached").ban("r", (Date) null, "s")).join();
+        assertThat(isListed(former)).isFalse();
+        assertThat(bridge.profiles.lookups).hasSize(1);
+        bans().pardon("Cached");
+    }
+
+    @Test
+    void offThreadIsBannedSeesAPardonAndAnExpiry() {
+        UUID uuid = stored("Lifted", Instant.EPOCH);
+        OfflinePlayer view = Bukkit.getOfflinePlayer(uuid);
+        assertThat(view.isBanned()).isTrue();
+        bans().pardon(uuid.toString());
+        bridge.serverInfo.profileBans.put(
+                uuid,
+                new ProfileBan(
+                        uuid,
+                        new BanEntry(
+                                "Lifted", "r", "s", Instant.EPOCH, Optional.of(Instant.EPOCH))));
+        assertThat(offThread(view::isBanned).join()).isFalse();
+    }
+
+    @Test
+    void anIpv6BanWarns() {
+        Bukkit.banIP("::1");
+        assertThat(logged(Level.WARNING, "IPv6")).isEqualTo(1);
+        assertThat(bridge.serverInfo.ipBans).hasSize(1);
+    }
+
     // ---- section 3: waiting for Mojang ---------------------------------------------------
 
     @Test

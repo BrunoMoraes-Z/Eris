@@ -129,6 +129,14 @@ final class ErisIpBanList implements IpBanList {
     /** On the server thread; the address is not validated, as on Paper. */
     private BanEntry<InetAddress> write(dev.brms.eris.bridge.BanEntry ban) {
         server.bridge().serverInfo().banIp(ban);
+        if (ban.target().indexOf(':') >= 0) {
+            server.getLogger()
+                    .warning(
+                            "[Eris] The IPv6 ban of "
+                                    + ban.target()
+                                    + " is saved but never matches at login: the game cuts the"
+                                    + " address at the first colon, on Paper too");
+        }
         for (dev.brms.eris.bridge.BanEntry stored : server.bridge().serverInfo().bannedIps()) {
             if (stored.target().equals(ban.target())) {
                 return new Entry(stored);

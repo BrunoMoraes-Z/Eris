@@ -22,8 +22,16 @@ final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
 
     private final OfflineView view;
 
+    /** The name this was found by, when nothing proves the UUID still holds it; else null. */
+    private final String unprovenName;
+
     ErisOfflinePlayer(ErisServer server, UUID uuid, String nameHint) {
+        this(server, uuid, nameHint, null);
+    }
+
+    ErisOfflinePlayer(ErisServer server, UUID uuid, String nameHint, String unprovenName) {
         this.view = new OfflineView(server, uuid, nameHint);
+        this.unprovenName = unprovenName;
     }
 
     @Override
@@ -69,8 +77,10 @@ final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
     // Paper's CraftOfflinePlayer: a ban never kicks. Null when it waits for Mojang (ADR-052).
     @Override
     public BanEntry ban(String reason, Date expires, String source) {
-        return new ErisProfileBanList(view.server())
-                .addProfile(getUniqueId(), getName(), reason, expires, source);
+        ErisProfileBanList list = new ErisProfileBanList(view.server());
+        return unprovenName != null
+                ? list.addBan(unprovenName, reason, expires, source)
+                : list.addProfile(getUniqueId(), getName(), reason, expires, source);
     }
 
     @Override
@@ -87,8 +97,13 @@ final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
     @Override
     public BanEntry banPlayer(String reason, Date expires, String source, boolean kickIfOnline) {
         BanEntry entry = ban(reason, expires, source);
-        if (kickIfOnline && isOnline()) {
-            getPlayer().kickPlayer(reason);
+        // Kick whoever was banned, which for an unproven name need not be this UUID.
+        if (kickIfOnline && entry != null) {
+            UUID banned = ((PlayerProfile) entry.getBanTarget()).getId();
+            Player target = view.server().objects().onlinePlayer(banned);
+            if (target != null) {
+                target.kickPlayer(reason);
+            }
         }
         return entry;
     }
@@ -130,7 +145,11 @@ final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
 
     @Override
     public PlayerProfile getPlayerProfile() {
-        return view.profile();
+        PlayerProfile profile = view.profile();
+        if (unprovenName != null) {
+            ((ErisPlayerProfile) profile).unproven(unprovenName);
+        }
+        return profile;
     }
 
     @Override
