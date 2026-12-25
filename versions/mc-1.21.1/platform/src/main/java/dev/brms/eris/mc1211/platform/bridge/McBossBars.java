@@ -5,7 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.BossBarBridge;
 import dev.brms.eris.bridge.BossBars;
 import java.util.ArrayList;
-import java.util.ConcurrentModificationException;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -76,9 +76,7 @@ final class McBossBars implements BossBars {
     @Override
     public List<BossBarBridge> keyed() {
         List<CustomBossEvent> events =
-                read(
-                        () -> new ArrayList<>(bridge.server().getCustomBossEvents().getEvents()),
-                        List.of());
+                read(() -> copy(bridge.server().getCustomBossEvents().getEvents()), List.of());
         List<BossBarBridge> bars = new ArrayList<>(events.size());
         for (CustomBossEvent event : events) {
             bars.add(new McBossBar(bridge, event));
@@ -98,18 +96,30 @@ final class McBossBars implements BossBars {
     }
 
     /**
-     * A read of a plain hash map or set from any thread: retried on a concurrent change, then
-     * answered with {@code fallback}, never thrown (ADR-009).
+     * A read of a plain hash map or set from any thread: retried when a concurrent change breaks
+     * it, then answered with {@code fallback}, never thrown (ADR-009).
      */
     static <T> T read(Supplier<? extends T> source, T fallback) {
         for (int attempt = 0; attempt < 5; attempt++) {
             try {
                 return source.get();
-            } catch (ConcurrentModificationException retry) {
+            } catch (RuntimeException retry) {
                 Thread.onSpinWait();
             }
         }
         return fallback;
+    }
+
+    /**
+     * A copy made with the iterator, which notices a concurrent change. {@code new
+     * ArrayList<>(collection)} fills an array sized beforehand and does not.
+     */
+    static <T> List<T> copy(Collection<? extends T> source) {
+        List<T> copy = new ArrayList<>();
+        for (T element : source) {
+            copy.add(element);
+        }
+        return copy;
     }
 
     private static ResourceLocation parse(String key) {

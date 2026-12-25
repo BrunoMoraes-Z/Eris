@@ -216,6 +216,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.statedrive");
     }
 
+    /** The {@code bossbardrive} fixture plugin: shows and changes boss bars (ADR-053). */
+    public static Path bossBarDrivePlugin() {
+        return required("eris.test.fixture.bossbardrive");
+    }
+
     /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
     public static Path wedrivePlugin() {
         return required("eris.test.fixture.wedrive");

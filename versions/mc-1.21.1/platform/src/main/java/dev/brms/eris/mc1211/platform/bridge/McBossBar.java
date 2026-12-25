@@ -4,7 +4,6 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.BossBarBridge;
 import dev.brms.eris.bridge.PlayerBridge;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -183,7 +182,7 @@ final class McBossBar implements BossBarBridge {
 
     /** A copy of the viewer objects. */
     private List<ServerPlayer> entries() {
-        return McBossBars.read(() -> new ArrayList<>(event.getPlayers()), List.of());
+        return McBossBars.read(() -> McBossBars.copy(event.getPlayers()), List.of());
     }
 
     /**
