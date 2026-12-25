@@ -372,7 +372,7 @@ Paper events are fired from NeoForge events wherever those exist, from one bridg
 
 **Entity persistent data (ADR-019; implemented).** `Entity#getPersistentDataContainer` is stored as on Paper, in the root compound `BukkitValues` of the entity's saved data, so worlds move between the two. It stays through dimension changes, respawns and death, and crosses the bridge as binary NBT.
 
-**Block entity persistent data (ADR-019 Amendment A; contract only).** `TileState#getPersistentDataContainer` of signs, chests and hoppers is stored as on Paper, in the root compound `PublicBukkitValues` of the block entity. The platform keeps the data of every block entity, also without plugins, and never sends it to clients.
+**Block entity persistent data (ADR-019 Amendment A; implemented).** `TileState#getPersistentDataContainer` of signs, chests and hoppers is stored as on Paper, in the root compound `PublicBukkitValues` of the block entity. The platform keeps the data of every block entity, also without plugins, and never sends it to clients.
 
 **Entity calls (ADR-051).** Nearby entities, age, passengers, loot tables, origin and creating an entity before adding it go through `bridge-api`, so they do not need the CraftBukkit facade. The binding uses them; the new methods still throw by default until the platform implements them. An entity's origin is recorded only while plugins run, under Paper's keys.
 

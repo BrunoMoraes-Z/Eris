@@ -4,6 +4,7 @@ package org.bukkit.craftbukkit.block;
 
 import dev.brms.eris.mc1211.paper.ErisBlockData;
 import dev.brms.eris.mc1211.paper.ErisSign;
+import dev.brms.eris.mc1211.paper.StateData;
 import org.bukkit.block.Sign;
 
 /**
@@ -28,6 +29,11 @@ public class CraftSign extends CraftSignBase {
     @Override
     protected Sign signDelegate() {
         return sign;
+    }
+
+    @Override
+    public StateData stateData() {
+        return sign.stateData();
     }
 
     @Override

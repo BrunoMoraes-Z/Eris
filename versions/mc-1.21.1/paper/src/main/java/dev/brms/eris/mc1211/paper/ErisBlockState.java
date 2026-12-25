@@ -16,8 +16,9 @@ import org.bukkit.plugin.Plugin;
 /**
  * A snapshot of the block state at a position (ADR-022): the material and properties as they were
  * when {@code getState} ran, editable, written back by {@link #update}. Of the tile-entity state,
- * sign text and the pending loot of a container are captured (ADR-022 Amendment E); the other typed
- * states throw a clear error until a plugin needs them.
+ * sign text, the pending loot of a container (ADR-022 Amendment E) and the persistent data of
+ * signs, chests and hoppers (ADR-019 Amendment A) are captured; the other typed states throw a
+ * clear error until a plugin needs them.
  */
 @SuppressWarnings({"unchecked", "this-escape", "removal", "deprecation"})
 public class ErisBlockState extends UnsupportedBlockState {
@@ -127,7 +128,12 @@ public class ErisBlockState extends UnsupportedBlockState {
             return false;
         }
         block.setBlockData(data, applyPhysics);
-        writeLoot();
+        try {
+            writeLoot();
+        } finally {
+            // A refused loot table must not lose the plugin data of the same state.
+            writeData();
+        }
         return true;
     }
 
@@ -146,11 +152,30 @@ public class ErisBlockState extends UnsupportedBlockState {
         }
     }
 
+    private void writeData() {
+        StateData held = stateData();
+        if (held != null) {
+            held.write(getType());
+        }
+    }
+
     @Override
     public ErisBlockState copy() {
+        StateData held = stateData();
         return block.erisServer()
                 .objects()
-                .blockState(block, data, placed, capturedLoot(), changedLoot() != null);
+                .blockState(
+                        block,
+                        data,
+                        placed,
+                        capturedLoot(),
+                        changedLoot() != null,
+                        held == null ? null : held.copy());
+    }
+
+    /** The persistent data of a state that has a container; null for the others. */
+    public StateData stateData() {
+        return null;
     }
 
     /**

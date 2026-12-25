@@ -5,6 +5,7 @@ package org.bukkit.craftbukkit.block;
 import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.mc1211.paper.ErisBlockData;
 import dev.brms.eris.mc1211.paper.ErisChest;
+import dev.brms.eris.mc1211.paper.StateData;
 import org.bukkit.block.Chest;
 
 /**
@@ -31,6 +32,11 @@ public class CraftChest extends CraftChestBase {
     @Override
     protected Chest chestDelegate() {
         return chest;
+    }
+
+    @Override
+    public StateData stateData() {
+        return chest.stateData();
     }
 
     @Override

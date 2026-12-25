@@ -55,7 +55,7 @@ class HopperEventsTest {
     private static final String WORLD = "minecraft:overworld";
 
     /** A block container: no menu type, as the platform's block inventories have none. */
-    private static final class Box implements InventoryBridge {
+    static final class Box implements InventoryBridge {
         final FakeSlots slots;
         final AtomicInteger rolls = new AtomicInteger();
 

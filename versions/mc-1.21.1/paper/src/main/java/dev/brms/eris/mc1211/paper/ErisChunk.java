@@ -58,9 +58,9 @@ public class ErisChunk extends UnsupportedChunk {
     }
 
     /**
-     * The block entities of the chunk as block states: signs, chests, a mod's machines. Every state
-     * is a snapshot, as Paper's {@code getTileEntities(true)}; the live form is not offered, so
-     * {@code useSnapshot} {@code false} answers snapshots too.
+     * The block entities of the chunk as block states: signs, chests, a mod's machines. With {@code
+     * useSnapshot} {@code false} the persistent data of a state is that of the block entity
+     * (ADR-019 Amendment A); the rest of the state is a snapshot either way.
      */
     @Override
     public org.bukkit.block.BlockState[] getTileEntities() {
@@ -88,7 +88,7 @@ public class ErisChunk extends UnsupportedChunk {
         for (dev.brms.eris.bridge.BlockCoord at : bridge.blockEntities()) {
             org.bukkit.block.Block block = world.getBlockAt(at.x(), at.y(), at.z());
             if (blockPredicate.test(block)) {
-                states.add(block.getState());
+                states.add(block.getState(useSnapshot));
             }
         }
         return states;

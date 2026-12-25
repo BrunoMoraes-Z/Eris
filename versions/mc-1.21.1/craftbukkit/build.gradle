@@ -32,6 +32,7 @@ dependencies {
     compileOnly project(':plugin-runtime')
     compileOnly libs.paper.api
     testImplementation project(':versions:mc-1.21.1:paper')
+    testImplementation project(path: ':versions:mc-1.21.1:paper', configuration: 'testSupportElements')
     testImplementation project(':bridge-api')
     testImplementation project(':plugin-runtime')
     testImplementation testFixtures(project(':plugin-runtime'))

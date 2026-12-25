@@ -183,6 +183,18 @@ configurations.create('stubGeneratorElements') {
 }
 artifacts.add('stubGeneratorElements', generatorJar)
 
+// The fake bridge and the test classes over it, for the facade module to run the same cases with the
+// CraftBukkit classes (ADR-019 Amendment A).
+def testSupportJar = tasks.register('testSupportJar', Jar) {
+    archiveClassifier = 'test-support'
+    from sourceSets.test.output
+}
+configurations.create('testSupportElements') {
+    canBeConsumed = true
+    canBeResolved = false
+}
+artifacts.add('testSupportElements', testSupportJar)
+
 def generateStubs = tasks.register('generateStubs', JavaExec) {
     description = 'Generates the Unsupported* base classes from the Paper API interfaces.'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)

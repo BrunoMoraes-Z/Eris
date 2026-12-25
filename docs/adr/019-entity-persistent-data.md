@@ -149,7 +149,7 @@ They can run in parallel once this contract is in. Both rows of `EntityDataProte
 
 ## Amendment A: block entities (2026-12-25, ruling of `eris-architect`)
 
-Status: contract in `bridge-api` and platform (P2) implemented; binding (B2) and system tests (S2) pending.
+Status: contract in `bridge-api`, platform (P2) and binding (B2) implemented; system tests (S2) pending.
 
 EssentialsX 2.21.0 stores the owner of its signs with `Sign#getPersistentDataContainer().set(...)` and `Sign#update()` (`ModernSignDataProvider`). The binding throws. This amendment brings block entities into scope. Chunks, worlds and the `OfflinePlayer` view stay out.
 
@@ -207,6 +207,10 @@ EssentialsX 2.21.0 stores the owner of its signs with `Sign#getPersistentDataCon
 - Official NeoForge drops the data at its next save of a loaded block entity; Eris without plugins keeps it.
 - The state of `BlockDropItemEvent` has no container data; Paper's has.
 - A live state whose block was broken and replaced by one of the same type writes to the new block. Paper writes to the removed one.
+- `Inventory#getHolder(false)` of a sign, chest or hopper answers a live state too, as on Paper, so a write through it is not lost.
+- A snapshot holds the bytes read when it was made and parses them only when a plugin uses the container; an untouched state writes them back as they were.
+- A state that read no block entity writes only a container a plugin put something into, never an empty one.
+- `copy()` of a sign state reads the sign's lines from the world again (older than this amendment); its container is independent.
 - A mod that sends a saved block entity in a payload of its own, or inside another block entity's update tag (a block carried by a piston with Supplementaries), sends the data too. Paper's filter has the same limit.
 
 ### Tracks
