@@ -144,6 +144,15 @@ final class FakeBridge implements GameBridge {
             healthUpdates.add(new HealthUpdate(health, foodLevel, saturation));
         }
 
+        /** The books the binding opened for this player (ADR-022 Amendment H). */
+        final List<ItemSnapshot> books = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void openBook(ItemSnapshot book) {
+            game.requireMain("player open book");
+            books.add(book);
+        }
+
         /** What the binding asked this player to see, in order; radius is -1 for a player. */
         record LevelEvent(LocationRecord at, int eventId, int data, int radius) {}
 
