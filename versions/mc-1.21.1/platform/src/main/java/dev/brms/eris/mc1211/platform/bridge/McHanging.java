@@ -22,6 +22,10 @@ import net.minecraft.world.phys.Vec3;
  * CraftEntityTypes#createHanging}): the first side with a solid block or a diode, room for the box
  * and no other hanging entity in it. Without one they face north, as on Paper, and pop off later.
  * The leash knot has no face; mods' own types are not ours to orient.
+ *
+ * <p>One difference from Paper (ADR-039 section 5): a painting's side is tested with the box of the
+ * smallest painting, one block. Paper tests 16 by 16 blocks, which near the ground rejects every
+ * wall, so the painting pops off and drops an item that did not exist before.
  */
 final class McHanging {
     // Paper's order of the sides searched for a support.
@@ -55,7 +59,7 @@ final class McHanging {
             return new GlowItemFrame(level, pos, facing);
         }
         if (support != null) {
-            // A random one of the largest variants that fit.
+            // A random one of the largest variants that survive there.
             var fitting = Painting.create(level, pos, facing);
             if (fitting.isPresent()) {
                 return fitting.get();
@@ -72,10 +76,7 @@ final class McHanging {
             if (!state.isSolid() && !DiodeBlock.isDiode(state)) {
                 continue;
             }
-            AABB box =
-                    frame
-                            ? frameBox(pos, side.getOpposite())
-                            : paintingBox(pos, side.getOpposite());
+            AABB box = box(pos, side.getOpposite(), frame ? 0.75 : 1);
             if (level.noCollision(box)
                     && level.getEntities((Entity) null, box).stream()
                             .noneMatch(HangingEntity.class::isInstance)) {
@@ -85,25 +86,14 @@ final class McHanging {
         return null;
     }
 
-    private static AABB frameBox(BlockPos pos, Direction facing) {
+    /** The box of a frame, or of a one by one painting, on the wall behind {@code pos}. */
+    private static AABB box(BlockPos pos, Direction facing, double span) {
         Vec3 center = Vec3.atCenterOf(pos).relative(facing, -0.46875);
         Direction.Axis axis = facing.getAxis();
         return AABB.ofSize(
                 center,
-                axis == Direction.Axis.X ? 0.0625 : 0.75,
-                axis == Direction.Axis.Y ? 0.0625 : 0.75,
-                axis == Direction.Axis.Z ? 0.0625 : 0.75);
-    }
-
-    // Paper asks for 16 by 16 and reads it as blocks, so a painting finds a support only where
-    // that much room is free. Kept: plugins see the same facing as on Paper.
-    private static AABB paintingBox(BlockPos pos, Direction facing) {
-        Vec3 center =
-                Vec3.atCenterOf(pos)
-                        .relative(facing, -0.46875)
-                        .relative(facing.getCounterClockWise(), 0.5)
-                        .relative(Direction.UP, 0.5);
-        boolean alongX = facing.getAxis() == Direction.Axis.X;
-        return AABB.ofSize(center, alongX ? 0.0625 : 16, 16, alongX ? 16 : 0.0625);
+                axis == Direction.Axis.X ? 0.0625 : span,
+                axis == Direction.Axis.Y ? 0.0625 : span,
+                axis == Direction.Axis.Z ? 0.0625 : span);
     }
 }

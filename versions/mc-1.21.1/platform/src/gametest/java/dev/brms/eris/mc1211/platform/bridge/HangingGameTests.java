@@ -1106,24 +1106,36 @@ public final class HangingGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void aSpawnedPaintingFindsASupportWherePaperDoes(GameTestHelper helper) {
+    public static void aSpawnedPaintingSurvivesWhereverItFindsAWall(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         Room room = room(helper);
-        // Far enough above the floors for the 16 by 16 space Paper asks for.
-        BlockPos high = room.front().above(40);
+        BlockPos front = room.front();
         try {
-            level.setBlock(high.north(), Blocks.STONE.defaultBlockState(), 2 | 16);
-            Entity painting = spawn(helper, high, "minecraft:painting");
-            requireHanging(helper, painting, high, Direction.SOUTH, true);
-            painting.discard();
+            // One block of wall, above a floor that Paper's 16 by 16 box would run into.
+            Entity single = spawn(helper, front, "minecraft:painting");
+            requireHanging(helper, single, front, Direction.SOUTH, true);
+            single.discard();
 
-            // Near a floor Paper finds no room, whatever the wall: the fallback faces north.
-            Entity low = spawn(helper, room.front(), "minecraft:painting");
-            requireHanging(helper, low, room.front(), Direction.NORTH, false);
+            // A wall standing on the floor, spawned against from the row next to the floor.
+            for (BlockPos pos :
+                    BlockPos.betweenClosed(
+                            room.support().offset(-2, -1, 0), room.support().offset(2, 2, 0))) {
+                level.setBlock(pos, Blocks.STONE.defaultBlockState(), 2 | 16);
+            }
+            // The variant is random among the largest that fit.
+            for (int i = 0; i < 20; i++) {
+                Entity painting = spawn(helper, front.below(), "minecraft:painting");
+                requireHanging(helper, painting, front.below(), Direction.SOUTH, true);
+                var variant = ((Painting) painting).getVariant().value();
+                require(helper, variant.width() * variant.height() > 1, "smallest: " + variant);
+                painting.discard();
+            }
+
+            // No wall at all: the fallback faces north.
+            clear(helper, room);
+            Entity loose = spawn(helper, front, "minecraft:painting");
+            requireHanging(helper, loose, front, Direction.NORTH, false);
         } finally {
-            level.setBlock(high.north(), Blocks.AIR.defaultBlockState(), 2 | 16);
-            level.getEntitiesOfClass(Painting.class, new AABB(high).inflate(3))
-                    .forEach(Entity::discard);
             clear(helper, room);
         }
         helper.succeed();
