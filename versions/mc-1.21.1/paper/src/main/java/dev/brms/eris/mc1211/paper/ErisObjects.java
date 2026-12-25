@@ -326,10 +326,16 @@ final class ErisObjects {
             if (shape == EntityShape.ANIMALS) {
                 return ErisAnimals.class;
             }
-            if (shape == EntityShape.MONSTER || shape == EntityShape.AGEABLE_MONSTER) {
+            if (shape == EntityShape.AGEABLE_MONSTER) {
+                return ErisAgeableMonster.class;
+            }
+            if (shape == EntityShape.MONSTER) {
                 return ErisMonster.class;
             }
-            if (shape == EntityShape.CREATURE || shape == EntityShape.AGEABLE_CREATURE) {
+            if (shape == EntityShape.AGEABLE_CREATURE) {
+                return ErisAgeable.class;
+            }
+            if (shape == EntityShape.CREATURE) {
                 return ErisCreature.class;
             }
             return shape == EntityShape.MOB ? ErisMob.class : ErisLivingEntity.class;
@@ -477,12 +483,16 @@ final class ErisObjects {
         if (shape == EntityShape.ANIMALS) {
             return new ErisAnimals(server, living);
         }
-        // Ageable is the facade's alone: nothing answers it here, and a plugin that skips what is
-        // not Ageable must keep skipping these.
-        if (shape == EntityShape.MONSTER || shape == EntityShape.AGEABLE_MONSTER) {
+        if (shape == EntityShape.AGEABLE_MONSTER) {
+            return new ErisAgeableMonster(server, living);
+        }
+        if (shape == EntityShape.MONSTER) {
             return new ErisMonster(server, living);
         }
-        if (shape == EntityShape.CREATURE || shape == EntityShape.AGEABLE_CREATURE) {
+        if (shape == EntityShape.AGEABLE_CREATURE) {
+            return new ErisAgeable(server, living);
+        }
+        if (shape == EntityShape.CREATURE) {
             return new ErisCreature(server, living);
         }
         if (shape == EntityShape.MOB) {
@@ -519,7 +529,7 @@ final class ErisObjects {
 
     /** A block state snapshot; a placed one reads the pending loot of its block once. */
     ErisBlockState blockState(ErisBlock block, ErisBlockData data, boolean placed) {
-        return blockState(block, data, placed, placed ? pendingLoot(block, data) : null);
+        return blockState(block, data, placed, placed ? pendingLoot(block, data) : null, false);
     }
 
     /** A block state snapshot with a loot value already captured ({@code null}: not lootable). */
@@ -527,7 +537,8 @@ final class ErisObjects {
             ErisBlock block,
             ErisBlockData data,
             boolean placed,
-            dev.brms.eris.bridge.BlockLoot loot) {
+            dev.brms.eris.bridge.BlockLoot loot,
+            boolean lootChanged) {
         String name = data.getMaterial().name();
         if (name.endsWith("_SIGN") || name.endsWith("_HANGING_SIGN")) {
             ErisSign sign = new ErisSign(block, data, placed);
@@ -535,14 +546,23 @@ final class ErisObjects {
         }
         if (name.equals("CHEST") || name.equals("TRAPPED_CHEST")) {
             ErisChest chest = new ErisChest(block, data, placed, loot);
+            if (lootChanged) {
+                chest.copiedChange();
+            }
             return facade == null ? chest : facade.newChestState(block, data, placed, chest);
         }
         if (name.equals("HOPPER")) {
             ErisHopper hopper = new ErisHopper(block, data, placed, loot);
+            if (lootChanged) {
+                hopper.copiedChange();
+            }
             return facade == null ? hopper : facade.newHopperState(block, data, placed, hopper);
         }
         if (loot != null) {
             ErisLootableState lootable = new ErisLootableState(block, data, placed, loot);
+            if (lootChanged) {
+                lootable.copiedChange();
+            }
             return facade == null
                     ? lootable
                     : facade.newLootableState(block, data, placed, lootable);

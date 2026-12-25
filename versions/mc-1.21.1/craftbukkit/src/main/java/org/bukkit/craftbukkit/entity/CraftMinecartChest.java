@@ -31,29 +31,4 @@ public class CraftMinecartChest extends CraftMinecartChestBase implements ErisCo
     public void container(InventoryBridge container, int entityId) {
         cart.container(container, entityId);
     }
-
-    @Override
-    public org.bukkit.loot.LootTable getLootTable() {
-        return CartLoot.table(this);
-    }
-
-    @Override
-    public long getSeed() {
-        return CartLoot.seed(this);
-    }
-
-    @Override
-    public void setLootTable(org.bukkit.loot.LootTable table) {
-        CartLoot.set(this, table, getSeed());
-    }
-
-    @Override
-    public void setLootTable(org.bukkit.loot.LootTable table, long seed) {
-        CartLoot.set(this, table, seed);
-    }
-
-    @Override
-    public void setSeed(long seed) {
-        CartLoot.set(this, getLootTable(), seed);
-    }
 }

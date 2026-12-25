@@ -91,28 +91,6 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
         }
     }
 
-    /**
-     * The loot table of a mob, for the {@code Lootable} members of the Mob wrappers: {@code
-     * Mob#getLootTable}, the type's own table when no other was set, as Paper's {@code CraftMob}.
-     * Read from the game entity, which only the CraftBukkit facade reaches.
-     */
-    protected final org.bukkit.loot.LootTable lootTableImpl() {
-        return ErisLootableState.tableOf(mobLoot("Lootable#getLootTable()"));
-    }
-
-    /** {@code Mob#getLootTableSeed}, as Paper's {@code CraftMob#getSeed}. */
-    protected final long lootSeedImpl() {
-        return mobLoot("Lootable#getSeed()").seed();
-    }
-
-    private dev.brms.eris.bridge.BlockLoot mobLoot(String member) {
-        CraftFacade facade = erisServer().objects().facade();
-        if (facade == null) {
-            throw Unsupported.method(member);
-        }
-        return facade.mobLoot(living);
-    }
-
     /** Paper's {@code PaperLeashable#isLeashed}; the bridge answers false when not leashable. */
     protected final boolean leashedImpl() {
         return living.leashed();

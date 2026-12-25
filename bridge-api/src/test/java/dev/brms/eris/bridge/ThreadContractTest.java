@@ -318,6 +318,31 @@ class ThreadContractTest {
         }
     }
 
+    /** ADR-051: these change or search the live world, and their names do not say so. */
+    @Test
+    void theEntityCallsOfAdr051AreMainThreadExceptTheRacyReads() throws Exception {
+        for (Method method :
+                List.of(
+                        WorldBridge.class.getMethod(
+                                "entitiesIntersecting", Vec3d.class, Vec3d.class),
+                        WorldBridge.class.getMethod(
+                                "createEntity", LocationRecord.class, String.class, boolean.class),
+                        WorldBridge.class.getMethod("addEntity", EntityBridge.class),
+                        EntityBridge.class.getMethod(
+                                "startRiding", EntityBridge.class, boolean.class),
+                        EntityBridge.class.getMethod("stopRiding"),
+                        EntityBridge.class.getMethod("loot"))) {
+            assertThat(method.isAnnotationPresent(MainThread.class)).as(method.getName()).isTrue();
+        }
+        for (Method method :
+                List.of(
+                        EntityBridge.class.getMethod("isInWorld"),
+                        EntityBridge.class.getMethod("origin"),
+                        LivingEntityBridge.class.getMethod("age"))) {
+            assertThat(method.isAnnotationPresent(AnyThread.class)).as(method.getName()).isTrue();
+        }
+    }
+
     @Test
     void everyMethodDeclaresAThreadContract() {
         for (Class<?> type : TYPES) {

@@ -34,6 +34,11 @@ public class CraftLootableState extends CraftBlockState implements Lootable {
     }
 
     @Override
+    public BlockLoot changedLoot() {
+        return loot.changedLoot();
+    }
+
+    @Override
     public LootTable getLootTable() {
         return loot.getLootTable();
     }

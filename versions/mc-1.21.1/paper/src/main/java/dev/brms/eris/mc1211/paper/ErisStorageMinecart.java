@@ -39,6 +39,39 @@ public final class ErisStorageMinecart extends UnsupportedStorageMinecart
         }
     }
 
+    // Lootable (ADR-051), as Paper's PaperLootableEntity: nothing is rolled.
+
+    @Override
+    public org.bukkit.loot.LootTable getLootTable() {
+        return EntityLoot.table(server, bridge);
+    }
+
+    @Override
+    public long getSeed() {
+        return EntityLoot.seed(server, bridge);
+    }
+
+    @Override
+    public void setLootTable(org.bukkit.loot.LootTable table) {
+        EntityLoot.setContainerTable(server, bridge, table);
+    }
+
+    @Override
+    public void setLootTable(org.bukkit.loot.LootTable table, long seed) {
+        EntityLoot.setContainerTable(server, bridge, table);
+        EntityLoot.setContainerSeed(server, bridge, seed);
+    }
+
+    @Override
+    public void setSeed(long seed) {
+        EntityLoot.setContainerSeed(server, bridge, seed);
+    }
+
+    @Override
+    public org.bukkit.entity.Entity getEntity() {
+        return self();
+    }
+
     @Override
     public Inventory getInventory() {
         Shown known = shown;

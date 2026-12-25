@@ -37,4 +37,9 @@ public class CraftChest extends CraftChestBase {
     public BlockLoot capturedLoot() {
         return chest.capturedLoot();
     }
+
+    @Override
+    public BlockLoot changedLoot() {
+        return chest.changedLoot();
+    }
 }
