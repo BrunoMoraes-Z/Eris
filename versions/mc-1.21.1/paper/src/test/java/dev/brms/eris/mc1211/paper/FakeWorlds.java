@@ -997,6 +997,16 @@ final class FakeWorlds implements WorldDirectory {
         /** Answers even when not alive, as the platform does for exploding TNT. */
         volatile EntityBridge primedBy;
 
+        /** ADR-059: the fake entity holds the wrapper, as the game entity does. */
+        volatile Object wrapper;
+
+        @Override
+        public void retainWrapper(Object retained) {
+            if (alive) {
+                wrapper = retained;
+            }
+        }
+
         /** ADR-019: kept after removal, as the platform does. */
         volatile byte[] persistentData = new byte[0];
 
