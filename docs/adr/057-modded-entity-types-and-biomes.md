@@ -1,7 +1,7 @@
 # ADR-057: Modded entity types and biomes as enum constants
 
-- Status: accepted for track 1 (implemented); tracks 2 to 4 open
-- Date: 2026-12-25; amended the same day (section 6, `EntityTags`)
+- Status: accepted for track 1 (implemented); tracks 2 to 5 open
+- Date: 2026-12-25; amended the same day (section 6, `EntityTags`; section 7, mod horses and minecarts)
 - Relates to: ADR-007 (plugin layer), ADR-011 (reuse), ADR-015 and ADR-020 (key API), ADR-022 (biomes), ADR-025 (entity shapes), ADR-026 (shadow class), ADR-029 (`Material`), ADR-055 (biome writes)
 - Evidence: `javap` on the pinned paper-api 1.21.1 jar, Paper 1.21.1 build 133, WorldEdit 7.3.9, WorldGuard 7.0.12, FastAsyncWorldEdit 2.16.3 and NeoForge 21.1.268. Arclight `FeudalKings` at `a3e2991f` and Youer `1.21.1` at `02b608c4` were read on GitHub; only their behaviour is described. No server was run, and neither failure was reproduced for this ADR.
 
@@ -53,7 +53,7 @@ Both hybrids give plugins real constants with the real key. Neither uses a custo
 | `values()`, `valueOf`, `Registry.ENTITY_TYPE` / `BIOME` | included | included |
 | `getName()`, `fromName` | the full key, never the bare path, so `somemod:zombie` cannot replace `zombie` | n/a |
 | `getTypeId()` | -1, as for new vanilla types | n/a |
-| `getEntityClass()` | `Entity` (track 1), `LivingEntity` for living ones (track 2) | n/a |
+| `getEntityClass()` | `Entity` (track 1); from track 2, `LivingEntity` for living ones, then the interface of the first entity seen (section 7) | n/a |
 | `isAlive()`, `isSpawnable()` | false and true (track 1), the game's answers (track 2) | n/a |
 | `translationKey()` | unsupported today, for vanilla too: `ErisUnsafeValues` has only the `ItemStack` form (track 2) | `biome.<namespace>.<path>`, with `/` as `.` |
 | writes | `World#spawnEntity` spawns the mod's entity | `World#setBiome` writes the mod's biome |
@@ -108,7 +108,7 @@ Names follow ADR-029 section 2: upper-case namespace and path, other characters 
 
 **Decision.** `EnumRewriter` also writes `EntityTags`. In its static initialiser the two calls `EntitySetTag.contains(String)` become calls to a public static hook of `ModdedEnums` with the same operands, `(EntitySetTag, String)`, and the same result type, `BaseTag`. The hook adds the vanilla constants whose name contains the text, and nothing else. Every size check stays. The hook must initialise `EntityType` (call `values()`) before it asks `isAdded`. The build fails unless the initialiser has exactly these two name calls (`HORSE`, `MINECART`) and no other pattern or predicate call.
 
-All five sets are therefore equal to Paper's. A mod's horse is not in `HORSES`: Eris never matches a mod's name against a pattern (ADR-029, owner confirmation). Adding members from a real data tag, as ADR-029 does for `Material`, is left until a plugin needs it.
+All five sets are therefore equal to Paper's. Eris never matches a mod's name against a pattern (ADR-029, owner confirmation). Section 7 adds a mod's horses and carts by their game class.
 
 **Rejected:**
 - *Make `EntitySetTag#getAllPossibleValues` vanilla-only*, as ADR-029 does in `MaterialSetTag`. The classes differ: `new EntitySetTag(key, predicate)` gets its candidates from that method, so a plugin's own set such as "every living type" would silently lose all mod entities, and `not(predicate)` could no longer remove them.
@@ -118,6 +118,65 @@ All five sets are therefore equal to Paper's. A mod's horse is not in `HORSES`: 
 **Remaining risk.** A plugin that builds its own set with `contains("HORSE")` can match a mod's name, and its own `ensureSize` can then fail. That breaks only that plugin, as a new Minecraft version would.
 
 **To change with the code** (`paper-plugin-engineer`): `EnumRewriter`, `ModdedEnums`, the file list in `EnumRewriterTest`, the `rewriteEnums` description in `build.gradle`, `docs/THIRD-PARTY.md`, `THIRD-PARTY-NOTICES` and `docs/PORTING.md`.
+
+### 7. Mod horses and minecarts are known by their game class (amendment, 2026-12-25)
+
+**Owner's request.** A mod's horse or cart (Railcraft adds carts) must be recognised as one, and not by its name. Section 6 only keeps them out of `HORSES` and `MINECARTS`. This section replaces that last part of section 6; the vanilla-only name match and the size checks stay.
+
+**What a plugin sees today** (read in `ErisObjects`, `EntityTraits` and `CraftFacadeImpl`, not run):
+
+| Entity | `instanceof` | In the tag |
+|---|---|---|
+| mod horse | `Tameable`, `Animals`; not `AbstractHorse`, not `Vehicle` | no |
+| mod cart | plain `Entity`; not `Minecart`, not `Vehicle` | no |
+| vanilla horse, donkey, mule, llama, camel | the same as a mod horse: **not `AbstractHorse`** | as Paper |
+| vanilla chest and hopper cart | `StorageMinecart`, `HopperMinecart` (ADR-039) | yes |
+| the other five vanilla carts | plain `Entity`: **not `Minecart`** | yes |
+
+So the gap in `instanceof` is not only about mods.
+
+**What a type can tell without an entity** (NeoForge 21.1.268 sources):
+
+- `EntityType#getBaseClass()` always returns `Entity.class`. `tryCast` compares the type, not the class.
+- The type keeps only a private `EntityFactory`, usually a lambda or constructor reference, which does not name the class it builds. The generic parameter is erased.
+- Attributes do not help: carts have none, and `JUMP_STRENGTH` is on every living entity in 1.21.1.
+- Creating an entity to look at it runs the mod's constructor, needs a level, uses up an entity id and posts `EntityEvent.EntityConstructing` to every mod. **Rejected: mod stability first.**
+- Data tags are incomplete. NeoForge defines `c:minecarts` (exactly the seven vanilla carts) and no tag for horses. In the 76-mod pack one mod adds its cart to `c:minecarts` (Supplementaries); Immersive Engineering and Lootr do not. In the local ATM10 copy neither do Railcraft, Steve's Carts, Nature's Aura or MineColonies. The only `c:horses` found (Occultism) lists just `minecraft:horse`.
+
+The class of a **living instance** is exact and free. All of the mods above extend `AbstractMinecart` or `AbstractHorse`, directly or through a vanilla subclass.
+
+**Decision: use the class of the instance, and remember it for the type.**
+
+1. *Contract* (`bridge-api`, approved here). `EntityBridge#kind()`, `@AnyThread`, immutable per game class, returns the new enum `EntityKind`. `EntityTraits` computes it once per class, next to `category()`:
+
+   | Kind | Game class |
+   |---|---|
+   | `HORSE` | `AbstractHorse`, but not `AbstractChestedHorse` or `Camel` |
+   | `HORSE_RELATIVE` | any other `AbstractHorse` (donkey, mule, llama, camel) |
+   | `MINECART` | `AbstractMinecart` |
+   | `OTHER` | anything else |
+
+   The split exists because Paper's `HORSES` holds only the horse, the skeleton horse and the zombie horse. A test runs the rule over every vanilla type and must give exactly Paper's 3 and 7.
+
+2. *Learning.* When `ErisObjects#create` builds the wrapper of an entity whose type is an added constant, it records the kind and shape for that constant. The first answer wins and never changes, so a type cannot flicker. A plugin that holds an entity has its wrapper, so **any question about the type of an entity it holds is answered exactly**. Wrappers are cached per UUID, so this is one check per new wrapper.
+
+3. *The two tags.* The rewritten `EntityTags` also sends the `lock()` call of `HORSES` and `MINECARTS` to a hook. `ensureSize` has already passed on the vanilla members. The hook returns a locked subclass of `EntitySetTag` with the same key and members, whose `isTagged` and `getValues` also include added constants learned as `HORSE` or `MINECART`. No name and no count is involved, so a mod cannot break the class.
+
+4. *`EntityType#getEntityClass()`* (replaces the value in track 2). For an added constant it asks a hook: before the first instance, `LivingEntity` if the type has attributes, else `Entity`; afterwards, the API interface of the wrapper (`AbstractHorse`, `Minecart`, `Monster`, ...). It must always be true that `getEntityClass().isInstance(entity)`. It only becomes more specific. If an observed interface is not a subtype of the earlier answer, the earlier answer stays. Arclight also starts with `Entity` and refines later. Vanilla constants keep Paper's field. `ErisWorld.spawnClass` and `shapeOf` go on ignoring added constants.
+
+5. *`instanceof`.* `EntityShape` gains `ABSTRACT_HORSE` and `MINECART`, chosen from the API class for a vanilla key and from `kind()` for a mod's. Both the plain binding and the CraftBukkit facade get the classes. This also closes the vanilla gap above. A mod cart is a `Minecart` only, even when it extends the chest cart: `StorageMinecart` promises a chest inventory the mod may not have.
+   - An interface is added only when its common members work, because a plugin that sees it calls them (ADR-025). `Minecart`: damage and display block. `AbstractHorse`: `getInventory`, jump strength and domestication. Without `getInventory`, a protection plugin would go from skipping a horse to failing on it.
+   - The speed members of `Minecart` (`getMaxSpeed`, `isSlowWhenEmpty`, the velocity modifiers) are not backed by fields in the NeoForge class. They stay unsupported, as on the two carts that exist today, until checked.
+
+**Known limits:**
+- Before the first entity of a type is seen in a run, the tags do not contain it and its class is the general one. This affects code that lists the sets at start or asks about a type from a config. A plugin that copies `getValues()`, or builds a set with `add(EntityTags.HORSES)`, keeps what was known then.
+- A mod entity that copies horse or cart behaviour without extending the game class is not recognised. A mod that extends `AbstractHorse` for another animal (Merrymaking's flying reindeer) counts as a horse.
+- `HORSES` and `MINECARTS` hold more than on Paper once such a mod entity exists. This is the purpose.
+
+**Rejected:**
+- *Read the class from the mod's bytecode, or by reflection on the factory or on the fields that hold the type.* Fragile, may load classes of the wrong side, and gives nothing reliable for a lambda.
+- *Save what was learned between runs.* A mod update would make the file wrong. Reconsider only if a plugin fails on the first limit.
+- *`c:minecarts` as an early hint.* It would cover one of the mods above and needs entity tags in the bridge. It can be added later without changing this design.
 
 ## Cost
 
@@ -138,6 +197,15 @@ All five sets are therefore equal to Paper's. A mod's horse is not in `HORSES`: 
 
 **Track 2: facts of a type.** `neoforge-platform-engineer`, then `paper-plugin-engineer`. Contract, approved here: `record EntityTypeInfo(String key, boolean living, boolean summonable)` and `ItemBridge#entityType(String key)`, `@AnyThread`, `Optional`. Platform: `DefaultAttributes.hasSupplier(type)`, which includes the attributes mods register, and `EntityType#canSummon`. Feeds `getEntityClass`, `isAlive` and `isSpawnable`. The same track adds the translation key of an entity type, vanilla included. Accepted with a GameTest over the test mod's entities. Independent of track 3.
 
+Also in track 2, after the platform part (section 7, steps 1 to 4): `EntityBridge#kind()`, learning, the two tags and `getEntityClass`. Accepted when:
+- a GameTest runs the kind rule over every vanilla type and gives exactly Paper's `HORSES` and `MINECARTS`, and test-mod subclasses of `Horse`, `AbstractHorse`, `Llama`, `AbstractMinecart` and `MinecartChest` get the right kind;
+- on the real layer directory, `EntityTags` initialises with mod entries of any name, and its five sets equal Paper's before any mod entity is seen;
+- after a mod horse named `somemod:steed` and a mod cart named `somemod:wagon` are wrapped, `isTagged` and `getValues` include them; a mod llama and an entity named `somemod:horse_fly` stay out; `add` on both tags still throws;
+- `getEntityClass().isInstance(entity)` holds for every mod entity in the test, and the answer never becomes less specific;
+- no mod entity is created by Eris in any of this.
+
+**Track 5: `AbstractHorse` and `Minecart` on instances** (section 7, step 5), vanilla included. `neoforge-platform-engineer` for the bridge members (their contract comes back to `eris-architect`), then `paper-plugin-engineer` for the binding and the facade. `Minecart` first, `AbstractHorse` second. Accepted with a Paper differential over the vanilla horses and carts, and a GameTest with the mod entities. After track 2; independent of tracks 3 and 4.
+
 **Track 3: proof with the real plugins.** `stability-perf-engineer`, after track 1. One system test with WorldEdit, WorldGuard and one mod that has mobs and biomes: `mob-spawning deny` stops a mod's mob, `deny-spawn` with its key stops only that mob, the log has no exception, `//setbiome` over a mod's biome works and `//undo` restores the mod's key. `eris-compat-tester` repeats it on the 76-mod pack and records the number of constants.
 
 **Track 4: `Material`**, under ADR-029, amended as in decision 4.
@@ -154,4 +222,5 @@ All five sets are therefore equal to Paper's. A mod's horse is not in `HORSES`: 
 ## Not verified
 
 - Both failures and the fix on a running server (track 3).
+- Section 7: whether a plugin receives an `EntityType` in some event before Eris has wrapped an entity of it, and how the horse inventory maps to `AbstractHorseInventory` (track 5).
 - What WorldEdit does with a mod's **block** in an edit and its undo while `Material` is a placeholder. If `//undo` loses mod blocks, ADR-029 becomes urgent. Track 3 should test it.
