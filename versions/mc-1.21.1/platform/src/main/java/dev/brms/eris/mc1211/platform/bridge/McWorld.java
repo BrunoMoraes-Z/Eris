@@ -1203,16 +1203,19 @@ final class McWorld implements WorldBridge {
         }
         LightningMixinSupport.note(added, LightningStrike.Cause.CUSTOM);
         // Not addFreshEntityWithPassengers: a rider already in the world would join a second time.
-        for (Entity member : added.getSelfAndPassengers().toList()) {
-            if (!member.isAddedToLevel() && !member.isRemoved()) {
-                current.addFreshEntity(member);
+        List<Entity> members = added.getSelfAndPassengers().toList(); // the root first
+        current.addFreshEntity(added);
+        if (!added.isAddedToLevel()) {
+            return false; // a refused root keeps its riders out too
+        }
+        wrapper.release();
+        for (Entity rider : members) {
+            if (!rider.isAddedToLevel() && !rider.isRemoved()) {
+                current.addFreshEntity(rider);
             }
         }
-        boolean inWorld = added.isAddedToLevel();
-        if (inWorld) {
-            wrapper.release();
-        }
-        return inWorld;
+        // A listener of a rider's join may have removed the root again.
+        return added.isAddedToLevel();
     }
 
     /** A new entity of this world, not added; {@code null} when it cannot be made. */

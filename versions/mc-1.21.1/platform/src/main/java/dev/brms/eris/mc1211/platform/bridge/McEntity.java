@@ -574,7 +574,11 @@ class McEntity implements EntityBridge {
     @Override
     public final boolean isInWorld() {
         Entity entity = live();
-        return entity != null && entity.isAddedToLevel();
+        if (entity == null || !entity.isAddedToLevel()) {
+            return false;
+        }
+        release(); // it may have been added as a rider of another entity
+        return true;
     }
 
     @Override
@@ -583,8 +587,11 @@ class McEntity implements EntityBridge {
         Entity rider = live();
         Entity mount = vehicle instanceof McEntity wrapper ? wrapper.live() : null;
         // The game does not compare the worlds; Paper does.
+        // live() may answer a removed player.
         return rider != null
                 && mount != null
+                && !rider.isRemoved()
+                && !mount.isRemoved()
                 && rider.level() == mount.level()
                 && rider.startRiding(mount, force);
     }

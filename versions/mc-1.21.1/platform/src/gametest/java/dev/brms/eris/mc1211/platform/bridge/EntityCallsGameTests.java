@@ -87,7 +87,7 @@ public final class EntityCallsGameTests {
             require(helper, !edge.contains(player.getUUID()), "a player outside the box");
 
             double max = Double.MAX_VALUE;
-            List<UUID> huge = ids(world, -max, -max, at.z - 2, at.x + 2, max, at.z + 2);
+            List<UUID> huge = ids(world, -max, -max, -max, at.x + 2, max, max);
             require(helper, huge.contains(ghast.getUUID()), "a box past every limit");
             require(helper, huge.contains(player.getUUID()), "players are included");
             require(helper, ids(world, 3e9, 0, 0, 4e9, 1, 1).isEmpty(), "a box past the X limit");
@@ -158,7 +158,24 @@ public final class EntityCallsGameTests {
         require(helper, !rider.startRiding(vehicle, true), "rode a removed entity");
         require(helper, !vehicle.isInWorld(), "a removed entity is in the world");
         require(helper, rider.isInWorld(), "the pig is not in the world");
+        Entity raft = add(helper, EntityType.BOAT, spot(helper));
         pig.discard();
+        require(helper, !rider.startRiding(bridge.entity(raft), true), "a removed rider");
+        raft.discard();
+
+        // The path of an entity loaded from disk.
+        Entity stored = EntityType.PIG.create(helper.getLevel());
+        stored.moveTo(spot(helper));
+        helper.getLevel().addLegacyChunkEntities(java.util.stream.Stream.of(stored));
+        require(helper, bridge.entity(stored).isInWorld(), "a loaded entity");
+        stored.discard();
+        ServerPlayer loggedIn = mockPlayer(helper);
+        require(helper, bridge.entity(loggedIn).isInWorld(), "a player");
+        remove(loggedIn);
+        Entity dying = add(helper, EntityType.COW, spot(helper));
+        ((net.minecraft.world.entity.LivingEntity) dying).setHealth(0);
+        require(helper, bridge.entity(dying).isInWorld(), "dead but not removed");
+        dying.discard();
         helper.succeed();
     }
 
@@ -236,6 +253,9 @@ public final class EntityCallsGameTests {
             require(helper, !bridge.setLootTable(TABLE), "items would be lost: " + entity);
             require(helper, container.getLootTable() == null, "table set on a refusal");
             require(helper, container.getItemStacks().get(3).getCount() == 5, "items changed");
+            require(helper, bridge.loot().isPresent(), "no loot after a refusal");
+            require(helper, bridge.setLootTable(null), "null refused on a container with items");
+            require(helper, container.getItemStacks().get(3).getCount() == 5, "items changed");
 
             container.getItemStacks().clear();
             require(helper, bridge.setLootTable(TABLE), "refused on an empty container");
@@ -265,6 +285,10 @@ public final class EntityCallsGameTests {
         require(helper, !set(world, pos, new BlockLoot(TABLE, 1)), "items would be lost");
         require(helper, chest.getLootTable() == null, "table set on a refusal");
         require(helper, chest.getItem(0).getCount() == 3, "items changed");
+        require(
+                helper,
+                world.blockLoot(pos.getX(), pos.getY(), pos.getZ()).isPresent(),
+                "no loot after a refusal");
 
         chest.clearContent();
         require(helper, set(world, pos, new BlockLoot(TABLE, 1)), "refused when empty");
@@ -323,6 +347,8 @@ public final class EntityCallsGameTests {
         refused(helper, () -> world(helper, Level.NETHER).addEntity(foreign));
 
         EntityBridge vetoed = world.createEntity(at, "minecraft:pig", true).orElseThrow();
+        EntityBridge keptOut = world.createEntity(at, "minecraft:pig", false).orElseThrow();
+        require(helper, keptOut.startRiding(vetoed, true), "a rider of the refused one");
         Consumer<EntityJoinLevelEvent> veto =
                 event -> {
                     if (event.getEntity().getUUID().equals(vetoed.uuid())) {
@@ -338,6 +364,14 @@ public final class EntityCallsGameTests {
         }
         require(helper, !vetoed.isInWorld(), "refused but in the world");
         require(helper, vetoed.nativeHandle() != null, "a refused entity was dropped");
+        require(helper, !keptOut.isInWorld(), "the rider of a refused entity was added");
+
+        EntityBridge removed = world.createEntity(at, "minecraft:pig", false).orElseThrow();
+        Entity removedRider = EntityType.PIG.create(helper.getLevel());
+        require(helper, removedRider.startRiding((Entity) removed.nativeHandle(), true), "ride");
+        ((Entity) removed.nativeHandle()).discard();
+        require(helper, !world.addEntity(removed), "a removed entity was added");
+        require(helper, !removedRider.isAddedToLevel(), "the rider of a removed one was added");
 
         require(
                 helper,
