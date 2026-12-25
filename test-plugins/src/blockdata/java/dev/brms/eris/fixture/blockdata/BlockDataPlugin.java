@@ -82,7 +82,7 @@ public final class BlockDataPlugin extends JavaPlugin implements Listener {
             case "Editor" -> visit(player, SIGN, "Hello|World||");
             case "Signer" -> {
                 Sign sign = (Sign) at(TRADE).getState();
-                visit(player, TRADE, sign.getLine(0).isEmpty() ? "[Trade]|$10|$5|" : null);
+                visit(player, TRADE, sign.getLine(0).isEmpty() ? "[Trade]|1 dirt|$5:5|" : null);
             }
             case "Stranger" -> visit(player, TRADE, null);
             default -> {}

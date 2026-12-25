@@ -42,4 +42,21 @@ final class KnownLogs {
                     java.util.List.of());
 
     private KnownLogs() {}
+
+    /** The three records above for a run that started EssentialsX {@code boots} times. */
+    static java.util.List<QuietLog.Expected> essentials(int boots) {
+        return java.util.stream.Stream.of(
+                        ESSENTIALS_SERVER_NOTICE,
+                        ESSENTIALS_UPDATE_CHECK,
+                        ESSENTIALS_SLOW_UPDATE_CHECK)
+                .map(one ->
+                        new QuietLog.Expected(
+                                one.why(),
+                                one.header(),
+                                one.thrown(),
+                                one.min() * boots,
+                                one.max() * boots,
+                                one.causes()))
+                .toList();
+    }
 }
