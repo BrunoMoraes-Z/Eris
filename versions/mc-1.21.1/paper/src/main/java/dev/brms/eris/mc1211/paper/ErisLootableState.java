@@ -10,16 +10,16 @@ import org.bukkit.loot.Lootable;
 /**
  * The state of a block that can hold a loot table and has no typed state of its own (a barrel, a
  * hopper, a mod's crate): {@link Lootable} and nothing more (ADR-022 Amendment E). The loot is what
- * was pending when the state was made; it is never rolled.
+ * was pending when the state was made or what the plugin set since; it is never rolled.
  */
 @SuppressWarnings({"unchecked", "removal", "deprecation"}) // erased stubs inherited
 public final class ErisLootableState extends ErisBlockState implements Lootable {
 
-    private final BlockLoot loot;
+    private final StateLoot loot;
 
-    ErisLootableState(ErisBlock block, ErisBlockData data, boolean placed, BlockLoot loot) {
+    ErisLootableState(ErisBlock block, ErisBlockData data, boolean placed, BlockLoot captured) {
         super(block, data, placed);
-        this.loot = loot;
+        this.loot = new StateLoot(captured);
     }
 
     /** The loot table of a captured value; {@code null} when none was pending. */
@@ -33,12 +33,21 @@ public final class ErisLootableState extends ErisBlockState implements Lootable 
 
     @Override
     public BlockLoot capturedLoot() {
-        return loot;
+        return loot.value();
+    }
+
+    @Override
+    public BlockLoot changedLoot() {
+        return loot.changed();
+    }
+
+    void copiedChange() {
+        loot.markChanged();
     }
 
     @Override
     public LootTable getLootTable() {
-        return tableOf(loot);
+        return loot.table();
     }
 
     @Override
@@ -48,16 +57,16 @@ public final class ErisLootableState extends ErisBlockState implements Lootable 
 
     @Override
     public void setLootTable(LootTable table) {
-        throw Unsupported.method("Lootable#setLootTable(LootTable)");
+        loot.setTable(table);
     }
 
     @Override
     public void setLootTable(LootTable table, long seed) {
-        throw Unsupported.method("Lootable#setLootTable(LootTable, long)");
+        loot.set(table, seed);
     }
 
     @Override
     public void setSeed(long seed) {
-        throw Unsupported.method("Lootable#setSeed(long)");
+        loot.setSeed(seed);
     }
 }

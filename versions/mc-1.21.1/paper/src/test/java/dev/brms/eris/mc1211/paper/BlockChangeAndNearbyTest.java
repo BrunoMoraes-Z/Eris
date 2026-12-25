@@ -5,6 +5,8 @@ package dev.brms.eris.mc1211.paper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.Vec3d;
 import io.papermc.paper.math.Position;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
@@ -196,11 +198,43 @@ class BlockChangeAndNearbyTest {
                 .hasRootCauseMessage("Asynchronous getNearbyEntities!");
     }
 
-    /** Positions alone cannot answer a bounding box search: the facade does (ADR-012). */
     @Test
-    void withoutTheFacadeTheNearbySearchStaysUnsupported() {
-        assertThatThrownBy(() -> nether().getNearbyEntities(new BoundingBox(0, 0, 0, 1, 1, 1)))
-                .isInstanceOf(UnsupportedOperationException.class)
-                .hasMessageContaining("World#getNearbyEntities");
+    void theSearchAsksTheBridgeAndAppliesTheFilter() {
+        var world = bridge.worlds.world("minecraft:the_nether");
+        var inside =
+                new FakeWorlds.FakeEntity(
+                        bridge,
+                        "minecraft:tnt",
+                        new LocationRecord("minecraft:the_nether", 0.5, 62, 0.5, 0, 0));
+        new FakeWorlds.FakeEntity(
+                bridge,
+                "minecraft:tnt",
+                new LocationRecord("minecraft:the_nether", 40, 62, 0, 0, 0));
+        BoundingBox box = new BoundingBox(0, 60, 0, 1, 64, 1);
+
+        assertThat(nether().getNearbyEntities(box))
+                .extracting(e -> e.getUniqueId())
+                .containsExactly(inside.uuid);
+        assertThat(nether().getNearbyEntities(box, e -> false)).isEmpty();
+        assertThat(world.searches.get(0)).containsExactly(new Vec3d(0, 60, 0), new Vec3d(1, 64, 1));
+        inside.remove();
+    }
+
+    @Test
+    void anInfiniteSideIsClampedForTheBridge() {
+        var world = bridge.worlds.world("minecraft:the_nether");
+        world.searches.clear();
+        // Every mutator of the API refuses a non-finite side: only a subclass can answer one.
+        BoundingBox box =
+                new BoundingBox(0, 0, 0, 1, 1, 1) {
+                    @Override
+                    public double getMaxX() {
+                        return Double.POSITIVE_INFINITY;
+                    }
+                };
+
+        nether().getNearbyEntities(box);
+
+        assertThat(world.searches.get(0)[1].x()).isEqualTo(Double.MAX_VALUE);
     }
 }

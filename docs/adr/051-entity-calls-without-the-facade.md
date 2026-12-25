@@ -1,6 +1,6 @@
 # ADR-051: Entity calls without the CraftBukkit facade
 
-- Status: Accepted for the contracts, which are in `bridge-api`; track P1 (platform) is implemented, B1 and S1 are not
+- Status: Accepted; the contracts are in `bridge-api`, and the platform (P1) and binding (B1) tracks are implemented. The bridge methods are not abstract yet and the differential rows (S1) are not written
 - Date: 2026-12-24
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-019 (entity data storage), ADR-022 Amendment E (`BlockLoot`), ADR-028 (mod veto), ADR-044 (spawn hook), ADR-047 (vehicle events, not written)
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133, game facts in the NeoForge 21.1.268 patched sources. Nothing was run. **[to verify]** marks what the implementer checks

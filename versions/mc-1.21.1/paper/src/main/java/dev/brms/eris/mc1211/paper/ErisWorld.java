@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.ChunkBridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedWorld;
 import java.util.ArrayList;
@@ -544,17 +545,17 @@ public class ErisWorld extends UnsupportedWorld {
         return place(location, type, reason, function, randomizeData);
     }
 
-    /** The one path to the game. The entity goes to this world, whatever the location says. */
+    /**
+     * The one path to the game. The entity goes to this world, whatever the location says. A spawn
+     * with a function, or without randomized data, is created, given to the function and then
+     * added, in Paper's order (ADR-051); a plain one is a single call to the game.
+     */
     private Entity place(
             Location location,
             org.bukkit.entity.EntityType type,
             org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason,
             java.util.function.Consumer<? super Entity> function,
             boolean randomizeData) {
-        // The bridge always runs the game's finalizeSpawn, which only a mob has anything in.
-        if (!randomizeData && org.bukkit.entity.Mob.class.isAssignableFrom(type.getEntityClass())) {
-            throw Unsupported.method("World#spawn without randomized data for a mob");
-        }
         location.checkFinite();
         AsyncGuard.catchOp(server, "entity add");
         String key = type.getKey().asString();
@@ -566,34 +567,61 @@ public class ErisWorld extends UnsupportedWorld {
                         location.getZ(),
                         location.getYaw(),
                         location.getPitch());
-        PluginSpawn.Setup setup = function == null ? null : new PluginSpawn.Setup(key, function);
-        var previousReason =
-                PluginSpawn.begin(
-                        reason == null
-                                ? org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
-                                : reason);
-        var previousSetup = PluginSpawn.expect(setup);
-        try {
-            Entity spawned = bridge.spawnEntity(at, key).map(server.objects()::entity).orElse(null);
-            Entity result = setup == null ? spawned : setup.finish(spawned);
-            detachIfRefused(result);
-            return result;
-        } finally {
-            PluginSpawn.restore(previousSetup);
-            PluginSpawn.end(previousReason);
+        org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason why =
+                reason == null
+                        ? org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CUSTOM
+                        : reason;
+        if (function == null && randomizeData) {
+            var previous = PluginSpawn.begin(why);
+            try {
+                Entity spawned =
+                        bridge.spawnEntity(at, key).map(server.objects()::entity).orElse(null);
+                detachIfRefused(spawned);
+                return spawned;
+            } finally {
+                PluginSpawn.end(previous);
+            }
         }
+        EntityBridge created = bridge.createEntity(at, key, randomizeData).orElse(null);
+        return created == null ? null : add(created, why, function);
     }
 
     /**
-     * A plugin's entity the game did not take in (a mod's late veto): nothing may stay attached to
-     * it. Without the facade a plugin cannot have mounted anything.
+     * The entity counts as on its way in until the add is over, so the function and the spawn hook
+     * may mount it. One whose function throws is never added.
      */
-    private void detachIfRefused(Entity spawned) {
-        CraftFacade facade = server.objects().facade();
-        if (facade != null
-                && spawned instanceof ErisEntity entity
-                && !facade.inLevel(entity.entityBridge())) {
-            PendingSpawns.detach(facade, entity.entityBridge());
+    private Entity add(
+            EntityBridge created,
+            org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason,
+            java.util.function.Consumer<? super Entity> function) {
+        // The wrapper holds the bridge object, which holds the entity until it is added.
+        Entity entity = server.objects().entity(created);
+        PendingSpawns pending = server.objects().pendingSpawns();
+        pending.begin(created);
+        boolean added = false;
+        try {
+            if (function != null) {
+                function.accept(entity);
+            }
+            var previous = PluginSpawn.begin(reason);
+            try {
+                added = bridge.addEntity(created);
+            } finally {
+                PluginSpawn.end(previous);
+            }
+        } finally {
+            pending.finish(created, added);
+            if (!added && entity instanceof ErisEntity refused) {
+                refused.notAdded(); // Paper hands such an entity back with isValid() false
+            }
+        }
+        return entity;
+    }
+
+    /** A plugin's entity the game did not take in (a mod's late veto): nothing stays attached. */
+    private static void detachIfRefused(Entity spawned) {
+        if (spawned instanceof ErisEntity entity && !entity.entityBridge().isInWorld()) {
+            PendingSpawns.detach(entity.entityBridge());
         }
     }
 
@@ -821,19 +849,29 @@ public class ErisWorld extends UnsupportedWorld {
             org.bukkit.util.BoundingBox box, java.util.function.Predicate filter) {
         AsyncGuard.catchOp(server, "getNearbyEntities");
         Preconditions.checkArgument(box != null, "BoundingBox cannot be null");
-        return nearbyEntities(box, filter);
+        List<Entity> nearby = new ArrayList<>();
+        if (Double.isNaN(box.getMinX() + box.getMinY() + box.getMinZ())
+                || Double.isNaN(box.getMaxX() + box.getMaxY() + box.getMaxZ())) {
+            return nearby;
+        }
+        Vec3d min = corner(box.getMinX(), box.getMinY(), box.getMinZ());
+        Vec3d max = corner(box.getMaxX(), box.getMaxY(), box.getMaxZ());
+        for (EntityBridge found : bridge.entitiesIntersecting(min, max)) {
+            Entity entity = server.objects().entity(found);
+            if (filter == null || filter.test(entity)) {
+                nearby.add(entity);
+            }
+        }
+        return nearby;
     }
 
-    /**
-     * The entities whose bounding box intersects {@code box}. Only the CraftBukkit facade can
-     * answer (ADR-012): {@code bridge-api} carries positions, not entity bounding boxes.
-     *
-     * @param filter a {@code Predicate<? super Entity>}, or {@code null}
-     */
-    @SuppressWarnings("rawtypes")
-    protected Collection<Entity> nearbyEntities(
-            org.bukkit.util.BoundingBox box, java.util.function.Predicate filter) {
-        throw Unsupported.method("World#getNearbyEntities");
+    /** The bridge's vectors are finite: an infinite side becomes the last finite value. */
+    private static Vec3d corner(double x, double y, double z) {
+        return new Vec3d(finite(x), finite(y), finite(z));
+    }
+
+    private static double finite(double value) {
+        return Double.isInfinite(value) ? Math.copySign(Double.MAX_VALUE, value) : value;
     }
 
     // --- Chunks -----------------------------------------------------------------------------
