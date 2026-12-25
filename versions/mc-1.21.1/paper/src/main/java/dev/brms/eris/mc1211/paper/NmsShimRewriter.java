@@ -34,9 +34,9 @@ import org.objectweb.asm.Opcodes;
  * <p>The mapped {@code findGetter} and {@code findSetter} rows match what {@link
  * ReflectionRedirects} writes, so this transformer must run after it.
  *
- * <p>Not covered: {@code getFields} and {@code getMethods}, lookups by name on {@code Level},
- * direct calls and field reads of the reflective members, method references to a rewritten method,
- * and classes a plugin defines at run time.
+ * <p>Not covered: {@code getFields} and {@code getMethods}, lookups by name on {@code Level}, field
+ * reads of the reflective members, direct calls on an owner no row names, method references to a
+ * rewritten method, and classes a plugin defines at run time.
  */
 final class NmsShimRewriter implements PluginClassTransformer {
 
@@ -69,6 +69,18 @@ final class NmsShimRewriter implements PluginClassTransformer {
 
     private static final String CONNECTION =
             "net/minecraft/server/network/ServerGamePacketListenerImpl";
+    private static final String LEVEL_CHUNK = "net/minecraft/world/level/chunk/LevelChunk";
+    private static final String SERVER_LEVEL = "net/minecraft/server/level/ServerLevel";
+    private static final String ENTITY = "net/minecraft/world/entity/Entity";
+    private static final String BLOCK_STATE = "Lnet/minecraft/world/level/block/state/BlockState;";
+    private static final String SET_BLOCK_ARGS =
+            "Lnet/minecraft/core/BlockPos;" + BLOCK_STATE + "ZZ)" + BLOCK_STATE;
+    private static final String BIOME_ARGS = "IIILnet/minecraft/core/Holder;)V";
+    private static final String SPAWN_ARGS =
+            "L" + ENTITY + ";Lorg/bukkit/event/entity/CreatureSpawnEvent$SpawnReason;)V";
+    private static final String CRAFT_WORLD = "()Lorg/bukkit/craftbukkit/CraftWorld;";
+    private static final String CRAFT_SERVER = "Lorg/bukkit/craftbukkit/CraftServer;";
+    private static final String CRAFT_ENTITY = "Lorg/bukkit/craftbukkit/entity/CraftEntity;";
     private static final String CLASS = "java/lang/Class";
     private static final String LOOKUP = "java/lang/invoke/MethodHandles$Lookup";
     private static final String SPIGOT = "dev/brms/eris/mc1211/paper/SpigotReflection";
@@ -82,8 +94,9 @@ final class NmsShimRewriter implements PluginClassTransformer {
     /**
      * The table. {@code ServerGamePacketListenerImpl#teleport(Location)} (SkinsRestorer's {@code
      * Mapping1_21}); Paper's body, read with {@code javap -c} on build 133, calls {@code
-     * internalTeleport(x, y, z, yaw, pitch, Set.of())}. The seven reflective rows are the call
-     * sites ProtocolLib 5.3.0 uses to find {@code Level}'s CraftBukkit members ({@code
+     * internalTeleport(x, y, z, yaw, pitch, Set.of())}. The six rows after it are the members
+     * WorldEdit 7.3.9's {@code v1_21} adapter calls (ADR-059, track A). The seven reflective rows
+     * are the call sites ProtocolLib 5.3.0 uses to find {@code Level}'s CraftBukkit members ({@code
      * FuzzyReflection}, {@code ExactReflection}, {@code MethodHandleHelper}), in the form written
      * in the source and in the form {@link ReflectionRedirects} leaves.
      */
@@ -98,6 +111,43 @@ final class NmsShimRewriter implements PluginClassTransformer {
                             "(L" + CONNECTION + ";Lorg/bukkit/Location;)V",
                             CONNECTION,
                             false),
+                    direct(
+                            LEVEL_CHUNK,
+                            "setBlockState",
+                            "(" + SET_BLOCK_ARGS,
+                            "(L" + LEVEL_CHUNK + ";" + SET_BLOCK_ARGS,
+                            "(" + SET_BLOCK_ARGS),
+                    direct(
+                            LEVEL_CHUNK,
+                            "setBiome",
+                            "(" + BIOME_ARGS,
+                            "(L" + LEVEL_CHUNK + ";" + BIOME_ARGS,
+                            "(" + BIOME_ARGS),
+                    direct(
+                            SERVER_LEVEL,
+                            "addFreshEntityWithPassengers",
+                            "(" + SPAWN_ARGS,
+                            "(L" + SERVER_LEVEL + ";" + SPAWN_ARGS,
+                            "addFreshEntityWithPassengers"),
+                    direct(
+                            ENTITY,
+                            "getBukkitEntity",
+                            "()" + CRAFT_ENTITY,
+                            "(L" + ENTITY + ";)" + CRAFT_ENTITY,
+                            "getBukkitEntity"),
+                    // The hint is the return type: every plugin calls some getWorld.
+                    direct(
+                            SERVER_LEVEL,
+                            "getWorld",
+                            CRAFT_WORLD,
+                            "(L" + SERVER_LEVEL + ";)Lorg/bukkit/craftbukkit/CraftWorld;",
+                            CRAFT_WORLD),
+                    direct(
+                            SERVER_LEVEL,
+                            "getCraftServer",
+                            "()" + CRAFT_SERVER,
+                            "(L" + SERVER_LEVEL + ";)" + CRAFT_SERVER,
+                            "getCraftServer"),
                     reflective(
                             Opcodes.INVOKEVIRTUAL,
                             CLASS,
@@ -147,6 +197,13 @@ final class NmsShimRewriter implements PluginClassTransformer {
                             FIELD_LOOKUP_STATIC,
                             "findSetterMapped",
                             FIELD_LOOKUP_STATIC));
+
+    /** A call of an instance method, replaced for every granted plugin; same shim name. */
+    private static Row direct(
+            String owner, String name, String descriptor, String shimDescriptor, String hint) {
+        return new Row(
+                Opcodes.INVOKEVIRTUAL, owner, name, descriptor, name, shimDescriptor, hint, false);
+    }
 
     private static Row reflective(
             int opcode,

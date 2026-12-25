@@ -99,6 +99,59 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     static final class FakeWorld implements WorldBridge {
+        /** The world sounds of ADR-056: what was played, where or from whom, and the seed. */
+        final List<String> sounds = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void playSound(
+                LocationRecord at,
+                String soundKey,
+                String category,
+                float volume,
+                float pitch,
+                long seed) {
+            sounds.add(
+                    at.worldKey()
+                            + " "
+                            + at.x()
+                            + ","
+                            + at.y()
+                            + ","
+                            + at.z()
+                            + " "
+                            + soundKey
+                            + "|"
+                            + category
+                            + "|"
+                            + volume
+                            + "|"
+                            + pitch
+                            + "|"
+                            + seed);
+        }
+
+        @Override
+        public void playSound(
+                dev.brms.eris.bridge.EntityBridge emitter,
+                String soundKey,
+                String category,
+                float volume,
+                float pitch,
+                long seed) {
+            sounds.add(
+                    emitter.uuid()
+                            + " "
+                            + soundKey
+                            + "|"
+                            + category
+                            + "|"
+                            + volume
+                            + "|"
+                            + pitch
+                            + "|"
+                            + seed);
+        }
+
         @Override
         public void playLevelEvent(LocationRecord at, int eventId, int data, int radius) {
             levelEvents.add(new FakeBridge.FakePlayer.LevelEvent(at, eventId, data, radius));

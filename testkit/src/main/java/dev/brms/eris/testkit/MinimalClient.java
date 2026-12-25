@@ -70,6 +70,8 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_USE_ITEM_ON = 0x38;
     // Serverbound use_item (right click with the item itself), the next entry of the same table.
     private static final int PLAY_USE_ITEM = 0x39;
+    // Serverbound sign_update, the 1.21.1 table entry between set_structure_block and swing.
+    private static final int PLAY_SIGN_UPDATE = 0x35;
 
     // Play custom payload ids, protocol 767: serverbound is the 19th entry of GameProtocols'
     // serverbound table (0x12), clientbound the 25th with the bundle delimiter as 0x00 (0x19).
@@ -538,9 +540,10 @@ public final class MinimalClient implements AutoCloseable {
             int[] attack,
             float[] shoot,
             boolean respawn,
-            Integer shiftClickSlot) {
+            Integer shiftClickSlot,
+            SignLines sign) {
         public Walk(double x, double z, String doneCommand) {
-            this(x, z, doneCommand, null, null, null, null, null, false, null);
+            this(x, z, doneCommand, null, null, null, null, null, false, null, null);
         }
 
         /**
@@ -550,24 +553,52 @@ public final class MinimalClient implements AutoCloseable {
         public static Walk attack(int entityId, int times) {
             int[] target = {entityId, times};
             return new Walk(
-                    Double.NaN, Double.NaN, null, null, null, null, target, null, false, null);
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    target,
+                    null,
+                    false,
+                    null,
+                    null);
+        }
+
+        /** A client that sends the four front lines of the sign at {@code (x, y, z)}. */
+        public static Walk sign(int x, int y, int z, String[] lines) {
+            return new Walk(
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    null,
+                    new SignLines(new int[] {x, y, z}, java.util.List.of(lines)));
         }
 
         /** A client that shift clicks one slot of its own inventory menu. */
         public static Walk shiftClick(int slot) {
             return new Walk(
-                    Double.NaN, Double.NaN, null, null, null, null, null, null, false, slot);
+                    Double.NaN, Double.NaN, null, null, null, null, null, null, false, slot, null);
         }
 
         /** A dead client that presses the respawn button. */
         public static Walk pressRespawn() {
-            return new Walk(Double.NaN, Double.NaN, null, null, null, null, null, null, true, null);
+            return new Walk(
+                    Double.NaN, Double.NaN, null, null, null, null, null, null, true, null, null);
         }
 
         /** A client that draws the bow in its main hand fully and releases it. */
         public static Walk shoot(float yaw, float pitch) {
             float[] aim = {yaw, pitch};
-            return new Walk(Double.NaN, Double.NaN, null, null, null, null, null, aim, false, null);
+            return new Walk(
+                    Double.NaN, Double.NaN, null, null, null, null, null, aim, false, null, null);
         }
 
         /**
@@ -582,7 +613,17 @@ public final class MinimalClient implements AutoCloseable {
         public static Walk use(int x, int y, int z, int face, boolean offHand) {
             int[] target = {x, y, z, face, offHand ? 1 : 0};
             return new Walk(
-                    Double.NaN, Double.NaN, null, null, target, null, null, null, false, null);
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    target,
+                    null,
+                    null,
+                    null,
+                    false,
+                    null,
+                    null);
         }
 
         /**
@@ -595,7 +636,7 @@ public final class MinimalClient implements AutoCloseable {
             int[] target = {x, y, z, face, offHand ? 1 : 0};
             float[] aim = {yaw, pitch};
             return new Walk(
-                    Double.NaN, Double.NaN, null, null, target, aim, null, null, false, null);
+                    Double.NaN, Double.NaN, null, null, target, aim, null, null, false, null, null);
         }
 
         /**
@@ -606,9 +647,12 @@ public final class MinimalClient implements AutoCloseable {
         public static Walk dig(int x, int y, int z) {
             int[] block = {x, y, z};
             return new Walk(
-                    Double.NaN, Double.NaN, null, block, null, null, null, null, false, null);
+                    Double.NaN, Double.NaN, null, block, null, null, null, null, false, null, null);
         }
     }
+
+    /** The front lines a client writes on the sign at a block position. */
+    public record SignLines(int[] position, List<String> lines) {}
 
     /** Where the server last put this client. */
     public record Position(double x, double y, double z) {}
@@ -760,6 +804,10 @@ public final class MinimalClient implements AutoCloseable {
             drain(chat);
             return;
         }
+        if (walk.sign() != null) {
+            signUpdate(walk.sign(), chat);
+            return;
+        }
         if (walk.shiftClickSlot() != null) {
             shiftClick(walk.shiftClickSlot(), chat);
             return;
@@ -872,6 +920,27 @@ public final class MinimalClient implements AutoCloseable {
         data.writeBoolean(false); // not inside the block
         writeVarInt(data, ++digSequence);
         send(PLAY_USE_ITEM_ON, bytes.toByteArray());
+        drain(chat);
+    }
+
+    /** Play packet {@code sign_update}, protocol 767: position, front side, four lines. */
+    private void signUpdate(SignLines sign, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        int[] at = sign.position();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        data.writeLong(
+                ((long) (at[0] & 0x3FFFFFF) << 38)
+                        | ((long) (at[2] & 0x3FFFFFF) << 12)
+                        | (at[1] & 0xFFF));
+        data.writeBoolean(true); // front side
+        for (String line : sign.lines()) {
+            byte[] utf = line.getBytes(StandardCharsets.UTF_8);
+            writeVarInt(data, utf.length);
+            data.write(utf);
+        }
+        send(PLAY_SIGN_UPDATE, bytes.toByteArray());
         drain(chat);
     }
 
