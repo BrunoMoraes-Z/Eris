@@ -514,4 +514,39 @@ public interface WorldBridge {
     /** Whether any of the six neighbours powers the position ({@code Level#hasNeighborSignal}). */
     @MainThread
     boolean hasNeighborSignal(int x, int y, int z);
+
+    // --- ADR-056: the defaults throw until the platform implements them, then they go ---------
+
+    /**
+     * Plays a sound at a place to the players in its range, the game's own way ({@code
+     * ServerLevel#playSeededSound}): NeoForge's {@code PlayLevelSoundEvent} fires, so a mod may
+     * change or stop it. Arguments as in {@link PlayerBridge#playSound(LocationRecord, String,
+     * String, float, float, long)}; the coordinates are read in this world, whatever {@code at}
+     * names. Nothing happens in an unloaded world.
+     */
+    @MainThread
+    default void playSound(
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        throw new UnsupportedOperationException("WorldBridge#playSound");
+    }
+
+    /**
+     * Plays a sound that follows an entity to the players in its range, as the form above. Nothing
+     * happens when the entity is gone or in another world.
+     */
+    @MainThread
+    default void playSound(
+            EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        throw new UnsupportedOperationException("WorldBridge#playSound");
+    }
 }

@@ -409,4 +409,78 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
      */
     @MainThread
     int applyMending(int points);
+
+    // --- ADR-056: the defaults throw until the platform implements them, then they go ---------
+    // Packets to this player only; nothing happens when the player has left. Every text is a JSON
+    // component as in {@link #sendComponent}; text that does not parse is shown as plain text.
+
+    /** Shows a text above the hotbar. */
+    @MainThread
+    default void sendActionBar(String componentJson) {
+        throw new UnsupportedOperationException("PlayerBridge#sendActionBar");
+    }
+
+    /**
+     * Sets how long titles last on this client, in ticks. It applies to the title on the screen and
+     * to later ones, until {@code clearTitle(true)}. A negative value leaves that time as it is.
+     */
+    @MainThread
+    default void setTitleTimes(int fadeIn, int stay, int fadeOut) {
+        throw new UnsupportedOperationException("PlayerBridge#setTitleTimes");
+    }
+
+    /** Shows a title, with the subtitle and the times the client has. */
+    @MainThread
+    default void sendTitleComponent(String componentJson) {
+        throw new UnsupportedOperationException("PlayerBridge#sendTitleComponent");
+    }
+
+    /** Sets the subtitle. The client shows it with a title, so send it before the title. */
+    @MainThread
+    default void sendSubtitleComponent(String componentJson) {
+        throw new UnsupportedOperationException("PlayerBridge#sendSubtitleComponent");
+    }
+
+    /**
+     * Sets the text above and below the tab list. Both parts are always replaced; {@code null}
+     * clears one. Goes through the state NeoForge keeps on the player, so mods read the same texts.
+     * Replaces {@link #setTabListHeaderFooter}, which goes when this is implemented.
+     */
+    @MainThread
+    default void setTabListComponents(String headerJson, String footerJson) {
+        throw new UnsupportedOperationException("PlayerBridge#setTabListComponents");
+    }
+
+    /**
+     * Plays a sound at a place to this player only. Key and category are those of the form without
+     * a seed, which goes when this is implemented. A key that is no resource location plays
+     * nothing.
+     *
+     * @param seed picks the variant of the sound; equal seeds give the same one on every client
+     */
+    @MainThread
+    default void playSound(
+            LocationRecord at,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        throw new UnsupportedOperationException("PlayerBridge#playSound");
+    }
+
+    /**
+     * Plays a sound that follows an entity, to this player only. The client ignores it when it does
+     * not know the entity; nothing is sent when the entity is gone.
+     */
+    @MainThread
+    default void playSound(
+            EntityBridge emitter,
+            String soundKey,
+            String category,
+            float volume,
+            float pitch,
+            long seed) {
+        throw new UnsupportedOperationException("PlayerBridge#playSound");
+    }
 }

@@ -88,7 +88,7 @@ A title that does not parse is shown as plain text (`Texts.json`). The key is pa
 - An off-thread write runs in the next tick, so a read right after it gives the old value.
 - A write that changes nothing sends no packet.
 - After a player left and came back, `BossBar#viewers()` of an Adventure bar does not count the earlier session. Paper counts it until the plugin hides the bar (measured).
-- `Bukkit.getServer().showBossBar` still throws: `ErisServer` has no `audiences()` yet. A world, a player and `Audience.audience(...)` work.
+- `Bukkit.getServer().showBossBar` still throws: `ErisServer` has no `audiences()` yet (designed in [ADR-056](056-player-audience.md)). A world, a player and `Audience.audience(...)` work.
 
 ## Track T2 (one engineer, both sides)
 
