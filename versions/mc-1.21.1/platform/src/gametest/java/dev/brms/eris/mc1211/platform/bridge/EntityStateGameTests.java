@@ -1251,7 +1251,14 @@ public final class EntityStateGameTests {
     }
 
     @GameTest(template = "empty", batch = TARGET_BATCH)
-    public static void targetMixinsApplied(GameTestHelper helper) {
+    public static void targetMixinsApplied(GameTestHelper helper) throws ClassNotFoundException {
+        // A Mixin applies when its target loads; do not depend on another test loading these.
+        for (String target : List.of("Bee$BeeHurtByOtherGoal", "Panda$PandaHurtByTargetGoal")) {
+            Class.forName(
+                    "net.minecraft.world.entity.animal." + target,
+                    false,
+                    net.minecraft.world.entity.animal.Bee.class.getClassLoader());
+        }
         for (String mixin :
                 List.of(
                         "LivingChangeTargetMixin",
