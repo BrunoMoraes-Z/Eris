@@ -1,6 +1,6 @@
 # ADR-015: Modded items/blocks in the Paper API and world naming
 
-- Status: accepted, amended by ADR-029 (proposed): decision 2 changes only when ADR-029 is accepted (user decisions 2026-12-19, questions 1 and 2; amendment 2026-12-20)
+- Status: accepted, amended by ADR-029 (accepted 2026-12-25): decision 2 is replaced (user decisions 2026-12-19, questions 1 and 2; amendment 2026-12-20)
 - Date: 2026-12-19
 - Relates to: roadmap M2, M3, guard-rail G6
 
@@ -11,7 +11,7 @@ Paper's `Material` is a fixed enum in the API jar; NeoForge worlds contain modde
 ## Decision
 
 1. **Modded content, stage 1**: `Material` stays the vanilla enum. Modded items and blocks are exposed through a parallel key-based API: `ItemStack`/`BlockData` carry a `NamespacedKey`, and Eris offers `ErisItems.type(NamespacedKey)` and `ItemType`/`BlockType` registry access (Paper 1.21.1 `Registry`/`ItemType` where present: **verify what exists in the API jar**). A modded item appears as a documented placeholder `Material` with the real key readable through `ItemStack#getType()` plus `ErisItems.keyOf(stack)`; it never silently becomes `AIR` and is never rewritten on round trip (item-loss rule, roadmap M3).
-2. **Stage 2 (mandatory once scheduled; replaced by ADR-029)**: runtime extension of `Material` by ASM on classes Eris itself loads in the plugin layer (allowed, not FML internals). Amended 2026-12-20 by user decision, **taking effect when ADR-029 is accepted** (until then the opt-in wording of the 2026-12-19 acceptance is the last accepted text): it is no longer opt-in or off by default and there is no `eris.toml` switch; it applies automatically whenever plugins run, and with no plugins nothing runs. The design, the naming of injected constants and the tag-collision avoidance are in [ADR-029](029-material-enum-extension-and-tag-isolation.md) (proposed). The key-based API of decision 1 stays and keeps working; the enum is additive and both go through `MaterialMapping`.
+2. **Stage 2 (mandatory once scheduled; replaced by ADR-029)**: runtime extension of `Material` by ASM on classes Eris itself loads in the plugin layer (allowed, not FML internals). Amended 2026-12-20 by user decision, **in effect since ADR-029 was accepted on 2026-12-25** (until then the opt-in wording of the 2026-12-19 acceptance is the last accepted text): it is no longer opt-in or off by default and there is no `eris.toml` switch; it applies automatically whenever plugins run, and with no plugins nothing runs. The design, the naming of injected constants and the tag-collision avoidance are in [ADR-029](029-material-enum-extension-and-tag-isolation.md) (proposed). The key-based API of decision 1 stays and keeps working; the enum is additive and both go through `MaterialMapping`.
 3. All Material to key conversions go through one `MaterialMapping` class (G6).
 4. **World naming** (accepted, user decision 2026-12-19): vanilla `minecraft:overworld`, `minecraft:the_nether`, `minecraft:the_end` are `world`, `world_nether`, `world_the_end`. Any other dimension is `namespace_path` (`:` replaced by `_`, and `/` in paths by `_`; collisions get a short hash suffix). `World#getKey()` returns the real dimension key; bridges use the key, never the name (ARCHITECTURE 9.2). Names are stable per dimension key.
 

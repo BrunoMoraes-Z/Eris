@@ -2,7 +2,7 @@
 
 - Status: **Proposed** (design by `eris-architect`)
 - Date: 2026-12-25
-- Relates to: ADR-012 (facade, M5 row table), ADR-013 (class visibility), ADR-017 (remapper, joint acceptance with N2), ADR-020 (items), ADR-029 (Material extension, proposed), ADR-035 Amendment E (`SpigotConfig` marker), ADR-036 (compatibility database), ADR-055 (biome writes)
+- Relates to: ADR-012 (facade, M5 row table), ADR-013 (class visibility), ADR-017 (remapper, joint acceptance with N2), ADR-020 (items), ADR-029 (Material extension, accepted), ADR-035 Amendment E (`SpigotConfig` marker), ADR-036 (compatibility database), ADR-055 (biome writes)
 - Amends when accepted: ADR-012 M5 item 5 (new rows), ADR-013 (one more overlay name), ADR-036 item 9 (the WorldEdit verdict)
 
 Evidence tags: **[run]** executed on 2026-12-25 on commit `e3780783`, on a real Eris server driven from the console, with the pinned jar (sha256 `75df26f1...`), with NeoForge alone or with the 76-mod test pack; **[bytecode]** read with `javap`, a decompiler for WorldEdit's own classes, or a link check of the 64 remapped `adapter/impl/v1_21` classes against the installed NeoForge 21.1.268 server jars, the facade, the binding and the Paper API. The same check against Paper build 133 reports nothing missing. **[to verify]** is open.
@@ -78,7 +78,7 @@ Size: S up to about 200 changed lines, M up to about 600, tests included. A, B a
 | B world setup | `paper-plugin-engineer`, bridge read by `neoforge-platform-engineer` | decisions 2 and 3 | S | one event per world, before that world's load event and before its spawn area is prepared; tag ids equal the registry's |
 | C watchdog | `paper-plugin-engineer` | decision 4 | S | an edit longer than a short `max-tick-time` does not stop the server; a real hang still does |
 | D switch on | `paper-plugin-engineer`, differential by `stability-perf-engineer` | decision 5, after A, B and C | S to M | `WorldEditDifferentialTest` with empty lists: adapter loaded, the four adapter-only steps and the prototype's commands equal Paper; `WorldGuardDifferentialTest` green; a real client on the test pack clicks blocks with component-heavy modded items in hand (a filled backpack) with no error and the interaction unchanged; closes the joint acceptance of ADR-017 |
-| E modded blocks | `paper-plugin-engineer` | ADR-029 Amendment A tracks 5 and 6, after its sign-off, with a WorldEdit run on the pack in its acceptance, vanilla editing included | L, own plan | `//set`, `//copy`, `//paste`, `//undo` of a modded chest keep its contents; start time and memory recorded |
+| E modded blocks | `paper-plugin-engineer` | ADR-029 Amendment A tracks 5 and 6 (accepted), with a WorldEdit run on the pack in its acceptance, vanilla editing included | L, own plan | `//set`, `//copy`, `//paste`, `//undo` of a modded chest keep its contents; start time and memory recorded |
 | F regen | `neoforge-platform-engineer` | decision 6 | M | pack run: no mod error, the live dimension unchanged |
 
 After D the owner has WorldEdit as on Paper for vanilla blocks, without `//regen`. After E, for modded blocks.

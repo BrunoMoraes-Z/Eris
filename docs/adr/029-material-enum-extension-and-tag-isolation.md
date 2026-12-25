@@ -1,6 +1,6 @@
 # ADR-029: Material enum extension (stage 2, mandatory) and tag isolation
 
-- Status: proposed
+- Status: accepted by the owner on 2026-12-25, as changed by Amendment A; not implemented
 - Date: 2026-12-20
 - Relates to: ADR-015 (decision 2 is replaced by this ADR), ADR-007 (plugin class loading), ADR-020 (items, `MaterialMapping`), ADR-022 (blocks), ADR-024 (ASM in the plugin layer), ADR-011 (reuse policy), roadmap 4.3, M2, M3, guard-rail G6
 - **Read Amendment A first.** It replaces the run-time mechanism of decision 1 with the build-time one of ADR-057, adds the saved-data rules and has the current tracks.
@@ -181,7 +181,7 @@ ADR-015 and ADR-020 are accepted and amended here (ADR-015 decision 2, ADR-020 d
 
 ## Amendment A: classes changed at build time, saved data, and WorldEdit (2026-12-25)
 
-- Status: proposed. The owner decided on 2026-12-25 to bring this ADR forward so that WorldEdit handles mod blocks.
+- Status: accepted by the owner on 2026-12-25, with the limit on large tags as patterns (A6). He brought this ADR forward so that WorldEdit handles mod blocks.
 - Relates to: ADR-057 (same mechanism for `EntityType` and `Biome`), ADR-059 (WorldEdit adapter; this is its track E), ADR-026 (replaced classes), ADR-020 (items).
 - **Replaces** decision 1 (run-time transformer, dry run, hash check, `LayerClassTransformer`), edit 2 of decision 3 (the deferred lock) and the part of decision 8 about them, with their tests. **Keeps** the names, the name table, the tag rule and `Registry.MATERIAL`.
 
@@ -298,6 +298,8 @@ For ATM10 the first row would be about 50 MB (**estimate**). States of a used bl
 **The unit is the block, not the single state.** Typing one state of the cable builds its 6,400 states, because WorldEdit finds a state through the others.
 
 **Large tags as a pattern.** `//set ##minecraft:mineable/pickaxe` means 3,349 blocks and 139,672 states in the pack, about 370 MB (**estimate**). Eris counts the states before it builds them, from the property sizes, and refuses the pattern above 50,000 with a message that asks for a smaller tag or a list of blocks. Nine of the 1,018 tags in the pack's files are above it, `minecraft:walls` (64,662) included. The same tags work as masks. This is a fifth edit, in `BlockCategoryPatternParser`.
+
+**The limit and FastAsyncWorldEdit.** The owner wants the same block there (2026-12-25). Nothing is built for it now: FAWE does not run on Eris. If it is ever supported, the limit is part of its acceptance; FAWE has a parser class of the same name that also expands a tag into its blocks **[bytecode]**. The limit would stop oversized edits but save no memory, because FAWE builds every state at start.
 
 **`//regen`** stays off (ADR-059 track F). That track must make it read blocks through the adapter's fallback.
 
