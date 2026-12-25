@@ -591,6 +591,15 @@ public interface WorldBridge {
         throw new UnsupportedOperationException("WorldBridge#setPvpAllowed");
     }
 
+    /**
+     * The value a game rule has in a new world, in the text form of {@link #gameRule}; empty when
+     * no rule has this name.
+     */
+    @AnyThread
+    default Optional<String> gameRuleDefault(String name) {
+        throw new UnsupportedOperationException("WorldBridge#gameRuleDefault");
+    }
+
     /** The coordinate scale of the dimension type: 8 for the nether. */
     @AnyThread
     default double coordinateScale() {
