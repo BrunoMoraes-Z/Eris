@@ -284,6 +284,26 @@ class ItemsTest {
     }
 
     @Test
+    void theMetaOfOneModdedItemDoesNotTurnAnotherIntoIt() {
+        ItemStack widget =
+                Registry.ITEM.get(NamespacedKey.fromString(FakeItems.MODDED)).createItemStack(1);
+        widget.editMeta(meta -> meta.setDisplayName("Hi"));
+        ErisItemStack gadget =
+                ((ErisServer) Bukkit.getServer()).items().stack(ItemSnapshot.of("mod:gadget", 5));
+
+        for (ItemMeta meta :
+                List.of(
+                        Bukkit.getItemFactory().asMetaFor(widget.getItemMeta(), gadget.getType()),
+                        widget.getItemMeta())) {
+            gadget.setItemMeta(null);
+            assertThat(gadget.setItemMeta(meta)).isTrue();
+            assertThat(ErisItems.keyOf(gadget).toString()).isEqualTo("mod:gadget");
+            assertThat(gadget.getAmount()).isEqualTo(5);
+            assertThat(gadget.getItemMeta().getDisplayName()).isEqualTo("Hi");
+        }
+    }
+
+    @Test
     void serialisationKeepsTheKeyOfAModdedItem() {
         ItemStack widget =
                 Registry.ITEM.get(NamespacedKey.fromString(FakeItems.MODDED)).createItemStack(3);
