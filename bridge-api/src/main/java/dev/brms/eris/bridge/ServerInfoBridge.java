@@ -4,6 +4,7 @@ package dev.brms.eris.bridge;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 
 /** Server-level facts and actions behind {@code Server} and {@code Bukkit} getters. */
 public interface ServerInfoBridge {
@@ -48,13 +49,48 @@ public interface ServerInfoBridge {
     @MainThread
     int broadcast(String legacyText, String permission);
 
-    /** Name bans. */
-    @MainThread
-    List<BanEntry> bannedNames();
-
     /** IP bans. */
     @MainThread
     List<BanEntry> bannedIps();
+
+    /**
+     * The profile bans of the game's own list ({@code banned-players.json}) with the banned UUIDs,
+     * without the expired ones (ADR-052).
+     */
+    @MainThread
+    List<ProfileBan> profileBans();
+
+    /**
+     * Bans a profile in the game's own list and saves it, as {@code /ban} does. A ban of the same
+     * UUID is replaced. A blank reason or source becomes the game's default text. An expiry in the
+     * past is accepted and bans nobody. An online player is <b>not</b> kicked; that is the caller's
+     * job. When the file cannot be written the game logs it and the ban holds until the restart.
+     */
+    @MainThread
+    void banProfile(ProfileBan ban);
+
+    /**
+     * Removes the ban of a UUID from the game's own list and saves it.
+     *
+     * @return whether an unexpired ban was removed
+     */
+    @MainThread
+    boolean pardonProfile(UUID uuid);
+
+    /**
+     * Bans the address {@code ban.target()} in the game's own list and saves it. The rules of
+     * {@link #banProfile} apply.
+     */
+    @MainThread
+    void banIp(BanEntry ban);
+
+    /**
+     * Removes the ban of an address from the game's own list and saves it.
+     *
+     * @return whether an unexpired ban was removed
+     */
+    @MainThread
+    boolean pardonIp(String address);
 
     /** Whether {@code address} is banned. */
     @MainThread

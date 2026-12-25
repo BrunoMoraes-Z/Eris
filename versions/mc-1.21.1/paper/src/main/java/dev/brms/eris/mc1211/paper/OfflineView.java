@@ -33,6 +33,10 @@ final class OfflineView {
         return uuid;
     }
 
+    ErisServer server() {
+        return server;
+    }
+
     private OfflinePlayerBridge live() {
         return server.bridge().offlinePlayers().byUuid(uuid);
     }
@@ -72,12 +76,14 @@ final class OfflineView {
         return known.played;
     }
 
+    /**
+     * Off the main thread it asks the game on the next tick, because a cached answer would outlive
+     * an expiry or a pardon. It waits only briefly; the cache answers when the tick does not.
+     */
     boolean isBanned() {
         PlayerCache.Known known = cached();
-        if (server.isPrimaryThread()) {
-            known.banned = live().isBanned();
-        }
-        return known.banned;
+        return server.readBrieflyOnMainThread(
+                "ban list read", () -> known.banned = live().isBanned(), () -> known.banned);
     }
 
     boolean isWhitelisted() {

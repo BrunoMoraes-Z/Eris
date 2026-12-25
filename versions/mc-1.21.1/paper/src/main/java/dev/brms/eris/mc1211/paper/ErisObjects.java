@@ -884,6 +884,15 @@ final class ErisObjects {
     }
 
     /** A new, mutable profile. */
+    /**
+     * A view found by a name that nothing proves the player still holds: reads use the UUID, bans
+     * go by {@code askedName} (ADR-052). Never the online {@code Player} of that UUID, who is
+     * someone with another name.
+     */
+    OfflinePlayer unprovenOfflinePlayer(UUID uuid, String nameHint, String askedName) {
+        return new ErisOfflinePlayer(server, uuid, nameHint, askedName);
+    }
+
     ErisPlayerProfile profile(UUID uuid, String name) {
         return new ErisPlayerProfile(server, uuid, name);
     }

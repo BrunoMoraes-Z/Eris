@@ -4,8 +4,12 @@ package dev.brms.eris.mc1211.paper;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedOfflinePlayer;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
 import java.util.Map;
 import java.util.UUID;
+import org.bukkit.BanEntry;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
@@ -13,13 +17,21 @@ import org.bukkit.entity.Player;
  * A player that may be offline, identified by its UUID. Instances are cheap and not cached:
  * equality is by UUID, as in Paper. Created only through {@link ErisObjects}.
  */
-@SuppressWarnings("unchecked") // inherited stubs use erased signatures
+@SuppressWarnings({"unchecked", "rawtypes", "deprecation"}) // inherited stubs use erased signatures
 final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
 
     private final OfflineView view;
 
+    /** The name this was found by, when nothing proves the UUID still holds it; else null. */
+    private final String unprovenName;
+
     ErisOfflinePlayer(ErisServer server, UUID uuid, String nameHint) {
+        this(server, uuid, nameHint, null);
+    }
+
+    ErisOfflinePlayer(ErisServer server, UUID uuid, String nameHint, String unprovenName) {
         this.view = new OfflineView(server, uuid, nameHint);
+        this.unprovenName = unprovenName;
     }
 
     @Override
@@ -62,6 +74,40 @@ final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
         return view.isBanned();
     }
 
+    // Paper's CraftOfflinePlayer: a ban never kicks. Null when it waits for Mojang (ADR-052).
+    @Override
+    public BanEntry ban(String reason, Date expires, String source) {
+        ErisProfileBanList list = new ErisProfileBanList(view.server());
+        return unprovenName != null
+                ? list.addBan(unprovenName, reason, expires, source)
+                : list.addProfile(getUniqueId(), getName(), reason, expires, source);
+    }
+
+    @Override
+    public BanEntry ban(String reason, Instant expires, String source) {
+        return ban(reason, expires == null ? null : Date.from(expires), source);
+    }
+
+    @Override
+    public BanEntry ban(String reason, Duration duration, String source) {
+        return ban(reason, duration == null ? null : Instant.now().plus(duration), source);
+    }
+
+    /** The API default bans by name; this bans this player's own profile (ADR-052). */
+    @Override
+    public BanEntry banPlayer(String reason, Date expires, String source, boolean kickIfOnline) {
+        BanEntry entry = ban(reason, expires, source);
+        // Kick whoever was banned, which for an unproven name need not be this UUID.
+        if (kickIfOnline && entry != null) {
+            UUID banned = ((PlayerProfile) entry.getBanTarget()).getId();
+            Player target = view.server().objects().onlinePlayer(banned);
+            if (target != null) {
+                target.kickPlayer(reason);
+            }
+        }
+        return entry;
+    }
+
     @Override
     public boolean isWhitelisted() {
         return view.isWhitelisted();
@@ -99,7 +145,11 @@ final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
 
     @Override
     public PlayerProfile getPlayerProfile() {
-        return view.profile();
+        PlayerProfile profile = view.profile();
+        if (unprovenName != null) {
+            ((ErisPlayerProfile) profile).unproven(unprovenName);
+        }
+        return profile;
     }
 
     @Override

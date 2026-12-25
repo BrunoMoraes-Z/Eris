@@ -35,7 +35,8 @@ import org.spongepowered.asm.mixin.injection.At;
  *       login subscriber exists the first check is skipped so that {@code PlayerLoginEvent} can
  *       override the verdict; the second one stays and carries the verdict to the event. The game's
  *       next step, disconnecting an online session of the same profile, is skipped for a connection
- *       the game would have refused (vanilla's order: verdict first).
+ *       the game would have refused (vanilla's order: verdict first). Before the check, expired
+ *       bans are removed: the game fails the first login after a ban ends (ADR-052).
  * </ul>
  *
  * With no plugins {@link PlatformHooks#LOGIN} is off and both handlers call the original.
@@ -93,14 +94,17 @@ abstract class ServerLoginPacketListenerImplMixin {
             SocketAddress address,
             GameProfile profile,
             Operation<Component> original) {
-        if (PlatformHooks.LOGIN.active() && LoginFlow.defersVerdict()) {
-            // Decided in the configuration phase, after PlayerLoginEvent. What the game would have
-            // said is remembered only to keep vanilla's order below.
-            eris$deferredRefusal = original.call(list, address, profile) != null;
-            if (eris$deferredRefusal) {
-                LoginFlow.markRefusedAtLogin(connection);
+        if (PlatformHooks.LOGIN.active()) {
+            LoginFlow.dropExpiredBans(list, address, profile);
+            if (LoginFlow.defersVerdict()) {
+                // Decided in the configuration phase, after PlayerLoginEvent. What the game would
+                // have said is remembered only to keep vanilla's order below.
+                eris$deferredRefusal = original.call(list, address, profile) != null;
+                if (eris$deferredRefusal) {
+                    LoginFlow.markRefusedAtLogin(connection);
+                }
+                return null;
             }
-            return null;
         }
         return original.call(list, address, profile);
     }

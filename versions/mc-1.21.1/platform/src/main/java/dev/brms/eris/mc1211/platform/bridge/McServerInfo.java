@@ -2,7 +2,9 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.BanEntry;
+import dev.brms.eris.bridge.ProfileBan;
 import dev.brms.eris.bridge.ServerInfoBridge;
 import dev.brms.eris.bridge.TickStats;
 import java.nio.file.Path;
@@ -18,7 +20,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.BanListEntry;
+import net.minecraft.server.players.IpBanList;
 import net.minecraft.server.players.IpBanListEntry;
+import net.minecraft.server.players.UserBanList;
 import net.minecraft.server.players.UserBanListEntry;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -61,9 +65,18 @@ final class McServerInfo implements ServerInfoBridge {
     private volatile long tickStart;
     private volatile TickAverages averages;
 
-    McServerInfo(MinecraftServer server, McPermissions permissions) {
+    private final McOfflinePlayers offlinePlayers;
+    private final Consumer<String> requireMainThread;
+
+    McServerInfo(
+            MinecraftServer server,
+            McPermissions permissions,
+            McOfflinePlayers offlinePlayers,
+            Consumer<String> requireMainThread) {
         this.server = server;
         this.permissions = permissions;
+        this.offlinePlayers = offlinePlayers;
+        this.requireMainThread = requireMainThread;
     }
 
     void close() {
@@ -171,17 +184,6 @@ final class McServerInfo implements ServerInfoBridge {
     }
 
     @Override
-    public List<BanEntry> bannedNames() {
-        List<BanEntry> result = new ArrayList<>();
-        for (UserBanListEntry entry : server.getPlayerList().getBans().getEntries()) {
-            if (entry.getUser() != null && !expired(entry)) {
-                result.add(convert(entry, entry.getUser().getName()));
-            }
-        }
-        return result;
-    }
-
-    @Override
     public List<BanEntry> bannedIps() {
         List<BanEntry> result = new ArrayList<>();
         for (IpBanListEntry entry : server.getPlayerList().getIpBans().getEntries()) {
@@ -193,8 +195,93 @@ final class McServerInfo implements ServerInfoBridge {
     }
 
     @Override
+    public List<ProfileBan> profileBans() {
+        requireMainThread.accept("ban list read");
+        List<ProfileBan> result = new ArrayList<>();
+        for (UserBanListEntry entry : server.getPlayerList().getBans().getEntries()) {
+            GameProfile user = entry.getUser();
+            if (user != null && !expired(entry)) {
+                result.add(new ProfileBan(user.getId(), convert(entry, user.getName())));
+            }
+        }
+        return result;
+    }
+
+    // The game's add and remove save the file and log an IOException themselves (ADR-052).
+
+    @Override
+    public void banProfile(ProfileBan ban) {
+        requireMainThread.accept("ban list write");
+        BanEntry entry = ban.entry();
+        String name =
+                entry.target().isEmpty()
+                        ? offlinePlayers.nameOf(ban.uuid()).orElse("")
+                        : entry.target();
+        GameProfile profile = new GameProfile(ban.uuid(), name);
+        UserBanListEntry added =
+                new UserBanListEntry(
+                        profile,
+                        Date.from(entry.created()),
+                        defaulted(entry.source()),
+                        expiry(entry),
+                        defaulted(entry.reason()));
+        UserBanList bans = server.getPlayerList().getBans();
+        bans.add(added);
+        if (expired(added)) {
+            // As on Paper, a ban that already ended does not stay in the file.
+            bans.remove(profile);
+        }
+    }
+
+    @Override
+    public boolean pardonProfile(UUID uuid) {
+        requireMainThread.accept("ban list write");
+        UserBanList bans = server.getPlayerList().getBans();
+        GameProfile profile = new GameProfile(uuid, "");
+        boolean banned = bans.get(profile) != null; // get drops the expired entries first
+        bans.remove(profile);
+        return banned;
+    }
+
+    @Override
+    public void banIp(BanEntry ban) {
+        requireMainThread.accept("IP ban list write");
+        IpBanListEntry added =
+                new IpBanListEntry(
+                        ban.target(),
+                        Date.from(ban.created()),
+                        defaulted(ban.source()),
+                        expiry(ban),
+                        defaulted(ban.reason()));
+        IpBanList bans = server.getPlayerList().getIpBans();
+        bans.add(added);
+        if (expired(added)) {
+            bans.remove(ban.target());
+        }
+    }
+
+    @Override
+    public boolean pardonIp(String address) {
+        requireMainThread.accept("IP ban list write");
+        IpBanList bans = server.getPlayerList().getIpBans();
+        boolean banned = bans.get(address) != null;
+        bans.remove(address);
+        return banned;
+    }
+
+    /** A blank text becomes null, for which the game's entry has its own default. */
+    private static String defaulted(String text) {
+        return text.isBlank() ? null : text;
+    }
+
+    private static Date expiry(BanEntry entry) {
+        return entry.expires().map(Date::from).orElse(null);
+    }
+
+    @Override
     public boolean isIpBanned(String address) {
-        return server.getPlayerList().getIpBans().isBanned(address);
+        // Not isBanned: that one still counts an expired entry. get drops those first.
+        return server.getPlayerList().getIpBans().get(address) != null;
     }
 
     @Override

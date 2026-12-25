@@ -30,6 +30,23 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
     private volatile String name;
     private final Map<String, ProfileProperty> properties = new LinkedHashMap<>();
 
+    // Set by an OfflinePlayer found by an unproven name; see unprovenName().
+    private volatile String askedName;
+    private volatile UUID askedUuid;
+
+    void unproven(String name) {
+        this.askedUuid = uuid;
+        this.askedName = name;
+    }
+
+    /**
+     * The name a ban or pardon of this profile must go by, or null. Null too once a plugin has set
+     * another UUID.
+     */
+    String unprovenName() {
+        return askedName != null && java.util.Objects.equals(askedUuid, uuid) ? askedName : null;
+    }
+
     ErisPlayerProfile(ErisServer server, UUID uuid, String name) {
         this.server = server;
         this.uuid = uuid;
@@ -229,14 +246,31 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
         if (!server.isPrimaryThread()) {
             return isComplete();
         }
-        Optional<ProfileData> cached = Optional.empty();
         if (uuid != null) {
-            cached = server.bridge().profiles().cached(uuid);
+            server.bridge().profiles().cached(uuid).ifPresent(this::absorb);
         } else if (name != null) {
-            cached = server.bridge().profiles().cached(name);
+            completeByName(name);
         }
-        cached.ifPresent(this::absorb);
         return isComplete();
+    }
+
+    /**
+     * The current holder of the name first. The cache's match alone may be a former holder, so a
+     * profile completed from it is marked: a ban of it goes by the name (ADR-052).
+     */
+    private void completeByName(String asked) {
+        var profiles = server.bridge().profiles();
+        Optional<ProfileData> owner = profiles.currentOwner(asked);
+        if (owner.isPresent()) {
+            absorb(owner.get());
+            profiles.cached(owner.get().uuid()).ifPresent(this::absorb);
+            return;
+        }
+        profiles.cached(asked)
+                .ifPresent(match -> {
+                    absorb(match);
+                    unproven(asked);
+                });
     }
 
     @Override
@@ -286,6 +320,8 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
     public synchronized ErisPlayerProfile clone() {
         ErisPlayerProfile copy = new ErisPlayerProfile(server, uuid, name);
         copy.properties.putAll(properties);
+        copy.askedName = askedName;
+        copy.askedUuid = askedUuid;
         return copy;
     }
 

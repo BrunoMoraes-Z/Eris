@@ -383,6 +383,7 @@ public final class PaperBinding implements AutoCloseable {
         awaitAsyncTasks();
         // Again for what was queued during onDisable and the wait, before the world is saved.
         drainMainQueue();
+        server.pendingBans().close();
         releaseWhatTasksUse();
         if (rootBridge != null) {
             rootBridge.uninstall(java.util.logging.Logger.getLogger(""));
