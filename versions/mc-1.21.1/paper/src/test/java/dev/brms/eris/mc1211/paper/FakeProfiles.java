@@ -16,6 +16,12 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /** A profile cache that tests fill by hand; {@code lookup} answers from the same map. */
 final class FakeProfiles implements ProfileBridge {
 
+    private final FakeBridge game;
+
+    FakeProfiles(FakeBridge game) {
+        this.game = game;
+    }
+
     final Map<UUID, ProfileData> profiles = new ConcurrentHashMap<>();
 
     /** Who `currentOwner` answers, by lower-case name. */
@@ -40,7 +46,10 @@ final class FakeProfiles implements ProfileBridge {
 
     @Override
     public Optional<ProfileData> ofPlayer(UUID uuid) {
-        return Optional.ofNullable(profiles.get(uuid));
+        // As on the platform: only a player in the player list.
+        return game.online.stream().anyMatch(p -> p.uuid().equals(uuid))
+                ? cached(uuid)
+                : Optional.empty();
     }
 
     @Override

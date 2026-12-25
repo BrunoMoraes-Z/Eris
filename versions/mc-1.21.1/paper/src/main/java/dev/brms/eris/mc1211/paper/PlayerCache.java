@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.ProfileData;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -14,7 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
  * directory of the bridge is a main-thread contract, but plugins (Vault economies, PlaceholderAPI,
  * async chat) ask for names and flags from worker threads; those calls are answered from here, and
  * every main-thread read of the directory refreshes it, field by field (a name read never touches
- * the player-data files that first/last played need).
+ * the player-data files that first/last played need). What a connected player's plugins rely on is
+ * also filled when the player enters, so that no earlier main-thread read is needed (ADR-009
+ * Amendment D).
  */
 final class PlayerCache {
 
@@ -26,6 +29,9 @@ final class PlayerCache {
         volatile boolean played;
         volatile boolean banned;
         volatile boolean whitelisted;
+
+        /** The profile of the player while last connected, properties included; else null. */
+        volatile ProfileData profile;
     }
 
     private final ConcurrentHashMap<UUID, Known> known = new ConcurrentHashMap<>();

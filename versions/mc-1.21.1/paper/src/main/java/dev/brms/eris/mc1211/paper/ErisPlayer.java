@@ -462,6 +462,12 @@ public class ErisPlayer extends UnsupportedPlayer {
                                         + " applied");
             }
         }
+        // A read that could not see the skin, written back unchanged (ADR-009 Amendment D).
+        if (profile instanceof ErisPlayerProfile read
+                && read.lacksUnreadProperties()
+                && getUniqueId().equals(read.getId())) {
+            return;
+        }
         java.util.List<dev.brms.eris.bridge.ProfileProperty> properties =
                 new java.util.ArrayList<>();
         for (com.destroystokyo.paper.profile.ProfileProperty property : profile.getProperties()) {
@@ -476,7 +482,12 @@ public class ErisPlayer extends UnsupportedPlayer {
         // The caller is read now: a call queued to the next tick still names its plugin.
         String origin = CallerPlugin.name();
         AsyncGuard.run(
-                server, "Player#setPlayerProfile", () -> bridge.setProfileProperties(copy, origin));
+                server,
+                "Player#setPlayerProfile",
+                () -> {
+                    bridge.setProfileProperties(copy, origin);
+                    server.objects().rememberProfile(bridge.uuid());
+                });
     }
 
     /**
