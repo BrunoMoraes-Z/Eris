@@ -32,7 +32,7 @@ Exactly Paper's behaviour (fact 2): the online `Player` if present, otherwise `S
 
 - `EntityCategory category()` (`@AnyThread`, immutable per game class, cached by the platform per class): `ANIMAL`, `MONSTER`, `CREATURE`, `MOB`, `PROJECTILE`, `OTHER`, derived from the class hierarchy in this order: `Animal`, then `net.minecraft.world.entity.monster.Monster` (the class, **not** the `Enemy` marker: `Slime`, `Ghast`, `Phantom` implement `Enemy` but are plain `Mob` in Bukkit), then `PathfinderMob`, then `Mob`, then `Projectile`, else `OTHER`. Players are not categorised (they have their own bridge).
 - `boolean tameable()` (`@AnyThread`, immutable per class): the class is `TamableAnimal` or `AbstractHorse`, or otherwise an `OwnableEntity` that is an `Animal`. A mod that implements `OwnableEntity` on a non-animal reports owner but not `tameable()`.
-- ADR-057 section 7 adds `EntityKind entityKind()`, also per game class, for the horse and minecart families (designed).
+- ADR-057 section 7 adds `EntityKind entityKind()`, also per game class, for the horse and minecart families.
 - Vanilla keys keep the interface the existing key mapping gives them (exact `EntityType` behaviour); category and flag are the source of truth only for keys the mapping does not know (modded). One code path: the mapping is the cached answer for vanilla keys and a test asserts the two agree for every vanilla type.
 
 ### 4. Contract (`EntityBridge`; reads `@AnyThread` racy snapshots, writes `@MainThread`)
