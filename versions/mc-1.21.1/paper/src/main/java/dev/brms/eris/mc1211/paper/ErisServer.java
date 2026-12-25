@@ -1152,7 +1152,9 @@ public class ErisServer extends UnsupportedServer {
     }
 
     /** Longest wait of an off-thread call for a tick. */
-    private static final long MAIN_READ_TIMEOUT_SECONDS = 10;
+    private static final java.time.Duration MAIN_READ_TIMEOUT = java.time.Duration.ofSeconds(10);
+
+    private static final java.time.Duration BRIEF_READ_TIMEOUT = java.time.Duration.ofMillis(250);
 
     /**
      * A read that Paper leaves unguarded but that is only safe on the server thread: it runs at
@@ -1162,7 +1164,25 @@ public class ErisServer extends UnsupportedServer {
      * @throws IllegalStateException when no tick can answer
      */
     <T> T readOnMainThread(String reason, java.util.function.Supplier<T> read) {
-        return onMainThread(reason, read, "");
+        return onMainThread(reason, read, "", MAIN_READ_TIMEOUT);
+    }
+
+    /**
+     * {@link #readOnMainThread} for a flag with a cached value: off the main thread it waits only
+     * briefly and then, or when no tick can answer, returns {@code cached}.
+     */
+    <T> T readBrieflyOnMainThread(
+            String reason,
+            java.util.function.Supplier<T> read,
+            java.util.function.Supplier<T> cached) {
+        try {
+            return onMainThread(reason, read, "", BRIEF_READ_TIMEOUT);
+        } catch (IllegalStateException unanswered) {
+            if (isPrimaryThread()) {
+                throw unanswered;
+            }
+            return cached.get();
+        }
     }
 
     /**
@@ -1174,11 +1194,15 @@ public class ErisServer extends UnsupportedServer {
                 reason,
                 write,
                 "; the change stays queued and is still applied on a later tick, unless the server"
-                        + " stops first");
+                        + " stops first",
+                MAIN_READ_TIMEOUT);
     }
 
     private <T> T onMainThread(
-            String reason, java.util.function.Supplier<T> action, String ifUnanswered) {
+            String reason,
+            java.util.function.Supplier<T> action,
+            String ifUnanswered,
+            java.time.Duration timeout) {
         if (isPrimaryThread()) {
             return action.get();
         }
@@ -1194,7 +1218,7 @@ public class ErisServer extends UnsupportedServer {
             }
         });
         try {
-            return result.get(MAIN_READ_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+            return result.get(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted: " + reason + ifUnanswered, interrupted);

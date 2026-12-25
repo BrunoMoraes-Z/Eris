@@ -131,7 +131,11 @@ The two existing wraps of `canPlayerLogin` (login and configuration phase) first
 - A waiting ban kicks through `Player#kickPlayer`, so a plugin that cancels `PlayerKickEvent` keeps the player online until the next login.
 
 - `getOfflinePlayer(name)`, `getOfflinePlayerIfCached` and `getPlayerUniqueId` ask `currentOwner` first. What only the directory or the cache knows may be a former holder: the UUID is kept for reads, but `ban`, `banPlayer`, and a ban or pardon of its `getPlayerProfile()` go by the name, as in section 2. Off the main thread every such result is unproven.
-- `OfflinePlayer#isBanned` off the main thread uses the hop too; while the server stops it answers from the cache.
+
+- A list entry keeps the name it was made with. When the profile cache knows its player by another name, `currentOwner` and the directory's search by name ignore it.
+- The offline UUID rule of section 2 applies only when every UUID recorded under the name is an offline UUID: a login plugin that gives Mojang UUIDs without a proxy flag must not be pinned to an old offline one.
+- Name searches reuse one listing of the player data directory for 5 seconds, adding whoever joins or quits meanwhile. The proxy flags are read once.
+- `OfflinePlayer#isBanned` off the main thread waits 250 ms for the tick and then answers from the cache.
 
 ## Consequences
 

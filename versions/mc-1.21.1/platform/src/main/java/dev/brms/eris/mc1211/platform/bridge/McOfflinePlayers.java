@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import com.google.common.base.Suppliers;
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.OfflinePlayerBridge;
 import dev.brms.eris.bridge.OfflinePlayerDirectory;
@@ -59,6 +60,13 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
     private final Function<UUID, Optional<GameProfile>> profileCache;
     private final BooleanSupplier mojangProxy;
 
+    /** How long name searches reuse one scan of the data directory (tens of ms at 10k files). */
+    private static final Duration LISTING_AGE = Duration.ofSeconds(5);
+
+    private final long listingNanos;
+    private Set<UUID> listing;
+    private long listedAt;
+
     McOfflinePlayers(
             MinecraftServer server, McPermissions permissions, Supplier<ErisGameBridge> bridge) {
         this(
@@ -66,7 +74,11 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
                 permissions,
                 bridge,
                 uuid -> cacheEntry(server, uuid),
-                () -> mojangProxy(server.getServerDirectory().resolve(ErisConfigFile.FILE_NAME)));
+                // Read once, when first needed: proxy flags take effect at a restart.
+                Suppliers.memoize(() ->
+                        mojangProxy(server.getServerDirectory().resolve(ErisConfigFile.FILE_NAME)))
+                        ::get,
+                LISTING_AGE);
     }
 
     /** The GameTest server has no profile cache, so the tests bring their own. */
@@ -75,9 +87,11 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
             McPermissions permissions,
             Supplier<ErisGameBridge> bridge,
             Function<UUID, Optional<GameProfile>> profileCache,
-            BooleanSupplier mojangProxy) {
+            BooleanSupplier mojangProxy,
+            Duration listingAge) {
         this.profileCache = profileCache;
         this.mojangProxy = mojangProxy;
+        this.listingNanos = listingAge.toNanos();
         this.server = server;
         this.permissions = permissions;
         this.bridge = bridge;
@@ -99,9 +113,13 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
                 if (!Files.isRegularFile(playerData().resolve(id + ".dat"))) {
                     firstSession.add(id);
                 }
+                addToListing(id);
             };
     private final Consumer<PlayerEvent.PlayerLoggedOutEvent> quitListener =
-            event -> firstSession.remove(event.getEntity().getUUID());
+            event -> {
+                firstSession.remove(event.getEntity().getUUID());
+                addToListing(event.getEntity().getUUID());
+            };
 
     /** Removes the listeners. */
     void close() {
@@ -215,19 +233,19 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
         if (!online.isEmpty()) {
             return only(online, name);
         }
-        Optional<List<UUID>> dataFiles = listPlayerData();
+        Optional<Set<UUID>> dataFiles = recentPlayerData();
         if (dataFiles.isEmpty()) {
             return Optional.empty(); // a second holder could be among the files
         }
         Map<UUID, Set<String>> recorded = new LinkedHashMap<>();
         for (ServerOpListEntry entry : server.getPlayerList().getOps().getEntries()) {
-            record(recorded, entry.getUser(), name);
+            recordListed(recorded, entry.getUser(), name);
         }
         for (UserWhiteListEntry entry : server.getPlayerList().getWhiteList().getEntries()) {
-            record(recorded, entry.getUser(), name);
+            recordListed(recorded, entry.getUser(), name);
         }
         for (UserBanListEntry entry : server.getPlayerList().getBans().getEntries()) {
-            record(recorded, entry.getUser(), name);
+            recordListed(recorded, entry.getUser(), name);
         }
         for (UUID uuid : dataFiles.get()) {
             cachedProfile(uuid).ifPresent(profile -> record(recorded, profile, name));
@@ -252,8 +270,9 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
             }
         });
         // Behind a proxy with Mojang identities an offline UUID is a leftover, not the player.
-        // The file is read only when the answer depends on it.
-        if (offline.isEmpty() || mojangProxy.getAsBoolean()) {
+        // Any other UUID under the name, such as one a login plugin gave, makes the offline one
+        // doubtful. The proxy flags are read only when the answer depends on them.
+        if (offline.isEmpty() || !allOffline(recorded) || mojangProxy.getAsBoolean()) {
             return Optional.empty();
         }
         return only(offline, name);
@@ -280,6 +299,31 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
                                 ErisConfigDefaults.PROXY_VELOCITY,
                                 "online-mode",
                                 ErisConfigDefaults.PROXY_VELOCITY_ONLINE_MODE);
+    }
+
+    private static boolean allOffline(Map<UUID, Set<String>> recorded) {
+        return recorded.entrySet().stream()
+                .allMatch(player ->
+                        player.getValue().stream()
+                                .anyMatch(spelling ->
+                                        UUIDUtil.createOfflinePlayerUUID(spelling)
+                                                .equals(player.getKey())));
+    }
+
+    /**
+     * An entry of the op, whitelist or ban list keeps the name it was made with: one whose player
+     * the profile cache knows by another name is stale.
+     */
+    private boolean stale(GameProfile listed, String name) {
+        return cachedProfile(listed.getId())
+                .filter(cached -> !name.equalsIgnoreCase(cached.getName()))
+                .isPresent();
+    }
+
+    private void recordListed(Map<UUID, Set<String>> recorded, GameProfile listed, String name) {
+        if (listed != null && !stale(listed, name)) {
+            record(recorded, listed, name);
+        }
     }
 
     private static void record(Map<UUID, Set<String>> recorded, GameProfile profile, String name) {
@@ -335,21 +379,21 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
         }
         String wanted = name.toLowerCase(Locale.ROOT);
         for (ServerOpListEntry entry : server.getPlayerList().getOps().getEntries()) {
-            if (matches(entry.getUser(), wanted)) {
+            if (matches(entry.getUser(), wanted) && !stale(entry.getUser(), wanted)) {
                 return Optional.of(entry.getUser().getId());
             }
         }
         for (UserWhiteListEntry entry : server.getPlayerList().getWhiteList().getEntries()) {
-            if (matches(entry.getUser(), wanted)) {
+            if (matches(entry.getUser(), wanted) && !stale(entry.getUser(), wanted)) {
                 return Optional.of(entry.getUser().getId());
             }
         }
         for (UserBanListEntry entry : server.getPlayerList().getBans().getEntries()) {
-            if (matches(entry.getUser(), wanted)) {
+            if (matches(entry.getUser(), wanted) && !stale(entry.getUser(), wanted)) {
                 return Optional.of(entry.getUser().getId());
             }
         }
-        for (UUID uuid : playerDataUuids()) {
+        for (UUID uuid : recentPlayerData().orElse(Set.of())) {
             Optional<GameProfile> cached = cachedProfile(uuid);
             if (cached.isPresent() && wanted.equalsIgnoreCase(cached.get().getName())) {
                 return Optional.of(uuid);
@@ -375,6 +419,24 @@ final class McOfflinePlayers implements OfflinePlayerDirectory {
 
     private List<UUID> playerDataUuids() {
         return listPlayerData().orElse(List.of());
+    }
+
+    /**
+     * For name searches: one listing serves them for a few seconds, and whoever joins or quits
+     * meanwhile is added to it.
+     */
+    private Optional<Set<UUID>> recentPlayerData() {
+        if (listing == null || System.nanoTime() - listedAt >= listingNanos) {
+            listing = listPlayerData().<Set<UUID>>map(LinkedHashSet::new).orElse(null);
+            listedAt = System.nanoTime();
+        }
+        return Optional.ofNullable(listing);
+    }
+
+    private void addToListing(UUID uuid) {
+        if (listing != null) {
+            listing.add(uuid);
+        }
     }
 
     /** The UUIDs with a data file; empty when the directory could not be read. */

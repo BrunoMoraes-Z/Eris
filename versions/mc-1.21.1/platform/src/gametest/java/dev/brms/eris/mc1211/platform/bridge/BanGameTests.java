@@ -10,6 +10,7 @@ import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.GameProfileRepository;
 import com.mojang.authlib.yggdrasil.ProfileNotFoundException;
 import dev.brms.eris.bridge.BanEntry;
+import dev.brms.eris.bridge.OfflinePlayerBridge;
 import dev.brms.eris.bridge.ProfileBan;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.ServerInfoBridge;
@@ -456,14 +457,24 @@ public final class BanGameTests {
                         PermissionService.of(server, new Silent()),
                         BanGameTests::bridge,
                         uuid -> Optional.ofNullable(cache.get(uuid)),
-                        () -> false);
+                        () -> false,
+                        Duration.ZERO);
         McOfflinePlayers proxied =
                 new McOfflinePlayers(
                         server,
                         PermissionService.of(server, new Silent()),
                         BanGameTests::bridge,
                         uuid -> Optional.ofNullable(cache.get(uuid)),
-                        () -> true);
+                        () -> true,
+                        Duration.ZERO);
+        McOfflinePlayers keeping =
+                new McOfflinePlayers(
+                        server,
+                        PermissionService.of(server, new Silent()),
+                        BanGameTests::bridge,
+                        uuid -> Optional.ofNullable(cache.get(uuid)),
+                        () -> false,
+                        Duration.ofHours(1));
         Path toml = Files.createTempFile("eris-proxy", ".toml");
         List<Path> files = new ArrayList<>();
         List<GameProfile> bans = new ArrayList<>();
@@ -495,10 +506,28 @@ public final class BanGameTests {
             cache.put(renamed, new GameProfile(renamed, "BanRenamed"));
             files.add(dataFile(dir, renamed, Duration.ZERO));
             require(helper, directory.currentOwner("BanStale").isEmpty(), "a stale list name");
+            require(helper, directory.byName("BanStale").isEmpty(), "a stale name found");
+            require(helper, keeping.currentOwner("BanStale").isEmpty(), "before the new holder");
 
             UUID holder = UUID.randomUUID();
             cache.put(holder, new GameProfile(holder, "BanStale"));
             files.add(dataFile(dir, holder, Duration.ZERO));
+            require(
+                    helper,
+                    owner(directory, "BanStale", holder, "BanStale"),
+                    "the holder, despite the stale entry of a renamed player");
+            require(
+                    helper,
+                    directory
+                            .byName("banstale")
+                            .map(OfflinePlayerBridge::uuid)
+                            .equals(Optional.of(holder)),
+                    "the holder by name");
+            require(helper, keeping.byName("BanStale").isEmpty(), "the listing is reused");
+
+            UUID second = UUID.randomUUID();
+            cache.put(second, new GameProfile(second, "BanStale"));
+            files.add(dataFile(dir, second, Duration.ZERO));
             require(helper, directory.currentOwner("BanStale").isEmpty(), "two holders");
 
             for (String spelling : List.of("BanOffline", "banOFFLINE")) {
@@ -526,6 +555,18 @@ public final class BanGameTests {
                     directory.currentOwner("BANOFFLINE").isEmpty(),
                     "two spellings and neither is exact");
             require(helper, directory.currentOwner("BanNobody").isEmpty(), "an unknown name");
+
+            // A login plugin's UUID beside the old offline one: neither is proven.
+            for (UUID uuid :
+                    List.of(UUIDUtil.createOfflinePlayerUUID("BanMixed"), UUID.randomUUID())) {
+                GameProfile profile = new GameProfile(uuid, "BanMixed");
+                list.getBans().add(new UserBanListEntry(profile));
+                bans.add(profile);
+            }
+            require(
+                    helper,
+                    directory.currentOwner("BanMixed").isEmpty(),
+                    "an offline UUID beside another one");
 
             // Behind a proxy with Mojang identities a leftover offline UUID proves nothing.
             UUID leftover = UUIDUtil.createOfflinePlayerUUID("BanLeftover");
@@ -559,6 +600,7 @@ public final class BanGameTests {
         } finally {
             directory.close();
             proxied.close();
+            keeping.close();
             Files.deleteIfExists(toml);
             bans.forEach(list.getBans()::remove);
             for (Path file : files) {

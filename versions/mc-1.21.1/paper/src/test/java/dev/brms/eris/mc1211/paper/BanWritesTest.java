@@ -386,6 +386,17 @@ class BanWritesTest {
     }
 
     @Test
+    void offThreadIsBannedAnswersFromTheCacheWhenNoTickComes() {
+        UUID uuid = stored("Stalled", Instant.EPOCH);
+        OfflinePlayer view = Bukkit.getOfflinePlayer(uuid);
+        assertThat(view.isBanned()).isTrue();
+        // Nothing ticks while this thread waits, as when the server thread is blocked.
+        var answer = CompletableFuture.supplyAsync(view::isBanned);
+        assertThat(answer).succeedsWithin(Duration.ofSeconds(5)).isEqualTo(true);
+        bridge.tick(1);
+    }
+
+    @Test
     void anIpv6BanWarns() {
         Bukkit.banIP("::1");
         assertThat(logged(Level.WARNING, "IPv6")).isEqualTo(1);
