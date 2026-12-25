@@ -2,6 +2,7 @@
 
 package dev.brms.eris.bridge;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -440,5 +441,91 @@ public interface WorldBridge {
     @MainThread
     default boolean addEntity(EntityBridge entity) {
         throw new UnsupportedOperationException("WorldBridge#addEntity");
+    }
+
+    // --- ADR-055: the defaults throw until the platform implements them, then they go ---------
+
+    /**
+     * The folder of this dimension in the game's own layout ({@code DimensionType#getStorageFolder}
+     * under the live level folder), absolute and normalised: the level folder for the overworld,
+     * {@code DIM-1}, {@code DIM1} or {@code dimensions/<namespace>/<path>} inside it for the
+     * others. Immutable, and answered while the world is unloaded too.
+     */
+    @AnyThread
+    default Path folder() {
+        throw new UnsupportedOperationException("WorldBridge#folder");
+    }
+
+    /**
+     * Writes the biome of the 4x4x4 cell that holds the position, the cell {@link #biome} reads. Y
+     * is clamped to the build height. A chunk that is not loaded is neither loaded nor changed. The
+     * clients are not told; {@link #refreshChunk} does that.
+     *
+     * @param biomeKey any biome of the server's registry, a mod's included
+     * @return whether the cell changed: {@code false} when its chunk is not loaded or it already
+     *     had this biome
+     * @throws IllegalArgumentException when no biome has this key
+     */
+    @MainThread
+    default boolean setBiome(int x, int y, int z, String biomeKey) {
+        throw new UnsupportedOperationException("WorldBridge#setBiome");
+    }
+
+    /**
+     * Sends a chunk again, blocks, biomes and light, to every player who has it, the way the game
+     * and NeoForge send it the first time.
+     *
+     * @return {@code false} when the chunk is not loaded far enough to be sent; {@code true}
+     *     otherwise, also when no player has it
+     */
+    @MainThread
+    default boolean refreshChunk(int chunkX, int chunkZ) {
+        throw new UnsupportedOperationException("WorldBridge#refreshChunk");
+    }
+
+    /**
+     * Sets a game rule by its vanilla name and runs the game's change callback, so clients learn
+     * about it. A mod's rule works too when its value is a boolean or an integer.
+     *
+     * <p>The game keeps <b>one</b> set of rules for all dimensions: the change shows in every
+     * world. Paper keeps one set per world.
+     *
+     * @param value the text form {@link #gameRule} answers. Boolean rules read anything but {@code
+     *     true} as {@code false}; an integer must parse and lie in the range of the rule
+     * @return {@code false} when nothing was written: the world is unloaded, no rule has this name,
+     *     the integer is refused, or the rule holds another type of value
+     */
+    @MainThread
+    default boolean setGameRule(String name, String value) {
+        throw new UnsupportedOperationException("WorldBridge#setGameRule");
+    }
+
+    /**
+     * The redstone signal the block at the position gives in a direction, 0 to 15 ({@code
+     * Level#getSignal}); for a block that conducts, that includes the strong power it receives. 0
+     * in an unloaded world. Like the two reads below it runs the code of the blocks around the
+     * position, mods' included, and may load neighbouring chunks, hence the server thread.
+     *
+     * @param side the game's own direction argument, passed as it is: to ask what the neighbour on
+     *     side {@code s} gives a block, pass the neighbour's position and {@code s}
+     */
+    @MainThread
+    default int signal(int x, int y, int z, BlockSide side) {
+        throw new UnsupportedOperationException("WorldBridge#signal");
+    }
+
+    /**
+     * The strongest strong power the six neighbours give the position, 0 to 15 ({@code
+     * Level#getDirectSignalTo}).
+     */
+    @MainThread
+    default int directSignalTo(int x, int y, int z) {
+        throw new UnsupportedOperationException("WorldBridge#directSignalTo");
+    }
+
+    /** Whether any of the six neighbours powers the position ({@code Level#hasNeighborSignal}). */
+    @MainThread
+    default boolean hasNeighborSignal(int x, int y, int z) {
+        throw new UnsupportedOperationException("WorldBridge#hasNeighborSignal");
     }
 }
