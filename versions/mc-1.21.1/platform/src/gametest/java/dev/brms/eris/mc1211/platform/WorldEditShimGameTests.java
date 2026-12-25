@@ -6,6 +6,8 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
@@ -17,6 +19,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.vehicle.ChestBoat;
+import net.minecraft.world.entity.vehicle.MinecartChest;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
@@ -25,7 +32,11 @@ import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.storage.loot.BuiltInLootTables;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -319,6 +330,114 @@ public final class WorldEditShimGameTests {
             NmsGameTests.removeHandlers(server, plugin);
         }
         helper.succeed();
+    }
+
+    /**
+     * A mod refuses a join: nothing is discarded, so a container keeps what it holds (and a loot
+     * table stays packed), as with NeoForge's own {@code addFreshEntityWithPassengers}.
+     */
+    @GameTest(template = "empty")
+    public static void modRefusalSpillsNothing(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = helper.absolutePos(new BlockPos(1, 2, 1));
+        MinecartChest filled = cart(level, at);
+        filled.setItem(0, new ItemStack(Items.DIAMOND, 10));
+        MinecartChest loot = cart(level, at);
+        loot.setLootTable(BuiltInLootTables.ABANDONED_MINESHAFT, 1L);
+        ChestBoat boat = EntityType.CHEST_BOAT.create(level);
+        boat.setItem(0, new ItemStack(Items.DIAMOND, 10));
+        boat.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        Pig pig = EntityType.PIG.create(level);
+        pig.moveTo(boat.position());
+        require(helper, pig.startRiding(boat, true), "could not mount");
+        Set<Entity> refused = Set.of(filled, loot, pig);
+        Consumer<EntityJoinLevelEvent> veto =
+                event -> {
+                    if (refused.contains(event.getEntity())) {
+                        event.setCanceled(true);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, veto);
+        try {
+            for (Entity root : List.of(filled, loot, boat)) {
+                addWithReason(level, root);
+            }
+            require(helper, !filled.isRemoved() && !loot.isRemoved(), "a cart was discarded");
+            require(helper, boat.isAddedToLevel() && !boat.isRemoved(), "the boat is gone");
+            require(helper, !pig.isAddedToLevel() && !pig.isRemoved(), "the rider " + pig);
+            require(helper, boat.getItem(0).getCount() == 10, "the boat lost its stack");
+            require(helper, loot.getLootTable() != null, "the loot table was unpacked");
+            require(
+                    helper,
+                    level.getEntitiesOfClass(ItemEntity.class, new AABB(at).inflate(3)).isEmpty(),
+                    "items on the ground");
+            require(
+                    helper,
+                    shim("getBukkitEntity", new Class<?>[] {Entity.class}, filled) == null,
+                    "wrapper of a refused cart");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(veto);
+            for (Entity entity : List.of(pig, filled, loot, boat)) {
+                entity.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * WorldEdit pastes into chunks it just loaded, whose entity sections are not accessible yet:
+     * the entity has joined, so it has its wrapper, and {@code //undo} can remove it through it.
+     */
+    @GameTest(template = "empty")
+    public static void anEntityInAFreshChunkHasItsWrapper(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ServerLevel level = helper.getLevel();
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+        int chunkX = (origin.getX() >> 4) + 500;
+        int chunkZ = (origin.getZ() >> 4) + 500;
+        level.getChunk(chunkX, chunkZ);
+        MinecartChest cart = cart(level, new BlockPos(chunkX * 16 + 8, 100, chunkZ * 16 + 8));
+        try {
+            addWithReason(level, cart);
+            require(helper, cart.isAddedToLevel() && !cart.isRemoved(), "did not join");
+            require(
+                    helper,
+                    level.getEntity(cart.getUUID()) == null,
+                    "the section is accessible: this test proves nothing");
+            Object wrapper = shim("getBukkitEntity", new Class<?>[] {Entity.class}, cart);
+            require(helper, wrapper != null, "no wrapper");
+            require(
+                    helper,
+                    wrapper.getClass().getMethod("getHandle").invoke(wrapper) == cart,
+                    "the wrapper of another entity");
+            wrapper.getClass().getMethod("remove").invoke(wrapper);
+            require(helper, cart.isRemoved(), "not removed through the wrapper");
+        } finally {
+            cart.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        }
+        helper.succeed();
+    }
+
+    private static MinecartChest cart(ServerLevel level, BlockPos at) {
+        MinecartChest cart = EntityType.CHEST_MINECART.create(level);
+        cart.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        return cart;
+    }
+
+    private static void addWithReason(ServerLevel level, Entity entity)
+            throws ReflectiveOperationException {
+        Class<?> reasonType =
+                Class.forName(
+                        "org.bukkit.event.entity.CreatureSpawnEvent$SpawnReason",
+                        true,
+                        PluginService.layerLoader());
+        shim(
+                "addFreshEntityWithPassengers",
+                new Class<?>[] {ServerLevel.class, Entity.class, reasonType},
+                level,
+                entity,
+                reasonType.getField("CUSTOM").get(null));
     }
 
     /** A pig with a pig on it, neither in the level. */

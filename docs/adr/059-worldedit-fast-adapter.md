@@ -86,6 +86,7 @@ After D the owner has WorldEdit as on Paper for vanilla blocks, without `//regen
 ## Consequences
 
 - No bootstrap or `ReleaseManifest` change, no new hook without plugins, one new `bridge-api` read.
+- The facade loader also takes `net.neoforged.neoforge.common.util.BlockSnapshot` from the game layer, by exact name (`ParentPolicy#FACADE_GAME_CLASSES`): the `setBlockState` shim reads the snapshots NeoForge captures. No overlay consults the list, so plugins see NeoForge no more than before (ADR-013, note on ADR-059).
 - Newer WorldEdit builds inherit the grant (ADR-036 A1). One that calls another CraftBukkit member would fail during an edit instead of refusing at start.
 - FastAsyncWorldEdit stays `off`: it needs Paper identity and Paper internals.
 

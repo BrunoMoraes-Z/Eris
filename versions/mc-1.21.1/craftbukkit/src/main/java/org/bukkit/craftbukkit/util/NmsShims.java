@@ -2,6 +2,9 @@
 
 package org.bukkit.craftbukkit.util;
 
+import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntitySpawn;
+import dev.brms.eris.mc1211.paper.ErisServer;
 import dev.brms.eris.mc1211.paper.PluginSpawn;
 import dev.brms.eris.mc1211.paper.SpigotReflection;
 import java.lang.invoke.MethodHandle;
@@ -10,7 +13,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
@@ -42,6 +50,14 @@ import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
  * Field.get} and {@code Method.invoke} are not replaced: they are caller sensitive.
  */
 public final class NmsShims {
+
+    /**
+     * The bridge objects of the entities {@code addFreshEntityWithPassengers} added, by game
+     * object. An entity in a section that is not accessible yet cannot be looked up, so this is the
+     * only way to wrap it. Weak on the game object, which the bridge object does not hold strongly.
+     */
+    private static final Map<Object, EntityBridge> ADDED =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private NmsShims() {}
 
@@ -85,23 +101,26 @@ public final class NmsShims {
         }
         ArrayList<BlockSnapshot> previous = level.capturedBlockSnapshots;
         ArrayList<BlockSnapshot> nested = new ArrayList<>();
-        BlockState replaced;
         level.capturedBlockSnapshots = nested;
         level.captureBlockSnapshots = true;
         try {
-            replaced = chunk.setBlockState(pos, state, moved);
+            return chunk.setBlockState(pos, state, moved);
         } finally {
             level.captureBlockSnapshots = false;
             level.capturedBlockSnapshots = previous;
+            // Also when a mod's onRemove threw: what was changed before it is in the world.
+            announce(level, nested);
         }
-        for (BlockSnapshot snapshot : nested) {
+    }
+
+    private static void announce(Level level, List<BlockSnapshot> changed) {
+        for (BlockSnapshot snapshot : changed) {
             BlockPos at = snapshot.getPos();
             BlockState old = snapshot.getState();
             BlockState now = level.getBlockState(at);
             now.onPlace(level, at, old, false);
             level.markAndNotifyBlock(at, level.getChunkAt(at), old, now, snapshot.getFlags(), 512);
         }
-        return replaced;
     }
 
     /**
@@ -136,27 +155,45 @@ public final class NmsShims {
     /**
      * {@code ServerLevelAccessor#addFreshEntityWithPassengers(Entity, SpawnReason)}. Paper 1.21.1
      * build 133 ({@code javap -c}): each of {@code getSelfAndPassengers()} is added with the
-     * reason, which {@code CreatureSpawnEvent} reports; a cancelled add discards the entity, its
-     * vehicle and its passengers ({@code CraftEventFactory#doEntityAddEventCalling}), so no rider
-     * joins without its refused vehicle.
+     * reason, which {@code CreatureSpawnEvent} reports. A spawn a plugin cancels discards the
+     * entity, its vehicle and its passengers ({@code CraftEventFactory#doEntityAddEventCalling}),
+     * which drops what a container holds, as on Paper. A refusal by a mod or by the game discards
+     * nothing: as NeoForge's own {@code addFreshEntityWithPassengers}, the next entity is added. A
+     * mod that refuses a join may keep the object and add it, or a copy, itself.
      */
     public static void addFreshEntityWithPassengers(
             ServerLevel level, Entity entity, SpawnReason reason) {
-        PluginSpawn.during(reason, () -> addWithPassengers(level, entity));
+        Set<Object> refusedByPlugin = Collections.newSetFromMap(new IdentityHashMap<>());
+        PluginSpawn.during(
+                (ErisServer) Bukkit.getServer(),
+                reason,
+                joining -> note(joining, refusedByPlugin),
+                () -> addWithPassengers(level, entity, refusedByPlugin));
     }
 
-    private static void addWithPassengers(ServerLevel level, Entity root) {
+    private static void note(EntitySpawn joining, Set<Object> refusedByPlugin) {
+        Object entity = joining.entity().nativeHandle();
+        if (entity == null) {
+            return;
+        }
+        if (!joining.cancelled()) {
+            ADDED.put(entity, joining.entity());
+        } else if (!joining.vetoed()) {
+            refusedByPlugin.add(entity);
+        }
+    }
+
+    private static void addWithPassengers(
+            ServerLevel level, Entity root, Set<Object> refusedByPlugin) {
         for (Entity each : root.getSelfAndPassengers().toList()) {
             if (each.isRemoved()) {
                 continue;
             }
-            // A second entity of one UUID is refused by the game itself and nothing is discarded.
-            boolean duplicate = level.getEntity(each.getUUID()) != null;
             // Read before the add: the spawn hook of a plugin's veto takes the links apart.
             Entity vehicle = each.getVehicle();
             List<Entity> riders = new ArrayList<>();
             each.getIndirectPassengers().forEach(riders::add);
-            if (!level.addFreshEntity(each) && !duplicate) {
+            if (!level.addFreshEntity(each) && refusedByPlugin.contains(each)) {
                 if (vehicle != null) {
                     vehicle.discard();
                 }
@@ -167,20 +204,29 @@ public final class NmsShims {
     }
 
     /**
-     * {@code Entity#getBukkitEntity()}: the one wrapper of an entity the level can look up. Paper
-     * 1.21.1 build 133 ({@code javap -c}) creates a wrapper for any entity; here the answer is null
-     * for an entity that is not in its level, such as one whose spawn a mod or a plugin refused
-     * (ADR-059). It is also null for an added entity whose section is not accessible yet ({@code
-     * Level#getEntity} does not see it) and for one whose wrapper is not a {@code CraftEntity}
-     * (lightning).
+     * {@code Entity#getBukkitEntity()}: the one wrapper of an entity that joined its level and is
+     * not removed. Paper 1.21.1 build 133 ({@code javap -c}) creates a wrapper for any entity; here
+     * the answer is null for an entity that is not in its level, such as one whose spawn a mod or a
+     * plugin refused (ADR-059), and for one whose wrapper is not a {@code CraftEntity} (lightning).
+     * An entity in a section that is not accessible yet has a wrapper only when {@code
+     * addFreshEntityWithPassengers} of this class added it: the level cannot look it up.
      */
     public static CraftEntity getBukkitEntity(Entity entity) {
+        if (!entity.isAddedToLevel() || entity.isRemoved()) {
+            return null;
+        }
         CraftWorld world = LevelMembers.worldOf(entity.level());
         if (world == null) {
             return null;
         }
-        return world.getEntity(entity.getUUID()) instanceof CraftEntity wrapper
-                        && wrapper.getHandle() == entity
+        org.bukkit.entity.Entity found = world.getEntity(entity.getUUID());
+        if (found == null) {
+            EntityBridge added = ADDED.get(entity);
+            if (added != null) {
+                found = PluginSpawn.wrapper((ErisServer) Bukkit.getServer(), added);
+            }
+        }
+        return found instanceof CraftEntity wrapper && wrapper.getHandle() == entity
                 ? wrapper
                 : null;
     }
