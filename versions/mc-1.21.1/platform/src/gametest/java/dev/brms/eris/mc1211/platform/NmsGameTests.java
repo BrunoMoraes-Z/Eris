@@ -181,12 +181,12 @@ public final class NmsGameTests {
                     helper,
                     wrapper.getClass()
                             .getName()
-                            .equals("org.bukkit.craftbukkit.entity.CraftAnimals"),
+                            .equals("org.bukkit.craftbukkit.entity.CraftPig"),
                     "pig class " + wrapper.getClass().getName());
             require(
                     helper,
                     wrapper.getClass().getMethod("getHandle").invoke(wrapper) == pig,
-                    "CraftAnimals#getHandle is the pig");
+                    "CraftPig#getHandle is the pig");
             // The shape keeps its chain (ADR-036 Amendment B): an Animals, a CraftLivingEntity.
             require(
                     helper,
