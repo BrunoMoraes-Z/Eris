@@ -92,7 +92,7 @@ Exposure rule for performance: a Paper event that nobody listens to must cost on
 Paper side done and verified against the pinned reference: Vault 1.7.3 and PlaceholderAPI 2.11.7 plus the `services` fixture (economy provider, PlaceholderAPI expansion) run the same 33-step script on Paper 1.21.1 build 133 and on Eris with no difference (`ServicesDifferentialTest`; operator, whitelist and ban state included). Not done, and why:
 
 - `PlayerLoginEvent`, `AsyncPlayerPreLoginEvent`, `PlayerKickEvent`: need new bridge hooks (a pre-login hook that can deny with a message, a login hook, a kick hook with a cancellable reason); proposed in the M1 report to `eris-architect`.
-- `BanList`, ban, pardon, `setWhitelist`, `reloadWhitelist` and `Server#setMaxPlayers`: need mutating bridge methods.
+- `BanList`, ban and pardon: contract in ADR-052, not implemented. `setWhitelist`, `reloadWhitelist` and `Server#setMaxPlayers`: need mutating bridge methods.
 - `Server#getOnlineMode`, `isWhitelistEnforced` (`enforce-whitelist`, not `white-list`) and `getTickTimes`: not in `ServerInfoBridge`.
 - Runtime plugin loading (`loadPlugin`, `loadPlugins`), `registerInterface`, `overridePermissionManager`: not supported (no hot loading in `PluginRuntime`).
 - Closed since the first M1 report: `isPermissionSet` and `hasPermission(Permission)` for unregistered objects consult mod and plugin providers through `PermissionsBridge.checkExplicit`. Still open: `getEffectivePermissions` shows only Bukkit's own tracking, and children of a default-granted parent are not expanded for operators.
