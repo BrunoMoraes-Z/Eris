@@ -695,8 +695,7 @@ class BlocksTest {
             }
             String name =
                     PAPER_STATISTIC_NAMES.getOrDefault(
-                            statistic.name(),
-                            statistic.name().toLowerCase(java.util.Locale.ROOT));
+                            statistic.name(), statistic.name().toLowerCase(java.util.Locale.ROOT));
             fake.stats.clear();
             player.setStatistic(statistic, 7);
             assertThat(fake.stats)
