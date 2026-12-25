@@ -45,6 +45,20 @@ public interface ItemBridge {
     @AnyThread
     Optional<EnchantmentInfo> enchantment(String key);
 
+    /**
+     * The effects of a registered potion ({@code Potion#getEffects}), in the game's order, or empty
+     * when no potion has this key (ADR-048 Amendment A). A potion without effects, such as {@code
+     * minecraft:water}, is present with an empty list. Modded potions and effects are included, and
+     * the answer is the registry's, so a mod that changes a vanilla potion shows here. Durations
+     * are those of the drunk potion, not scaled for arrows or clouds.
+     *
+     * @param potionKey the potion's registry key, for example {@code minecraft:long_swiftness}
+     */
+    @AnyThread
+    default Optional<List<EffectInfo>> potionEffects(String potionKey) {
+        throw new UnsupportedOperationException("ItemBridge#potionEffects");
+    }
+
     /** A new stack of an item with default components; empty when the key names no item. */
     @MainThread
     Optional<ItemSnapshot> newStack(String itemKey, int count);
