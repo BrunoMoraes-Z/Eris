@@ -5,14 +5,16 @@ package dev.brms.eris.mc1211.paper;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedHopperMinecart;
+import org.bukkit.Material;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 
 /**
  * A hopper minecart (ADR-039): an {@code InventoryHolder} entity, so a protection plugin can judge
  * a transfer that reaches it. {@code getInventory} works only for a minecart an item transfer has
- * shown, and only for as long as that very minecart is in the world; the other minecart members
- * throw a clear {@link UnsupportedOperationException}.
+ * shown, and only for as long as that very minecart is in the world. Of the other minecart members,
+ * {@code getMinecartMaterial} answers and the rest throw a clear {@link
+ * UnsupportedOperationException}.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "this-escape"})
 public final class ErisHopperMinecart extends UnsupportedHopperMinecart
@@ -37,6 +39,12 @@ public final class ErisHopperMinecart extends UnsupportedHopperMinecart
         if (bridge.entityId() == entityId) {
             this.shown = new Shown(found, entityId);
         }
+    }
+
+    /** Fixed by the class of the cart, as Paper's {@code CraftMinecart} answers it. */
+    @Override
+    public Material getMinecartMaterial() {
+        return Material.HOPPER_MINECART;
     }
 
     // Lootable (ADR-051), as Paper's PaperLootableEntity: nothing is rolled.
