@@ -23,6 +23,11 @@ import org.junit.jupiter.api.Test;
 class MultiverseLoadTest {
 
     private static final List<String> WORLDS = List.of("world", "world_nether", "world_the_end");
+
+    /** Multiverse 5 stores a world under its dimension key. */
+    private static final List<String> KEYS =
+            List.of("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end");
+
     private static final Duration ANSWER = Duration.ofSeconds(30);
 
     @Test
@@ -42,10 +47,10 @@ class MultiverseLoadTest {
                     .noneMatch(line -> line.contains("Failed to load Multiverse-Core"))
                     .noneMatch(line -> line.contains("/ERROR]"));
             String worlds = Files.readString(plugins.resolve("Multiverse-Core/worlds.yml"));
-            for (String world : WORLDS) {
+            for (String key : KEYS) {
                 assertThat(worlds)
-                        .as("%s boot: worlds.yml holds %s", boot, world)
-                        .containsPattern("(?m)^" + world + ":");
+                        .as("%s boot: worlds.yml holds %s", boot, key)
+                        .containsPattern("(?m)^" + key + ":");
             }
             // Multiverse moves a spawn it finds unsafe; only the overworld's is the game's.
             boolean movedSpawn =
