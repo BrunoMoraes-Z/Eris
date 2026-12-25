@@ -379,6 +379,11 @@ class FiredEventsTest {
                     dev.brms.eris.bridge.EntityCombust.byBlock(mob, java.util.Optional.empty(), 1));
             bridge.combust.fire(dev.brms.eris.bridge.EntityCombust.byEntity(mob, mob, 1));
             bridge.tame.fire(new dev.brms.eris.bridge.EntityTame(mob, player));
+            bridge.target.fire(
+                    new dev.brms.eris.bridge.EntityTarget(
+                            mob,
+                            java.util.Optional.of(player),
+                            dev.brms.eris.bridge.EntityTarget.Reason.TEMPT));
             for (String[] kinds :
                     new String[][] {
                         {"minecraft:pig", "minecraft:zombified_piglin"},

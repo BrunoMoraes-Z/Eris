@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.mixin;
+
+import com.llamalad7.mixinextras.injector.ModifyReceiver;
+import dev.brms.eris.bridge.EntityTarget;
+import dev.brms.eris.mc1211.platform.TargetMixinSupport;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.ZombifiedPiglin;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+
+/** ADR-052 target reason: zombified piglins alerting each other. */
+@Mixin(value = ZombifiedPiglin.class, priority = ProtectionMixinPriority.VALUE)
+abstract class ZombifiedPiglinTargetMixin {
+    /**
+     * Target: {@code setTarget} in the lambda of {@code alertOthers} (the same name in the
+     * installed server). Reason: a neighbour is angry.
+     */
+    @ModifyReceiver(
+            method = "lambda$alertOthers$3(Lnet/minecraft/world/entity/monster/ZombifiedPiglin;)V",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/monster/ZombifiedPiglin;setTarget(Lnet/minecraft/world/entity/LivingEntity;)V"),
+            require = 1)
+    private ZombifiedPiglin eris$piglins(ZombifiedPiglin mob, LivingEntity target) {
+        TargetMixinSupport.note(mob, target, EntityTarget.Reason.TARGET_ATTACKED_NEARBY_ENTITY);
+        return mob;
+    }
+}

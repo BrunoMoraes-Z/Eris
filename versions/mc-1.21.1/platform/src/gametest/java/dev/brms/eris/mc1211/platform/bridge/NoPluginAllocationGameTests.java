@@ -3031,4 +3031,252 @@ public final class NoPluginAllocationGameTests {
         }
         helper.succeed();
     }
+
+    /**
+     * ADR-052: the target hooks, measured on the merged method alone, with no plugin allocate 0 B;
+     * with a listener, a note and a decision on an unchanged target allocate 0 B too ({@code
+     * TargetGoal#canContinueToUse} asks all the time). The control handler allocates 16 B.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    @SuppressWarnings("try") // a subscription is held open, not called
+    public static void mobTargetHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        var before = dev.brms.eris.mc1211.platform.TargetMixinSupport.handler();
+        dev.brms.eris.mc1211.platform.TargetMixinSupport.set(null);
+        ErisGameBridge bridge = null;
+        try {
+            var level = helper.getLevel();
+            var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
+            var cow = net.minecraft.world.entity.EntityType.COW.create(level);
+            var goat = net.minecraft.world.entity.EntityType.GOAT.create(level);
+            var goal = new net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal(zombie);
+            var tempt =
+                    new net.minecraft.world.entity.ai.goal.TemptGoal(
+                            cow, 1.0, stack -> false, false);
+            var sensor = new net.minecraft.world.entity.ai.sensing.TemptingSensor(stack -> false);
+            var event =
+                    new net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent(
+                            zombie,
+                            null,
+                            net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent
+                                    .LivingTargetType.MOB_TARGET);
+
+            var decide = changeTargetHook(zombie);
+            var note =
+                    merged(
+                            net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal.class,
+                            "eris$hurtBy");
+            var goalTempt =
+                    merged(net.minecraft.world.entity.ai.goal.TemptGoal.class, "eris$tempt");
+            var sensorTempt =
+                    merged(
+                            net.minecraft.world.entity.ai.sensing.TemptingSensor.class,
+                            "eris$tempt");
+
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "change",
+                    () -> {
+                        sink =
+                                (net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent)
+                                        decide.invokeExact(event);
+                    });
+            calls.put(
+                    "goal note",
+                    () -> {
+                        sink =
+                                (net.minecraft.world.entity.Mob)
+                                        note.invokeExact(
+                                                goal,
+                                                (net.minecraft.world.entity.Mob) zombie,
+                                                (net.minecraft.world.entity.LivingEntity) cow);
+                    });
+            calls.put(
+                    "tempt goal",
+                    () -> {
+                        sink =
+                                (net.minecraft.world.entity.player.Player)
+                                        goalTempt.invokeExact(
+                                                tempt,
+                                                (net.minecraft.world.entity.player.Player) null);
+                    });
+            calls.put(
+                    "tempting sensor",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                sensorTempt.invokeExact(
+                                                        sensor,
+                                                        goat.getBrain(),
+                                                        (net.minecraft.world.entity.ai.memory
+                                                                                .MemoryModuleType<
+                                                                        ?>)
+                                                                null,
+                                                        (Object) Boolean.TRUE,
+                                                        (net.minecraft.world.entity.PathfinderMob)
+                                                                goat)
+                                        ? 1
+                                        : 0;
+                    });
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC mob target "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+
+            // With a listener: the real bridge handler, a note and an unchanged target.
+            bridge = new ErisGameBridge(level.getServer(), System.getLogger("eris-alloc"));
+            try (var listening =
+                    bridge.entityHooks()
+                            .entityState()
+                            .target()
+                            .subscribe((dev.brms.eris.bridge.EntityTarget e) -> {})) {
+                var handler = dev.brms.eris.mc1211.platform.TargetMixinSupport.handler();
+                HookCall unchanged =
+                        () -> {
+                            dev.brms.eris.mc1211.platform.TargetMixinSupport.note(
+                                    zombie,
+                                    null,
+                                    dev.brms.eris.bridge.EntityTarget.Reason.CLOSEST_ENTITY);
+                            handler.decide(event);
+                        };
+                long kept = smallestRound(unchanged);
+                System.out.println(
+                        "ERIS-ALLOC mob target unchanged with a listener bytes="
+                                + kept
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (kept != 0) {
+                    failures.add("an unchanged target allocates " + kept + " B");
+                }
+                // A change: measured and printed, the baseline of ADR-052.
+                helper.getLevel().addFreshEntity(cow);
+                helper.getLevel().addFreshEntity(zombie);
+                var changed =
+                        new net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent(
+                                zombie,
+                                cow,
+                                net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent
+                                        .LivingTargetType.MOB_TARGET);
+                HookCall change = () -> handler.decide(changed);
+                long bytes = smallestRound(change) / PER_CALL_SAMPLES;
+                long start = System.nanoTime();
+                for (int i = 0; i < PER_CALL_SAMPLES; i++) {
+                    change.run();
+                }
+                System.out.println(
+                        "ERIS-ALLOC mob target change with an empty listener bytes/call="
+                                + bytes
+                                + " ns/call="
+                                + (System.nanoTime() - start) / PER_CALL_SAMPLES);
+                cow.discard();
+                zombie.discard();
+                // TEMPT repeats while an animal follows a player.
+                ServerPlayer tempter = player(helper);
+                try {
+                    HookCall follow = () -> sink = handler.tempted(cow, tempter);
+                    long temptBytes = smallestRound(follow) / PER_CALL_SAMPLES;
+                    long temptStart = System.nanoTime();
+                    for (int j = 0; j < PER_CALL_SAMPLES; j++) {
+                        follow.run();
+                    }
+                    System.out.println(
+                            "ERIS-ALLOC mob target tempt with an empty listener bytes/call="
+                                    + temptBytes
+                                    + " ns/call="
+                                    + (System.nanoTime() - temptStart) / PER_CALL_SAMPLES);
+                    if (temptBytes > 400) {
+                        failures.add("a temptation allocates " + temptBytes + " B");
+                    }
+                } finally {
+                    helper.getLevel().getServer().getPlayerList().remove(tempter);
+                }
+                if (bytes > 400) {
+                    failures.add("a target event allocates " + bytes + " B");
+                }
+            }
+
+            dev.brms.eris.mc1211.platform.TargetMixinSupport.set(new AllocatingTargetHandler());
+            long control = smallestRound(calls.get("change")) / PER_CALL_SAMPLES;
+            System.out.println("ERIS-ALLOC mob target control bytes/call=" + control);
+            if (control != 16) {
+                failures.add("the control reads " + control + " B/call");
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            dev.brms.eris.mc1211.platform.TargetMixinSupport.set(before);
+            dev.brms.eris.mc1211.platform.TargetMixinSupport.clearNotes();
+            if (bridge != null) {
+                bridge.close();
+            }
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    private static class AllocatingTargetHandler
+            implements dev.brms.eris.mc1211.platform.TargetMixinSupport.Handler {
+        @Override
+        public void decide(
+                net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent event) {
+            sink = new Object();
+        }
+
+        @Override
+        public net.minecraft.world.entity.player.Player tempted(
+                net.minecraft.world.entity.Mob mob,
+                net.minecraft.world.entity.player.Player player) {
+            return player;
+        }
+
+        @Override
+        public boolean remembers(
+                net.minecraft.world.entity.Mob mob,
+                net.minecraft.world.entity.ai.Brain<?> brain,
+                net.minecraft.world.entity.player.Player player) {
+            return true;
+        }
+    }
+
+    /** The merged hook of {@code CommonHooks}, named by a real call of its site. */
+    private static java.lang.invoke.MethodHandle changeTargetHook(
+            net.minecraft.world.entity.LivingEntity entity) throws ReflectiveOperationException {
+        String[] name = {null};
+        dev.brms.eris.mc1211.platform.TargetMixinSupport.set(
+                new AllocatingTargetHandler() {
+                    @Override
+                    public void decide(
+                            net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent
+                                    event) {
+                        name[0] = frameEndingWith("eris$target", name[0]);
+                    }
+                });
+        net.neoforged.neoforge.common.CommonHooks.onLivingChangeTarget(
+                entity,
+                null,
+                net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent.LivingTargetType
+                        .MOB_TARGET);
+        dev.brms.eris.mc1211.platform.TargetMixinSupport.set(null);
+        if (name[0] == null) {
+            throw new IllegalStateException("the CommonHooks hook did not run");
+        }
+        Class<?> hooks = net.neoforged.neoforge.common.CommonHooks.class;
+        Class<?> event = net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent.class;
+        return java.lang.invoke.MethodHandles.privateLookupIn(
+                        hooks, java.lang.invoke.MethodHandles.lookup())
+                .findStatic(hooks, name[0], java.lang.invoke.MethodType.methodType(event, event));
+    }
 }

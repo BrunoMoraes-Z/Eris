@@ -110,7 +110,7 @@ The binding was built on top of the merged ADR-048 work, so it reuses the three 
 - A mod entity that overrides `saveWithoutId` or `load` without calling `super` does not keep the data.
 - Test pack scan (76 jars with their nested jars): every mod override of the two methods calls `super`. Balm injects at the head of `load` without cancelling. Cupboard cancels `load` only after it has already failed, so such an entity does not get its data back.
 - Allocation of the save hook without data, measured with a marker entity: 1080 B per save with and without the Mixin.
-- Known gap: GriefPrevention sets its mark on an animal in `EntityTargetEvent` (reason `TEMPT`), which Eris does not fire yet. The plugin stays enabled, but it cannot tell that a player lured the animal, so its answer for such an animal can differ from Paper.
+- Known gap, designed in ADR-052: GriefPrevention sets its mark on an animal in `EntityTargetEvent` (reason `TEMPT`), which Eris does not fire yet. The plugin stays enabled, but it cannot tell that a player lured the animal, so its answer for such an animal can differ from Paper.
 - Plugin data of a Paper world survives the move to Eris. Paper's other keys (`Paper.Origin`, `Bukkit.persist` and the like) are still dropped.
 
 ## Tracks
