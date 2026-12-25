@@ -14,6 +14,13 @@ public enum EntityShape {
     MOB,
     CREATURE,
     MONSTER,
+    /**
+     * A Creature that is Ageable but not an animal (a villager, a wandering trader). Only the
+     * CraftBukkit facade's wrapper is Ageable; the plain one is the Creature wrapper.
+     */
+    AGEABLE_CREATURE,
+    /** A Monster that is Ageable (the zombies, the piglins, the zoglin), under the facade only. */
+    AGEABLE_MONSTER,
     ANIMALS,
     TAMEABLE,
     PROJECTILE

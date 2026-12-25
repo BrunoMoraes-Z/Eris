@@ -58,11 +58,48 @@ class EntityShapeTest {
             EntityShape byApi = ErisObjects.fromApi(type.getEntityClass(), row.living());
             EntityShape byCategory =
                     ErisObjects.fromCategory(row.category(), row.tameable(), row.living());
-            if (byApi != byCategory) {
+            if (withoutAge(byApi) != byCategory) {
                 disagreements.add(row.key() + ": API " + byApi + ", category " + byCategory);
             }
         }
         assertThat(disagreements).isEmpty();
+    }
+
+    /** The category cannot tell Ageable apart; only a vanilla key gets those shapes. */
+    private static EntityShape withoutAge(EntityShape shape) {
+        if (shape == EntityShape.AGEABLE_CREATURE) {
+            return EntityShape.CREATURE;
+        }
+        return shape == EntityShape.AGEABLE_MONSTER ? EntityShape.MONSTER : shape;
+    }
+
+    @Test
+    void theAgeableNonAnimalsAreThoseOfTheApi() throws IOException {
+        List<String> creatures = new ArrayList<>();
+        List<String> monsters = new ArrayList<>();
+        for (Row row : table()) {
+            EntityShape shape =
+                    ErisObjects.shapeOf(row.key(), row.category(), row.tameable(), row.living());
+            if (shape == EntityShape.AGEABLE_CREATURE) {
+                creatures.add(row.key().replace("minecraft:", ""));
+            }
+            if (shape == EntityShape.AGEABLE_MONSTER) {
+                monsters.add(row.key().replace("minecraft:", ""));
+            }
+        }
+        assertThat(creatures).containsExactlyInAnyOrder("villager", "wandering_trader");
+        assertThat(monsters)
+                .containsExactlyInAnyOrder(
+                        "zombie",
+                        "husk",
+                        "drowned",
+                        "zombie_villager",
+                        "zombified_piglin",
+                        "piglin",
+                        "piglin_brute",
+                        "zoglin");
+        assertThat(ErisObjects.shapeOf("somemod:zombie", EntityCategory.MONSTER, false, true))
+                .isEqualTo(EntityShape.MONSTER);
     }
 
     @Test

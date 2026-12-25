@@ -8,11 +8,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A small SNBT reader and writer for the few item components the binding edits (display name, lore,
- * enchantments, damage, custom model data). Values: {@code Map} (compound), {@code List}, {@code
- * String} and boxed numbers ({@code Byte}, {@code Short}, {@code Integer}, {@code Long}, {@code
- * Float}, {@code Double}). Typed arrays read as lists. Components the binding does not edit are
- * never parsed: they travel as opaque strings (ADR-020).
+ * A small SNBT reader and writer for the item components the binding edits. Values: {@code Map}
+ * (compound), {@code List}, {@code String}, boxed numbers ({@code Byte}, {@code Short}, {@code
+ * Integer}, {@code Long}, {@code Float}, {@code Double}) and {@code byte[]}, {@code int[]}, {@code
+ * long[]} for typed arrays. Components the binding does not edit are never parsed: they travel as
+ * opaque strings (ADR-020).
  */
 final class Snbt {
 
@@ -82,20 +82,22 @@ final class Snbt {
         }
     }
 
-    private List<Object> list() {
+    /** A list, or a typed array ({@code [B;}, {@code [I;}, {@code [L;}) as a primitive array. */
+    private Object list() {
         List<Object> list = new ArrayList<>();
         pos++;
         skip();
-        // Typed array prefix: [B; [I; [L;
+        char array = 0;
         if (pos + 1 < text.length()
                 && text.charAt(pos + 1) == ';'
                 && "BIL".indexOf(text.charAt(pos)) >= 0) {
+            array = text.charAt(pos);
             pos += 2;
             skip();
         }
         if (text.charAt(pos) == ']') {
             pos++;
-            return list;
+            return typed(array, list);
         }
         while (true) {
             list.add(value());
@@ -104,9 +106,26 @@ final class Snbt {
                 pos++;
             } else {
                 expect(']');
-                return list;
+                return typed(array, list);
             }
         }
+    }
+
+    private static Object typed(char array, List<Object> list) {
+        if (array == 'B') {
+            byte[] bytes = new byte[list.size()];
+            for (int i = 0; i < bytes.length; i++) {
+                bytes[i] = ((Number) list.get(i)).byteValue();
+            }
+            return bytes;
+        }
+        if (array == 'I') {
+            return list.stream().mapToInt(v -> ((Number) v).intValue()).toArray();
+        }
+        if (array == 'L') {
+            return list.stream().mapToLong(v -> ((Number) v).longValue()).toArray();
+        }
+        return list;
     }
 
     private void expect(char c) {
@@ -153,7 +172,8 @@ final class Snbt {
             return (byte) 0;
         }
         char last = lower.charAt(lower.length() - 1);
-        String body = lower.substring(0, lower.length() - 1);
+        // The original case: the game writes NaN and Infinity, which only parse as written.
+        String body = word.substring(0, word.length() - 1);
         try {
             return switch (last) {
                 case 'b' -> Byte.valueOf(body);
@@ -202,6 +222,24 @@ final class Snbt {
                     out.append(',');
                 }
                 write(list.get(i), out);
+            }
+            out.append(']');
+        } else if (value instanceof byte[] bytes) {
+            out.append("[B;");
+            for (int i = 0; i < bytes.length; i++) {
+                out.append(i > 0 ? "," : "").append(bytes[i]).append('B');
+            }
+            out.append(']');
+        } else if (value instanceof int[] ints) {
+            out.append("[I;");
+            for (int i = 0; i < ints.length; i++) {
+                out.append(i > 0 ? "," : "").append(ints[i]);
+            }
+            out.append(']');
+        } else if (value instanceof long[] longs) {
+            out.append("[L;");
+            for (int i = 0; i < longs.length; i++) {
+                out.append(i > 0 ? "," : "").append(longs[i]).append('L');
             }
             out.append(']');
         } else if (value instanceof String s) {

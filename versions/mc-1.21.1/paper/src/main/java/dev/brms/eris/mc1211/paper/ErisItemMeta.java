@@ -28,13 +28,13 @@ import org.bukkit.inventory.meta.Repairable;
  * stays as it was, so a stack that goes through a plugin and back loses nothing. The view holds the
  * snapshot with the stack's origin, which {@link ErisItemStack#setItemMeta} puts back.
  *
- * <p>Known differences from Paper: unsupported members throw {@link UnsupportedOperationException}
- * naming the method (attribute modifiers, persistent data container, item flags other than
- * enchants, unbreakable and additional tooltip); one class stands for every meta subtype.
+ * <p>Items with a subtype ({@link MetaKind}) get a subclass (ADR-048). Unsupported members throw
+ * {@link UnsupportedOperationException} naming the method (attribute modifiers, item flags other
+ * than enchants, unbreakable and additional tooltip).
  */
 @SerializableAs("ItemMeta")
 @SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
-public final class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Repairable {
+public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Repairable {
 
     static final String CUSTOM_NAME = "minecraft:custom_name";
     static final String ITEM_NAME = "minecraft:item_name";
@@ -48,11 +48,30 @@ public final class ErisItemMeta extends UnsupportedItemMeta implements Damageabl
     static final String HIDE_ADDITIONAL = "minecraft:hide_additional_tooltip";
 
     private final ErisServer server;
+    private final MetaKind kind;
     private ItemSnapshot data;
 
     ErisItemMeta(ErisServer server, ItemSnapshot data) {
         this.server = server;
+        this.kind = MetaKind.of(data.typeKey());
         this.data = data;
+    }
+
+    /** The meta subtype of the snapshot's item (ADR-048). */
+    static ErisItemMeta of(ErisServer server, ItemSnapshot data) {
+        return switch (MetaKind.of(data.typeKey())) {
+            case BOOK, SIGNED_BOOK -> new ErisBookMeta(server, data);
+            case POTION -> new ErisPotionMeta(server, data);
+            case FIREWORK -> new ErisFireworkMeta(server, data);
+            case FIREWORK_EFFECT -> new ErisFireworkEffectMeta(server, data);
+            case SKULL -> new ErisSkullMeta(server, data);
+            case ENCHANTED_BOOK -> new ErisEnchantmentStorageMeta(server, data);
+            case LEATHER -> new ErisLeatherArmorMeta(server, data);
+            case BANNER -> new ErisBannerMeta(server, data);
+            case BLOCK_STATE -> new ErisBlockStateMeta(server, data);
+            case SHIELD -> new ErisShieldMeta(server, data);
+            case BASE -> new ErisItemMeta(server, data);
+        };
     }
 
     /** The data this meta carries, with the stack's count left as it was. */
@@ -60,18 +79,167 @@ public final class ErisItemMeta extends UnsupportedItemMeta implements Damageabl
         return data;
     }
 
+    final MetaKind kind() {
+        return kind;
+    }
+
+    final ErisServer server() {
+        return server;
+    }
+
+    /**
+     * Whether an item of {@code key} takes this meta, as Paper decides it: the generic meta fits
+     * every item, a subtype only items of its own kind.
+     */
+    final boolean appliesTo(String key) {
+        // As Paper, only a meta that came from horse armour goes onto horse armour.
+        if (kind == MetaKind.LEATHER
+                && key.equals(HORSE_ARMOR)
+                && !data.typeKey().equals(HORSE_ARMOR)) {
+            return false;
+        }
+        return kind == MetaKind.BASE || kind == MetaKind.of(key);
+    }
+
+    private static final String HORSE_ARMOR = "minecraft:leather_horse_armor";
+
+    /** The components as the meta holds them, without what {@link #data} adds for an item. */
+    final ItemSnapshot stored() {
+        return data;
+    }
+
+    private static final String BLOCK_ENTITY_DATA = "minecraft:block_entity_data";
+
+    /** As Paper, block data goes only onto the item type the meta was read from. */
+    private boolean dropsBlockData(String key) {
+        return kind == MetaKind.BLOCK_STATE && !key.equals(data.typeKey());
+    }
+
+    private ItemSnapshot withoutOwnComponents(ItemSnapshot snapshot) {
+        for (String component : kind.components()) {
+            snapshot = snapshot.withoutComponent(component, false);
+        }
+        return snapshot;
+    }
+
+    /** The data {@code setItemMeta} puts on an item of {@code key}. */
+    final ItemSnapshot dataOnto(String key) {
+        return dropsBlockData(key) ? withoutOwnComponents(data()) : data();
+    }
+
+    /** The data for {@code setType}, which unlike {@code asMetaFor} does not convert books. */
+    final ItemSnapshot retypedData(String key) {
+        MetaKind target = MetaKind.of(key);
+        if (kind == MetaKind.BLOCK_STATE) {
+            // As Paper: contents and lock follow any type, the block entity data only a type
+            // that has a block state.
+            return target == MetaKind.BLOCK_STATE
+                    ? stored()
+                    : stored().withoutComponent(BLOCK_ENTITY_DATA, false);
+        }
+        boolean books =
+                kind == MetaKind.BOOK && target == MetaKind.SIGNED_BOOK
+                        || kind == MetaKind.SIGNED_BOOK && target == MetaKind.BOOK;
+        if (!books) {
+            return dataFor(key);
+        }
+        ItemSnapshot result = stored();
+        for (String component : kind.components()) {
+            result = result.withoutComponent(component, false);
+        }
+        return result;
+    }
+
+    /**
+     * The data to put on an item of {@code key}: what only the meta's own subtype understands is
+     * left out when the target has another one, and book content follows the book's form.
+     */
+    final ItemSnapshot dataFor(String key) {
+        MetaKind target = MetaKind.of(key);
+        if (dropsBlockData(key)) {
+            return withoutOwnComponents(stored());
+        }
+        if (target == kind) {
+            return stored();
+        }
+        if (kind == MetaKind.BOOK && target == MetaKind.SIGNED_BOOK
+                || kind == MetaKind.SIGNED_BOOK && target == MetaKind.BOOK) {
+            return ErisBookMeta.convert(server, data, target);
+        }
+        ItemSnapshot result = stored();
+        boolean bannerAndShield =
+                kind == MetaKind.BANNER && target == MetaKind.SHIELD
+                        || kind == MetaKind.SHIELD && target == MetaKind.BANNER;
+        for (String component : kind.components()) {
+            if (!target.components().contains(component) || bannerAndShield) {
+                result = result.withoutComponent(component, false);
+            }
+        }
+        return result;
+    }
+
+    // --- persistent data -------------------------------------------------------------------
+
+    private static final String CUSTOM_DATA = "minecraft:custom_data";
+
+    /** Paper keeps an item's container in this compound of the custom data (ADR-048). */
+    static final String BUKKIT_VALUES = "PublicBukkitValues";
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> bukkitValues(ItemSnapshot snapshot) {
+        String snbt = snapshot.set().get(CUSTOM_DATA);
+        if (snbt != null
+                && Snbt.parse(snbt) instanceof Map<?, ?> custom
+                && ((Map<String, Object>) custom).get(BUKKIT_VALUES) instanceof Map<?, ?> values) {
+            return (Map<String, Object>) values;
+        }
+        return new LinkedHashMap<>();
+    }
+
+    @Override
+    public org.bukkit.persistence.PersistentDataContainer getPersistentDataContainer() {
+        return new ErisPersistentDataContainer(
+                new ErisDataContainerView.Store() {
+                    @Override
+                    public Map<String, Object> load() {
+                        return bukkitValues(data);
+                    }
+
+                    @Override
+                    public void save(Map<String, Object> values) {
+                        Map<String, Object> custom = compound(CUSTOM_DATA);
+                        if (values.isEmpty()) {
+                            custom.remove(BUKKIT_VALUES);
+                        } else {
+                            custom.put(BUKKIT_VALUES, values);
+                        }
+                        if (custom.isEmpty()) {
+                            clear(CUSTOM_DATA);
+                        } else {
+                            put(CUSTOM_DATA, custom);
+                        }
+                    }
+                });
+    }
+
     // --- raw component access ---------------------------------------------------------------
 
-    private Object tree(String key) {
+    final Object tree(String key) {
         String snbt = data.set().get(key);
         return snbt == null ? null : Snbt.parse(snbt);
     }
 
-    private void put(String key, Object tree) {
+    /** A component as a compound the caller may change; empty when absent or of another form. */
+    @SuppressWarnings("unchecked")
+    final Map<String, Object> compound(String key) {
+        return tree(key) instanceof Map<?, ?> m ? (Map<String, Object>) m : new LinkedHashMap<>();
+    }
+
+    final void put(String key, Object tree) {
         data = data.withComponent(key, Snbt.write(tree));
     }
 
-    private void clear(String key) {
+    final void clear(String key) {
         data = data.withoutComponent(key, false);
     }
 
@@ -104,12 +272,14 @@ public final class ErisItemMeta extends UnsupportedItemMeta implements Damageabl
     @Override
     public String getDisplayName() {
         Component name = displayName();
-        return name == null ? null : ErisText.legacy(name);
+        // Paper answers "" for an item with no name, not null.
+        return name == null ? "" : ErisText.legacy(name);
     }
 
     @Override
     public void setDisplayName(String name) {
-        displayName(name == null ? null : ErisText.fromLegacy(name));
+        // As Paper, an empty name removes the name.
+        displayName(name == null || name.isEmpty() ? null : ErisText.fromLegacy(name));
     }
 
     @Override
@@ -198,46 +368,28 @@ public final class ErisItemMeta extends UnsupportedItemMeta implements Damageabl
 
     // --- enchantments ------------------------------------------------------------------------
 
-    private Map<String, Object> levels() {
-        if (tree(ENCHANTMENTS) instanceof Map<?, ?> map
+    @SuppressWarnings("unchecked")
+    final Map<String, Object> levels(String component) {
+        if (tree(component) instanceof Map<?, ?> map
                 && ((Map<String, Object>) map).get("levels") instanceof Map<?, ?> levels) {
             return (Map<String, Object>) levels;
         }
         return new LinkedHashMap<>();
     }
 
-    private void putLevels(Map<String, Object> levels) {
+    final void putLevels(String component, Map<String, Object> levels) {
         if (levels.isEmpty()) {
-            clear(ENCHANTMENTS);
+            clear(component);
             return;
         }
-        Map<String, Object> root =
-                tree(ENCHANTMENTS) instanceof Map<?, ?> m
-                        ? new LinkedHashMap<>((Map<String, Object>) m)
-                        : new LinkedHashMap<>();
+        Map<String, Object> root = compound(component);
         root.put("levels", levels);
-        put(ENCHANTMENTS, root);
+        put(component, root);
     }
 
-    @Override
-    public boolean hasEnchants() {
-        return !levels().isEmpty();
-    }
-
-    @Override
-    public boolean hasEnchant(Enchantment enchantment) {
-        return levels().containsKey(enchantment.getKey().asString());
-    }
-
-    @Override
-    public int getEnchantLevel(Enchantment enchantment) {
-        return levels().get(enchantment.getKey().asString()) instanceof Number n ? n.intValue() : 0;
-    }
-
-    @Override
-    public Map<Enchantment, Integer> getEnchants() {
+    final Map<Enchantment, Integer> enchantmentsOf(Map<String, Object> levels) {
         Map<Enchantment, Integer> result = new LinkedHashMap<>();
-        for (Map.Entry<String, Object> e : levels().entrySet()) {
+        for (Map.Entry<String, Object> e : levels.entrySet()) {
             Enchantment enchantment = server.enchantment(e.getKey());
             if (enchantment != null && e.getValue() instanceof Number n) {
                 result.put(enchantment, n.intValue());
@@ -246,25 +398,52 @@ public final class ErisItemMeta extends UnsupportedItemMeta implements Damageabl
         return Map.copyOf(result);
     }
 
-    @Override
-    public boolean addEnchant(Enchantment enchantment, int level, boolean ignoreLevelRestriction) {
+    final boolean addTo(
+            String component, Enchantment enchantment, int level, boolean ignoreLevelRestriction) {
         Objects.requireNonNull(enchantment, "Enchantment cannot be null");
         if (!ignoreLevelRestriction
                 && (level < enchantment.getStartLevel() || level > enchantment.getMaxLevel())) {
             return false;
         }
-        Map<String, Object> levels = levels();
+        Map<String, Object> levels = levels(component);
         Object old = levels.put(enchantment.getKey().asString(), level);
-        putLevels(levels);
+        putLevels(component, levels);
         return old == null || ((Number) old).intValue() != level;
     }
 
     @Override
+    public boolean hasEnchants() {
+        return !levels(ENCHANTMENTS).isEmpty();
+    }
+
+    @Override
+    public boolean hasEnchant(Enchantment enchantment) {
+        return levels(ENCHANTMENTS).containsKey(enchantment.getKey().asString());
+    }
+
+    @Override
+    public int getEnchantLevel(Enchantment enchantment) {
+        return levels(ENCHANTMENTS).get(enchantment.getKey().asString()) instanceof Number n
+                ? n.intValue()
+                : 0;
+    }
+
+    @Override
+    public Map<Enchantment, Integer> getEnchants() {
+        return enchantmentsOf(levels(ENCHANTMENTS));
+    }
+
+    @Override
+    public boolean addEnchant(Enchantment enchantment, int level, boolean ignoreLevelRestriction) {
+        return addTo(ENCHANTMENTS, enchantment, level, ignoreLevelRestriction);
+    }
+
+    @Override
     public boolean removeEnchant(Enchantment enchantment) {
-        Map<String, Object> levels = levels();
+        Map<String, Object> levels = levels(ENCHANTMENTS);
         boolean had = levels.remove(enchantment.getKey().asString()) != null;
         if (had) {
-            putLevels(levels);
+            putLevels(ENCHANTMENTS, levels);
         }
         return had;
     }
@@ -276,7 +455,7 @@ public final class ErisItemMeta extends UnsupportedItemMeta implements Damageabl
 
     @Override
     public boolean hasConflictingEnchant(Enchantment enchantment) {
-        return false; // exclusivity sets are not exposed yet; callers add enchants unsafely
+        return getEnchants().keySet().stream().anyMatch(e -> e.conflictsWith(enchantment));
     }
 
     // --- flags and the rest -----------------------------------------------------------------
@@ -491,19 +670,20 @@ public final class ErisItemMeta extends UnsupportedItemMeta implements Damageabl
 
     @Override
     public ErisItemMeta clone() {
-        return new ErisItemMeta(server, data);
+        return of(server, data);
     }
 
     @Override
     public boolean equals(Object o) {
         return o instanceof ErisItemMeta other
-                && data.set().equals(other.data.set())
-                && data.removed().equals(other.data.removed());
+                && kind == other.kind
+                && data().set().equals(other.data().set())
+                && data().removed().equals(other.data().removed());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(data.set(), data.removed());
+        return Objects.hash(data().set(), data().removed());
     }
 
     @Override
@@ -521,7 +701,7 @@ public final class ErisItemMeta extends UnsupportedItemMeta implements Damageabl
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("meta-type", "UNSPECIFIC");
         map.put("eris-type", data.typeKey());
-        map.put("eris-components", new LinkedHashMap<>(data.set()));
+        map.put("eris-components", new LinkedHashMap<>(data().set()));
         map.put("eris-removed", new ArrayList<>(data.removed()));
         return map;
     }
@@ -539,7 +719,7 @@ public final class ErisItemMeta extends UnsupportedItemMeta implements Damageabl
         if (map.get("eris-removed") instanceof List<?> l) {
             l.forEach(v -> removed.add(String.valueOf(v)));
         }
-        return new ErisItemMeta(server, new ItemSnapshot(type, 1, components, removed, null));
+        return of(server, new ItemSnapshot(type, 1, components, removed, null));
     }
 
     /** Names the enchantments of an info list; used by tests. */

@@ -19,8 +19,8 @@ import java.util.stream.Collectors;
 
 /**
  * A mutable game profile: name, UUID and properties. Completion uses the profile cache (main thread
- * only) and the session service through {@code ProfileBridge#lookup}; textures objects are not
- * implemented yet.
+ * only) and the session service through {@code ProfileBridge#lookup}; the textures object is a copy
+ * of the {@code textures} property.
  */
 @SuppressWarnings({"unchecked", "rawtypes"}) // inherited stubs use erased signatures
 final class ErisPlayerProfile extends UnsupportedPlayerProfile {
@@ -182,6 +182,31 @@ final class ErisPlayerProfile extends UnsupportedPlayerProfile {
     @Override
     public synchronized void clearProperties() {
         properties.clear();
+    }
+
+    @Override
+    public org.bukkit.profile.PlayerTextures getTextures() {
+        return new ErisPlayerTextures(getProperties());
+    }
+
+    @Override
+    public void setTextures(org.bukkit.profile.PlayerTextures textures) {
+        ErisPlayerTextures mine;
+        if (textures == null) {
+            mine = new ErisPlayerTextures();
+        } else if (textures instanceof ErisPlayerTextures other) {
+            mine = other;
+        } else {
+            mine = new ErisPlayerTextures();
+            mine.setSkin(textures.getSkin(), textures.getSkinModel());
+            mine.setCape(textures.getCape());
+        }
+        ProfileProperty property = mine.toProperty();
+        if (property == null) {
+            removeProperty("textures");
+        } else {
+            setProperty(property);
+        }
     }
 
     @Override

@@ -20,6 +20,8 @@ import net.minecraft.server.MinecraftServer;
 import org.bukkit.craftbukkit.CraftChunk;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.CraftWorld;
+import org.bukkit.craftbukkit.entity.CraftAgeable;
+import org.bukkit.craftbukkit.entity.CraftAgeableMonster;
 import org.bukkit.craftbukkit.entity.CraftAnimals;
 import org.bukkit.craftbukkit.entity.CraftCreature;
 import org.bukkit.craftbukkit.entity.CraftEntity;
@@ -114,6 +116,8 @@ public final class CraftFacadeImpl implements CraftFacade {
             case ANIMALS -> new CraftAnimals(craft, entity);
             case MONSTER -> new CraftMonster(craft, entity);
             case CREATURE -> new CraftCreature(craft, entity);
+            case AGEABLE_MONSTER -> new CraftAgeableMonster(craft, entity);
+            case AGEABLE_CREATURE -> new CraftAgeable(craft, entity);
             case MOB -> new CraftMob(craft, entity);
             default -> new CraftLivingEntity(craft, entity);
         };

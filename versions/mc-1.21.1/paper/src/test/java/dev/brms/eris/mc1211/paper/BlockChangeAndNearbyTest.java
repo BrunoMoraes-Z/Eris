@@ -5,18 +5,22 @@ package dev.brms.eris.mc1211.paper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.papermc.paper.math.Position;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.BlockState;
+import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
 import org.junit.jupiter.api.AfterAll;
@@ -117,6 +121,56 @@ class BlockChangeAndNearbyTest {
         assertThatThrownBy(() -> player.sendBlockChanges(Arrays.asList(state, foreign)))
                 .isInstanceOf(ClassCastException.class);
         player.sendBlockChanges(List.of());
+
+        assertThat(fake.blockChanges).isEmpty();
+    }
+
+    @Test
+    void aMultiBlockChangeIsSentInThePlayersWorldAndTheLastEntryOfABlockWins() {
+        var stone = Material.STONE.createBlockData();
+        var log = Material.OAK_LOG.createBlockData();
+        Map<Position, BlockData> changes = new LinkedHashMap<>();
+        changes.put(Position.block(1, 70, -2), stone);
+        changes.put(Position.fine(1.5, 70.5, -1.5), log);
+        changes.put(Position.block(2, 70, 2), stone);
+
+        player.sendMultiBlockChange(changes);
+        player.sendMultiBlockChange(Map.of(Position.block(3, 70, 3), log), true);
+
+        assertThat(fake.blockChanges)
+                .containsExactly(
+                        "minecraft:overworld 1,70,-2 minecraft:oak_log[axis=y]",
+                        "minecraft:overworld 2,70,2 minecraft:stone",
+                        "minecraft:overworld 3,70,3 minecraft:oak_log[axis=y]");
+    }
+
+    @Test
+    void aBadMultiBlockChangeFailsAsOnPaperAndSendsNothing() {
+        var stone = Material.STONE.createBlockData();
+        BlockData foreign =
+                (BlockData)
+                        Proxy.newProxyInstance(
+                                getClass().getClassLoader(),
+                                new Class<?>[] {BlockData.class},
+                                (proxy, method, args) -> null);
+
+        assertThatThrownBy(() -> player.sendMultiBlockChange((Map) null))
+                .isInstanceOf(NullPointerException.class);
+        for (var bad :
+                Arrays.asList(
+                        new Object[] {null, stone},
+                        new Object[] {Position.block(0, 0, 0), null},
+                        new Object[] {Position.block(0, 0, 0), foreign})) {
+            Map changes = new LinkedHashMap<>();
+            changes.put(Position.block(9, 9, 9), stone);
+            changes.put(bad[0], bad[1]);
+            assertThatThrownBy(() -> player.sendMultiBlockChange(changes))
+                    .isInstanceOf(
+                            bad[1] == foreign
+                                    ? ClassCastException.class
+                                    : NullPointerException.class);
+        }
+        player.sendMultiBlockChange(Map.of());
 
         assertThat(fake.blockChanges).isEmpty();
     }
