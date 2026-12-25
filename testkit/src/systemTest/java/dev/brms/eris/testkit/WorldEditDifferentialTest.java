@@ -17,8 +17,8 @@ import org.junit.jupiter.api.Test;
 class WorldEditDifferentialTest {
 
     /**
-     * The opt-in WorldEdit asks for before it edits without an adapter. WorldEdit ignores it once an
-     * adapter is loaded; other scripts still seed it.
+     * The opt-in WorldEdit asks for before it edits without an adapter. WorldEdit ignores it once
+     * an adapter is loaded; other scripts still seed it.
      */
     static final String OPT_IN =
             "allow-editing-on-unsupported-versions: \"I accept that I will receive no support with"
@@ -77,7 +77,9 @@ class WorldEditDifferentialTest {
         require(result, "adapter", "PaperweightAdapter");
     }
 
-    /** {@code //set}, {@code //undo}, {@code //redo}, {@code //copy}, {@code //paste} and others. */
+    /**
+     * {@code //set}, {@code //undo}, {@code //redo}, {@code //copy}, {@code //paste} and others.
+     */
     @Test
     void worldEditEditsTheSameOnPaperAndOnEris() throws Exception {
         Result result = run(scenario("common"));
@@ -195,9 +197,7 @@ class WorldEditDifferentialTest {
     }
 
     private static List<String> withoutRails(DifferentialRun.Observed side) {
-        return lines(side).stream()
-                .map(line -> line.replaceAll(", RAIL=\\d+", ""))
-                .toList();
+        return lines(side).stream().map(line -> line.replaceAll(", RAIL=\\d+", "")).toList();
     }
 
     private static List<String> comparable(DifferentialRun.Observed side) {

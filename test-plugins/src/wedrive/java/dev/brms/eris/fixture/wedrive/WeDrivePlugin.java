@@ -175,8 +175,9 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
      */
     private void prototype() {
         approach();
-        vanilla("setblock 100 210 100 oak_sign[rotation=4]{front_text:{messages:"
-                + "['\"hello\"','\"\"','\"\"','\"\"']}}");
+        vanilla(
+                "setblock 100 210 100 oak_sign[rotation=4]{front_text:{messages:"
+                        + "['\"hello\"','\"\"','\"\"','\"\"']}}");
         vanilla("setblock 102 210 102 chest{Items:[{Slot:0b,id:\"minecraft:diamond\",count:5}]}");
         vanilla("summon armor_stand 103.5 210 103.5 {NoGravity:1b,CustomName:'\"stand\"'}");
         command("pos1", "/pos1 100,210,100");
@@ -226,9 +227,10 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
         approach();
         vanilla("setblock 102 209 102 stone");
         vanilla("setblock 102 210 102 rail");
-        vanilla("summon chest_minecart 102.5 210.0625 102.5 {Items:["
-                + "{Slot:0b,id:\"minecraft:diamond\",count:5},"
-                + "{Slot:1b,id:\"minecraft:emerald\",count:3}]}");
+        vanilla(
+                "summon chest_minecart 102.5 210.0625 102.5 {Items:["
+                        + "{Slot:0b,id:\"minecraft:diamond\",count:5},"
+                        + "{Slot:1b,id:\"minecraft:emerald\",count:3}]}");
         command("pos1", "/pos1 100,209,100");
         command("pos2", "/pos2 104,212,104");
         at(() -> stand(100, 100));
@@ -267,15 +269,18 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
         vanilla("setblock 102 209 102 stone");
         vanilla("setblock 102 210 102 rail");
         vanilla("setblock 100 210 100 chest{Items:[{Slot:0b,id:\"minecraft:diamond\",count:5}]}");
-        vanilla("summon chest_minecart 102.5 210.0625 102.5 {Items:["
-                + "{Slot:0b,id:\"minecraft:emerald\",count:3}]}");
+        vanilla(
+                "summon chest_minecart 102.5 210.0625 102.5 {Items:["
+                        + "{Slot:0b,id:\"minecraft:emerald\",count:3}]}");
         vanilla("summon armor_stand 103.5 210 103.5 {NoGravity:1b,CustomName:'\"stand\"'}");
         vanilla("summon cow 101.5 210 103.5 {NoAI:1b,NoGravity:1b,CustomName:'\"cow\"'}");
         command("pos1", "/pos1 100,209,100");
         command("pos2", "/pos2 104,212,104");
         entities("before", 100);
-        at(() -> say("target loaded before move="
-                + bot.getWorld().isChunkLoaded(2100 >> 4, 100 >> 4)));
+        at(() ->
+                say(
+                        "target loaded before move="
+                                + bot.getWorld().isChunkLoaded(2100 >> 4, 100 >> 4)));
         command("move", "/move 2000 east -e");
         entities("source after move", 100);
         dropped("after move");
@@ -284,8 +289,10 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
         load(2100, false);
         // Long enough for the released chunks to unload on either server.
         clock += 600L;
-        at(() -> say("target loaded after release="
-                + bot.getWorld().isChunkLoaded(2100 >> 4, 100 >> 4)));
+        at(() ->
+                say(
+                        "target loaded after release="
+                                + bot.getWorld().isChunkLoaded(2100 >> 4, 100 >> 4)));
         load(2100, true);
         contents("target after reload", 2100);
         command("undo", "/undo");
@@ -392,8 +399,14 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
                         if (type == Material.AIR || type == Material.STONE && y == Y - 1) {
                             continue;
                         }
-                        String text = dx + "/" + (y - Y) + "/" + dz + "=" + block.getBlockData()
-                                .getAsString();
+                        String text =
+                                dx
+                                        + "/"
+                                        + (y - Y)
+                                        + "/"
+                                        + dz
+                                        + "="
+                                        + block.getBlockData().getAsString();
                         org.bukkit.block.BlockState state = block.getState();
                         if (state instanceof org.bukkit.block.Sign sign) {
                             text += " text=" + String.join("|", sign.getLines());
@@ -424,8 +437,14 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
                         || Math.abs(at.getBlockZ() - z - 2) > 10) {
                     continue;
                 }
-                String text = entity.getType() + "@" + (at.getBlockX() - x) + "/"
-                        + (at.getBlockY() - Y) + "/" + (at.getBlockZ() - z);
+                String text =
+                        entity.getType()
+                                + "@"
+                                + (at.getBlockX() - x)
+                                + "/"
+                                + (at.getBlockY() - Y)
+                                + "/"
+                                + (at.getBlockZ() - z);
                 if (entity.getCustomName() != null) {
                     text += " name=" + entity.getCustomName();
                 }
@@ -436,7 +455,12 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
             // The contents of the chest minecarts there, as the game reports them.
             Bukkit.dispatchCommand(
                     Bukkit.getConsoleSender(),
-                    "execute positioned " + (x + 2) + " " + Y + " " + (z + 2)
+                    "execute positioned "
+                            + (x + 2)
+                            + " "
+                            + Y
+                            + " "
+                            + (z + 2)
                             + " as @e[type=minecraft:chest_minecart,distance=..12]"
                             + " run data get entity @s Items");
         });
@@ -483,8 +507,16 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
     /** Force-loads, or releases, the chunks around the region at column x. */
     private void load(int x, boolean loaded) {
         int z = zOf(x);
-        vanilla("forceload " + (loaded ? "add " : "remove ")
-                + (x - 16) + " " + (z - 16) + " " + (x + 20) + " " + (z + 20));
+        vanilla(
+                "forceload "
+                        + (loaded ? "add " : "remove ")
+                        + (x - 16)
+                        + " "
+                        + (z - 16)
+                        + " "
+                        + (x + 20)
+                        + " "
+                        + (z + 20));
         clock += loaded ? 60L : 0L;
     }
 
@@ -496,7 +528,10 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
                     if (bot.getWorld().getBlockAt(x, y, z).getType().name().endsWith("_LOG")
                             || bot.getWorld().getBlockAt(x, y, z).getType().name().endsWith("_WOOD")
                             || bot.getWorld().getBlockAt(x, y, z).getType().name().endsWith("_STEM")
-                            || bot.getWorld().getBlockAt(x, y, z).getType().name()
+                            || bot.getWorld()
+                                    .getBlockAt(x, y, z)
+                                    .getType()
+                                    .name()
                                     .endsWith("_HYPHAE")) {
                         count++;
                     }
