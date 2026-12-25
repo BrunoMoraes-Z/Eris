@@ -41,7 +41,9 @@ class EnumRewriterTest {
                     .containsExactlyInAnyOrder(
                             "org/bukkit/block/Biome.class",
                             "org/bukkit/entity/EntityType.class",
-                            "io/papermc/paper/tag/EntityTags.class");
+                            "io/papermc/paper/tag/EntityTags.class",
+                            "org/bukkit/Material.class",
+                            "com/destroystokyo/paper/MaterialSetTag.class");
         }
     }
 
@@ -130,5 +132,27 @@ class EnumRewriterTest {
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageContaining("constructors");
         }
+    }
+
+    @Test
+    void aMaterialOfAnotherShapeFailsTheBuild() throws Exception {
+        byte[] original = original(EnumRewriter.MATERIAL);
+        ClassNode node = node(original);
+        node.fields.removeIf(field -> field.name.equals("maxStack"));
+        assertThatThrownBy(() -> EnumRewriter.rewrite(EnumRewriter.MATERIAL, write(node)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("instance fields");
+        byte[] rewritten = EnumRewriter.rewrite(EnumRewriter.MATERIAL, original);
+        assertThatThrownBy(() -> EnumRewriter.rewrite(EnumRewriter.MATERIAL, rewritten))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aMaterialSetTagThatListsValuesAnotherWayFailsTheBuild() throws Exception {
+        byte[] original = original(EnumRewriter.MATERIAL_SET_TAG);
+        byte[] rewritten = EnumRewriter.rewrite(EnumRewriter.MATERIAL_SET_TAG, original);
+        assertThatThrownBy(() -> EnumRewriter.rewrite(EnumRewriter.MATERIAL_SET_TAG, rewritten))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("getAllPossibleValues");
     }
 }

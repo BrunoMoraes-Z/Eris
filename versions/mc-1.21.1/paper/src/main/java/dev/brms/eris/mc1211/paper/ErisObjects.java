@@ -703,8 +703,10 @@ final class ErisObjects {
             dev.brms.eris.bridge.BlockLoot loot,
             boolean lootChanged,
             StateData held) {
-        String name = data.getMaterial().name();
-        if (name.endsWith("_SIGN") || name.endsWith("_HANGING_SIGN")) {
+        org.bukkit.Material type = data.getMaterial();
+        String name = type.name();
+        if (!ModdedMaterials.isAdded(type)
+                && (name.endsWith("_SIGN") || name.endsWith("_HANGING_SIGN"))) {
             ErisSign sign =
                     new ErisSign(block, data, placed, pluginData(block, data, placed, held));
             return facade == null ? sign : facade.newSignState(block, data, placed, sign);
