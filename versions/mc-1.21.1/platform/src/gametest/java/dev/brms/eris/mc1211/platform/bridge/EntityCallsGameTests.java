@@ -10,6 +10,8 @@ import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WorldBridge;
+import dev.brms.eris.mc1211.platform.EntityOriginData;
+import dev.brms.eris.mc1211.platform.EntityPluginDataCarrier;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
@@ -291,7 +293,10 @@ public final class EntityCallsGameTests {
                 "no loot after a refusal");
 
         chest.clearContent();
+        var written = helper.getLevel().getChunkAt(pos);
+        written.setUnsaved(false);
         require(helper, set(world, pos, new BlockLoot(TABLE, 1)), "refused when empty");
+        require(helper, written.isUnsaved(), "the chunk is not marked for saving");
         require(helper, set(world, pos, new BlockLoot(OTHER_TABLE, 2)), "a pending table");
         BlockLoot loot = world.blockLoot(pos.getX(), pos.getY(), pos.getZ()).orElseThrow();
         require(helper, loot.equals(new BlockLoot(OTHER_TABLE, 2)), "loot " + loot);
@@ -432,7 +437,16 @@ public final class EntityCallsGameTests {
 
         ServerPlayer player = mockPlayer(helper);
         require(helper, bridge.entity(player).origin().isPresent(), "a player has no origin");
-        remove(player);
+        // NeoForge builds a new player on respawn, Paper keeps the object and so the origin.
+        ((EntityPluginDataCarrier) player).eris$origin(new EntityOriginData(1, 2, 3, overworld));
+        EntityBridge wrapped = bridge.entity(player);
+        EntityOrigin first = new EntityOrigin(new Vec3d(1, 2, 3), overworld);
+        var players = player.server.getPlayerList();
+        ServerPlayer reborn = players.respawn(player, false, Entity.RemovalReason.KILLED);
+        require(helper, first.equals(wrapped.origin().orElse(null)), "lost by a death");
+        ServerPlayer back = players.respawn(reborn, true, Entity.RemovalReason.CHANGED_DIMENSION);
+        require(helper, first.equals(wrapped.origin().orElse(null)), "lost by the End return");
+        remove(back);
         helper.succeed();
     }
 

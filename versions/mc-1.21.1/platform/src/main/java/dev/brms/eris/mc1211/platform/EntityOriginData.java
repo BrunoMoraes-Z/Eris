@@ -11,9 +11,8 @@ import net.minecraft.world.entity.Entity;
 
 /**
  * Where an entity was first added to a world (ADR-051), saved under Paper's keys {@code
- * Paper.Origin} and {@code Paper.OriginWorld}. It is a field of the entity object and not part of
- * the plugin data holder: a respawned player is a new object and, as on Paper, gets an origin of
- * its own.
+ * Paper.Origin} and {@code Paper.OriginWorld}. A respawned player keeps it: Paper reuses the player
+ * object, so the clone hook of {@link EntityPluginData} copies it to NeoForge's new one.
  *
  * <p>Recording needs running plugins. Load and save look at the data only (ADR-019 section 3).
  *
