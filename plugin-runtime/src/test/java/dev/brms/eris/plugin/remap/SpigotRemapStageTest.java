@@ -211,6 +211,21 @@ class SpigotRemapStageTest {
     }
 
     @Test
+    void pluginTheDatabaseRefusesGetsNoHintToGrantIt() throws IOException {
+        Path jar = jar("w", "spigot", false, NMS_CLASS);
+        SpigotRemapStage stage = stage(true);
+        stage.refusedByDatabase("W"::equals);
+
+        assertThat(stage.prepare("W", jar)).isEqualTo(jar);
+        assertThat(lines).isEmpty();
+        assertThat(providerCalls).hasValue(0);
+
+        // Another plugin that nothing decided about still gets it.
+        assertThat(stage.prepare("Other", jar)).isEqualTo(jar);
+        assertThat(lines).singleElement().asString().contains("Other").contains("nms-plugins");
+    }
+
+    @Test
     void gameNamesOnlyInClassesForANewerJavaAreNotAReason() throws IOException {
         // A class file header for Java 206, far beyond any running one.
         String newer = "\u00ca\u00fe\u00ba\u00be\0\0\0\u00fa" + NMS_CLASS;
