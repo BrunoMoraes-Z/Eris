@@ -8,14 +8,14 @@ minecraft:bat	MOB	false	true	OTHER
 minecraft:bee	ANIMAL	false	true	OTHER
 minecraft:blaze	MONSTER	false	true	OTHER
 minecraft:block_display	OTHER	false	false	OTHER
-minecraft:boat	OTHER	false	false	OTHER
+minecraft:boat	OTHER	false	false	BOAT
 minecraft:bogged	MONSTER	false	true	OTHER
 minecraft:breeze	MONSTER	false	true	OTHER
 minecraft:breeze_wind_charge	PROJECTILE	false	false	OTHER
 minecraft:camel	ANIMAL	true	true	HORSE_RELATIVE
 minecraft:cat	ANIMAL	true	true	OTHER
 minecraft:cave_spider	MONSTER	false	true	OTHER
-minecraft:chest_boat	OTHER	false	false	OTHER
+minecraft:chest_boat	OTHER	false	false	CHEST_BOAT
 minecraft:chest_minecart	OTHER	false	false	MINECART
 minecraft:chicken	ANIMAL	false	true	OTHER
 minecraft:cod	CREATURE	false	true	OTHER

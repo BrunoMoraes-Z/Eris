@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.brms.eris.mc1211.platform.mixin.ThrowableItemProjectileAccess;
 import dev.brms.eris.bridge.EffectInfo;
 import dev.brms.eris.bridge.EnchantmentInfo;
 import dev.brms.eris.bridge.EntityBridge;
@@ -27,6 +28,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -340,6 +342,21 @@ final class McItems implements ItemBridge {
     private ItemEntity itemEntity(EntityBridge bridgeEntity) {
         Object handle = bridgeEntity.nativeHandle();
         return handle instanceof ItemEntity item ? item : null;
+    }
+
+    @Override
+    public Optional<ItemSnapshot> thrownItem(EntityBridge projectile) {
+        bridge.requireMainThread("thrown item");
+        if (!(projectile.nativeHandle() instanceof ThrowableItemProjectile thrown)) {
+            return Optional.empty();
+        }
+        ItemStack stack = thrown.getItem();
+        return Optional.of(
+                codec.snapshot(
+                        stack.isEmpty()
+                                ? new ItemStack(
+                                        ((ThrowableItemProjectileAccess) thrown).eris$defaultItem())
+                                : stack.copy()));
     }
 
     @Override

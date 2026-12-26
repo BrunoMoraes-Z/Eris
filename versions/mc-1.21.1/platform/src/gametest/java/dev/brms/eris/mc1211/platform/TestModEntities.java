@@ -3,6 +3,8 @@
 package dev.brms.eris.mc1211.platform;
 
 import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -14,7 +16,10 @@ import net.minecraft.world.entity.animal.horse.Llama;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.ChestBoat;
 import net.minecraft.world.entity.vehicle.MinecartChest;
+import net.minecraft.world.entity.vehicle.VehicleEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -64,6 +69,22 @@ public final class TestModEntities {
     /** A chest minecart under a mod's key, which /summon refuses. */
     public static final ResourceLocation FREIGHT_WAGON_ID =
             ResourceLocation.fromNamespaceAndPath("erismod", "freight_wagon");
+
+    /** A boat of its own, with its own item. */
+    public static final ResourceLocation SKIFF_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "skiff");
+
+    /** A chest boat of its own. */
+    public static final ResourceLocation BARGE_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "barge");
+
+    /** A vehicle that is neither a boat nor a cart, as a flying carpet. */
+    public static final ResourceLocation CARPET_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "carpet");
+
+    public static volatile EntityType<Skiff> SKIFF;
+    public static volatile EntityType<Barge> BARGE;
+    public static volatile EntityType<Carpet> CARPET;
 
     public static volatile EntityType<Steed> STEED;
     public static volatile EntityType<Courser> COURSER;
@@ -115,6 +136,21 @@ public final class TestModEntities {
                                     .sized(0.98F, 0.7F)
                                     .noSummon()
                                     .build("freight_wagon");
+                    SKIFF =
+                            EntityType.Builder.<Skiff>of(Skiff::new, MobCategory.MISC)
+                                    .sized(1.375F, 0.5625F)
+                                    .build("skiff");
+                    BARGE =
+                            EntityType.Builder.<Barge>of(Barge::new, MobCategory.MISC)
+                                    .sized(1.375F, 0.5625F)
+                                    .build("barge");
+                    CARPET =
+                            EntityType.Builder.<Carpet>of(Carpet::new, MobCategory.MISC)
+                                    .sized(1.0F, 0.1F)
+                                    .build("carpet");
+                    helper.register(SKIFF_ID, SKIFF);
+                    helper.register(BARGE_ID, BARGE);
+                    helper.register(CARPET_ID, CARPET);
                     helper.register(STEED_ID, STEED);
                     helper.register(COURSER_ID, COURSER);
                     helper.register(PACK_LLAMA_ID, PACK_LLAMA);
@@ -216,6 +252,48 @@ public final class TestModEntities {
         public FreightWagon(EntityType<? extends MinecartChest> type, Level level) {
             super(type, level);
         }
+    }
+
+    /** A boat that is none of the game's. */
+    public static final class Skiff extends Boat {
+        public Skiff(EntityType<? extends Boat> type, Level level) {
+            super(type, level);
+        }
+
+        @Override
+        public Item getDropItem() {
+            return OWN_ENTITY_ITEM;
+        }
+    }
+
+    /** A chest boat by another name. */
+    public static final class Barge extends ChestBoat {
+        public Barge(EntityType<? extends Boat> type, Level level) {
+            super(type, level);
+        }
+    }
+
+    /** A vehicle of the game's base class only. */
+    public static final class Carpet extends VehicleEntity {
+        public Carpet(EntityType<?> type, Level level) {
+            super(type, level);
+        }
+
+        @Override
+        protected Item getDropItem() {
+            return Items.RED_CARPET;
+        }
+
+        @Override
+        protected void defineSynchedData(SynchedEntityData.Builder builder) {
+            super.defineSynchedData(builder);
+        }
+
+        @Override
+        protected void readAdditionalSaveData(CompoundTag tag) {}
+
+        @Override
+        protected void addAdditionalSaveData(CompoundTag tag) {}
     }
 
     /** A wolf by another name. */

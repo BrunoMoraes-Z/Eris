@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -30,7 +31,7 @@ import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 /**
  * A container behind the bridge. The game object is resolved on each call through a supplier: a
  * player's inventory is a new object after respawn, so the wrapper keys on the player UUID and
- * kind, and a horse's inventory on the horse's UUID; a plugin-made container is kept strongly by
+ * kind, and a horse's or a container entity's inventory on the entity's UUID; a plugin-made container is kept strongly by
  * the wrapper and keyed by the container's identity. {@link #equals} follows the contract of {@link
  * InventoryBridge}.
  */
@@ -41,6 +42,7 @@ final class McInventory implements InventoryBridge {
         PLAYER,
         ENDER_CHEST,
         HORSE,
+        ENTITY,
         CUSTOM
     }
 
@@ -56,7 +58,7 @@ final class McInventory implements InventoryBridge {
     private final Container fixed;
     private final String menuTypeKey;
     private LocationRecord blockAt;
-    private McEntity horse;
+    private McEntity holder;
 
     private McInventory(
             ErisGameBridge bridge,
@@ -115,7 +117,25 @@ final class McInventory implements InventoryBridge {
                                         : null,
                         null,
                         null);
-        made.horse = horse;
+        made.holder = horse;
+        return made;
+    }
+
+    /**
+     * The inventory of an entity that is itself a container, a chest boat or a chest minecart
+     * (ADR-062), keyed by its UUID. The entity is looked up on every operation: after a dimension
+     * change or a reload it is a new container, and the old object must not be read or written.
+     */
+    static McInventory ofEntity(ErisGameBridge bridge, McEntity entity, String menuKey) {
+        McInventory made =
+                new McInventory(
+                        bridge,
+                        Kind.ENTITY,
+                        entity.uuid(),
+                        () -> entity.live() instanceof ContainerEntity live ? live : null,
+                        null,
+                        menuKey);
+        made.holder = entity;
         return made;
     }
 
@@ -128,6 +148,11 @@ final class McInventory implements InventoryBridge {
     }
 
     static McInventory ofContainer(ErisGameBridge bridge, Container container, String menuKey) {
+        // A menu or a hopper reaching a container entity answers the entity's own view, so that it
+        // equals the holder's inventory and never outlives the game object (ADR-062).
+        if (container instanceof ContainerEntity && container instanceof Entity entity) {
+            return ofEntity(bridge, (McEntity) bridge.entity(entity), menuKey);
+        }
         return new McInventory(bridge, Kind.CUSTOM, null, () -> container, container, menuKey);
     }
 
@@ -326,8 +351,8 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public Optional<EntityBridge> holderEntity() {
-        if (kind == Kind.HORSE) {
-            return Optional.of(horse);
+        if (kind == Kind.HORSE || kind == Kind.ENTITY) {
+            return Optional.of(holder);
         }
         if (owner == null) {
             return Optional.empty();
