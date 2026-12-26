@@ -75,6 +75,7 @@ Created on first start with every key present, at its default, each preceded by 
 | `[libraries] mirror` | string | `""` | platform -> binding | http(s) URL replacing Maven Central (ADR-026). |
 | `[libraries] connect-timeout-seconds` | int | `10` | platform -> binding | ADR-026. |
 | `[libraries] request-timeout-seconds` | int | `180` | platform -> binding | Owner decision 2026-12-20 (resolver default is 30 minutes). |
+| `[diagnostics] skin` | bool | `false` | platform `SkinDiagnostic` | Opt-in log of the skin data sent to each connection (presence and short hashes, never the values). Added 2026-12-26. |
 | `[bukkit] spawn-radius` | int | absent (key commented out) | binding | The value `Server#setSpawnRadius` stores. Absent means "never set". |
 | `[bukkit]` other keys | | none now | binding | Added by later ADRs only when a real `Server` member needs a stored value. |
 

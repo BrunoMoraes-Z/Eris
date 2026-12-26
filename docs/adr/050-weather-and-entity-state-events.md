@@ -3,7 +3,7 @@
 - Status: Proposed; design by `eris-architect`. Weather and lightning (tracks E1a and E1b) are implemented, the entity state events (E2a and E2b) are implemented. Owner questions at the end carry defaults
 - Date: 2026-12-24
 - Relates to: ADR-016 (fake players), ADR-019 (persistent data format, not written), ADR-022 (`strikeLightning`, `ErisLightning`), ADR-027 (mob targets), ADR-028 and ADR-031 (mod veto, plugin cancel), ADR-039 (hook form), ADR-042 (handler lists), ADR-044 (entity spawn hook)
-- Not here: ADR-043 (player actions), ADR-045 (entities changing blocks), ADR-046 (growth), ADR-047 (vehicles, brewed and thrown potions, portals)
+- Not here: ADR-043 (player actions), ADR-045 (entities changing blocks), ADR-046 (growth), ADR-062 (vehicles), ADR-047 (brewed and thrown potions, portals; not written)
 - Evidence tags: **[verified]** read for this ADR in the NeoForge 21.1.268 patched sources, in the bytecode of Paper 1.21.1 build 133 (`javap` and a decompiler), in the bytecode of the plugin jars named below, or by a static scan of the test pack. **[inferred]** follows from those but was not run. **[to verify]** is for the implementer. Behaviour is described, not copied (ADR-011).
 
 ## Context

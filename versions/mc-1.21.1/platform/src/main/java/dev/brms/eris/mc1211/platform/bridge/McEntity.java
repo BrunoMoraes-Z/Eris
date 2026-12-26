@@ -3,12 +3,14 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.BlockLoot;
+import dev.brms.eris.bridge.BoatBridge;
 import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityCategory;
 import dev.brms.eris.bridge.EntityKind;
 import dev.brms.eris.bridge.EntityOrigin;
 import dev.brms.eris.bridge.HorseBridge;
+import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.LightningInfo;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.MinecartBridge;
@@ -851,6 +853,20 @@ class McEntity implements EntityBridge {
     public final Optional<MinecartBridge> minecart() {
         return traits.kind() == EntityKind.MINECART
                 ? Optional.of(new McMinecart(this))
+                : Optional.empty();
+    }
+
+    @Override
+    public final Optional<BoatBridge> boat() {
+        return traits.kind() == EntityKind.BOAT || traits.kind() == EntityKind.CHEST_BOAT
+                ? Optional.of(new McBoat(this))
+                : Optional.empty();
+    }
+
+    @Override
+    public final Optional<InventoryBridge> containerInventory() {
+        return traits.container()
+                ? Optional.of(McInventory.ofEntity(bridge, this, null))
                 : Optional.empty();
     }
 

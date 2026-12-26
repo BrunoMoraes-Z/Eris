@@ -327,6 +327,21 @@ class WorldEntityTest {
         assertThat(fromThread.get().getZ()).isEqualTo(8);
     }
 
+    @Test
+    void anOffThreadChunkLoadThatEndsEmptyThrowsAsOnPaper() throws Exception {
+        World world = Bukkit.getWorld("world");
+        FakeWorlds.FakeWorld fake = bridge.worlds.world("minecraft:overworld");
+        fake.abandonLoads = true;
+        try {
+            assertThatThrownBy(() -> offThread(() -> world.getChunkAt(1, 1)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Chunk not loaded when requested");
+            assertThat(offThread(() -> world.getChunkAt(1, 1, false))).isNull();
+        } finally {
+            fake.abandonLoads = false;
+        }
+    }
+
     // --- Entities and players ---------------------------------------------------------------
 
     @Test

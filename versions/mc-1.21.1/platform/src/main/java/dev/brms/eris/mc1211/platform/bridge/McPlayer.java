@@ -507,7 +507,8 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             return false;
         }
         net.minecraft.world.Container game = inventory.container();
-        if (game == null) {
+        // A menu over a removed entity would only close again.
+        if (game == null || game instanceof RemovedContainer) {
             return false;
         }
         var provider =

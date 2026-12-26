@@ -35,6 +35,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -50,8 +51,10 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
  * <p>Cancel is NeoForge's: {@code BreakEvent} cancel resends the block ({@code
  * CommonHooks.fireBlockBreak}); {@code EntityPlaceEvent} cancel makes {@code
  * CommonHooks.onPlaceItemIntoWorld} restore every captured block snapshot (block and block entity)
- * and the stack size (verified in 21.1.268). A changed experience amount or a switched-off item
- * drop of a break is handed to {@code BlockDropsEvent}, which fires inside the same break.
+ * and the stack size (verified in 21.1.268). One use that captured several snapshots posts {@code
+ * EntityMultiPlaceEvent}; all of them go into the one payload (ADR-022 Amendment I). A changed
+ * experience amount or a switched-off item drop of a break is handed to {@code BlockDropsEvent},
+ * which fires inside the same break.
  *
  * <p>Drops (ADR-031 Amendment B): {@code BlockDropItemEvent} is fired from the same {@code
  * BlockDropsEvent}, with the drops still unspawned. {@code setDropItems(false)} keeps the event
@@ -643,15 +646,11 @@ final class ErisBlockHooks
                     BridgeReentry.enter(BridgeReentry.Kind.BLOCK_PLACE, level, pos.asLong()))) {
                 return;
             }
-            // NeoForge reports the state placed against, not where: find it among the neighbours.
-            net.minecraft.core.BlockPos against = pos.below();
-            for (net.minecraft.core.Direction side : net.minecraft.core.Direction.values()) {
-                if (level.getBlockState(pos.relative(side)) == event.getPlacedAgainst()) {
-                    against = pos.relative(side);
-                    break;
-                }
-            }
             PlacementFrames.Frame placement = PlacementFrames.of(player, event.getBlockSnapshot());
+            BlockPos against =
+                    placement != null
+                            ? placement.context().getClickedPos()
+                            : placedAgainst(level, event);
             net.minecraft.world.item.ItemStack held;
             boolean offHand;
             if (placement != null) {
@@ -671,11 +670,8 @@ final class ErisBlockHooks
                     new BlockPlace(
                             bridge.wrap(player),
                             worldKey(level),
-                            pos.getX(),
-                            pos.getY(),
-                            pos.getZ(),
+                            captured(event),
                             McBlocks.format(event.getPlacedBlock()),
-                            McBlocks.format(event.getBlockSnapshot().getState()),
                             against.getX(),
                             against.getY(),
                             against.getZ(),
@@ -714,5 +710,42 @@ final class ErisBlockHooks
                 BridgeReentry.exit();
             }
         }
+    }
+
+    /**
+     * For a placement a mod posted on its own: NeoForge reports the state placed against, not
+     * where, so it is looked for among the neighbours.
+     */
+    private static BlockPos placedAgainst(ServerLevel level, BlockEvent.EntityPlaceEvent event) {
+        BlockPos pos = event.getPos();
+        for (Direction side : Direction.values()) {
+            if (level.getBlockState(pos.relative(side)) == event.getPlacedAgainst()) {
+                return pos.relative(side);
+            }
+        }
+        return pos.below();
+    }
+
+    /**
+     * What the placement replaced, in capture order; the payload keeps one entry per position. The
+     * first entry is the position of the event.
+     */
+    private static List<BlockPlace.ReplacedBlock> captured(BlockEvent.EntityPlaceEvent event) {
+        if (!(event instanceof BlockEvent.EntityMultiPlaceEvent multi)) {
+            return List.of(replaced(event.getBlockSnapshot()));
+        }
+        List<BlockSnapshot> snapshots = multi.getReplacedBlockSnapshots();
+        List<BlockPlace.ReplacedBlock> captured = new ArrayList<>(snapshots.size());
+        for (BlockSnapshot snapshot : snapshots) {
+            captured.add(replaced(snapshot));
+        }
+        return captured;
+    }
+
+    private static BlockPlace.ReplacedBlock replaced(BlockSnapshot snapshot) {
+        BlockPos pos = snapshot.getPos();
+        return new BlockPlace.ReplacedBlock(
+                new BlockCoord(pos.getX(), pos.getY(), pos.getZ()),
+                McBlocks.format(snapshot.getState()));
     }
 }

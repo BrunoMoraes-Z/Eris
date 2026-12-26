@@ -129,6 +129,10 @@ class WorldGuardDifferentialTest {
         {"teleport into test", "teleport into test at="},
         {"tp outside (control)", "tp outside \\(control\\) at="},
         {"tp into test", "tp into test at="},
+        {"bed across border", "bed across border cancelled="},
+        {"bed outside", "bed outside cancelled="},
+        {"door outside", "door outside cancelled="},
+        {"door over grass", "door over grass cancelled="},
         {"save", "save ran="},
         {"regions.yml names", "regions.yml regions="},
         {"regions.yml test", "regions.yml test "},
@@ -147,9 +151,10 @@ class WorldGuardDifferentialTest {
     static final List<String> NOT_PROVEN = List.of("hit player inside", "hit player outside");
 
     /**
-     * The steps that differ today, each documented in docs/PLUGIN-ROADMAP.md (WorldGuard block).
+     * The steps that differ today: none. The one there was, WorldEdit's notice that it runs without
+     * its adapter, went away when the adapter came on (ADR-059).
      */
-    static final List<String> KNOWN_DIFFERENCES = List.of("adapter notices");
+    static final List<String> KNOWN_DIFFERENCES = List.of();
 
     /**
      * The scripted region run. Every difference must be in {@link #KNOWN_DIFFERENCES}; the PvP rows
@@ -174,6 +179,24 @@ class WorldGuardDifferentialTest {
             differing.add(matcher.find() ? matcher.group(1) : difference);
         }
         org.junit.jupiter.api.Assertions.assertEquals(KNOWN_DIFFERENCES, differing);
+
+        // Equal rows alone would also pass if no multiple placement happened on either server.
+        for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
+            List<String> rows =
+                    side.observations().stream().map(DifferentialRun.Observation::text).toList();
+            assertThat(rows)
+                    .as("placements on %s", side.target())
+                    .anyMatch(line ->
+                            line.startsWith(
+                                            "console: wg: bed across border cancelled=[true"
+                                                    + " event=BlockMultiPlaceEvent")
+                                    && line.endsWith(" after=AIR,AIR held=1"))
+                    .anyMatch(line ->
+                            line.startsWith(
+                                            "console: wg: bed outside cancelled=[false"
+                                                    + " event=BlockMultiPlaceEvent")
+                                    && line.endsWith(" after=RED_BED,RED_BED held=0"));
+        }
 
         for (String step : NOT_PROVEN) {
             for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {

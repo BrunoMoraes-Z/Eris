@@ -231,11 +231,13 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     /**
-     * Answers every waiting off-thread read and refuses later ones. Called when the server thread
-     * will serve no more of them, before the plugins are disabled and their tasks waited for.
+     * Answers every waiting off-thread read and chunk load and refuses later ones. Called when the
+     * server thread will serve no more of them, before the plugins are disabled and their tasks
+     * waited for, and again once the server stopped (a crash skips the stopping event).
      */
     public void stopAsyncReads() {
         asyncReads.close();
+        chunkLoads.close();
     }
 
     private final Map<Holder<Biome>, String> biomeKeys = new ConcurrentHashMap<>();

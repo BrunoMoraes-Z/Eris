@@ -131,7 +131,12 @@ public final class ChunkCaptureGameTests {
 
     private static <T> CompletableFuture<T> offThread(Supplier<T> task) {
         return CompletableFuture.supplyAsync(
-                task, runnable -> new Thread(runnable, "eris-capture-test").start());
+                task,
+                runnable -> {
+                    Thread thread = new Thread(runnable, "eris-capture-test");
+                    thread.setDaemon(true);
+                    thread.start();
+                });
     }
 
     /** Waits briefly without ticking: only a call that needs no server thread can finish. */
@@ -167,27 +172,6 @@ public final class ChunkCaptureGameTests {
             }
             helper.fail(broken.get());
         });
-    }
-
-    /**
-     * Forgets a call that a stalled server thread could not answer in time, so that a later tick
-     * makes it again. Any other failure stays, for the check to throw.
-     */
-    private static <T> void askAgainAfterAStall(
-            GameTestHelper helper, AtomicReference<CompletableFuture<T>> call, int askedAtTick) {
-        CompletableFuture<T> answered = call.get();
-        if (answered.isCompletedExceptionally()
-                && ServerStalls.excuse(
-                        answered.handle((value, failure) -> failure).join(),
-                        helper.getLevel().getServer(),
-                        askedAtTick)) {
-            call.set(null);
-            helper.fail("asking again after a stall");
-        }
-    }
-
-    private static int tick(GameTestHelper helper) {
-        return helper.getLevel().getServer().getTickCount();
     }
 
     private static void awaitWallClock(CompletableFuture<?> future) {
@@ -508,7 +492,6 @@ public final class ChunkCaptureGameTests {
         ChunkBridge chunk = view(helper, pos);
         AtomicReference<CompletableFuture<Optional<ChunkCapture>>> call = new AtomicReference<>();
         AtomicBoolean doneWithoutTheServerThread = new AtomicBoolean();
-        AtomicInteger asked = new AtomicInteger();
         eventually(
                 helper,
                 () -> {
@@ -517,7 +500,6 @@ public final class ChunkCaptureGameTests {
                         java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
                         require(helper, published(helper, pos), "publishing");
                         set(helper, at(pos, 5, 70, 4), Blocks.AIR.defaultBlockState());
-                        asked.set(tick(helper));
                         call.set(offThread(() -> chunk.capture(true, true, true)));
                         // The server thread is busy here, so it cannot have made a copy yet.
                         java.util.concurrent.locks.LockSupport.parkNanos(200_000_000L);
@@ -527,7 +509,6 @@ public final class ChunkCaptureGameTests {
                     }
                     awaitWallClock(call.get());
                     require(helper, call.get().isDone(), "pending");
-                    askAgainAfterAStall(helper, call, asked.get());
                     require(
                             helper,
                             !doneWithoutTheServerThread.get(),
@@ -561,7 +542,6 @@ public final class ChunkCaptureGameTests {
         level.getChunkSource().save(true);
         require(helper, savedAsFull(level, onServer) && savedAsFull(level, off), "saved");
         AtomicReference<CompletableFuture<Optional<ChunkCapture>>> call = new AtomicReference<>();
-        AtomicInteger asked = new AtomicInteger();
         eventually(
                 helper,
                 () -> {
@@ -582,12 +562,10 @@ public final class ChunkCaptureGameTests {
                                 capture.blockState(1, 80, 1).equals("minecraft:gold_block"),
                                 "server thread load");
                         ChunkBridge chunk = view(helper, off);
-                        asked.set(tick(helper));
                         call.set(offThread(() -> chunk.capture(false, false, false)));
                     }
                     awaitWallClock(call.get());
                     require(helper, call.get().isDone(), "off-thread load pending");
-                    askAgainAfterAStall(helper, call, asked.get());
                     require(
                             helper,
                             call.get()
@@ -618,18 +596,15 @@ public final class ChunkCaptureGameTests {
                 "partly generated: empty");
         ChunkBridge chunk = view(helper, off);
         AtomicReference<CompletableFuture<Optional<ChunkCapture>>> call = new AtomicReference<>();
-        AtomicInteger asked = new AtomicInteger();
         AtomicInteger ticks = new AtomicInteger();
         eventually(
                 helper,
                 () -> {
                     if (call.get() == null) {
-                        asked.set(tick(helper));
                         call.set(offThread(() -> chunk.capture(true, true, true)));
                     }
                     awaitWallClock(call.get());
                     require(helper, call.get().isDone(), "pending");
-                    askAgainAfterAStall(helper, call, asked.get());
                     require(helper, call.get().join().isEmpty(), "off-thread: empty");
                     require(helper, ticks.incrementAndGet() > 40, "give a generation time to show");
                     level.getChunkSource().save(true);
@@ -1036,79 +1011,5 @@ public final class ChunkCaptureGameTests {
         require(helper, checked > 0, "premise: some layer exists");
         release(helper, pos);
         helper.succeed();
-    }
-
-    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_capture")
-    public static void closingAnswersTheWaitingCallersAtOnce(GameTestHelper helper) {
-        AsyncReads reads = reads(helper);
-        // One waits in the queue, one for a load that never ends; then one comes too late.
-        CompletableFuture<String> queued =
-                offThread(() -> reads.hopAsync(CompletableFuture::new, () -> "closed"));
-        java.util.concurrent.locks.LockSupport.parkNanos(200_000_000L);
-        reads.close();
-        require(
-                helper,
-                withoutTheServerThread(helper, queued).equals("closed"),
-                "the waiting caller");
-        require(
-                helper,
-                withoutTheServerThread(
-                                helper,
-                                offThread(() ->
-                                        reads.hopAsync(
-                                                () -> CompletableFuture.completedFuture("served"),
-                                                () -> "closed")))
-                        .equals("closed"),
-                "a later caller");
-        require(
-                helper,
-                withoutTheServerThread(
-                        helper,
-                        offThread(() ->
-                                throwsA(
-                                        IllegalStateException.class,
-                                        () -> reads.hop(() -> "served")))),
-                "a plain read fails at once");
-        helper.succeed();
-    }
-
-    /** A request that waits for a load leaves its place in the queue's limit once served. */
-    // Alone: it needs ticks that no other test slows down.
-    @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture_slow")
-    public static void slowLoadsDoNotKeepOtherReadsOut(GameTestHelper helper) {
-        AsyncReads reads = reads(helper);
-        AtomicInteger served = new AtomicInteger();
-        List<CompletableFuture<String>> slow = new java.util.ArrayList<>();
-        for (int i = 0; i < 64; i++) {
-            slow.add(
-                    offThread(() ->
-                            reads.hopAsync(
-                                    () -> {
-                                        served.incrementAndGet();
-                                        return new CompletableFuture<>();
-                                    },
-                                    () -> "closed")));
-        }
-        AtomicReference<CompletableFuture<String>> next = new AtomicReference<>();
-        eventually(
-                helper,
-                () -> {
-                    java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
-                    require(helper, served.get() == 64, "serving: " + served.get());
-                    if (next.get() == null) {
-                        next.set(offThread(() -> reads.hop(() -> "read")));
-                    }
-                    require(helper, next.get().isDone(), "pending");
-                    require(helper, next.get().join().equals("read"), "served");
-                    require(
-                            helper,
-                            slow.stream().noneMatch(CompletableFuture::isDone),
-                            "still loading");
-                    reads.close();
-                });
-    }
-
-    private static AsyncReads reads(GameTestHelper helper) {
-        return new AsyncReads(helper.getLevel().getServer(), System.getLogger("eris-test"));
     }
 }

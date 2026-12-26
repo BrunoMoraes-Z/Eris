@@ -170,7 +170,9 @@ public interface WorldBridge {
      * short-lived ticket afterwards, so it may unload later (Paper's {@code getChunkAtAsync}
      * contract). With {@code generate} {@code false} a chunk that does not exist on disk yields
      * empty. It completes empty, never exceptionally and never hangs, when the world unloads or the
-     * server stops first.
+     * server stops first. A thread that blocks on it, or on a stage derived from it, for a load the
+     * stop abandoned or will never run gets {@code IllegalStateException("Asynchronous block read
+     * aborted: the server is stopping")} (ADR-022 Amendment F).
      *
      * @param urgent load ahead of background work (players' own destination chunks)
      */
@@ -226,10 +228,12 @@ public interface WorldBridge {
      * thread, with Paper's semantics (verified with {@code javap} on build 133). On the server
      * thread it loads the chunk. Off it, a chunk that is loaded and fully published is read racily
      * without blocking, and the read is retried once if it tears; a chunk that is not loaded costs
-     * a bounded hop to the server thread: the platform queues the read, serves a few per tick so a
-     * scan cannot starve the tick, and fails with {@code IllegalStateException("Asynchronous block
-     * read timed out")} after five seconds. It never waits without a bound. The platform logs one
-     * warning per call site that reads off the server thread.
+     * a hop to the server thread: the platform queues the read and serves a few per tick so a scan
+     * cannot starve the tick. As on Paper there is no time limit and an interrupt does not end the
+     * wait (ADR-022 Amendment F). Once the server will serve no more reads, because it stops, the
+     * call fails with {@code IllegalStateException("Asynchronous block read aborted: the server is
+     * stopping")}. The platform logs one warning per call site that reads off the server thread,
+     * and reports a wait past five seconds.
      */
     @AnyThread
     String blockState(int x, int y, int z);

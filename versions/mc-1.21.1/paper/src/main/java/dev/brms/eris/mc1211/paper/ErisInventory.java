@@ -28,9 +28,10 @@ import org.bukkit.inventory.ItemStack;
  * leftovers keyed by argument index) over {@code get}/{@code set}, so the bridge needs nothing
  * more.
  *
- * <p>Container operations belong to the server thread: the bridge throws {@code Asynchronous
- * inventory ...!} from other threads, as Paper does. Public and non-final for the CraftBukkit
- * facade.
+ * <p>An inventory a plugin made may be read and written from any thread, as on Paper (ADR-009
+ * Amendment E). Those of players, blocks and entities belong to the server thread: the bridge
+ * throws {@code Asynchronous inventory ...!} elsewhere, where Paper races. Public and non-final for
+ * the CraftBukkit facade.
  */
 @SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
 public class ErisInventory extends UnsupportedInventory {
@@ -548,6 +549,11 @@ public class ErisInventory extends UnsupportedInventory {
     public Location getLocation() {
         if (holder instanceof ContainerHolder container) {
             return container.location();
+        }
+        // The same view reached through a menu (ADR-062): the container entity's own place.
+        if (holder instanceof org.bukkit.entity.Minecart
+                || holder instanceof org.bukkit.entity.ChestBoat) {
+            return ((org.bukkit.entity.Entity) holder).getLocation();
         }
         return bridge.holderBlock().map(at -> server.objects().location(at)).orElse(null);
     }

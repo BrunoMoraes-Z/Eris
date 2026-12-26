@@ -26,6 +26,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockMultiPlaceEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
@@ -49,7 +50,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * movement packets (enter and leave a region, greeting, farewell, entry and exit deny) and answers
  * {@code /wgdone}; teleports into a denied region go through the plugin's own {@code
  * Player#teleport} and the vanilla {@code /tp}. The PvP step has the proxy hit the real bot
- * (WorldGuard needs attacker and victim to differ).
+ * (WorldGuard needs attacker and victim to differ). The last steps place beds and doors with real
+ * right clicks (the {@code wg: use} cue).
  */
 @SuppressWarnings({"deprecation", "removal"})
 public final class WgDrivePlugin extends JavaPlugin implements Listener {
@@ -65,6 +67,7 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
     private long clock;
     private final List<String> heard = new ArrayList<>();
     private int notices;
+    private final List<String> placed = new ArrayList<>();
     private final List<String> spawnReasons = new ArrayList<>();
 
     private final Player.Spigot recorder =
@@ -293,6 +296,15 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
         // it lands outside the region, so the refused one below is known to run.
         later(next -> consoleTp("tp outside (control)", 97.5, next));
         later(next -> consoleTp("tp into test", 105.5, next));
+        // ---- Placements of two blocks by real right clicks (BlockMultiPlaceEvent). The bot faces
+        // east. The first bed has its foot outside the test region and its head inside.
+        later(next -> place("bed across border", Material.RED_BED, 99, 105, 1, 0, next));
+        later(next -> place("bed outside", Material.RED_BED, 93, 105, 1, 0, next));
+        later(next -> place("door outside", Material.OAK_DOOR, 93, 108, 0, 1, next));
+        later(next -> {
+            tallGrass(95, 108);
+            place("door over grass", Material.OAK_DOOR, 95, 108, 0, 1, next);
+        });
         at(this::runTail);
     }
 
@@ -333,6 +345,86 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
                             next.run();
                         },
                         40L);
+    }
+
+    /**
+     * Has the bot right click the top of the floor at {@code (x, z)} with {@code item} and prints
+     * the place event and what is left at the two positions, the second one being {@code dx} east
+     * and {@code dy} up of the first.
+     */
+    private void place(String label, Material item, int x, int z, int dx, int dy, Runnable next) {
+        bot.getInventory().setHeldItemSlot(0);
+        bot.getInventory().setItem(0, new ItemStack(item));
+        bot.teleport(new Location(bot.getWorld(), x - 2.5, Y + 1, z + 0.5, -90f, 45f));
+        Bukkit.getScheduler()
+                .runTaskLater(
+                        this,
+                        () -> {
+                            placed.clear();
+                            bot.sendMessage("wg: use " + x + " " + Y + " " + z + " 1");
+                        },
+                        20L);
+        Bukkit.getScheduler()
+                .runTaskLater(
+                        this,
+                        () -> {
+                            ItemStack held = bot.getInventory().getItem(0);
+                            say(
+                                    label
+                                            + " cancelled="
+                                            + placed
+                                            + " after="
+                                            + block(x, Y + 1, z).getType()
+                                            + ","
+                                            + block(x + dx, Y + 1 + dy, z).getType()
+                                            + " held="
+                                            + (held == null ? 0 : held.getAmount()));
+                            next.run();
+                        },
+                        60L);
+    }
+
+    private void tallGrass(int x, int z) {
+        block(x, Y, z).setType(Material.DIRT, false);
+        for (String half : new String[] {"lower", "upper"}) {
+            block(x, half.equals("lower") ? Y + 1 : Y + 2, z)
+                    .setBlockData(
+                            Bukkit.createBlockData("minecraft:tall_grass[half=" + half + "]"),
+                            false);
+        }
+    }
+
+    /** The place events of the bot's own clicks, as the last listeners saw them. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlace(BlockPlaceEvent event) {
+        if (event.getPlayer() == actor) {
+            return;
+        }
+        List<String> replaced = new ArrayList<>();
+        if (event instanceof BlockMultiPlaceEvent multi) {
+            multi.getReplacedBlockStates()
+                    .forEach(state -> replaced.add(describe(state.getLocation(), state.getType())));
+        }
+        placed.add(
+                event.isCancelled()
+                        + " event="
+                        + event.getEventName()
+                        + " block="
+                        + describe(event.getBlock().getLocation(), event.getBlock().getType())
+                        + " was="
+                        + event.getBlockReplacedState().getType()
+                        + " against="
+                        + blockOf(event.getBlockAgainst().getLocation())
+                        + " item="
+                        + event.getItemInHand().getType()
+                        + " hand="
+                        + event.getHand()
+                        + " states="
+                        + replaced);
+    }
+
+    private static String describe(Location at, Material type) {
+        return blockOf(at) + ":" + type;
     }
 
     private void teleportBot(World world, double x, double z) {

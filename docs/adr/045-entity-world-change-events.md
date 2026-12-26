@@ -228,7 +228,7 @@ At most two at once, as ADR-039. M2 starts when both halves of M1 are approved.
 | **M1a** Mobs, platform | `neoforge-platform-engineer` | section 1, M1; a new `EntityWorldMixinSupport` and `ErisEntityWorldHooks`, both apart from the existing hook classes |
 | **M1b** Mobs, binding and test | `paper-plugin-engineer` | the four events and `PHYSICAL`; `Enderman`, `Snowman`, `Wither`; differential |
 | **M2a** Projectiles, falling blocks, boats, platform | `neoforge-platform-engineer` | section 1, M2; item conservation |
-| **M2b** The same, binding and test | `paper-plugin-engineer` | `FallingBlock` and `Boat`, the state accessor; differential |
+| **M2b** The same, binding and test | `paper-plugin-engineer` | `FallingBlock`, the state accessor; differential. `Boat` moved to ADR-062, track V1b |
 
 If M1 has to be split, rows 1 to 5 of the site table come first.
 

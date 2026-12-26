@@ -27,7 +27,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [018](018-packet-access-and-netty-pipeline.md) | Packet access and the Netty pipeline (ProtocolLib): real channel for NMS-granted plugins, `MinecraftServer#getServer` accessor Mixin as an exception to the M5 member rule, `CraftChatMessage`, negotiation guard (no payload hiding, decided by owner 2026-12-21), configuration send queue and pong hold for granted plugins (Amendments C to E) | Accepted |
 | [020](020-items-and-inventories.md) | Items, inventories and the Material strategy (M3) | Accepted (amended after the architect review) |
 | [021](021-bundled-spark.md) | Bundled spark profiler (replaces `/timings`) | Implemented |
-| [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half; Amendment E: chunk capture, biome, pending loot; Amendment G: piston move reaction; Amendment H: opening a book) | Accepted |
+| [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half; Amendment E: chunk capture, biome, pending loot; Amendment G: piston move reaction; Amendment H: opening a book; Amendment I: placements of several blocks) | Accepted |
 | [023](023-same-name-command-policy.md) | Same-name command policy (plugin beats vanilla, mod beats plugin) | Accepted, reviewed |
 | [024](024-legacy-api-class-rewrite.md) | Legacy API class rewrite (`InventoryView` and the enum-to-interface types) | Accepted |
 | [025](025-entity-owner-tamed-shooter-contract.md) | Entity owner, tamed state and projectile shooter | Accepted (shooterBlock deferred) |
@@ -61,6 +61,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [058](058-scoreboards.md) | Scoreboards: the main one shared with mods and commands, private ones per player; what Multiverse-Core needs to load (difficulty, per-dimension PvP, spawn); contracts and tracks | Proposed; track T1 implemented |
 | [059](059-worldedit-fast-adapter.md) | WorldEdit 7.3.9 with its v1_21 adapter: call-site shims, `WorldInitEvent`, `Server#getTags`, watchdog class, then the database grant; `//regen` last, modded blocks through ADR-029 | Proposed; tracks A, B, C and G implemented |
 | [061](061-essentials-createkit-nbt.md) | EssentialsX `/createkit` stores items as NBT by default, through its public item resolver API | Accepted; implemented |
+| [062](062-vehicles-and-riding.md) | Vehicle damage, destroy, enter, exit and move events, riding, `Boat` and mod vehicles by class; the lectern and egg events | Accepted; contracts only |
 
 ## Template
 
