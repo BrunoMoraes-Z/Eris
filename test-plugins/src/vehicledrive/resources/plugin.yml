@@ -1,0 +1,9 @@
+name: VehicleDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.vehicledrive.VehicleDrivePlugin
+api-version: '1.21'
+softdepend: [WorldEdit, WorldGuard, GriefPrevention]
+description: Eris fixture (ADR-062) that stages boats and minecarts and reports what is left of them.
+commands:
+  vehicledone:
+    description: The walking test client reports that its step ended.

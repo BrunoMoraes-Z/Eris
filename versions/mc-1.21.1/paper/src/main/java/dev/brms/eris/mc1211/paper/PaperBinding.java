@@ -607,6 +607,7 @@ public final class PaperBinding implements AutoCloseable {
         blockEvents = new BlockEvents(server, manager);
         gameplayEvents = new GameplayEvents(server, manager);
         hangingEvents = new HangingEvents(server, manager);
+        vehicleEvents = new VehicleEvents(server, manager);
         // ADR-050: one hook for both weather events, the handler picks by kind.
         WeatherEvents weatherEvents = new WeatherEvents(server, manager);
         lazy(
@@ -860,6 +861,7 @@ public final class PaperBinding implements AutoCloseable {
     private BlockEvents blockEvents;
     private GameplayEvents gameplayEvents;
     private HangingEvents hangingEvents;
+    private VehicleEvents vehicleEvents;
     private EntityWorldEvents entityWorldEvents;
     private ItemEvents itemEvents;
     private DeathEvents deathEvents;
@@ -1104,6 +1106,14 @@ public final class PaperBinding implements AutoCloseable {
                 dev.brms.eris.bridge.ObjectDamage.class,
                 () -> entityHooks.objectDamage().subscribe(hangingEvents::onObjectDamage),
                 org.bukkit.event.entity.EntityDamageEvent.class);
+        // ADR-062: vehicles.
+        var vehicles = entityHooks.vehicles();
+        follow(
+                org.bukkit.event.vehicle.VehicleDamageEvent.class,
+                () -> vehicles.damage().subscribe(vehicleEvents::onDamage));
+        follow(
+                org.bukkit.event.vehicle.VehicleDestroyEvent.class,
+                () -> vehicles.destroy().subscribe(vehicleEvents::onDestroy));
         // ADR-045: entities changing blocks. The keys are the payloads, since the handler lists are
         // shared with other events (EntityBreakDoorEvent, EntityBlockFormEvent) or other hooks.
         var entityWorld = entityHooks.entityWorld();
@@ -1186,6 +1196,8 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.hanging.HangingPlaceEvent.class,
                     // HangingBreakByEntityEvent shares this handler list.
                     org.bukkit.event.hanging.HangingBreakEvent.class,
+                    org.bukkit.event.vehicle.VehicleDamageEvent.class,
+                    org.bukkit.event.vehicle.VehicleDestroyEvent.class,
                     org.bukkit.event.player.PlayerInteractEvent.class,
                     // EntityBreakDoorEvent shares this handler list.
                     org.bukkit.event.entity.EntityChangeBlockEvent.class,
