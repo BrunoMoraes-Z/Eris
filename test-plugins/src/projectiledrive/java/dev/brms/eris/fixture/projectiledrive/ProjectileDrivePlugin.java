@@ -12,11 +12,13 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Egg;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Snowball;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
@@ -218,7 +220,11 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
         if (base == null || !onStage(event.getEntity().getLocation())) {
             return;
         }
-        events.add("launch " + event.getEntityType().name());
+        Entity launched = event.getEntity();
+        String kind = launched instanceof Arrow ? "Arrow"
+                : launched instanceof Snowball ? "Snowball"
+                : launched instanceof Egg ? "Egg" : "Projectile";
+        events.add("launch " + event.getEntityType().name() + " " + kind);
         if (refuseLaunch) {
             event.setCancelled(true);
         }

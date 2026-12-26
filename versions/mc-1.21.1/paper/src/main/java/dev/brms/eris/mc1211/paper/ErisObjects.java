@@ -406,6 +406,30 @@ final class ErisObjects {
                     ? new ErisItemEntity(server, entity)
                     : facade.newItemEntity(server, entity);
         }
+        if (facade == null && "minecraft:arrow".equals(entity.typeKey())) {
+            return new ErisArrow(server, entity);
+        }
+        if (facade == null && "minecraft:spectral_arrow".equals(entity.typeKey())) {
+            return new ErisSpectralArrow(server, entity);
+        }
+        if (facade == null && "minecraft:trident".equals(entity.typeKey())) {
+            return new ErisTrident(server, entity);
+        }
+        if (facade == null && "minecraft:snowball".equals(entity.typeKey())) {
+            return new ErisSnowball(server, entity);
+        }
+        if (facade == null && "minecraft:ender_pearl".equals(entity.typeKey())) {
+            return new ErisEnderPearl(server, entity);
+        }
+        if (facade == null && "minecraft:potion".equals(entity.typeKey())) {
+            return new ErisThrownPotion(server, entity);
+        }
+        if (facade == null && "minecraft:experience_bottle".equals(entity.typeKey())) {
+            return new ErisThrownExpBottle(server, entity);
+        }
+        if (facade == null && "minecraft:firework_rocket".equals(entity.typeKey())) {
+            return new ErisFirework(server, entity);
+        }
         if (facade == null && "minecraft:falling_block".equals(entity.typeKey())) {
             return new ErisFallingBlock(server, entity);
         }
@@ -482,6 +506,30 @@ final class ErisObjects {
         }
         if ("minecraft:fishing_bobber".equals(typeKey)) {
             return ErisFishHook.class;
+        }
+        if ("minecraft:arrow".equals(typeKey)) {
+            return ErisArrow.class;
+        }
+        if ("minecraft:spectral_arrow".equals(typeKey)) {
+            return ErisSpectralArrow.class;
+        }
+        if ("minecraft:trident".equals(typeKey)) {
+            return ErisTrident.class;
+        }
+        if ("minecraft:snowball".equals(typeKey)) {
+            return ErisSnowball.class;
+        }
+        if ("minecraft:ender_pearl".equals(typeKey)) {
+            return ErisEnderPearl.class;
+        }
+        if ("minecraft:potion".equals(typeKey)) {
+            return ErisThrownPotion.class;
+        }
+        if ("minecraft:experience_bottle".equals(typeKey)) {
+            return ErisThrownExpBottle.class;
+        }
+        if ("minecraft:firework_rocket".equals(typeKey)) {
+            return ErisFirework.class;
         }
         if ("minecraft:falling_block".equals(typeKey)) {
             return ErisFallingBlock.class;

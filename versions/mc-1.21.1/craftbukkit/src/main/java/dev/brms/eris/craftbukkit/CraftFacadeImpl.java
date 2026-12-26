@@ -105,6 +105,30 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:egg".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftEgg(craft, entity);
         }
+        if ("minecraft:arrow".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftArrow(craft, entity);
+        }
+        if ("minecraft:spectral_arrow".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftSpectralArrow(craft, entity);
+        }
+        if ("minecraft:trident".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftTrident(craft, entity);
+        }
+        if ("minecraft:snowball".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftSnowball(craft, entity);
+        }
+        if ("minecraft:ender_pearl".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftEnderPearl(craft, entity);
+        }
+        if ("minecraft:potion".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftThrownPotion(craft, entity);
+        }
+        if ("minecraft:experience_bottle".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftThrownExpBottle(craft, entity);
+        }
+        if ("minecraft:firework_rocket".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftFirework(craft, entity);
+        }
         if ("minecraft:falling_block".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftFallingBlock(craft, entity);
         }
@@ -220,6 +244,14 @@ public final class CraftFacadeImpl implements CraftFacade {
             case "minecraft:end_crystal" -> org.bukkit.craftbukkit.entity.CraftEnderCrystal.class;
             case "minecraft:tnt" -> org.bukkit.craftbukkit.entity.CraftTNTPrimed.class;
             case "minecraft:egg" -> org.bukkit.craftbukkit.entity.CraftEgg.class;
+            case "minecraft:arrow" -> org.bukkit.craftbukkit.entity.CraftArrow.class;
+            case "minecraft:spectral_arrow" -> org.bukkit.craftbukkit.entity.CraftSpectralArrow.class;
+            case "minecraft:trident" -> org.bukkit.craftbukkit.entity.CraftTrident.class;
+            case "minecraft:snowball" -> org.bukkit.craftbukkit.entity.CraftSnowball.class;
+            case "minecraft:ender_pearl" -> org.bukkit.craftbukkit.entity.CraftEnderPearl.class;
+            case "minecraft:potion" -> org.bukkit.craftbukkit.entity.CraftThrownPotion.class;
+            case "minecraft:experience_bottle" -> org.bukkit.craftbukkit.entity.CraftThrownExpBottle.class;
+            case "minecraft:firework_rocket" -> org.bukkit.craftbukkit.entity.CraftFirework.class;
             case "minecraft:falling_block" -> org.bukkit.craftbukkit.entity.CraftFallingBlock.class;
             default ->
                     switch (shape) {

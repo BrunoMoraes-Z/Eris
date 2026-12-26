@@ -57,7 +57,8 @@ public final class AmmoRefund {
             ItemStack weapon,
             List<ItemStack> shot,
             ItemStack ammo,
-            boolean launched) {
+            boolean launched,
+            boolean free) {
         ItemStack from = source;
         Player by = drawer;
         int at = slot;
@@ -68,8 +69,7 @@ public final class AmmoRefund {
                 && weapon.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY)
                         .isEmpty()) {
             weapon.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(shot));
-        } else if (!ammo.has(DataComponents.INTANGIBLE_PROJECTILE)
-                && shooter instanceof Player player) {
+        } else if (!free && shooter instanceof Player player) {
             giveBack(player, ammo, by == player ? from : null, at);
         }
         if (shooter instanceof Player player) {

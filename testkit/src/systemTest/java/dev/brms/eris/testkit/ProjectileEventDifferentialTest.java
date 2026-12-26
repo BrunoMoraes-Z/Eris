@@ -37,8 +37,8 @@ class ProjectileEventDifferentialTest {
     };
 
     private static final String[] EXPECTED = {
-        "dispense arrow: kept=false entities=\\{ARROW=1\\} events=\\[launch ARROW\\]",
-        "refused dispense arrow: kept=\\S+ entities=\\{\\} events=\\[launch ARROW\\]",
+        "dispense arrow: kept=false entities=\\{ARROW=1\\} events=\\[launch ARROW Arrow\\]",
+        "refused dispense arrow: kept=\\S+ entities=\\{\\} events=\\[launch ARROW Arrow\\]",
         "sand falls: top=AIR bottom=SAND",
         "refused take-off: top=SAND bottom=AIR entities=\\{\\}",
         "refused landing: top=AIR bottom=AIR entities=\\{\\}",

@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
+import dev.brms.eris.mc1211.platform.TestModBows;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -252,6 +253,47 @@ public final class ProjectileGameTests {
         require(helper, arrows(player) == 1, "arrows " + arrows(player));
         require(helper, around(helper, AbstractArrow.class).size() == 1, "one arrow flew");
         clear(helper);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModsBowKeepsItsArrowAndDurability(GameTestHelper helper) {
+        clear(helper);
+        Player player =
+                archer(helper, new ItemStack(TestModBows.BOW), new ItemStack(Items.ARROW, 2));
+        try (Subscription plugin = refuse(helper)) {
+            shootBow(helper, player);
+            require(helper, arrows(player) == 2, "refused: arrows " + arrows(player));
+            require(helper, player.getMainHandItem().getDamageValue() == 0, "refused: worn");
+        }
+        shootBow(helper, player);
+        require(helper, arrows(player) == 1, "allowed: arrows " + arrows(player));
+        require(helper, around(helper, AbstractArrow.class).size() == 1, "allowed: no arrow");
+        clear(helper);
+        helper.succeed();
+    }
+
+    /** The arrow's constructor strips the intangible marker from the drawn stack itself. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModsUncopiedInfinityArrowIsNotGivenBack(GameTestHelper helper) {
+        clear(helper);
+        ItemStack bow = enchanted(helper, new ItemStack(Items.BOW), Enchantments.INFINITY);
+        // Mod arrows are not intangible by Infinity; creative players draw them for free.
+        Player player = helper.makeMockPlayer(GameType.CREATIVE);
+        player.getAbilities().instabuild = true;
+        Vec3 above = Vec3.atBottomCenterOf(helper.absolutePos(FLOOR.above(2)));
+        player.moveTo(above.x, above.y, above.z, 0.0F, -90.0F);
+        player.setItemInHand(InteractionHand.MAIN_HAND, bow);
+        player.getInventory().setItem(5, new ItemStack(TestModBows.ARROW, 1));
+        try (Subscription plugin = refuse(helper)) {
+            require(
+                    helper,
+                    player.getProjectile(bow).is(TestModBows.ARROW),
+                    "the bow does not take the mod's arrow");
+            shootBow(helper, player);
+        }
+        int left = player.getInventory().countItem(TestModBows.ARROW);
+        require(helper, left == 1, "free arrows " + left);
         helper.succeed();
     }
 

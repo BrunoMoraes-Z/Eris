@@ -229,6 +229,46 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
                     ';delegate=org.bukkit.entity.FallingBlock;accessor=fallingDelegate',
+            'CraftArrowBase=org.bukkit.entity.Arrow' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.Arrow;accessor=projectileDelegate',
+            'CraftSpectralArrowBase=org.bukkit.entity.SpectralArrow' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.SpectralArrow;accessor=projectileDelegate',
+            'CraftTridentBase=org.bukkit.entity.Trident' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.Trident;accessor=projectileDelegate',
+            'CraftSnowballBase=org.bukkit.entity.Snowball' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.Snowball;accessor=projectileDelegate',
+            'CraftEnderPearlBase=org.bukkit.entity.EnderPearl' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.EnderPearl;accessor=projectileDelegate',
+            'CraftThrownPotionBase=org.bukkit.entity.ThrownPotion' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.ThrownPotion;accessor=projectileDelegate',
+            'CraftThrownExpBottleBase=org.bukkit.entity.ThrownExpBottle' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.ThrownExpBottle;accessor=projectileDelegate',
+            'CraftFireworkBase=org.bukkit.entity.Firework' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.Firework;accessor=projectileDelegate',
             'CraftEggBase=org.bukkit.entity.Egg' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +

@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Target: {@code addFreshEntity} in the projectile dispense behaviour. Reason: a refused projectile
- * stays in the dispenser, as on Paper.
+ * stays in the dispenser. Deliberate difference: Paper 1.21.1 empties the slot all the same.
  */
 @Mixin(value = ProjectileDispenseBehavior.class, priority = 1000)
 abstract class ProjectileDispenseRefusalMixin {

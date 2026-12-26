@@ -12,11 +12,14 @@ import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import dev.brms.eris.mc1211.platform.AmmoRefund;
 import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
 import java.util.List;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -49,6 +52,33 @@ abstract class ProjectileWeaponRefusalMixin {
         return empty;
     }
 
+    /**
+     * The intangible marker is read before the projectile is made: the arrow's constructor removes
+     * it from the stack it receives, which a mod's arrow item may pass without a copy.
+     */
+    @WrapOperation(
+            method = "shoot",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/item/ProjectileWeaponItem;createProjectile(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;Z)Lnet/minecraft/world/entity/projectile/Projectile;"),
+            require = 1)
+    private Projectile eris$made(
+            ProjectileWeaponItem item,
+            Level level,
+            LivingEntity shooter,
+            ItemStack weapon,
+            ItemStack ammo,
+            boolean crit,
+            Operation<Projectile> original,
+            @Share("free") LocalBooleanRef free) {
+        if (PluginSpawnRefusal.armed()) {
+            free.set(ammo.has(DataComponents.INTANGIBLE_PROJECTILE));
+        }
+        return original.call(item, level, shooter, weapon, ammo, crit);
+    }
+
     @WrapOperation(
             method = "shoot",
             at =
@@ -66,10 +96,11 @@ abstract class ProjectileWeaponRefusalMixin {
             @Local(argsOnly = true) List<ItemStack> shot,
             @Local(ordinal = 1) ItemStack ammo,
             @Share("launched") LocalBooleanRef launched,
+            @Share("free") LocalBooleanRef free,
             @Cancellable CallbackInfo ci) {
         boolean added = original.call(level, entity);
         if (!added && PluginSpawnRefusal.refused(entity)) {
-            AmmoRefund.refused(shooter, weapon, shot, ammo, launched.get());
+            AmmoRefund.refused(shooter, weapon, shot, ammo, launched.get(), free.get());
             ci.cancel();
         } else {
             launched.set(true);
