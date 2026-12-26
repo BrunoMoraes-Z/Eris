@@ -54,10 +54,9 @@ abstract class VehicleEntityMixin {
         if (Float.isNaN(chosen)) {
             return true;
         }
-        if (chosen != amount) {
-            eris$amount = chosen;
-            eris$amountPending = true;
-        }
+        // Always written, so that a hit another mod cut short leaves nothing for the next one.
+        eris$amount = chosen;
+        eris$amountPending = chosen != amount;
         return false;
     }
 
