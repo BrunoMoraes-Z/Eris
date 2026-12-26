@@ -45,6 +45,7 @@ public final class ErisConfigDefaults {
     public static final String REMAP_SPIGOT_PAPER_JAR = "";
     public static final boolean REFLECTION_REMAP = true;
     public static final boolean LEGACY_API_REWRITE = true;
+    public static final boolean ESSENTIALS_NBT_CREATEKIT = true;
     public static final List<String> NMS_PLUGINS = List.of();
     public static final List<String> PAPER_IDENTITY = List.of();
 

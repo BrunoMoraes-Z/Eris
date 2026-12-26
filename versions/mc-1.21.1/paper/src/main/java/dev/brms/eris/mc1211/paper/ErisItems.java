@@ -74,8 +74,11 @@ public final class ErisItems {
         if (info.isEmpty()) {
             return null;
         }
-        return enchantments.computeIfAbsent(
-                info.get().key(), k -> new ErisEnchantment(server, info.get()));
+        // Not computeIfAbsent: the first ErisEnchantment initialises Enchantment, whose constants
+        // come back here. The first instance stored wins, as in ErisRegistry.
+        Enchantment built = new ErisEnchantment(server, info.get());
+        Enchantment first = enchantments.putIfAbsent(info.get().key(), built);
+        return first == null ? built : first;
     }
 
     /** A detached Bukkit stack over a snapshot. */

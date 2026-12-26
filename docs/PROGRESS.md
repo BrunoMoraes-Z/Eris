@@ -354,6 +354,8 @@ Missing:
 
 **World init, tags and watchdog for WorldEdit (ADR-059 tracks B and C, 2026-12-25).** `WorldInitEvent` fires before each world's load event, `Server#getTags` answers blocks and items, and fully granted plugins see `org.spigotmc.WatchdogThread`. Binding, loader and facade unit tests, 236 GameTests (`items`, `runtime`, `worlds`, `parity`) and `spotlessCheck build` pass; coverage 1022 of 4696, 79 events. The dedicated-server run of the watchdog (short `max-tick-time`) and a differential against Paper are not done; WorldEdit keeps its database verdict until track D.
 
+**Items on a real server (2026-12-25).** `Enchantment`, `PotionEffectType` and the other registry-backed API classes no longer fail when their first use goes through the registry. A spawn a plugin refuses now keeps the item where Paper keeps it (spawn eggs, boats, minecarts, thrown items, rockets, tridents, some dispenses). EssentialsX `/createkit` stores items as NBT by default (ADR-061). Known difference: a refused trident still loses a point of durability.
+
 ---
 
 ## Updating this file
