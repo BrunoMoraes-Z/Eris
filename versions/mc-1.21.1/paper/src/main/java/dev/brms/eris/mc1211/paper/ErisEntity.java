@@ -597,6 +597,17 @@ public class ErisEntity extends UnsupportedEntity {
         return bridge.vehicle().isPresent();
     }
 
+    /** As Paper: true whenever it rode something, even if a mod or a plugin refused the exit. */
+    @Override
+    public boolean leaveVehicle() {
+        AsyncGuard.catchOp(server, "entity leave vehicle");
+        if (bridge.vehicle().isEmpty()) {
+            return false;
+        }
+        bridge.stopRiding();
+        return true;
+    }
+
     @Override
     public Entity getVehicle() {
         return bridge.vehicle().map(server.objects()::entity).orElse(null);
