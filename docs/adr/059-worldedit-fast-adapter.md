@@ -180,6 +180,8 @@ Run on 2026-12-26 with the verdict `on` (no `nms-plugins` entry), WorldEdit 7.3.
 
 The encoding uses the game's component patch codec, the one that saves a player's inventory. **[to verify]** a real client, and components that only long play produces.
 
+**Side effect of the verdict.** A server with WorldEdit now has the CraftBukkit facade, so every plugin on it sees facade entities. The run of `EntityStateDifferentialTest` found one member that failed under it: `Mob#setTarget` silently ignored a facade wrapper, because a facade living entity is not an `ErisLivingEntity`. Fixed in the binding (`FacadeTargetTest`).
+
 ## Implementation notes (tracks B and C)
 
 **Track B.** `WorldInitEvent` is fired by the binding from the world-load hook, before `WorldLoadEvent`; the hook is subscribed when a plugin listens to either. NeoForge posts `LevelEvent.Load` for the overworld before `setInitialSpawn`, so the event precedes the spawn search and `prepareLevels`, as on Paper. `ItemBridge#tagKeys` is `@AnyThread` (decision 3 first said `@MainThread` by mistake). The platform read is safe on any thread: `MappedRegistry.tags` is a volatile map that a running server replaces and never changes in place. NeoForge clears it in place only when a failed mod registration rolls the registries back, before a server exists. `Server#getTags` reads the ids and then each tag's members, so a call during a data pack reload may mix old and new tags.
