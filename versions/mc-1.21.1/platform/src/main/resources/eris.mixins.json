@@ -33,6 +33,7 @@
     "EndCrystalMixin",
     "ItemFrameMixin",
     "ItemStackAccess",
+    "SynchedEntityDataAccess",
     "ArmorStandMixin",
     "HangingEntityItemMixin",
     "PluginRefusedEntityMixin",

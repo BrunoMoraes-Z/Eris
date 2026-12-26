@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
 import net.minecraft.network.protocol.game.ClientboundOpenBookPacket;
+import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -25,6 +26,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 
 /**
@@ -130,10 +132,9 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         // The vanilla teleport standing in for Paper's internalTeleport, inside Eris's exempt
         // window so no plugin teleport event or veto sees it (ADR-035, ruling 3e).
         dev.brms.eris.mc1211.platform.MoveSupport.resync(player);
-        var list = server.getPlayerList();
-        list.sendPlayerPermissionLevel(player);
-        list.sendLevelInfo(player, level);
-        list.sendAllPlayerInfo(player);
+        sendPermissionLevel(player);
+        server.getPlayerList().sendLevelInfo(player, level);
+        sendAllPlayerInfoAsPaper(player, level);
         connection.send(
                 new net.minecraft.network.protocol.game.ClientboundSetExperiencePacket(
                         player.experienceProgress, player.totalExperience, player.experienceLevel));
@@ -142,6 +143,57 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
                     new net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket(
                             player.getId(), effect, false));
         }
+    }
+
+    /**
+     * Paper's refresh sends only the operator level entity event, not the command tree that {@code
+     * PlayerList#sendPlayerPermissionLevel} adds: the connection keeps its tree over a respawn.
+     */
+    private void sendPermissionLevel(ServerPlayer player) {
+        int level = server.getProfilePermissions(player.getGameProfile());
+        player.connection.send(
+                new net.minecraft.network.protocol.game.ClientboundEntityEventPacket(
+                        player, (byte) (24 + Math.max(0, Math.min(4, level)))));
+    }
+
+    /**
+     * Paper's {@code PlayerList#sendAllPlayerInfo}, which sends more than the game's. The health
+     * goes out here, so the game's {@code resetSentInfo} (a second one next tick) is not called.
+     * Paper's health scale is not implemented by Eris, so the values are the real ones.
+     */
+    private static void sendAllPlayerInfoAsPaper(ServerPlayer player, ServerLevel level) {
+        var connection = player.connection;
+        player.inventoryMenu.sendAllDataToRemote();
+        connection.send(
+                new net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket(
+                        player.getId(), player.getAttributes().getSyncableAttributes()));
+        var food = player.getFoodData();
+        connection.send(
+                new net.minecraft.network.protocol.game.ClientboundSetHealthPacket(
+                        player.getHealth(), food.getFoodLevel(), food.getSaturationLevel()));
+        var values =
+                new java.util.ArrayList<
+                        net.minecraft.network.syncher.SynchedEntityData.DataValue<?>>();
+        for (var item :
+                ((dev.brms.eris.mc1211.platform.mixin.SynchedEntityDataAccess)
+                                player.getEntityData())
+                        .eris$itemsById()) {
+            values.add(item.value());
+        }
+        connection.send(
+                new net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket(
+                        player.getId(), values));
+        connection.send(new ClientboundSetCarriedItemPacket(player.getInventory().selected));
+        var rules = level.getGameRules();
+        connection.send(
+                new net.minecraft.network.protocol.game.ClientboundEntityEventPacket(
+                        player,
+                        (byte) (rules.getBoolean(GameRules.RULE_REDUCEDDEBUGINFO) ? 22 : 23)));
+        connection.send(
+                new net.minecraft.network.protocol.game.ClientboundGameEventPacket(
+                        net.minecraft.network.protocol.game.ClientboundGameEventPacket
+                                .IMMEDIATE_RESPAWN,
+                        rules.getBoolean(GameRules.RULE_DO_IMMEDIATE_RESPAWN) ? 1.0F : 0.0F));
     }
 
     /** The vanilla operator level that stands in for "holds every permission". */
