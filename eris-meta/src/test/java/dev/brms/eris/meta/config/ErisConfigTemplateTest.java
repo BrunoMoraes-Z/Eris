@@ -77,6 +77,7 @@ class ErisConfigTemplateTest {
                         "spigot.commands",
                         "spigot.attribute",
                         "permissions",
+                        "diagnostics",
                         "commands.aliases",
                         "permissions.nodes");
     }
@@ -159,8 +160,9 @@ class ErisConfigTemplateTest {
                         "spigot.attribute.max-health",
                         "spigot.attribute.movement-speed",
                         "spigot.attribute.attack-damage",
-                        "bukkit.spawn-radius");
-        assertThat(ErisConfigTemplate.KEYS).hasSize(74);
+                        "bukkit.spawn-radius",
+                        "diagnostics.skin");
+        assertThat(ErisConfigTemplate.KEYS).hasSize(75);
     }
 
     @Test

@@ -8,6 +8,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import org.slf4j.Logger;
@@ -35,6 +36,10 @@ public final class ErisPlatform {
         NeoForge.EVENT_BUS.addListener(NegotiationGuard::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(NegotiationGuard::onServerTick);
         NeoForge.EVENT_BUS.addListener(this::onRegisterCommands);
+        // eris.toml [diagnostics] skin: nothing is registered while it is off.
+        if (SkinDiagnostic.enabled(FMLPaths.GAMEDIR.get().resolve("eris.toml"), LOGGER)) {
+            modBus.addListener(SkinDiagnostic::onRegisterConfigurationTasks);
+        }
         // ADR-019: with plugins or without, a respawned player keeps its plugin data.
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, EntityPluginData::onPlayerClone);
         // LOWEST: after every mod registered its commands; converts nothing, only resyncs

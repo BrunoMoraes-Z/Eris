@@ -34,10 +34,15 @@ public final class ErisConfigDefaults {
     public static final String COMMANDS_ALIASES = "commands.aliases";
     public static final String PERMISSIONS = "permissions";
     public static final String PERMISSIONS_NODES = "permissions.nodes";
+    public static final String DIAGNOSTICS = "diagnostics";
 
     // ---- [spark] -------------------------------------------------------------------------
 
     public static final boolean SPARK_ENABLED = true;
+
+    // ---- [diagnostics] -----------------------------------------------------------------
+
+    public static final boolean DIAGNOSTICS_SKIN = false;
 
     // ---- [plugins] -----------------------------------------------------------------------
 
