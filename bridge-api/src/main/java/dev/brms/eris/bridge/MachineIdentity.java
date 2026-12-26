@@ -10,10 +10,11 @@ import java.util.UUID;
  * Who a mod machine is to plugins (ADR-040). Taken when the machine acts, because a mod may reuse
  * one game object for many owners; immutable afterwards.
  *
- * <p>Rights come from {@link #uuid()} alone. {@link #kind()} only decides the name and how the
- * identity is listed, so a wrong guess can never give a machine a right.
+ * <p>For {@link Kind#OWNED} and {@link Kind#SHARED} rights come from {@link #uuid()} alone; the
+ * kind only decides the name and how the identity is listed, so taking one for the other can never
+ * give a machine a right. {@link Kind#ACTING} does give rights, so the platform needs proof for it.
  *
- * @param kind whether the UUID belongs to a player or to the mod
+ * @param kind whether a player acts himself, or his machine, or a machine of nobody known
  * @param modId the mod that made the machine, or {@link #UNKNOWN_MOD}
  * @param uuid the identity plugins see and claims store
  * @param name the name plugins see
@@ -22,6 +23,13 @@ public record MachineIdentity(Kind kind, String modId, UUID uuid, String name) {
 
     /** Where the identity comes from. */
     public enum Kind {
+        /**
+         * The player is online and is doing this at this moment, through a mod that uses a fake
+         * player as its tool (a spell). Plugins see the player himself, with all his rights. Only
+         * for an action the platform traced to him; a matching UUID is not enough, because a
+         * machine of his carries the same one.
+         */
+        ACTING,
         /** The UUID of a player who has joined this server. */
         OWNED,
         /** Any other UUID: normally one constant that every machine of the mod uses. */
@@ -61,6 +69,11 @@ public record MachineIdentity(Kind kind, String modId, UUID uuid, String name) {
      */
     public static MachineIdentity owned(String modId, UUID owner, String playerName) {
         return new MachineIdentity(Kind.OWNED, modId, owner, playerName);
+    }
+
+    /** An online player's own action, see {@link Kind#ACTING}. */
+    public static MachineIdentity acting(String modId, UUID player, String playerName) {
+        return new MachineIdentity(Kind.ACTING, modId, player, playerName);
     }
 
     /**

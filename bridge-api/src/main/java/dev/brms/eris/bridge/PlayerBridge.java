@@ -461,7 +461,8 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
      * (ADR-040). Fixed when the object is made. When present, {@link #uuid()} and {@link #name()}
      * are those of the identity, and the UUID may be the one of a player who is online: such an
      * object must never be looked up, cached or attached to permissions by UUID, or the machine
-     * becomes its owner.
+     * becomes its owner. The one exception is {@link MachineIdentity.Kind#ACTING}, which is the
+     * player himself: the binding answers it with his own object.
      */
     @AnyThread
     default Optional<MachineIdentity> machine() {

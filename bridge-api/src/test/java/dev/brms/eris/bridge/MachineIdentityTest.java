@@ -58,6 +58,15 @@ class MachineIdentityTest {
     }
 
     @Test
+    void anActingPlayerIsToldApartFromHisMachine() {
+        MachineIdentity acting = MachineIdentity.acting("ars_nouveau", ID, "Steve");
+        assertThat(acting.kind()).isEqualTo(MachineIdentity.Kind.ACTING);
+        assertThat(acting.uuid()).isEqualTo(ID);
+        assertThat(acting.name()).isEqualTo("Steve");
+        assertThat(acting).isNotEqualTo(MachineIdentity.owned("ars_nouveau", ID, "Steve"));
+    }
+
+    @Test
     void anIdentityWithoutANameIsRefused() {
         assertThatThrownBy(() -> MachineIdentity.owned("ae2", ID, " "))
                 .isInstanceOf(IllegalArgumentException.class);
