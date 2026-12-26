@@ -110,7 +110,7 @@ public final class SavedItemsScenario {
             scenario.bytesWrittenBeforeStillLoad();
             scenario.aLoadedMetaMovesToAPlaceholderStack();
             scenario.aModItemWithoutComponentsSurvivesBeingSavedTwice();
-            scenario.vanillaItemsAreSavedAsBefore();
+            scenario.vanillaItemsAreSavedAsPaperWritesThem();
             if (withConstant) {
                 scenario.theConstantIsTheModItem(constant);
             }
@@ -306,18 +306,23 @@ public final class SavedItemsScenario {
         }
     }
 
-    /** Nothing but the class name under {@code ==:} differs from what the earlier build wrote. */
-    private void vanillaItemsAreSavedAsBefore() throws IOException, InvalidConfigurationException {
-        String text = resource("before.yml");
-        YamlConfiguration saved = load(text);
-        YamlConfiguration again = new YamlConfiguration();
+    /**
+     * The files of the earlier build load, and vanilla items are saved again in the form Paper
+     * reads (no {@code eris-components}), which loads as the same items.
+     */
+    private void vanillaItemsAreSavedAsPaperWritesThem()
+            throws IOException, InvalidConfigurationException {
+        YamlConfiguration saved = load(resource("before.yml"));
         for (String name : new String[] {"voidblock", "sword"}) {
-            // From the binding's own stack class, as the earlier build saved them.
-            again.set(name, server.items().stack(snapshot(saved.getItemStack(name))));
+            ItemStack stack = server.items().stack(snapshot(saved.getItemStack(name)));
+            YamlConfiguration out = new YamlConfiguration();
+            out.set("item", stack);
+            assertThat(out.saveToString())
+                    .contains("==: org.bukkit.inventory.ItemStack")
+                    .contains("meta-type: UNSPECIFIC")
+                    .doesNotContain("eris-components");
+            assertThat(snapshot(roundTrip(stack))).as(name).isEqualTo(snapshot(stack));
         }
-        String before = text.substring(text.indexOf("voidblock:"), text.indexOf("plainclass:"));
-        assertThat(again.saveToString())
-                .isEqualTo(before.replace(DETACHED_ALIAS, "org.bukkit.inventory.ItemStack"));
         assertThat(
                         Bukkit.getItemFactory()
                                 .equals(new ItemStack(Material.STICK).getItemMeta(), null))

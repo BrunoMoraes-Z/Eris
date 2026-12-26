@@ -40,6 +40,7 @@ final class SavedTypes {
 
     static void register() {
         ConfigurationSerialization.registerClass(ErisItemMeta.class);
+        PaperSavedComponents.register();
         // These also register the class name itself, which covers the old files that name
         // ErisOfflinePlayer and ErisPlayerProfile.
         ConfigurationSerialization.registerClass(ErisOfflinePlayer.class);

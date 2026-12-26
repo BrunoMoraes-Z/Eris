@@ -1,0 +1,8 @@
+name: SavedMeta
+version: 1.0.0
+main: dev.brms.eris.fixture.savedmeta.SavedMetaPlugin
+api-version: '1.21'
+description: Eris fixture that saves items to YAML on one server and loads them on another.
+commands:
+  savedmeta:
+    description: save, native, load and show subcommands over YAML files of the data folder.
