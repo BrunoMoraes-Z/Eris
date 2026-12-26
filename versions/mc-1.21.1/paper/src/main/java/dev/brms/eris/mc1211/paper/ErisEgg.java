@@ -3,8 +3,8 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedEgg;
-import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -27,9 +27,10 @@ public final class ErisEgg extends UnsupportedEgg {
     public ItemStack getItem() {
         AsyncGuard.catchOp(server, "egg item");
         var items = server.items();
-        return items.bridge()
-                .thrownItem(bridge)
-                .<ItemStack>map(items::stack)
-                .orElseGet(() -> new ItemStack(Material.EGG));
+        // Through the binding, as any other stack it hands out.
+        return items.stack(
+                items.bridge()
+                        .thrownItem(bridge)
+                        .orElse(ItemSnapshot.of("minecraft:egg", 1)));
     }
 }
