@@ -31,9 +31,9 @@ import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 /**
  * A container behind the bridge. The game object is resolved on each call through a supplier: a
  * player's inventory is a new object after respawn, so the wrapper keys on the player UUID and
- * kind, and a horse's or a container entity's inventory on the entity's UUID; a plugin-made
- * container is kept strongly by the wrapper and keyed by the container's identity. {@link #equals}
- * follows the contract of {@link InventoryBridge}.
+ * kind, and a horse's or a container entity's inventory on the entity's UUID; any other container,
+ * a plugin-made one included, is kept strongly by the wrapper and keyed by its identity. {@link
+ * #equals} follows the contract of {@link InventoryBridge}.
  */
 final class McInventory implements InventoryBridge {
 
@@ -124,7 +124,7 @@ final class McInventory implements InventoryBridge {
     /**
      * The inventory of an entity that is itself a container, a chest boat or a chest minecart
      * (ADR-062), keyed by its UUID. The entity is looked up on every operation: after a dimension
-     * change or a reload it is a new container, and the old object must not be read or written.
+     * change or a reload it is a new container, and this view follows it.
      */
     static McInventory ofEntity(ErisGameBridge bridge, McEntity entity, String menuKey) {
         McInventory made =
@@ -149,13 +149,15 @@ final class McInventory implements InventoryBridge {
 
     static McInventory ofContainer(ErisGameBridge bridge, Container container, String menuKey) {
         // A menu or a hopper reaching a container entity answers the entity's own view, so that it
-        // equals the holder's inventory and never outlives the game object (ADR-062). A menu still
-        // open over a removed entity (the close event) keeps the object and so its slot count:
-        // the entity's view is empty by then, and raw slots would shift into the player's.
-        if (container instanceof ContainerEntity
-                && container instanceof Entity entity
-                && !entity.isRemoved()) {
-            return ofEntity(bridge, (McEntity) bridge.entity(entity), menuKey);
+        // equals the holder's inventory (ADR-062). A menu still open over a removed entity (the
+        // close event) is keyed by the old object instead and keeps its slot count, as raw slots
+        // would otherwise shift into the player's; it reads empty and takes no item.
+        if (container instanceof ContainerEntity && container instanceof Entity entity) {
+            if (!entity.isRemoved()) {
+                return ofEntity(bridge, (McEntity) bridge.entity(entity), menuKey);
+            }
+            Container gone = new RemovedContainer(container);
+            return new McInventory(bridge, Kind.CUSTOM, null, () -> gone, container, menuKey);
         }
         return new McInventory(bridge, Kind.CUSTOM, null, () -> container, container, menuKey);
     }
@@ -354,9 +356,13 @@ final class McInventory implements InventoryBridge {
 
     /**
      * Refuses to put an item into a dead horse: the game has dropped its contents already and
-     * nothing drops what is added later (ADR-057 section 8).
+     * nothing drops what is added later (ADR-057 section 8). A removed container entity takes no
+     * item either (ADR-062).
      */
     static void refuseIfDead(Container container) {
+        if (container instanceof RemovedContainer) {
+            throw RemovedContainer.refusal();
+        }
         if (container instanceof HorseContainer slots && slots.dead()) {
             throw new IllegalStateException("The horse is dead: the item would be lost");
         }
@@ -443,6 +449,9 @@ final class McInventory implements InventoryBridge {
     /** The game object a menu's slots point at; for a horse, without the armour slot. */
     private Container gameContainer() {
         Container container = source.get();
+        if (container instanceof RemovedContainer gone) {
+            return gone.game();
+        }
         return container instanceof HorseContainer slots ? slots.game() : container;
     }
 

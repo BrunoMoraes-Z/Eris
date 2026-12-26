@@ -2,22 +2,33 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.BoatBridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityKind;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.TestModEntities;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.Container;
+import net.minecraft.world.MenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -25,6 +36,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.entity.vehicle.ChestBoat;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -46,6 +58,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  */
 @GameTestHolder(ErisPlatform.MOD_ID)
 @PrefixGameTestTemplate(false)
+@SuppressWarnings("try") // a subscription is held open, not called
 public final class VehicleGameTests {
 
     private static final String BATCH = "vehicle";
@@ -269,6 +282,149 @@ public final class VehicleGameTests {
                     "the closing view lost its slots: " + entity);
         }
         helper.succeed();
+    }
+
+    /** The close of an unload comes after the entity was saved: its items must not be copied. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCloseAfterAnUnloadReadsNothingAndTakesNothing(GameTestHelper helper) {
+        for (EntityType<?> type :
+                List.of(
+                        EntityType.CHEST_BOAT,
+                        EntityType.CHEST_MINECART,
+                        EntityType.HOPPER_MINECART)) {
+            Entity entity = add(helper, type);
+            ContainerEntity container = (ContainerEntity) entity;
+            container.setItem(0, new ItemStack(Items.DIAMOND, 5));
+            int size = container.getContainerSize();
+            ServerPlayer player = join(helper, entity.position());
+            List<String> problems = new ArrayList<>();
+            int[] closes = new int[1];
+            try (Subscription closing =
+                    bridge(helper)
+                            .inventoryHooks()
+                            .close()
+                            .subscribe(e -> {
+                                closes[0]++;
+                                probe(e.top().orElseThrow(), size, problems);
+                            })) {
+                player.openMenu((MenuProvider) entity);
+                CompoundTag saved = entity.saveWithoutId(new CompoundTag());
+                entity.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                require(helper, !player.containerMenu.stillValid(player), "still valid: " + type);
+                player.closeContainer();
+                require(helper, count(saved) == 5, type + " saved " + count(saved));
+            } finally {
+                leave(helper, player);
+            }
+            require(helper, closes[0] == 1, type + " closes " + closes[0]);
+            require(helper, problems.isEmpty(), type + ": " + problems);
+            require(helper, container.countItem(Items.DIAMOND) == 5, type + ": the object changed");
+            require(helper, player.getInventory().isEmpty(), type + ": the player got items");
+        }
+        require(helper, dropped(helper, Items.DIAMOND) == 0, "an unload dropped items");
+        helper.succeed();
+    }
+
+    /** A logout saves the ridden vehicle with the player before the menu closes. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCloseAfterALogoutWhileRidingReadsNothingAndTakesNothing(
+            GameTestHelper helper) {
+        ChestBoat boat = (ChestBoat) add(helper, EntityType.CHEST_BOAT);
+        boat.setItem(0, new ItemStack(Items.DIAMOND, 5));
+        ServerPlayer player = join(helper, boat.position());
+        require(helper, player.startRiding(boat, true), "not riding");
+        List<String> problems = new ArrayList<>();
+        int[] closes = new int[1];
+        boolean[] removed = new boolean[1];
+        try (Subscription closing =
+                bridge(helper)
+                        .inventoryHooks()
+                        .close()
+                        .subscribe(e -> {
+                            closes[0]++;
+                            removed[0] = boat.isRemoved();
+                            probe(e.top().orElseThrow(), 27, problems);
+                        })) {
+            player.openMenu(boat);
+            leave(helper, player);
+        }
+        require(helper, closes[0] == 1, "closes " + closes[0]);
+        require(helper, removed[0], "the boat was not removed at the close");
+        require(helper, problems.isEmpty(), problems.toString());
+        require(helper, boat.countItem(Items.DIAMOND) == 5, "the object changed");
+        CompoundTag data = helper.getLevel().getServer().getPlayerList().load(player).orElseThrow();
+        CompoundTag saved = data.getCompound("RootVehicle").getCompound("Entity");
+        require(helper, count(saved) == 5, "saved with the player: " + saved);
+        require(helper, player.getInventory().isEmpty(), "the player got items");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theViewOfARemovedEntityDoesNotRollItsLoot(GameTestHelper helper) {
+        ChestBoat boat = (ChestBoat) add(helper, EntityType.CHEST_BOAT);
+        boat.setLootTable(BuiltInLootTables.SIMPLE_DUNGEON);
+        boat.setLootTableSeed(1);
+        boat.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        List<String> problems = new ArrayList<>();
+        probe(McInventory.ofContainer(bridge(helper), boat, null), 27, problems);
+        require(helper, problems.isEmpty(), problems.toString());
+        require(helper, boat.getLootTable() != null, "a removed boat rolled its table");
+        helper.succeed();
+    }
+
+    /** What a plugin can do with a view of a removed entity; records what went wrong. */
+    static void probe(InventoryBridge view, int size, List<String> problems) {
+        if (view.size() != size) {
+            problems.add("size " + view.size());
+        }
+        for (int slot = 0; slot < view.size(); slot++) {
+            if (!view.get(slot).isEmpty()
+                    || !view.peek(slot).isEmpty()
+                    || view.live(slot) != null
+                    || view.peekLive(slot) != null) {
+                problems.add("slot " + slot + " is readable");
+            }
+        }
+        try {
+            view.set(0, ItemSnapshot.of("minecraft:emerald", 1));
+            problems.add("a write was accepted");
+        } catch (IllegalStateException expected) {
+            // A silently dropped write would lose the item.
+        }
+        view.set(0, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+        view.clear();
+    }
+
+    private static int count(CompoundTag entity) {
+        int count = 0;
+        for (Tag item : entity.getList("Items", Tag.TAG_COMPOUND)) {
+            count += ((CompoundTag) item).getInt("count");
+        }
+        return count;
+    }
+
+    private static ServerPlayer join(GameTestHelper helper, Vec3 at) {
+        UUID id = UUID.randomUUID();
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(
+                        new GameProfile(id, "eris-v-" + id.toString().substring(0, 8)), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        helper.getLevel().getServer(),
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setGameMode(GameType.SURVIVAL);
+        player.getInventory().clearContent();
+        player.moveTo(at);
+        return player;
+    }
+
+    private static void leave(GameTestHelper helper, ServerPlayer player) {
+        helper.getLevel().getServer().getPlayerList().remove(player);
     }
 
     @GameTest(template = "empty", batch = BATCH)

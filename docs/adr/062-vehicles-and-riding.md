@@ -65,6 +65,7 @@ Bukkit's `Vehicle` types are `Boat`, `Minecart`, `AbstractHorse`, `Pig` and `Str
 - In the pack **[scan]**: mod boats of Biomes We've Gone, Regions Unexplored, Deeper and Darker, Ars Nouveau and Supplementaries' cannon boat; carts of Immersive Engineering, Lootr and Supplementaries; Tombstone's flying carpet as the one `VEHICLE`.
 - A mod's chest boat is a `ChestBoat`, unlike a mod's chest cart (ADR-057): `EntityBridge#containerInventory()` gives it a real inventory. That accessor also ends the `getInventory()` of chest and hopper carts that throws outside an item transfer.
 - `getBoatType` and `getWoodType` answer `OAK` for a variant Bukkit does not know. They never throw. `getBoatMaterial` uses the item the boat drops.
+- A menu over a removed chest boat or cart (`InventoryCloseEvent`) keeps its slot count, reads empty and refuses items: they are saved, dropped or copied elsewhere by then. **Difference from Paper:** its view reads and writes the old object. After an unload Paper has saved it already, so that copy duplicates. At logout Paper closes the menu before the save and Eris after it, so a handler there sees the items on Paper only.
 - `leaveVehicle` needs no contract: `vehicle()` and `stopRiding()` exist.
 - The `Boat` wrapper belongs to track V1 here, no longer to track M2b of ADR-045.
 
