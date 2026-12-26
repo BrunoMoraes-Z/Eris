@@ -802,6 +802,10 @@ public class ErisPlayer extends UnsupportedPlayer {
         if (!(inventory instanceof ErisInventory erisInventory)) {
             throw new IllegalArgumentException("Only Eris inventories can be opened: " + inventory);
         }
+        // The copy of a mod machine's inventory is nothing the game can open (ADR-040).
+        if (erisInventory.bridge() instanceof ErisMachineSlots) {
+            return null;
+        }
         String title = erisInventory.title() == null ? "Chest" : erisInventory.title();
         server.objects().pin(erisInventory);
         boolean opened = bridge.open(erisInventory.bridge(), title);

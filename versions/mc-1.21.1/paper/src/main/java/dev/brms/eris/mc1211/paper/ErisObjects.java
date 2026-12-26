@@ -233,6 +233,13 @@ final class ErisObjects {
         return players.containsKey(uuid);
     }
 
+    private final Set<String> ignoredMachineWrites = ConcurrentHashMap.newKeySet();
+
+    /** Whether this is the first change of {@code plugin} to a machine's player that is ignored. */
+    boolean firstIgnoredMachineWrite(String plugin) {
+        return ignoredMachineWrites.add(plugin);
+    }
+
     /** The wrapper of a world, created on first use and unique per dimension key. */
     ErisWorld world(WorldBridge world) {
         ErisWorld cached = worlds.get(world.key());
@@ -943,13 +950,16 @@ final class ErisObjects {
 
     /**
      * The stack in a player's hand as an event hands it out: the live object, as Paper's mirror
-     * (ADR-049), or {@code null} for an empty hand.
+     * (ADR-049), or {@code null} for an empty hand. Of a mod machine it is a copy: a plugin's edits
+     * do not reach the machine (ADR-040).
      */
     ErisItemStack heldView(dev.brms.eris.bridge.PlayerBridge player, boolean offHand) {
-        return view(
-                player.inventory(),
-                offHand ? ErisPlayerInventory.OFF_HAND : player.heldSlot(),
-                false);
+        int slot = offHand ? ErisPlayerInventory.OFF_HAND : player.heldSlot();
+        if (player.machine().isPresent()) {
+            dev.brms.eris.bridge.ItemSnapshot held = player.inventory().peek(slot);
+            return held.isEmpty() ? null : itemStack(held);
+        }
+        return view(player.inventory(), slot, false);
     }
 
     /** The stack in a hand: never null, and for an empty slot a stack that is in no slot. */

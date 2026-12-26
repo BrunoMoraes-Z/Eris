@@ -534,6 +534,11 @@ public class ErisServer extends UnsupportedServer {
                     failure);
             throw failure;
         }
+        // A mod machine gains no rights through commands (ADR-040 section 6).
+        if (sender instanceof ErisMachinePlayer machine) {
+            machine.ignored();
+            return false;
+        }
         // SimpleCommandMap#dispatch: StringUtils.split(line, ' ') drops empty words, the label is
         // lower-cased with Locale.ROOT and a leading slash is not stripped ("/tp" is unknown).
         // A blank line throws on Paper (see below); the exception is matched.
@@ -572,6 +577,11 @@ public class ErisServer extends UnsupportedServer {
 
     /** Runs a line the game owns as {@code sender} (the wrappers of the command map). */
     boolean dispatchToGame(CommandSender sender, String line) {
+        // As in dispatchCommand: the command map is another way to run a line as a machine.
+        if (sender instanceof ErisMachinePlayer machine) {
+            machine.ignored();
+            return false;
+        }
         return bridge.commands().dispatch(toBridge(sender), line);
     }
 

@@ -4,14 +4,26 @@ package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.MachineIdentity;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.FixedMetadataValue;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -59,6 +71,178 @@ class MachinePlayerTest {
     private static void assertNeverEqual(Object machine, Object owner) {
         assertThat(machine.equals(owner)).isFalse();
         assertThat(owner.equals(machine)).isFalse();
+    }
+
+    /** The members of {@code Player} that the wrapper of a real player implements itself. */
+    private static List<Method> playerMembers() {
+        List<Method> members = new ArrayList<>();
+        for (Method own : ErisPlayer.class.getDeclaredMethods()) {
+            boolean inApi =
+                    Arrays.stream(Player.class.getMethods())
+                            .anyMatch(api ->
+                                    api.getName().equals(own.getName())
+                                            && Arrays.equals(
+                                                    api.getParameterTypes(),
+                                                    own.getParameterTypes()));
+            if (inApi && !own.isBridge() && !own.isSynthetic()) {
+                members.add(own);
+            }
+        }
+        return members;
+    }
+
+    @Test
+    void theMachineAnswersEveryMemberAPlayerDoes() {
+        for (Method member : playerMembers()) {
+            assertThat(
+                            Arrays.stream(ErisMachinePlayer.class.getDeclaredMethods())
+                                    .anyMatch(own ->
+                                            own.getName().equals(member.getName())
+                                                    && Arrays.equals(
+                                                            own.getParameterTypes(),
+                                                            member.getParameterTypes())))
+                    .as(member.toString())
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void noVoidMemberReachesTheGame() throws Exception {
+        FakeMachine machine = owned(UUID.randomUUID(), "Idle");
+        Player actor = objects().player(machine.bridge);
+        machine.calls.clear();
+
+        for (Method member : playerMembers()) {
+            // Metadata is the machine's own store and checks its arguments.
+            if (member.getReturnType() != void.class || member.getName().endsWith("Metadata")) {
+                continue;
+            }
+            Object[] arguments =
+                    Arrays.stream(member.getParameterTypes())
+                            .map(type -> java.lang.reflect.Array.newInstance(type, 1))
+                            .map(array -> java.lang.reflect.Array.get(array, 0))
+                            .toArray();
+            Player.class
+                    .getMethod(member.getName(), member.getParameterTypes())
+                    .invoke(actor, arguments);
+        }
+
+        assertThat(machine.calls).isEmpty();
+    }
+
+    @Test
+    void changesAreIgnored() {
+        var connected = bridge.connect("Target");
+        Player owner = Bukkit.getPlayer(connected.uuid());
+        FakeMachine machine = owned(connected.uuid(), "Target");
+        Player actor = objects().player(machine.bridge);
+        Location elsewhere = new Location(Bukkit.getWorld("world"), 100, 70, 100);
+
+        assertThat(actor.teleport(elsewhere)).isFalse();
+        assertThat(actor.teleportAsync(elsewhere).join()).isFalse();
+        actor.setGameMode(GameMode.CREATIVE);
+        actor.kickPlayer("bye");
+        actor.setHealth(1);
+        actor.setOp(true);
+        actor.sendMessage("refused");
+
+        assertThat(machine.state.location().x()).isEqualTo(0.5);
+        assertThat(actor.getGameMode()).isEqualTo(GameMode.SURVIVAL);
+        assertThat(machine.state.kicked).isNull();
+        assertThat(machine.state.messages).isEmpty();
+        assertThat(connected.messages).isEmpty();
+        assertThat(owner.isOp()).isFalse();
+        assertThat(Bukkit.dispatchCommand(actor, "version")).isFalse();
+    }
+
+    @Test
+    void anAttachmentGrantsNothing() {
+        var plugin = Bukkit.getPluginManager().getPlugins()[0];
+        Player actor = objects().player(owned(UUID.randomUUID(), "Attached").bridge);
+
+        actor.addAttachment(plugin, "any.node", true);
+
+        assertThat(actor.hasPermission("any.node")).isFalse();
+        assertThat(actor.getEffectivePermissions()).isEmpty();
+    }
+
+    @Test
+    void itemsAreCopiesAndWritesAreIgnored() {
+        FakeMachine machine = owned(UUID.randomUUID(), "Stocked");
+        machine.state.inventory().set(0, ItemSnapshot.of("minecraft:stone", 5));
+        Player actor = objects().player(machine.bridge);
+
+        ItemStack held = actor.getInventory().getItemInMainHand();
+        assertThat(held.getType()).isEqualTo(Material.STONE);
+        assertThat(held.getAmount()).isEqualTo(5);
+        held.setAmount(1);
+        actor.getInventory().getItem(0).setAmount(1);
+        actor.getInventory().getContents()[0].setAmount(1);
+        objects().heldView(machine.bridge, false).setAmount(1);
+        actor.getInventory().setItem(0, null);
+        actor.getInventory().clear();
+        actor.setItemInHand(null);
+        ItemStack dirt = new ItemStack(Material.DIRT, 3);
+
+        assertThat(actor.getInventory().addItem(dirt)).containsEntry(0, dirt);
+        assertThat(actor.getInventory().removeItem(new ItemStack(Material.STONE))).hasSize(1);
+        assertThat(actor.getEnderChest().addItem(dirt)).containsEntry(0, dirt);
+        assertThat(machine.state.inventory().get(0).count()).isEqualTo(5);
+        assertThat(machine.state.inventory().get(1).isEmpty()).isTrue();
+        Player other = Bukkit.getPlayer(bridge.connect("Peeker").uuid());
+        assertThat(other.openInventory(actor.getInventory())).isNull();
+    }
+
+    @Test
+    void metadataIsItsOwnAndNeverNpc() {
+        var plugin = Bukkit.getPluginManager().getPlugins()[0];
+        var connected = bridge.connect("Kept");
+        Player actor = objects().player(owned(connected.uuid(), "Kept").bridge);
+
+        actor.setMetadata("seen", new FixedMetadataValue(plugin, 1));
+        actor.setMetadata("NPC", new FixedMetadataValue(plugin, true));
+
+        assertThat(actor.hasMetadata("seen")).isTrue();
+        assertThat(actor.hasMetadata("NPC")).isFalse();
+        assertThat(Bukkit.getPlayer(connected.uuid()).hasMetadata("seen")).isFalse();
+    }
+
+    @Test
+    void anIgnoredChangeIsLoggedOncePerPlugin() {
+        Player actor = objects().player(owned(UUID.randomUUID(), "Logged").bridge);
+        List<String> lines = new ArrayList<>();
+        Handler handler =
+                new Handler() {
+                    @Override
+                    public void publish(LogRecord record) {
+                        if (record.getMessage().contains("mod machine")) {
+                            lines.add(record.getMessage());
+                        }
+                    }
+
+                    @Override
+                    public void flush() {}
+
+                    @Override
+                    public void close() {}
+                };
+        java.util.logging.Logger logger = Bukkit.getLogger();
+        Level level = logger.getLevel();
+        var source = CallerPlugin.source;
+        logger.addHandler(handler);
+        logger.setLevel(Level.FINE);
+        try {
+            CallerPlugin.source = () -> "First";
+            actor.kickPlayer("once");
+            actor.kickPlayer("twice");
+            CallerPlugin.source = () -> "Second";
+            actor.setGameMode(GameMode.ADVENTURE);
+        } finally {
+            CallerPlugin.source = source;
+            logger.setLevel(level);
+            logger.removeHandler(handler);
+        }
+        assertThat(lines).hasSize(2);
     }
 
     @Test
