@@ -279,6 +279,9 @@ class FacadeShapeTest {
         Class<?> chestCart = load("org.bukkit.craftbukkit.entity.CraftMinecartChest");
         assertThat(entity).isAssignableFrom(chestCart);
         assertThat(org.bukkit.entity.minecart.StorageMinecart.class).isAssignableFrom(chestCart);
+        Class<?> tntCart = load("org.bukkit.craftbukkit.entity.CraftMinecartTNT");
+        assertThat(entity).isAssignableFrom(tntCart);
+        assertThat(org.bukkit.entity.minecart.ExplosiveMinecart.class).isAssignableFrom(tntCart);
         assertThat(org.bukkit.inventory.DoubleChestInventory.class)
                 .isAssignableFrom(
                         load("org.bukkit.craftbukkit.inventory.CraftInventoryDoubleChest"));

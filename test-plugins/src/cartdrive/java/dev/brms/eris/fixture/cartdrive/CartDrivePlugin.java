@@ -15,6 +15,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Vehicle;
+import org.bukkit.entity.minecart.ExplosiveMinecart;
 import org.bukkit.entity.minecart.HopperMinecart;
 import org.bukkit.entity.minecart.StorageMinecart;
 import org.bukkit.material.MaterialData;
@@ -89,6 +90,8 @@ public final class CartDrivePlugin extends JavaPlugin {
                         + (entity instanceof StorageMinecart)
                         + " hopper="
                         + (entity instanceof HopperMinecart)
+                        + " explosive="
+                        + (entity instanceof ExplosiveMinecart)
                         + " tagged="
                         + EntityTags.MINECARTS.isTagged(entity.getType()));
         if (!(entity instanceof Minecart cart)) {

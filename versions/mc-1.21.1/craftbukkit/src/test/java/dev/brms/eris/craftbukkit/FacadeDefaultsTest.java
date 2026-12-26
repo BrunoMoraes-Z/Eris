@@ -55,6 +55,7 @@ class FacadeDefaultsTest {
         }
         lost.addAll(lost("Minecart", "CraftMinecartHopper", "ErisHopperMinecart"));
         lost.addAll(lost("Minecart", "CraftMinecartChest", "ErisStorageMinecart"));
+        lost.addAll(lost("Minecart", "CraftMinecartTNT", "ErisExplosiveMinecart"));
         lost.addAll(lost("TNTPrimed", "CraftTNTPrimed", "ErisTntPrimed"));
         lost.addAll(lost("Item", "CraftItem", "ErisItemEntity"));
         lost.addAll(lost("Leash", "CraftLeash", "ErisLeashHitch"));
