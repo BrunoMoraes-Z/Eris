@@ -247,6 +247,10 @@ public final class PluginService {
         PlatformHooks.STOP_LOOP.setActive(false);
         PlatformHooks.DOMESTICATION.setActive(false);
         NegotiationGuard.disarm(); // a crash skips ServerStoppingEvent
+        PluginService service = running;
+        if (service != null) {
+            service.bridge.stopAsyncReads(); // the same: releases the readers of a crashed server
+        }
         if (!ran || !(event.getServer() instanceof DedicatedServer)) {
             return;
         }

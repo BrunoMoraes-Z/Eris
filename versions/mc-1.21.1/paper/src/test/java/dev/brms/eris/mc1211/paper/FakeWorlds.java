@@ -824,11 +824,17 @@ final class FakeWorlds implements WorldDirectory {
             return Optional.ofNullable(existing);
         }
 
+        volatile boolean abandonLoads;
+
         /** Completes on the next tick, on the main thread, like the platform. */
         @Override
         public CompletableFuture<Optional<ChunkBridge>> chunkAsync(
                 int chunkX, int chunkZ, boolean generate, boolean urgent) {
             CompletableFuture<Optional<ChunkBridge>> future = new CompletableFuture<>();
+            if (abandonLoads) {
+                future.complete(Optional.empty()); // as a failed load
+                return future;
+            }
             game.later(() -> {
                 Optional<ChunkBridge> loadedChunk = chunk(chunkX, chunkZ, generate);
                 if (completeOffThread) {
