@@ -21,7 +21,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * has a thread, and no result depends on how fast the machine is; {@code /asynctail long} starts
  * one that outlives it, and {@code /asynctail detached} the same one on the {@code AsyncScheduler}.
  * {@code /asynctail late} starts one that connects to a database only after the plugins were
- * disabled and the wait ran out.
+ * disabled and the wait ran out. {@code /asynctail read} starts one that keeps reading chunks that
+ * are not loaded, and {@code onDisable} joins it.
  */
 public final class AsyncTailPlugin extends JavaPlugin {
 
@@ -37,6 +38,7 @@ public final class AsyncTailPlugin extends JavaPlugin {
     private final CountDownLatch lateDone = new CountDownLatch(1);
     private final java.util.concurrent.atomic.AtomicBoolean connects =
             new java.util.concurrent.atomic.AtomicBoolean();
+    private volatile CountDownLatch reader;
 
     /**
      * With the file {@code jdbc-used-before} in the data folder, initialises {@code DriverManager}
@@ -69,6 +71,14 @@ public final class AsyncTailPlugin extends JavaPlugin {
         }
         Path folder = getDataFolder().toPath();
         var scheduler = getServer().getScheduler();
+        if (args.length > 0 && args[0].equals("read")) {
+            CountDownLatch done = new CountDownLatch(1);
+            reader = done;
+            var world = getServer().getWorlds().get(0);
+            scheduler.runTaskAsynchronously(this, () -> read(folder, world, done));
+            armLater();
+            return true;
+        }
         if (args.length > 0 && args[0].equals("long")) {
             scheduler.runTaskAsynchronously(this, () -> work(folder, LONG_MILLIS));
         } else if (args.length > 0 && args[0].equals("late")) {
@@ -93,8 +103,43 @@ public final class AsyncTailPlugin extends JavaPlugin {
     /** A save in {@code onDisable}, through the server's SQLite driver. */
     @Override
     public void onDisable() {
+        joinReader();
         database(getDataFolder().toPath(), "jdbc-disable");
         disabling.countDown();
+    }
+
+    /** As a plugin that waits for its own save: without a limit. */
+    private void joinReader() {
+        CountDownLatch done = reader;
+        if (done == null) {
+            return;
+        }
+        try {
+            done.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Reads one new chunk after the other until a read fails, and writes down why. */
+    private void read(Path folder, org.bukkit.World world, CountDownLatch done) {
+        String end = "none";
+        try {
+            for (int x = 1_000; ; x++) {
+                world.getChunkAt(x, 1_000);
+            }
+        } catch (IllegalStateException e) {
+            end = e.getMessage();
+        } finally {
+            try {
+                Files.createDirectories(folder);
+                Files.writeString(folder.resolve("read-end.txt"), "read=" + end + ";");
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            } finally {
+                done.countDown();
+            }
+        }
     }
 
     /**

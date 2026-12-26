@@ -809,7 +809,7 @@ public final class ItemBridgeGameTests {
         helper.succeed();
     }
 
-    /** The rest of the item bridge stays main-thread: each of these throws Asynchronous ...!. */
+    /** Item entities stay main-thread: the drop throws Asynchronous ...!. */
     @GameTest(template = "empty")
     public static void theOtherItemBridgeMethodsStillRefuseOffThread(GameTestHelper helper)
             throws InterruptedException {
@@ -817,13 +817,6 @@ public final class ItemBridgeGameTests {
         ItemSnapshot stack = ItemSnapshot.of("minecraft:stone", 1);
         var at = new dev.brms.eris.bridge.LocationRecord("minecraft:overworld", 0, 80, 0, 0, 0);
         java.util.Map<String, Runnable> calls = new java.util.LinkedHashMap<>();
-        calls.put("newStack", () -> bridge.items().newStack("minecraft:stone", 1));
-        calls.put("parse", () -> bridge.items().parse("minecraft:stone"));
-        calls.put("toSnbt", () -> bridge.items().toSnbt(stack));
-        calls.put("fromSnbt", () -> bridge.items().fromSnbt("{id:\"minecraft:stone\",count:1}"));
-        calls.put(
-                "sameItemAndComponents", () -> bridge.items().sameItemAndComponents(stack, stack));
-        calls.put("createContainer", () -> bridge.items().createContainer(9));
         calls.put("dropItem", () -> bridge.items().dropItem(at, stack));
         for (var call : calls.entrySet()) {
             Throwable thrown = offThread(call.getValue());
@@ -835,6 +828,115 @@ public final class ItemBridgeGameTests {
                             && thrown.getMessage().endsWith("!"),
                     call.getKey() + " must throw Asynchronous ...! off-thread, got " + thrown);
         }
+        helper.succeed();
+    }
+
+    /**
+     * The factories that only build or convert detached values answer on any thread, and a
+     * container made this way takes slot reads and writes there, open or not (ADR-009 Amendment E).
+     * A player's inventory and ender chest do not.
+     */
+    @GameTest(template = "empty")
+    public static void pluginContainersAndItemFactoriesWorkOffThread(GameTestHelper helper)
+            throws InterruptedException {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer mock = mockPlayer(helper);
+        try {
+            PlayerBridge player = bridge.wrap(mock);
+            InventoryBridge[] made = new InventoryBridge[2];
+            Throwable thrown =
+                    offThread(() -> {
+                        var items = bridge.items();
+                        ItemSnapshot stone = items.newStack("minecraft:stone", 3).orElseThrow();
+                        ItemSnapshot parsed = items.parse("minecraft:dirt");
+                        items.fromSnbt(items.toSnbt(stone)).orElseThrow();
+                        items.sameItemAndComponents(stone, parsed);
+                        InventoryBridge gui = items.createContainer(9);
+                        made[0] = gui;
+                        made[1] = items.createContainer("minecraft:hopper").orElseThrow();
+                        if (gui.size() != 9 || made[1].size() != 5 || gui.maxStackSize() <= 0) {
+                            throw new IllegalStateException("wrong sizes");
+                        }
+                        gui.set(0, stone);
+                        gui.set(1, parsed);
+                        gui.live(0).setCount(7);
+                        gui.peekLive(1).set(stone);
+                        gui.live(1).detach();
+                        if (gui.get(0).count() != 7 || gui.peek(1).count() != 3) {
+                            throw new IllegalStateException("writes lost");
+                        }
+                        if (!gui.viewers().isEmpty()) {
+                            throw new IllegalStateException("nobody has it open");
+                        }
+                    });
+            require(helper, thrown == null, "off-thread plugin container threw " + thrown);
+            require(helper, made[0].get(0).count() == 7, "the server thread sees the writes");
+
+            require(helper, player.open(made[0], "gui"), "opened");
+            thrown =
+                    offThread(() -> {
+                        made[0].set(2, ItemSnapshot.of("minecraft:dirt", 2));
+                        if (made[0].viewers().size() != 1) {
+                            throw new IllegalStateException("one viewer expected");
+                        }
+                    });
+            require(helper, thrown == null, "off-thread write to an open container: " + thrown);
+            require(helper, made[0].get(2).count() == 2, "the open container was written");
+            player.closeInventory();
+
+            InventoryBridge own = player.inventory();
+            InventoryBridge ender = player.enderChest();
+            own.set(0, ItemSnapshot.of("minecraft:stone", 1));
+            var view = own.live(0);
+            java.util.Map<String, Runnable> refused = new java.util.LinkedHashMap<>();
+            refused.put("size", () -> own.size());
+            refused.put("get", () -> own.get(0));
+            refused.put("set", () -> own.set(0, ItemSnapshot.of("minecraft:dirt", 1)));
+            refused.put("item write", () -> view.setCount(2));
+            refused.put("ender chest clear", () -> ender.clear());
+            for (var call : refused.entrySet()) {
+                Throwable refusal = offThread(call.getValue());
+                require(
+                        helper,
+                        refusal instanceof IllegalStateException
+                                && refusal.getMessage().startsWith("Asynchronous "),
+                        call.getKey() + " must throw off-thread, got " + refusal);
+            }
+            require(helper, own.get(0).count() == 1, "the player inventory is untouched");
+        } finally {
+            removePlayer(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A view of a plugin container writes the object it holds and nothing else: the slot is not
+     * stored again, which off the server thread could undo a click made since (ADR-009 Amendment
+     * E).
+     */
+    @GameTest(template = "empty")
+    public static void viewsOfAPluginContainerNeverStoreTheSlotAgain(GameTestHelper helper)
+            throws InterruptedException {
+        ErisGameBridge bridge = bridge(helper);
+        InventoryBridge gui = bridge.items().createContainer(9);
+        gui.set(0, ItemSnapshot.of("minecraft:stone", 3));
+        net.minecraft.world.SimpleContainer box =
+                (net.minecraft.world.SimpleContainer) gui.nativeHandle();
+        int[] changes = {0};
+        box.addListener(changed -> changes[0]++);
+        net.minecraft.world.item.ItemStack held = box.getItem(0);
+        var view = gui.live(0);
+        Throwable thrown =
+                offThread(() -> {
+                    view.setCount(5);
+                    view.set(ItemSnapshot.of("minecraft:stone", 6));
+                    view.setCount(0);
+                    // The emptied object keeps its item, and a same-item write revives it.
+                    view.set(ItemSnapshot.of("minecraft:stone", 2));
+                });
+        require(helper, thrown == null, "off-thread view writes threw " + thrown);
+        require(helper, changes[0] == 0, "the slot was stored " + changes[0] + " times");
+        require(helper, box.getItem(0) == held && held.getCount() == 2, "the object was written");
         helper.succeed();
     }
 

@@ -12,9 +12,12 @@ import java.util.Optional;
  *
  * <p>Registry reads are {@link AnyThread}: the registries are frozen once the server runs and the
  * platform serves them from an immutable snapshot taken at server start, the same guarantee Paper
- * gives for {@code Registry.get}. Stack and container operations are main-thread only, except the
- * three opaque-handle copies at the end ({@link #nativeHandle}, {@link #snapshotOfHandle}, {@link
- * #applyToHandle}), which Paper does not guard (ADR-009 Amendment B).
+ * gives for {@code Registry.get}. So are the operations that only build or convert detached values
+ * from those registries ({@link #newStack}, {@link #parse}, {@link #toSnbt}, {@link #fromSnbt},
+ * {@link #sameItemAndComponents}, {@link #createContainer(int)}), which Paper does not guard either
+ * (ADR-009 Amendment E), and the three opaque-handle copies at the end ({@link #nativeHandle},
+ * {@link #snapshotOfHandle}, {@link #applyToHandle}; Amendment B). Item entities belong to the main
+ * thread.
  */
 public interface ItemBridge {
 
@@ -69,7 +72,7 @@ public interface ItemBridge {
     Optional<List<EffectInfo>> potionEffects(String potionKey);
 
     /** A new stack of an item with default components; empty when the key names no item. */
-    @MainThread
+    @AnyThread
     Optional<ItemSnapshot> newStack(String itemKey, int count);
 
     /**
@@ -78,18 +81,18 @@ public interface ItemBridge {
      *
      * @throws IllegalArgumentException when the text is not a valid item
      */
-    @MainThread
+    @AnyThread
     ItemSnapshot parse(String text);
 
     /** The whole stack as one SNBT compound, {@code {id:...,count:...,components:{...}}}. */
-    @MainThread
+    @AnyThread
     String toSnbt(ItemSnapshot stack);
 
     /**
      * Reads the output of {@link #toSnbt}. Empty when the text is not a valid stack or its item is
      * not registered.
      */
-    @MainThread
+    @AnyThread
     Optional<ItemSnapshot> fromSnbt(String snbt);
 
     /**
@@ -97,7 +100,7 @@ public interface ItemBridge {
      * ItemStack.isSameItemSameComponents}. Used when the snapshots' data differs textually but may
      * still be equal in the game.
      */
-    @MainThread
+    @AnyThread
     boolean sameItemAndComponents(ItemSnapshot a, ItemSnapshot b);
 
     /**
@@ -106,14 +109,14 @@ public interface ItemBridge {
      *
      * @throws IllegalArgumentException when the size is not a positive multiple of nine up to 54
      */
-    @MainThread
+    @AnyThread
     InventoryBridge createContainer(int size);
 
     /**
      * Creates a container of a specific menu type with that type's slot count (hopper, dispenser,
      * anvil, ...), or empty when the key is not a menu type the platform can create.
      */
-    @MainThread
+    @AnyThread
     Optional<InventoryBridge> createContainer(String menuTypeKey);
 
     /**

@@ -16,9 +16,19 @@ import java.util.Optional;
  * Bukkit's and the game's, which agree: 0 to 8 hotbar, 9 to 35 main, 36 to 39 boots, leggings,
  * chestplate, helmet, 40 off hand.
  *
- * <p>Threads: the container belongs to the main thread. Reads are {@link MainThread} too, because a
- * container is mutated by the tick; the binding serves other threads the way Paper does (it throws
- * for inventories in async code, see {@code AsyncGuard}).
+ * <p>Threads: a container of the game (a player's, a block's, an entity's, a mod's) belongs to the
+ * main thread. Reads are {@link MainThread} too, because such a container is mutated by the tick,
+ * and the platform throws {@code Asynchronous inventory ...!} elsewhere.
+ *
+ * <p>Exception (ADR-009 Amendment E): the methods of a container made by {@link
+ * ItemBridge#createContainer}, and the {@link LiveStack} writes into it, may be called from any
+ * thread, as on Paper, which guards none of them. {@link #nativeHandle} is not part of the
+ * exception. While a player has such a container open, an off-thread write races with the player's
+ * clicks and with the server thread reading the stacks. A click can also move a stack object out of
+ * the container (a hotbar swap), and a {@link LiveStack} taken before still writes to that object,
+ * wherever it is now, as on Paper. One race is Eris's own: {@link LiveStack#set} with another item
+ * type replaces the slot in two steps (see there). A plugin that hands the container to the server
+ * thread through the scheduler gets the usual visibility of what it wrote.
  */
 public interface InventoryBridge {
 

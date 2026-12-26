@@ -29,6 +29,7 @@
     "DispenserMixin",
     "EndCrystalMixin",
     "ItemFrameMixin",
+    "ItemStackAccess",
     "ArmorStandMixin",
     "HangingEntityItemMixin",
     "PluginRefusedEntityMixin",

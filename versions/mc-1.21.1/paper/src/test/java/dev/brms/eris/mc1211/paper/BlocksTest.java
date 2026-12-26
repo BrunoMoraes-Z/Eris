@@ -568,6 +568,50 @@ class BlocksTest {
         cancelPlaces = false;
     }
 
+    @Test
+    void aPlacementOfSeveralBlocksIsOneMultiPlaceEventAndOneCancel() {
+        FakeBridge.FakePlayer fake = fake("Areator");
+        player("Areator");
+        seen.clear();
+        cancelPlaces = true;
+        BlockPlace hook = multiPlacement(fake, false);
+        bridge.blocks.placeHook.fire(hook);
+        assertThat(seen).hasSize(1);
+        var event = (org.bukkit.event.block.BlockMultiPlaceEvent) seen.get(0);
+        assertThat(event.getReplacedBlockStates())
+                .extracting(s -> s.getX() + " " + s.getType())
+                .containsExactly("4 DIRT", "5 SHORT_GRASS");
+        assertThat(event.getBlock().getX()).isEqualTo(4);
+        assertThat(event.getBlockReplacedState().getType()).isEqualTo(Material.DIRT);
+        assertThat(event.getBlockAgainst().getY()).isEqualTo(62);
+        assertThat(hook.cancelled()).isTrue();
+
+        seen.clear();
+        cancelPlaces = false;
+        BlockPlace vetoed = multiPlacement(fake, true);
+        bridge.blocks.placeHook.fire(vetoed);
+        assertThat(vetoed.cancelled()).as("a mod's veto stands").isTrue();
+    }
+
+    private BlockPlace multiPlacement(FakeBridge.FakePlayer player, boolean vetoed) {
+        return new BlockPlace(
+                player,
+                "minecraft:overworld",
+                java.util.List.of(
+                        new BlockPlace.ReplacedBlock(
+                                new dev.brms.eris.bridge.BlockCoord(4, 63, 4), "minecraft:dirt"),
+                        new BlockPlace.ReplacedBlock(
+                                new dev.brms.eris.bridge.BlockCoord(5, 63, 4),
+                                "minecraft:short_grass")),
+                "minecraft:farmland",
+                4,
+                62,
+                4,
+                ItemSnapshot.of("minecraft:stone", 1),
+                false,
+                vetoed);
+    }
+
     // --- Player basics -------------------------------------------------------------------------
 
     @Test
