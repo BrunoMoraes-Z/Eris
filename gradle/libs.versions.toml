@@ -9,6 +9,8 @@ snakeyaml = "2.2"
 # The version NeoForge puts in the boot layer, which is what plugins get at run time (ADR-024).
 # AsmVersionTest in the platform module fails when a NeoForge update moves it.
 asm = "9.10.1"
+# NeoForge 21.1's log4j, for tests that load a plugin's own classes.
+log4j = "2.22.1"
 # The SQLite JDBC driver Paper ships in its server libraries (3.46.0.0 in build 133), for plugins that
 # open a database without bundling a driver (ChestShop).
 sqlite-jdbc = "3.46.0.0"
@@ -35,6 +37,7 @@ archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" 
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
 asm-commons = { module = "org.ow2.asm:asm-commons", version.ref = "asm" }
+log4j-api = { module = "org.apache.logging.log4j:log4j-api", version.ref = "log4j" }
 asm-tree = { module = "org.ow2.asm:asm-tree", version.ref = "asm" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
 maven-resolver-connector-basic = { module = "org.apache.maven.resolver:maven-resolver-connector-basic", version.ref = "maven-resolver" }

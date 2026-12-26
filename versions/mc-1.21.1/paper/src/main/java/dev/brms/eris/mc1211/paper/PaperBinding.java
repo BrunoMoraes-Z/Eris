@@ -181,6 +181,10 @@ public final class PaperBinding implements AutoCloseable {
                         reflectionRemap);
         if (nms != null) {
             host.nmsGrants(nms.grants()::granted);
+            var decisions = nms.decisions();
+            if (decisions != null) {
+                host.nmsForced(decisions::nmsForced);
+            }
         }
         this.runtime =
                 new PluginRuntime(

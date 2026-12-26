@@ -85,6 +85,15 @@ public final class CompatDecisions {
         return settings.nmsPlugins().granted(pluginName) && !settings.nmsDeny().granted(pluginName);
     }
 
+    /** Whether {@code nms-plugins} gave the plugin its grant, not the database or the scan. */
+    public boolean nmsForced(String pluginName) {
+        PluginCompat decision = byName.get(pluginName);
+        if (decision != null) {
+            return decision.nms() && decision.nmsSource() == PluginCompat.Source.FORCE;
+        }
+        return nms(pluginName);
+    }
+
     /** Whether the compatibility database decided that the plugin gets no NMS access. */
     public boolean refusedByDatabase(String pluginName) {
         PluginCompat decision = byName.get(pluginName);

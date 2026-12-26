@@ -74,6 +74,8 @@ dependencies {
 
     // Fixture plugins are built jars, not classpath entries: on the classpath, parent-first loading
     // would load the plugin's main class from the application loader and JavaPlugin would reject it.
+    // WorldEditLazyStatesTest runs classes of the pinned WorldEdit jar.
+    testImplementation libs.log4j.api
     testImplementation project(':bridge-api')
     testImplementation testFixtures(project(':plugin-runtime'))
     // EnumRewriterTest feeds the rewrite a class of another shape.

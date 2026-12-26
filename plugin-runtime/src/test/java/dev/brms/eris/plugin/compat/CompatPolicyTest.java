@@ -11,6 +11,7 @@ import dev.brms.eris.plugin.compat.PluginCompat.Source;
 import dev.brms.eris.plugin.loader.NmsGrants;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -321,6 +322,29 @@ class CompatPolicyTest {
         assertThat(d.anyIdentity()).isFalse();
         assertThat(d.nms("anything")).isFalse();
         assertThat(d.nmsGrants().isEmpty()).isTrue();
+    }
+
+    @Test
+    void onlyAGrantFromTheAdminListIsForced() {
+        PluginCompat listed =
+                CompatPolicy.decide(
+                        settings(true, List.of("P"), List.of(), false, List.of(), List.of()),
+                        "P",
+                        JAR,
+                        ID,
+                        EMPTY,
+                        grantingScan);
+        PluginCompat scanned = CompatPolicy.decide(auto(), "Q", JAR, ID, EMPTY, grantingScan);
+        CompatDecisions pass = CompatDecisions.of(auto(), List.of(listed, scanned), Map.of());
+        CompatDecisions lists =
+                CompatDecisions.listsOnly(
+                        settings(false, List.of("P"), List.of(), false, List.of(), List.of()));
+
+        assertThat(pass.nmsForced("P")).isTrue();
+        assertThat(pass.nms("Q")).isTrue();
+        assertThat(pass.nmsForced("Q")).isFalse();
+        assertThat(lists.nmsForced("P")).isTrue();
+        assertThat(lists.nmsForced("Q")).isFalse();
     }
 
     @Test
