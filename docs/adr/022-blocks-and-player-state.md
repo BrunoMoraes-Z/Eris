@@ -74,7 +74,7 @@ Verified against Paper 1.21.1 build 133 (differentials `BlocksDifferentialTest` 
 Known differences from Paper (all documented in the classes):
 
 - Block writes off the server thread fail with `Asynchronous block change!`. Reads off the server thread follow Paper (see Threading); a read of an unloaded chunk off the thread waits as long as the server thread takes, as on Paper (Amendment F).
-- `BlockPlaceEvent` fires after the game placed the block and a cancel restores it (Paper fires before). `BlockMultiPlaceEvent` is a plain `BlockPlaceEvent` at the first position. No `BlockDamageEvent`, `BlockBreakEvent` for non-player breakers, or fake-player events (ADR-016 default).
+- `BlockPlaceEvent` fires after the game placed the block and a cancel restores it (Paper fires before). `BlockMultiPlaceEvent` fires for a placement of several positions (Amendment I). No `BlockDamageEvent`, `BlockBreakEvent` for non-player breakers, or fake-player events (ADR-016 default).
 - `Sign` and `Chest` states exist (M4); `CreatureSpawner` and the other tile-entity states throw a clear error. `BlockData` sub-interfaces are default methods over the state string (`BlockDataTraits`), combined per block into a hidden class (`BlockDataClasses`): vanilla blocks as `block-data.tsv` (extracted from the Paper jar) lists them, mod blocks only the general ones whose property values match Bukkit's, plus the two sign types by name. Every sub-interface a vanilla block has in Paper is typed; a unit test replays the answers recorded from Paper for each accessor.
 - `EntityEquipment` of a mob returns copies, not live mirrors; `Player#setSleepingIgnored` is recorded but the game's sleep percentage ignores it; `hidePlayer` hides through one packet pair and the entity can reappear when it leaves and re-enters view range; `getPlayerTime` of a relative time follows the game time from the moment of the call, not the world's later jumps; `World#spawn(Location, Class)` accepts only `Entity`/`LivingEntity` (the entity sub-interfaces `Animals`, `Monster`, `Creature` and `Mob` exist for entities from the world, not yet for `spawn`); `LightningStrike` flash counts are fixed.
 - `Block#getBiome`, `getDrops`, ray tracing and `Block` power queries are not implemented (clear error). `breakNaturally` is (M4 slice 2) and returns removed-and-dropped as Paper does; `Chunk#getTileEntities` of an unloaded chunk answers empty where Paper loads the chunk.
@@ -83,7 +83,7 @@ Known differences from Paper (all documented in the classes):
 
 - Split `PlayerBridge` (about 90 members now) into presentation, statistics and connection sub-interfaces; not done here to keep the contract diff reviewable.
 - A real hit face and hand for `BlockPlace` (Mixin on the use-on path).
-- `BlockMultiPlaceEvent`, `BlockDamageEvent`, fake-player and machine events (ADR-016 policy API, M4).
+- `BlockDamageEvent`, fake-player and machine events (ADR-016 policy API, M4).
 
 ## Amendment C: WorldGuard slice contract additions (2026-12-20, accepted by `eris-architect`)
 
@@ -321,6 +321,8 @@ Bukkit's `BlockMultiPlaceEvent` tells a plugin every position that one use of an
 | `testkit` | A step in an existing WorldGuard scenario | Differential: a bed across a region border |
 
 With no listener nothing changes. With one, a single placement costs one small list more.
+
+Status: implemented. Evidence: `BlockMultiPlaceGameTests`, and the bed and door rows of `WorldGuardDifferentialTest`, equal on Paper and Eris.
 
 **Known gaps, recorded for a separate task.** Both come from NeoForge's revert, exist for single placements too, and were read in the source, not yet reproduced:
 

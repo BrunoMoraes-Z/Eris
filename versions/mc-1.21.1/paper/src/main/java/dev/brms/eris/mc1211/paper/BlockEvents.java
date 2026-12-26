@@ -35,6 +35,7 @@ import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.block.BlockFormEvent;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockIgniteEvent;
+import org.bukkit.event.block.BlockMultiPlaceEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
@@ -49,13 +50,12 @@ import org.bukkit.inventory.ItemStack;
  *
  * <p>Known differences from Paper: events fire for real players only (fake players and machines
  * wait for ADR-016's policy API); {@code BlockPlaceEvent} fires after the game placed the block and
- * a cancel restores it, where Paper fires before; {@code BlockMultiPlaceEvent} is a plain {@code
- * BlockPlaceEvent} at the first position; {@code getBlockAgainst} is found among the six neighbours
- * by state (powder snow, lily pads and frogspawn excepted, see {@code PLACED_AGAINST_ITSELF});
- * {@code BlockDropItemEvent} lists drops that are not entities yet (see {@link ErisDropItem}),
- * fires for a creative or wrong-tool break after the block is gone with an empty list, and a plugin
- * adds an item to its list only through {@code World#dropItem}, which is already in the world: an
- * item that is not one of the listed drops is left alone.
+ * a cancel restores it, where Paper fires before; {@code getBlockAgainst} of a placement that a mod
+ * posts on its own is found among the six neighbours by state; {@code BlockDropItemEvent} lists
+ * drops that are not entities yet (see {@link ErisDropItem}), fires for a creative or wrong-tool
+ * break after the block is gone with an empty list, and a plugin adds an item to its list only
+ * through {@code World#dropItem}, which is already in the world: an item that is not one of the
+ * listed drops is left alone.
  *
  * <p>Fire (ADR-039): the three events fire for every source, with the causes, order and constructor
  * arguments of Paper 1.21.1 build 133. {@code BlockSpreadEvent} fires for spreading fire only, and
@@ -153,15 +153,12 @@ final class BlockEvents {
         org.bukkit.inventory.ItemStack item =
                 live != null ? live : server.items().stack(hook.item());
         org.bukkit.Material used = item.getType();
+        EquipmentSlot hand = hook.offHand() ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND;
         BlockPlaceEvent event =
-                new BlockPlaceEvent(
-                        block,
-                        replaced,
-                        against,
-                        item,
-                        player,
-                        true,
-                        hook.offHand() ? EquipmentSlot.OFF_HAND : EquipmentSlot.HAND);
+                hook.replacedBlocks().isEmpty()
+                        ? new BlockPlaceEvent(block, replaced, against, item, player, true, hand)
+                        : new BlockMultiPlaceEvent(
+                                replacedStates(hook, replaced), against, item, player, true, hand);
         manager.dispatch(event, hook.vetoed());
         if (hook.vetoed()) {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
@@ -172,6 +169,21 @@ final class BlockEvents {
         boolean retyped =
                 live != null && live.getType() != used && live.getType() != org.bukkit.Material.AIR;
         hook.cancelled(event.isCancelled() || !event.canBuild() || retyped);
+    }
+
+    /** The states of a multiple placement, {@code first} being that of its first position. */
+    private List<BlockState> replacedStates(BlockPlace hook, BlockState first) {
+        List<BlockPlace.ReplacedBlock> replaced = hook.replacedBlocks();
+        List<BlockState> states = new ArrayList<>(replaced.size());
+        states.add(first);
+        for (int i = 1; i < replaced.size(); i++) {
+            BlockPlace.ReplacedBlock entry = replaced.get(i);
+            Block at = block(hook.worldKey(), entry.pos().x(), entry.pos().y(), entry.pos().z());
+            states.add(
+                    server.objects()
+                            .blockState((ErisBlock) at, server.blocks().data(entry.state()), true));
+        }
+        return states;
     }
 
     /**
