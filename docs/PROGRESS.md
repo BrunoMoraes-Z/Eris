@@ -274,7 +274,7 @@ Missing:
 |---|---|---|
 | Minecraft classes in Paper 1.21.1 (with inner classes) | 6184 | pinned Paper build 133 jar |
 | Same classes available under the same names on NeoForge 1.21.1 | yes, NeoForge runs Mojang-mapped | ADR-013 |
-| Paper-only members added to Minecraft classes (for example `getBukkitEntity`) | not measured | to measure from target-plugin call sites |
+| Paper-only members added to Minecraft classes (for example `getBukkitEntity`) | accessor rows match by hierarchy: `getBukkitEntity` on any entity subclass, `getWorld` and `getCraftServer` on any level; not measured overall | null for an entity outside its level (ADR-012); measure the rest from target-plugin call sites |
 | Plugins granted NMS access | decided per plugin (ADR-036); not counted here | `eris.toml` `[plugins]` |
 | NMS call patterns verified from a granted plugin | 5: `ServerPlayer` public fields and methods, `GameProfile` properties as Guava `Multimap`, Brigadier dispatcher, dedicated server and player list, `perm` injection | `NmsGameTests`, `NmsFacadeTest` |
 | Library duplication between plugin layer and game layer | spiked and resolved: while the facade is active Guava, Gson, fastutil, Brigadier and JOML come from the game layer (ADR-013 notes) | `NmsGameTests` |

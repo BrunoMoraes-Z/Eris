@@ -23,9 +23,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.state.BlockState;
@@ -37,6 +39,8 @@ import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.CraftWorld;
 import org.bukkit.craftbukkit.LevelMembers;
 import org.bukkit.craftbukkit.entity.CraftEntity;
+import org.bukkit.craftbukkit.entity.CraftHumanEntity;
+import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 
 /**
@@ -209,9 +213,15 @@ public final class NmsShims {
      * the answer is null for an entity that is not in its level, such as one whose spawn a mod or a
      * plugin refused (ADR-059), and for one whose wrapper is not a {@code CraftEntity} (lightning).
      * An entity in a section that is not accessible yet has a wrapper only when {@code
-     * addFreshEntityWithPassengers} of this class added it: the level cannot look it up.
+     * addFreshEntityWithPassengers} of this class added it: the level cannot look it up. The player
+     * of an online player is answered in its level or not.
      */
     public static CraftEntity getBukkitEntity(Entity entity) {
+        if (entity instanceof ServerPlayer player
+                && Bukkit.getPlayer(player.getUUID()) instanceof CraftPlayer online
+                && online.getHandle() == player) {
+            return online;
+        }
         if (!entity.isAddedToLevel() || entity.isRemoved()) {
             return null;
         }
@@ -232,18 +242,31 @@ public final class NmsShims {
     }
 
     /**
-     * {@code Level#getWorld()} on a {@code ServerLevel}. Paper 1.21.1 build 133 ({@code javap -c})
-     * returns the level's {@code world} field; here null for a level that is not a loaded world.
+     * {@code Player#getBukkitEntity()}, the covariant form of {@link #getBukkitEntity}: null also
+     * when the wrapper of the player is not a {@code CraftHumanEntity}.
      */
-    public static CraftWorld getWorld(ServerLevel level) {
+    public static CraftHumanEntity getBukkitHumanEntity(Player player) {
+        return getBukkitEntity(player) instanceof CraftHumanEntity wrapper ? wrapper : null;
+    }
+
+    /** {@code ServerPlayer#getBukkitEntity()}, as {@link #getBukkitHumanEntity}. */
+    public static CraftPlayer getBukkitPlayer(ServerPlayer player) {
+        return getBukkitEntity(player) instanceof CraftPlayer wrapper ? wrapper : null;
+    }
+
+    /**
+     * {@code Level#getWorld()}. Paper 1.21.1 build 133 ({@code javap -c}) returns the level's
+     * {@code world} field; here null for a level that is not a loaded world.
+     */
+    public static CraftWorld getWorld(Level level) {
         return LevelMembers.worldOf(level);
     }
 
     /**
-     * {@code Level#getCraftServer()} on a {@code ServerLevel}. Paper 1.21.1 build 133 ({@code javap
-     * -c}): {@code (CraftServer) Bukkit.getServer()}.
+     * {@code Level#getCraftServer()}. Paper 1.21.1 build 133 ({@code javap -c}): {@code
+     * (CraftServer) Bukkit.getServer()}.
      */
-    public static CraftServer getCraftServer(ServerLevel level) {
+    public static CraftServer getCraftServer(Level level) {
         return (CraftServer) Bukkit.getServer();
     }
 

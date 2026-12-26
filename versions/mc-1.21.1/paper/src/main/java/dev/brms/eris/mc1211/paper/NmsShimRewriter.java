@@ -7,6 +7,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -35,8 +37,10 @@ import org.objectweb.asm.Opcodes;
  * ReflectionRedirects} writes, so this transformer must run after it.
  *
  * <p>Not covered: {@code getFields} and {@code getMethods}, lookups by name on {@code Level}, field
- * reads of the reflective members, direct calls on an owner no row names, method references to a
- * rewritten method, and classes a plugin defines at run time.
+ * reads of the reflective members, direct calls on an owner no row names (the accessor rows match
+ * through any game class and through subclasses in the plugin's own jar, not through a class of
+ * another plugin or of a library), method references to a rewritten method, and classes a plugin
+ * defines at run time.
  */
 final class NmsShimRewriter implements PluginClassTransformer {
 
@@ -50,6 +54,8 @@ final class NmsShimRewriter implements PluginClassTransformer {
      * descriptor}) becomes {@code invokestatic} of {@link #SHIMS}{@code .shimName shimDescriptor}.
      *
      * @param hint the text a class file must contain to be worth parsing for this row
+     * @param inherited whether {@code owner} is the game class that declares the member and the row
+     *     matches the call through any owner that inherits it (see {@link #inherits})
      * @param reflective whether the row is limited to {@link #REFLECTIVE_PLUGINS}
      */
     record Row(
@@ -60,10 +66,11 @@ final class NmsShimRewriter implements PluginClassTransformer {
             String shimName,
             String shimDescriptor,
             String hint,
+            boolean inherited,
             boolean reflective) {
 
         String key() {
-            return opcode + owner + '.' + name + descriptor;
+            return inherited ? name + descriptor : opcode + owner + '.' + name + descriptor;
         }
     }
 
@@ -72,15 +79,20 @@ final class NmsShimRewriter implements PluginClassTransformer {
     private static final String LEVEL_CHUNK = "net/minecraft/world/level/chunk/LevelChunk";
     private static final String SERVER_LEVEL = "net/minecraft/server/level/ServerLevel";
     private static final String ENTITY = "net/minecraft/world/entity/Entity";
+    private static final String PLAYER = "net/minecraft/world/entity/player/Player";
+    private static final String SERVER_PLAYER = "net/minecraft/server/level/ServerPlayer";
+    private static final String LEVEL = "net/minecraft/world/level/Level";
+    private static final String GAME_PACKAGE = "net/minecraft/";
     private static final String BLOCK_STATE = "Lnet/minecraft/world/level/block/state/BlockState;";
     private static final String SET_BLOCK_ARGS =
             "Lnet/minecraft/core/BlockPos;" + BLOCK_STATE + "ZZ)" + BLOCK_STATE;
     private static final String BIOME_ARGS = "IIILnet/minecraft/core/Holder;)V";
     private static final String SPAWN_ARGS =
             "L" + ENTITY + ";Lorg/bukkit/event/entity/CreatureSpawnEvent$SpawnReason;)V";
-    private static final String CRAFT_WORLD = "()Lorg/bukkit/craftbukkit/CraftWorld;";
     private static final String CRAFT_SERVER = "Lorg/bukkit/craftbukkit/CraftServer;";
     private static final String CRAFT_ENTITY = "Lorg/bukkit/craftbukkit/entity/CraftEntity;";
+    private static final String CRAFT_HUMAN = "Lorg/bukkit/craftbukkit/entity/CraftHumanEntity;";
+    private static final String CRAFT_PLAYER = "Lorg/bukkit/craftbukkit/entity/CraftPlayer;";
     private static final String CLASS = "java/lang/Class";
     private static final String LOOKUP = "java/lang/invoke/MethodHandles$Lookup";
     private static final String SPIGOT = "dev/brms/eris/mc1211/paper/SpigotReflection";
@@ -94,9 +106,13 @@ final class NmsShimRewriter implements PluginClassTransformer {
     /**
      * The table. {@code ServerGamePacketListenerImpl#teleport(Location)} (SkinsRestorer's {@code
      * Mapping1_21}); Paper's body, read with {@code javap -c} on build 133, calls {@code
-     * internalTeleport(x, y, z, yaw, pitch, Set.of())}. The six rows after it are the members
-     * WorldEdit 7.3.9's {@code v1_21} adapter calls (ADR-059, track A). The seven reflective rows
-     * are the call sites ProtocolLib 5.3.0 uses to find {@code Level}'s CraftBukkit members ({@code
+     * internalTeleport(x, y, z, yaw, pitch, Set.of())}. The three rows after it are members
+     * WorldEdit 7.3.9's {@code v1_21} adapter calls (ADR-059, track A). The five inherited rows are
+     * the accessors: Paper build 133 ({@code javap}) declares {@code getBukkitEntity} on {@code
+     * Entity}, again with a covariant return on {@code Player} and {@code ServerPlayer}, and {@code
+     * getWorld} and {@code getCraftServer} on {@code Level}; a call names the static type of its
+     * receiver as the owner, so they match through any subclass. The seven reflective rows are the
+     * call sites ProtocolLib 5.3.0 uses to find {@code Level}'s CraftBukkit members ({@code
      * FuzzyReflection}, {@code ExactReflection}, {@code MethodHandleHelper}), in the form written
      * in the source and in the form {@link ReflectionRedirects} leaves.
      */
@@ -110,6 +126,7 @@ final class NmsShimRewriter implements PluginClassTransformer {
                             "teleport",
                             "(L" + CONNECTION + ";Lorg/bukkit/Location;)V",
                             CONNECTION,
+                            false,
                             false),
                     direct(
                             LEVEL_CHUNK,
@@ -129,25 +146,12 @@ final class NmsShimRewriter implements PluginClassTransformer {
                             "(" + SPAWN_ARGS,
                             "(L" + SERVER_LEVEL + ";" + SPAWN_ARGS,
                             "addFreshEntityWithPassengers"),
-                    direct(
-                            ENTITY,
-                            "getBukkitEntity",
-                            "()" + CRAFT_ENTITY,
-                            "(L" + ENTITY + ";)" + CRAFT_ENTITY,
-                            "getBukkitEntity"),
-                    // The hint is the return type: every plugin calls some getWorld.
-                    direct(
-                            SERVER_LEVEL,
-                            "getWorld",
-                            CRAFT_WORLD,
-                            "(L" + SERVER_LEVEL + ";)Lorg/bukkit/craftbukkit/CraftWorld;",
-                            CRAFT_WORLD),
-                    direct(
-                            SERVER_LEVEL,
-                            "getCraftServer",
-                            "()" + CRAFT_SERVER,
-                            "(L" + SERVER_LEVEL + ";)" + CRAFT_SERVER,
-                            "getCraftServer"),
+                    accessor(ENTITY, "getBukkitEntity", CRAFT_ENTITY, "getBukkitEntity"),
+                    accessor(PLAYER, "getBukkitEntity", CRAFT_HUMAN, "getBukkitHumanEntity"),
+                    accessor(SERVER_PLAYER, "getBukkitEntity", CRAFT_PLAYER, "getBukkitPlayer"),
+                    // The hint of getWorld is the return type: every plugin calls some getWorld.
+                    accessor(LEVEL, "getWorld", "Lorg/bukkit/craftbukkit/CraftWorld;", "getWorld"),
+                    accessor(LEVEL, "getCraftServer", CRAFT_SERVER, "getCraftServer"),
                     reflective(
                             Opcodes.INVOKEVIRTUAL,
                             CLASS,
@@ -202,7 +206,30 @@ final class NmsShimRewriter implements PluginClassTransformer {
     private static Row direct(
             String owner, String name, String descriptor, String shimDescriptor, String hint) {
         return new Row(
-                Opcodes.INVOKEVIRTUAL, owner, name, descriptor, name, shimDescriptor, hint, false);
+                Opcodes.INVOKEVIRTUAL,
+                owner,
+                name,
+                descriptor,
+                name,
+                shimDescriptor,
+                hint,
+                false,
+                false);
+    }
+
+    /** A no-argument accessor that {@code owner} declares and its subclasses inherit. */
+    private static Row accessor(String owner, String name, String type, String shimName) {
+        String hint = name.equals("getWorld") ? "()" + type : name;
+        return new Row(
+                Opcodes.INVOKEVIRTUAL,
+                owner,
+                name,
+                "()" + type,
+                shimName,
+                "(L" + owner + ";)" + type,
+                hint,
+                true,
+                false);
     }
 
     private static Row reflective(
@@ -212,7 +239,8 @@ final class NmsShimRewriter implements PluginClassTransformer {
             String descriptor,
             String shimName,
             String shimDescriptor) {
-        return new Row(opcode, owner, name, descriptor, shimName, shimDescriptor, name, true);
+        return new Row(
+                opcode, owner, name, descriptor, shimName, shimDescriptor, name, false, true);
     }
 
     /** The rows a plugin gets, and the distinct prefilter texts of those rows as bytes. */
@@ -234,11 +262,22 @@ final class NmsShimRewriter implements PluginClassTransformer {
     private static final Table REFLECTIVE = Table.of(ROWS);
 
     private final Table table;
+    private final Function<String, PluginClassShapes.Shape> shapes;
     private final String plugin;
     private final System.Logger log;
     private final Set<String> reported = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+    /** A rewriter that knows no plugin class: the inherited rows match game owners only. */
     NmsShimRewriter(String plugin, System.Logger log) {
+        this(plugin, name -> null, log);
+    }
+
+    /**
+     * @param shapes the classes of the plugin, by internal name; null for any other class
+     */
+    NmsShimRewriter(
+            String plugin, Function<String, PluginClassShapes.Shape> shapes, System.Logger log) {
+        this.shapes = shapes;
         this.table = REFLECTIVE_PLUGINS.contains(plugin) ? REFLECTIVE : DIRECT;
         this.plugin = plugin;
         this.log = log;
@@ -252,7 +291,7 @@ final class NmsShimRewriter implements PluginClassTransformer {
         try {
             ClassReader reader = new ClassReader(bytes);
             ClassWriter writer = new ClassWriter(reader, 0);
-            Rewrite rewrite = new Rewrite(writer, table.byKey());
+            Rewrite rewrite = new Rewrite(writer, table.byKey(), this::inherits);
             reader.accept(rewrite, 0);
             return rewrite.changed ? writer.toByteArray() : bytes;
         } catch (RuntimeException failed) {
@@ -268,6 +307,27 @@ final class NmsShimRewriter implements PluginClassTransformer {
             }
             return bytes;
         }
+    }
+
+    /**
+     * Whether a call of the method through {@code owner} reaches the member CraftBukkit adds: the
+     * owner is a game class (the compiler accepted the call against Paper, so it is a subclass of
+     * the declaring class), or a plugin class whose superclass chain reaches a game class without
+     * any class declaring the method itself. An owner that cannot be read is left alone.
+     */
+    private boolean inherits(String owner, String method) {
+        String type = owner;
+        for (int depth = 0; type != null && depth < 64; depth++) {
+            if (type.startsWith(GAME_PACKAGE)) {
+                return true;
+            }
+            PluginClassShapes.Shape shape = shapes.apply(type);
+            if (shape == null || shape.methods().contains(method)) {
+                return false;
+            }
+            type = shape.superName();
+        }
+        return false;
     }
 
     private boolean mentionsAHint(byte[] bytes) {
@@ -299,11 +359,13 @@ final class NmsShimRewriter implements PluginClassTransformer {
     private static final class Rewrite extends ClassVisitor {
 
         private final Map<String, Row> rows;
+        private final BiPredicate<String, String> inherits;
         boolean changed;
 
-        Rewrite(ClassVisitor next, Map<String, Row> rows) {
+        Rewrite(ClassVisitor next, Map<String, Row> rows, BiPredicate<String, String> inherits) {
             super(Opcodes.ASM9, next);
             this.rows = rows;
+            this.inherits = inherits;
         }
 
         @Override
@@ -320,6 +382,16 @@ final class NmsShimRewriter implements PluginClassTransformer {
                         String methodDescriptor,
                         boolean isInterface) {
                     Row row = rows.get(opcode + owner + '.' + methodName + methodDescriptor);
+                    // invokespecial is the super call of a plugin's subclass.
+                    if (row == null
+                            && (opcode == Opcodes.INVOKEVIRTUAL
+                                    || opcode == Opcodes.INVOKESPECIAL)) {
+                        Row accessor = rows.get(methodName + methodDescriptor);
+                        if (accessor != null
+                                && inherits.test(owner, methodName + methodDescriptor)) {
+                            row = accessor;
+                        }
+                    }
                     if (row != null) {
                         changed = true;
                         super.visitMethodInsn(

@@ -78,6 +78,18 @@ This section is the architect's ruling on the M5 shim proposal made by the Skins
 | `ServerLevel.getWorld()` | `getWorld` |
 | `ServerLevel.getCraftServer()` | `getCraftServer` |
 
+**Accessor rows by hierarchy** (2026-12-26). The `getBukkitEntity`, `getWorld` and `getCraftServer` rows above match an owner of exactly `Entity` or `ServerLevel`, but a call names the static type of its receiver. They are replaced by five rows that match by name and descriptor, `invokevirtual` or `invokespecial`, through any owner under `net/minecraft/`, and through a class of the plugin's own jar whose superclass chain reaches one without declaring the method. The jar's class files are read; no class is loaded. Paper build 133 (`javap`) declares exactly these:
+
+| Matched call | `NmsShims` method |
+|---|---|
+| `getBukkitEntity()CraftEntity` | `getBukkitEntity(Entity)` |
+| `getBukkitEntity()CraftHumanEntity` | `getBukkitHumanEntity(Player)` |
+| `getBukkitEntity()CraftPlayer` | `getBukkitPlayer(ServerPlayer)` |
+| `getWorld()CraftWorld` | `getWorld(Level)` |
+| `getCraftServer()CraftServer` | `getCraftServer(Level)` |
+
+Not covered: a subclass that lives in another plugin's jar or in a library; a call through a game owner on an instance of a plugin subclass that overrides the accessor (none of the surveyed jars does); method references. `getBukkitEntity` still answers null for an entity that is not in its level, except for an online player, where Paper wraps any entity. Closing that needs a `bridge-api` method that wraps a game entity, not yet proposed to `eris-architect`.
+
 ## Amendment (reflective members, 2026-12-23, `eris-architect`): `Level#world` and `Level#getWorld()` for ProtocolLib
 
 - Status: **implemented**. Owners: `paper-plugin-engineer` (rows, facade, fixture), `stability-perf-engineer` (system test), `neoforge-platform-engineer` (GameTest).
