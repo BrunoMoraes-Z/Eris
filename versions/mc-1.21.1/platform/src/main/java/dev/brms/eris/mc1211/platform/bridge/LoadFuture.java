@@ -7,15 +7,16 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 
 /**
  * The future of a chunk load, and of every stage derived from it, whose blocking waiters are never
- * left to a server thread that will run no more of the load (ADR-022 Amendment F). {@code join} and
- * {@code get} wait in slices and throw once the server ended, or when the stop abandoned the load.
- * Nothing is completed from the waiting thread, and callbacks are not affected: they see an
- * abandoned load as empty.
+ * left to a server thread that will run no more of the load (ADR-022 Amendment F). While the load is
+ * pending, {@code join} and {@code get} on any of them wait in slices and throw once the server
+ * ended. After the load completed they wait like a plain {@code CompletableFuture}, so a slow stage
+ * behind it (a plugin's save) is waited for; if the stop abandoned the load they throw once the
+ * stage is done. Nothing is completed from the waiting thread, and callbacks are not affected: they
+ * see an abandoned load as empty.
  */
 final class LoadFuture<T> extends CompletableFuture<T> {
 
@@ -23,29 +24,46 @@ final class LoadFuture<T> extends CompletableFuture<T> {
 
     private final BooleanSupplier serverEnded;
 
-    /** Shared with the derived stages: the stop answered this load, not the game. */
-    private final AtomicBoolean abandoned;
+    /** The load this stage derives from; itself for the load. */
+    private final LoadFuture<?> root;
+
+    /** Set on the load only: the stop answered it, not the game. */
+    private volatile boolean abandoned;
+
+    /** This stage was completed by a call before the load was abandoned: its value stands. */
+    private volatile boolean completedByCaller;
 
     LoadFuture(BooleanSupplier serverEnded) {
-        this(serverEnded, new AtomicBoolean());
-    }
-
-    private LoadFuture(BooleanSupplier serverEnded, AtomicBoolean abandoned) {
         this.serverEnded = serverEnded;
-        this.abandoned = abandoned;
+        this.root = this;
     }
 
-    /** Answers {@code empty} because the server is stopping. */
+    private LoadFuture(BooleanSupplier serverEnded, LoadFuture<?> root) {
+        this.serverEnded = serverEnded;
+        this.root = root;
+    }
+
+    /** Answers the load with {@code empty} because the server is stopping. */
     void abandon(T empty) {
         if (!isDone()) {
-            abandoned.set(true);
-            complete(empty);
+            abandoned = true;
+            if (!super.complete(empty)) {
+                abandoned = false;
+            }
         }
     }
 
     @Override
+    public boolean complete(T value) {
+        if (!isDone() && !root.abandoned) {
+            completedByCaller = true;
+        }
+        return super.complete(value);
+    }
+
+    @Override
     public <U> CompletableFuture<U> newIncompleteFuture() {
-        return new LoadFuture<>(serverEnded, abandoned);
+        return new LoadFuture<>(serverEnded, root);
     }
 
     @Override
@@ -80,7 +98,7 @@ final class LoadFuture<T> extends CompletableFuture<T> {
         return super.get(0, TimeUnit.NANOSECONDS);
     }
 
-    /** Returns once done or after {@code nanos}; throws when there is nothing left to wait for. */
+    /** Returns once done or after {@code nanos}; throws when the stop leaves nothing to wait for. */
     private void await(long nanos) throws InterruptedException {
         long start = System.nanoTime();
         while (!isDone()) {
@@ -91,14 +109,14 @@ final class LoadFuture<T> extends CompletableFuture<T> {
             try {
                 super.get(Math.min(left, SLICE_NANOS), TimeUnit.NANOSECONDS);
             } catch (TimeoutException e) {
-                if (serverEnded.getAsBoolean()) {
+                if (!root.isDone() && serverEnded.getAsBoolean()) {
                     throw stopping();
                 }
             } catch (ExecutionException | CancellationException e) {
                 return; // the caller reads the failure
             }
         }
-        if (abandoned.get()) {
+        if (root.abandoned && !completedByCaller && !isCompletedExceptionally()) {
             throw stopping();
         }
     }
