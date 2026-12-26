@@ -17,6 +17,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -259,6 +260,13 @@ public final class VehicleGameTests {
             require(helper, menu.stillValid(player), "not valid while there: " + entity);
             entity.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
             require(helper, !menu.stillValid(player), "valid once gone: " + entity);
+            // The close event comes after the removal: its view keeps the menu's slot count.
+            Container gone = menu.getSlot(0).container;
+            require(
+                    helper,
+                    McInventory.ofContainer(bridge(helper), gone, null).size()
+                            == gone.getContainerSize(),
+                    "the closing view lost its slots: " + entity);
         }
         helper.succeed();
     }

@@ -149,8 +149,12 @@ final class McInventory implements InventoryBridge {
 
     static McInventory ofContainer(ErisGameBridge bridge, Container container, String menuKey) {
         // A menu or a hopper reaching a container entity answers the entity's own view, so that it
-        // equals the holder's inventory and never outlives the game object (ADR-062).
-        if (container instanceof ContainerEntity && container instanceof Entity entity) {
+        // equals the holder's inventory and never outlives the game object (ADR-062). A menu still
+        // open over a removed entity (the close event) keeps the object and so its slot count:
+        // the entity's view is empty by then, and raw slots would shift into the player's.
+        if (container instanceof ContainerEntity
+                && container instanceof Entity entity
+                && !entity.isRemoved()) {
             return ofEntity(bridge, (McEntity) bridge.entity(entity), menuKey);
         }
         return new McInventory(bridge, Kind.CUSTOM, null, () -> container, container, menuKey);

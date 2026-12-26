@@ -136,6 +136,22 @@ class VehicleTest {
     }
 
     @Test
+    void aViewKeepsItsTopSlotsWhenTheEntityIsRemoved() {
+        var entity = fake("minecraft:chest_boat", EntityKind.CHEST_BOAT);
+        ChestBoat boat = (ChestBoat) wrap(entity);
+        ErisServer server = (ErisServer) Bukkit.getServer();
+        ErisInventory top = (ErisInventory) boat.getInventory();
+        ErisInventoryView view = new ErisInventoryView(server, null, top, top, false, "Chest");
+
+        // As the bridge answers once the entity is gone: the same view, without slots.
+        entity.container = new FakeItems.FakeInventory(bridge, 0, null);
+
+        assertThat(boat.getInventory().getSize()).isZero();
+        assertThat(view.convertSlot(5)).isEqualTo(5);
+        assertThat(view.countSlots()).isEqualTo(27 + 36);
+    }
+
+    @Test
     void anEggAnswersItsStackAndNeverThrows() {
         var entity = fake("minecraft:egg", EntityKind.OTHER);
         entity.thrown = ItemSnapshot.of("minecraft:diamond", 1);
