@@ -347,6 +347,6 @@ No Mixin beyond three injections in `CommonHooks#onPlaceItemIntoWorld`; the drop
 
 **Differences from Paper**, both on the side of not duplicating or losing items: the drops of fact 4 are removed, and the slots of fact 5 are restored.
 
-**Not covered.** Material a mod item takes from outside the player's inventory (a networked or world-stored container, an equipment slot of another mod) and blocks it changes without `Level#setBlock` are not put back. A refusal by a mod alone behaves as on NeoForge, apart from fact 2 while a plugin listens.
+**Not covered.** Material a mod item takes from outside the player's inventory (a networked or world-stored container, an equipment slot of another mod) and blocks it changes without `Level#setBlock` are not put back. Items such a block ejects during the same use are removed with the other drops, so those are lost. A refusal by a mod alone behaves as on NeoForge, apart from fact 2 while a plugin listens.
 
 Evidence: `PlaceCancelGameTests`, `PlaceCancelDifferentialTest`.
