@@ -295,6 +295,11 @@ final class ErisHooks implements PlayerHooks {
         return bridge.shearFish().fish();
     }
 
+    @Override
+    public HookPoint<dev.brms.eris.bridge.EggThrow> eggThrow() {
+        return bridge.eggs().eggThrow();
+    }
+
     /** The plain hook point the move gate fires (ADR-030). */
     SimpleHookPoint<PlayerMove> moveHook() {
         return move;

@@ -261,6 +261,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.fluidprobe");
     }
 
+    /** The {@code projectiledrive} fixture plugin: projectiles, eggs and falling blocks. */
+    public static Path projectileDrivePlugin() {
+        return required("eris.test.fixture.projectiledrive");
+    }
+
     /** The {@code vehicledrive} fixture plugin: boats and minecarts broken or kept (ADR-062). */
     public static Path vehicleDrivePlugin() {
         return required("eris.test.fixture.vehicledrive");
@@ -344,6 +349,11 @@ public final class TestEnvironment {
     /** The {@code blockdata} fixture plugin (ADR-019 Amendment A: block entity data). */
     public static Path blockDataPlugin() {
         return required("eris.test.fixture.blockdata");
+    }
+
+    /** The {@code blockstatedrive} fixture plugin (ADR-063: container and tile states). */
+    public static Path blockStateDrivePlugin() {
+        return required("eris.test.fixture.blockstatedrive");
     }
 
     /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */

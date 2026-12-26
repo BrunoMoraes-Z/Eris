@@ -225,6 +225,50 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisBoat' +
                     ';minus=org.bukkit.entity.Boat' +
                     ';delegate=org.bukkit.entity.ChestBoat;accessor=chestBoatDelegate',
+            'CraftFallingBlockBase=org.bukkit.entity.FallingBlock' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
+                    ';delegate=org.bukkit.entity.FallingBlock;accessor=fallingDelegate',
+            'CraftArrowBase=org.bukkit.entity.Arrow' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.Arrow;accessor=typedDelegate',
+            'CraftSpectralArrowBase=org.bukkit.entity.SpectralArrow' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.SpectralArrow;accessor=typedDelegate',
+            'CraftTridentBase=org.bukkit.entity.Trident' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.Trident;accessor=typedDelegate',
+            'CraftSnowballBase=org.bukkit.entity.Snowball' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.Snowball;accessor=typedDelegate',
+            'CraftEnderPearlBase=org.bukkit.entity.EnderPearl' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.EnderPearl;accessor=typedDelegate',
+            'CraftThrownPotionBase=org.bukkit.entity.ThrownPotion' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.ThrownPotion;accessor=typedDelegate',
+            'CraftThrownExpBottleBase=org.bukkit.entity.ThrownExpBottle' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.ThrownExpBottle;accessor=typedDelegate',
+            'CraftFireworkBase=org.bukkit.entity.Firework' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.Firework;accessor=typedDelegate',
             'CraftEggBase=org.bukkit.entity.Egg' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
@@ -271,6 +315,22 @@ def generateBlockForwards = tasks.register('generateBlockForwards', JavaExec) {
             stateForward('CraftSignBase', 'org.bukkit.block.Sign', 'signDelegate'),
             stateForward('CraftChestBase', 'org.bukkit.block.Chest', 'chestDelegate'),
             stateForward('CraftHopperBase', 'org.bukkit.block.Hopper', 'hopperDelegate'),
+            stateForward('CraftTileStateBase', 'org.bukkit.block.TileState', 'tileStateDelegate'),
+            stateForward('CraftBarrelBase', 'org.bukkit.block.Barrel', 'barrelDelegate'),
+            stateForward('CraftShulkerBoxBase', 'org.bukkit.block.ShulkerBox', 'shulkerBoxDelegate'),
+            stateForward('CraftDispenserBase', 'org.bukkit.block.Dispenser', 'dispenserDelegate'),
+            stateForward('CraftDropperBase', 'org.bukkit.block.Dropper', 'dropperDelegate'),
+            stateForward('CraftCrafterBase', 'org.bukkit.block.Crafter', 'crafterDelegate'),
+            stateForward('CraftFurnaceBase', 'org.bukkit.block.Furnace', 'furnaceDelegate'),
+            stateForward('CraftBlastFurnaceBase', 'org.bukkit.block.BlastFurnace', 'blastFurnaceDelegate'),
+            stateForward('CraftSmokerBase', 'org.bukkit.block.Smoker', 'smokerDelegate'),
+            stateForward('CraftBrewingStandBase', 'org.bukkit.block.BrewingStand', 'brewingStandDelegate'),
+            stateForward('CraftBedBase', 'org.bukkit.block.Bed', 'bedDelegate'),
     ]
 }
 sourceSets.main.java.srcDir(generateBlockForwards.map { blockForwardsDir })
+
+tasks.withType(Test).configureEach {
+    // Bukkit.setServer can run once per JVM: every test class gets a fresh one.
+    forkEvery = 1
+}

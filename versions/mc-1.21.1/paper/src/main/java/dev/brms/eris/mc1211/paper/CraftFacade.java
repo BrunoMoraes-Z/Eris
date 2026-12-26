@@ -94,6 +94,10 @@ public interface CraftFacade {
     }
 
     /** A dropped item entity (ADR-020); the facade's {@code CraftItem} overrides it. */
+    default org.bukkit.entity.Egg newEgg(ErisServer server, EntityBridge entity) {
+        return new ErisEgg(server, entity);
+    }
+
     default Entity newItemEntity(ErisServer server, EntityBridge entity) {
         return new ErisItemEntity(server, entity);
     }
@@ -168,7 +172,7 @@ public interface CraftFacade {
             ErisServer server,
             dev.brms.eris.bridge.InventoryBridge inventory,
             org.bukkit.inventory.InventoryHolder holder) {
-        return new ErisInventory(server, inventory, holder) {};
+        return ErisInventory.create(server, inventory, holder);
     }
 
     /** A player inventory wrapper; the facade's {@code CraftInventoryPlayer} overrides it. */
@@ -185,5 +189,11 @@ public interface CraftFacade {
      */
     default Class<?> wrapperClass(String typeKey, EntityShape shape, boolean living) {
         return null;
+    }
+
+    /** A tile state: a typed one of ADR-063 or the generic one. */
+    default ErisBlockState newTileState(
+            ErisBlock block, ErisBlockData data, boolean placed, ErisTileState state) {
+        return state;
     }
 }

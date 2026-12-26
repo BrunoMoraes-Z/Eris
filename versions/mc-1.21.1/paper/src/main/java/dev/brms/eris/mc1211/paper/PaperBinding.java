@@ -649,6 +649,7 @@ public final class PaperBinding implements AutoCloseable {
                 org.bukkit.event.entity.EntityTargetEvent.class,
                 org.bukkit.event.entity.EntityTargetLivingEntityEvent.class);
         entityWorldEvents = new EntityWorldEvents(server, manager);
+        eggEvents = new EggEvents(server, manager);
         manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();
@@ -863,6 +864,7 @@ public final class PaperBinding implements AutoCloseable {
     private HangingEvents hangingEvents;
     private VehicleEvents vehicleEvents;
     private EntityWorldEvents entityWorldEvents;
+    private EggEvents eggEvents;
     private ItemEvents itemEvents;
     private DeathEvents deathEvents;
     private final java.util.Map<Class<?>, Subscription> inventorySubscriptions =
@@ -1114,6 +1116,12 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.vehicle.VehicleDestroyEvent.class,
                 () -> vehicles.destroy().subscribe(vehicleEvents::onDestroy));
+        // ADR-062 section 5: one hook, both egg events.
+        followAny(
+                dev.brms.eris.bridge.EggThrow.class,
+                () -> server.bridge().hooks().eggThrow().subscribe(eggEvents::onThrow),
+                org.bukkit.event.player.PlayerEggThrowEvent.class,
+                com.destroystokyo.paper.event.entity.ThrownEggHatchEvent.class);
         // ADR-045: entities changing blocks. The keys are the payloads, since the handler lists are
         // shared with other events (EntityBreakDoorEvent, EntityBlockFormEvent) or other hooks.
         var entityWorld = entityHooks.entityWorld();
@@ -1279,10 +1287,10 @@ public final class PaperBinding implements AutoCloseable {
 
     /**
      * Paper picks the event class by entity kind; the bridge does not carry the spawn reason, so a
-     * living entity gets {@code CreatureSpawnEvent} with {@code DEFAULT} and every other entity
-     * {@code EntitySpawnEvent}; a dropped item gets {@code ItemSpawnEvent} ({@link ItemEvents}).
-     * The reason is {@code DEFAULT} unless a plugin spawned it through {@code World#spawnEntity}
-     * ({@link PluginSpawn}).
+     * living entity gets {@code CreatureSpawnEvent} with {@code DEFAULT}, a projectile {@code
+     * ProjectileLaunchEvent} and every other entity {@code EntitySpawnEvent}; a dropped item gets
+     * {@code ItemSpawnEvent} ({@link ItemEvents}). The reason is {@code DEFAULT} unless a plugin
+     * spawned it through {@code World#spawnEntity} ({@link PluginSpawn}).
      */
     private void onEntitySpawn(EntitySpawn spawn) {
         if (spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
@@ -1312,10 +1320,15 @@ public final class PaperBinding implements AutoCloseable {
             return;
         }
         Entity entity = server.objects().entity(spawn.entity());
-        EntitySpawnEvent event =
-                living
-                        ? new CreatureSpawnEvent((LivingEntity) entity, PluginSpawn.current())
-                        : new EntitySpawnEvent(entity);
+        EntitySpawnEvent event;
+        if (living) {
+            event = new CreatureSpawnEvent((LivingEntity) entity, PluginSpawn.current());
+        } else if (entity instanceof org.bukkit.entity.Projectile) {
+            // As Paper: a projectile is launched, not just spawned (the same handler list).
+            event = new org.bukkit.event.entity.ProjectileLaunchEvent(entity);
+        } else {
+            event = new EntitySpawnEvent(entity);
+        }
         manager.dispatch(event, spawn.vetoed());
         if (spawn.vetoed()) {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
