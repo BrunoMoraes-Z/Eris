@@ -17,6 +17,26 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
 
     ErisUnsafeValues() {}
 
+    /** A fixed line: Eris asks no update service. */
+    private static final com.destroystokyo.paper.util.VersionFetcher VERSION_FETCHER =
+            new com.destroystokyo.paper.util.VersionFetcher() {
+                @Override
+                public long getCacheTime() {
+                    return java.util.concurrent.TimeUnit.DAYS.toMillis(1);
+                }
+
+                @Override
+                public net.kyori.adventure.text.Component getVersionMessage(String serverVersion) {
+                    return net.kyori.adventure.text.Component.text(
+                            "Eris does not check for new versions.");
+                }
+            };
+
+    @Override
+    public com.destroystokyo.paper.util.VersionFetcher getVersionFetcher() {
+        return VERSION_FETCHER;
+    }
+
     /**
      * Paper's {@code CraftMagicNumbers#getMappingsVersion}, which Spigot-derived plugins read by
      * reflection to choose their NMS mappings (SkinsRestorer's {@code MappingManager}). The class

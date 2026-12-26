@@ -29,7 +29,8 @@ import org.bukkit.command.FormattedCommandAlias;
  * removes an alias with no target, and otherwise puts a {@link FormattedCommandAlias} into the
  * known commands without looking at what that label already held. Eris keeps those rules and adds
  * ADR-023: an alias never replaces another plugin's command (the alias is skipped with one
- * warning), and the label is also offered to the game through the command bridge, where the
+ * warning), except that the built-in {@code /version} and {@code /plugins} give way to an alias as
+ * on Paper, and the label is also offered to the game through the command bridge, where the
  * platform applies {@code plugin-overrides-vanilla} and {@code plugin-overrides-mod}.
  */
 final class ServerAliases {
@@ -146,13 +147,15 @@ final class ServerAliases {
         String label = name.toLowerCase(Locale.ROOT);
         if (commands.isEmpty()) {
             // Paper removes the label; Eris removes only an alias, never another plugin's command.
-            if (known.get(label) instanceof FormattedCommandAlias) {
+            Command current = known.get(label);
+            if (current instanceof FormattedCommandAlias || commandMap.isBuiltIn(current)) {
                 known.remove(label);
+                commandMap.syncBuiltIns();
             }
             return;
         }
         Command existing = known.get(label);
-        if (existing != null) {
+        if (existing != null && !commandMap.isBuiltIn(existing)) {
             logger.warning(
                     "Could not register alias "
                             + name
@@ -165,6 +168,7 @@ final class ServerAliases {
                 new FormattedCommandAlias(label, commands.toArray(String[]::new));
         known.put(label, alias);
         registered.put(label, alias);
+        commandMap.syncBuiltIns(); // before the game is offered the label
         subscriptions.add(
                 server.bridge()
                         .commands()

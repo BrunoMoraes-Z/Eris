@@ -353,11 +353,15 @@ public final class PaperBinding implements AutoCloseable {
         if (stage == dev.brms.eris.plugin.descriptor.LoadStage.STARTUP && permissionsFirst()) {
             ServerPermissions.register(server, server.settings().config(), log);
         }
+        if (stage == dev.brms.eris.plugin.descriptor.LoadStage.STARTUP) {
+            server.simpleCommandMap().bridgeBuiltIns();
+        }
         runtime.enableStage(stage);
         if (stage == dev.brms.eris.plugin.descriptor.LoadStage.POSTWORLD) {
             // Where Paper declares the vanilla commands: after the plugins, so theirs win, and
             // before a late permissions.yml (ADR-014, Amendment F).
             VanillaCommandPermissions.register(server);
+            BukkitCommandPermissions.register(server);
             if (!permissionsFirst()) {
                 ServerPermissions.register(server, server.settings().config(), log);
             }
@@ -385,6 +389,8 @@ public final class PaperBinding implements AutoCloseable {
             logger.log(System.Logger.Level.WARNING, "Could not start the queued async tasks", t);
         } finally {
             runtime.disableAll();
+            server.simpleCommandMap().releaseBuiltIns();
+            server.permissions().releaseCoreNodes(BukkitCommandPermissions.names());
             // The rule for vanilla commands goes with the binding (ADR-014, Amendment F.4).
             server.permissions().releaseCoreNodes(VanillaCommandPermissions.names());
         }

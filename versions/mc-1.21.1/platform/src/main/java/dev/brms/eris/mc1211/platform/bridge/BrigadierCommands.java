@@ -609,6 +609,19 @@ final class BrigadierCommands implements CommandBridge {
                     owner);
             return;
         }
+        String twin = plugin == null ? twinOf(label, registration) : null;
+        if (twin != null) {
+            // A built-in of the server (/version, /plugins): [commands] does not apply to it.
+            LOGGER.info(
+                    "Command /{} of the server collides with a {} command of the same name: the {}"
+                            + " command keeps /{}, the server's is available as /{}",
+                    label,
+                    owner,
+                    owner,
+                    label,
+                    twin);
+            return;
+        }
         LOGGER.info(
                 "Plugin command /{} collides with a {} command of the same name: the {} command"
                         + " keeps /{}, the plugin command is available as /{}"
@@ -619,6 +632,24 @@ final class BrigadierCommands implements CommandBridge {
                 label,
                 plugin == null ? "<plugin>:" + label : plugin + ":" + label,
                 ErisConfigFile.FILE_NAME);
+    }
+
+    /**
+     * The {@code namespace:label} name registered apart from {@code label} with the same handler:
+     * how the plugin runtime registers the built-ins, whose bare names carry no namespace.
+     */
+    private String twinOf(String label, Registration registration) {
+        if (registration == null) {
+            return null;
+        }
+        String suffix = ":" + label;
+        for (Map.Entry<String, Registration> entry : live.entrySet()) {
+            if (entry.getKey().endsWith(suffix)
+                    && entry.getValue().handler() == registration.handler()) {
+                return entry.getKey();
+            }
+        }
+        return null;
     }
 
     private com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> literal(
