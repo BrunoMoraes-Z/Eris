@@ -63,7 +63,12 @@ class HookReconcileTest {
                             bridge.blocks.dropItemsHook,
                             bridge.gameModeChange,
                             bridge.foodChange,
-                            bridge.regainHealth);
+                            bridge.regainHealth,
+                            bridge.consume,
+                            bridge.bedEnter,
+                            bridge.bedLeave,
+                            bridge.shear,
+                            bridge.fish);
             List<Class<? extends Event>> events =
                     List.of(
                             PlayerRespawnEvent.class,
@@ -74,7 +79,12 @@ class HookReconcileTest {
                             BlockDropItemEvent.class,
                             org.bukkit.event.player.PlayerGameModeChangeEvent.class,
                             org.bukkit.event.entity.FoodLevelChangeEvent.class,
-                            org.bukkit.event.entity.EntityRegainHealthEvent.class);
+                            org.bukkit.event.entity.EntityRegainHealthEvent.class,
+                            org.bukkit.event.player.PlayerItemConsumeEvent.class,
+                            org.bukkit.event.player.PlayerBedEnterEvent.class,
+                            org.bukkit.event.player.PlayerBedLeaveEvent.class,
+                            org.bukkit.event.player.PlayerShearEntityEvent.class,
+                            org.bukkit.event.player.PlayerFishEvent.class);
             assertThat(hooks).noneMatch(FakeBridge.FakeHook::hasSubscribers);
 
             events.forEach(type -> listen(type, hello));

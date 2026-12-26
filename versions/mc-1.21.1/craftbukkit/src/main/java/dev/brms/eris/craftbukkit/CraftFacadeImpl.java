@@ -87,6 +87,9 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:glow_item_frame".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftGlowItemFrame(craft, entity);
         }
+        if (entity instanceof dev.brms.eris.bridge.FishingHookBridge bobber) {
+            return new org.bukkit.craftbukkit.entity.CraftFishHook(craft, bobber);
+        }
         if ("minecraft:painting".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftPainting(craft, entity);
         }
@@ -193,6 +196,7 @@ public final class CraftFacadeImpl implements CraftFacade {
                     org.bukkit.craftbukkit.entity.CraftMinecartHopper.class;
             case "minecraft:chest_minecart" ->
                     org.bukkit.craftbukkit.entity.CraftMinecartChest.class;
+            case "minecraft:fishing_bobber" -> org.bukkit.craftbukkit.entity.CraftFishHook.class;
             case "minecraft:end_crystal" -> org.bukkit.craftbukkit.entity.CraftEnderCrystal.class;
             case "minecraft:tnt" -> org.bukkit.craftbukkit.entity.CraftTNTPrimed.class;
             default ->

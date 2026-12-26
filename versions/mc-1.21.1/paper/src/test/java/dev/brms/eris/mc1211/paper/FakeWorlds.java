@@ -1039,6 +1039,27 @@ final class FakeWorlds implements WorldDirectory {
         }
     }
 
+    /** A fishing bobber of the fake game. */
+    static final class FakeBobber extends FakeEntity
+            implements dev.brms.eris.bridge.FishingHookBridge {
+        boolean openWater;
+        EntityBridge hooked;
+
+        FakeBobber(FakeBridge game, LocationRecord at) {
+            super(game, "minecraft:fishing_bobber", at);
+        }
+
+        @Override
+        public boolean inOpenWater() {
+            return openWater;
+        }
+
+        @Override
+        public Optional<EntityBridge> hookedEntity() {
+            return Optional.ofNullable(hooked);
+        }
+    }
+
     static class FakeEntity implements EntityBridge {
         FakeBridge game;
         final UUID uuid;

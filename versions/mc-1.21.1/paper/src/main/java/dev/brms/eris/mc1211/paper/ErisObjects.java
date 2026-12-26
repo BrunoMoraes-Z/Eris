@@ -380,6 +380,10 @@ final class ErisObjects {
         if ("minecraft:lightning_bolt".equals(entity.typeKey())) {
             return new ErisLightning(server, entity);
         }
+        // By interface: a mod's bobber has its own type key.
+        if (facade == null && entity instanceof dev.brms.eris.bridge.FishingHookBridge bobber) {
+            return new ErisFishHook(server, bobber);
+        }
         if ("minecraft:item".equals(entity.typeKey())) {
             return facade == null
                     ? new ErisItemEntity(server, entity)
@@ -435,6 +439,9 @@ final class ErisObjects {
         }
         if (facade != null) {
             return facade.wrapperClass(typeKey, shape, living);
+        }
+        if ("minecraft:fishing_bobber".equals(typeKey)) {
+            return ErisFishHook.class;
         }
         if ("minecraft:hopper_minecart".equals(typeKey)) {
             return ErisHopperMinecart.class;

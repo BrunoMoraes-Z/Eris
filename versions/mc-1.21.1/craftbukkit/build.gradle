@@ -210,6 +210,11 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
                     ';delegate=org.bukkit.entity.minecart.StorageMinecart;accessor=cartDelegate',
+            'CraftFishHookBase=org.bukkit.entity.FishHook' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.FishHook;accessor=fishHookDelegate',
             'CraftSmallFireballBase=org.bukkit.entity.SmallFireball' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +

@@ -814,6 +814,11 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.GameModeChange> gameModeChange = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.FoodChange> foodChange = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HealthRegain> regainHealth = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.ItemConsume> consume = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.BedEnter> bedEnter = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.BedLeave> bedLeave = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityShear> shear = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.PlayerFish> fish = new FakeHook<>();
     final FakeHook<EntityDeath> entityDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.PlayerDeath> playerDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ItemMerge> itemMerge = new FakeHook<>(); // ADR-044
@@ -1093,6 +1098,26 @@ final class FakeBridge implements GameBridge {
             }
 
             @Override
+            public HookPoint<dev.brms.eris.bridge.ItemConsume> consume() {
+                return consume;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BedEnter> bedEnter() {
+                return bedEnter;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BedLeave> bedLeave() {
+                return bedLeave;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.PlayerFish> fish() {
+                return fish;
+            }
+
+            @Override
             public HookPoint<dev.brms.eris.bridge.PlayerCommand> command() {
                 return command;
             }
@@ -1165,6 +1190,11 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.HealthRegain> regainHealth() {
                 return regainHealth;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.EntityShear> shear() {
+                return shear;
             }
 
             @Override

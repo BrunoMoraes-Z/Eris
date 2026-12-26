@@ -1,0 +1,8 @@
+name: ActionDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.actiondrive.ActionDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-043) for consuming, beds, shearing and fishing.
+commands:
+  playerdone:
+    description: The walking test client reports that its step ended.

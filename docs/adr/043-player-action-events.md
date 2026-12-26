@@ -1,6 +1,6 @@
 # ADR-043: Player action events (game mode, food, health, consume, beds, shearing, fishing)
 
-- Status: Proposed; design by `eris-architect`. The contracts landed with this ADR; game mode, food and health are implemented on both sides (tracks P1a and P1b); no other event yet. Owner questions at the end carry defaults
+- Status: Proposed; design by `eris-architect`. The contracts landed with this ADR; game mode, food and health (tracks P1a and P1b) and consume, beds, shearing and fishing (P2 and P3) are implemented on both sides. Owner questions at the end carry defaults
 - Date: 2026-12-24
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-027 (dispenser), ADR-028 and ADR-031 (mod veto, plugin cancel), ADR-030 (deciding at the action site), ADR-039 (hook form, order rule, differential method), roadmap M4
 - ADR-040 and ADR-042 belong to other branches.

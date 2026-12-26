@@ -673,6 +673,10 @@ class EntityCallsTest {
                     living
                             ? new FakeWorlds.FakeLiving(bridge, key, at)
                             : new FakeWorlds.FakeEntity(bridge, key, at);
+            // The platform gives every bobber its own bridge (ADR-043 section 7).
+            if (type == EntityType.FISHING_BOBBER) {
+                entity = new FakeWorlds.FakeBobber(bridge, at);
+            }
 
             assertThat(objects.entity(entity).getClass())
                     .as(key)

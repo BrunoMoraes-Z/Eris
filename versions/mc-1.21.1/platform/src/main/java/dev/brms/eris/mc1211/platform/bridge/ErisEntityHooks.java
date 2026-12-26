@@ -289,6 +289,11 @@ final class ErisEntityHooks implements EntityHooks {
         return bridge.playerStates().regainHealth();
     }
 
+    @Override
+    public HookPoint<dev.brms.eris.bridge.EntityShear> shear() {
+        return bridge.shearFish().shear();
+    }
+
     private void drop(Object event) {
         drop(event.getClass().getSimpleName());
     }

@@ -275,6 +275,26 @@ final class ErisHooks implements PlayerHooks {
         return bridge.playerStates().foodChange();
     }
 
+    @Override
+    public HookPoint<dev.brms.eris.bridge.ItemConsume> consume() {
+        return bridge.playerActions().consume();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BedEnter> bedEnter() {
+        return bridge.playerActions().bedEnter();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BedLeave> bedLeave() {
+        return bridge.playerActions().bedLeave();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.PlayerFish> fish() {
+        return bridge.shearFish().fish();
+    }
+
     /** The plain hook point the move gate fires (ADR-030). */
     SimpleHookPoint<PlayerMove> moveHook() {
         return move;

@@ -62,6 +62,8 @@ public final class ErisGameBridge implements GameBridge {
     private final BrigadierCommands commands;
     private final ServerTicks ticks;
     private final ErisPlayerStateHooks playerStates;
+    private final ErisPlayerActionHooks playerActions;
+    private final ErisShearFishHooks shearFish;
     private final ErisHooks hooks;
     private final ErisWorldHooks worldHooks;
     private final ErisEntityHooks entityHooks;
@@ -98,6 +100,8 @@ public final class ErisGameBridge implements GameBridge {
         this.ticks = new ServerTicks(server);
         this.commands = new BrigadierCommands(server, this::sender);
         this.playerStates = new ErisPlayerStateHooks(this, logger);
+        this.playerActions = new ErisPlayerActionHooks(this, logger);
+        this.shearFish = new ErisShearFishHooks(this, logger);
         this.hooks = new ErisHooks(this, logger);
         this.worldHooks = new ErisWorldHooks(logger);
         this.entityHooks = new ErisEntityHooks(this, worldHooks.lightningHook(), logger);
@@ -145,6 +149,8 @@ public final class ErisGameBridge implements GameBridge {
         offlinePlayers.close();
         entityHooks.close();
         playerStates.close();
+        playerActions.close();
+        shearFish.close();
         worldHooks.close();
         inventoryHooks.unregister();
         blocks.hooksImpl().close();
@@ -312,6 +318,9 @@ public final class ErisGameBridge implements GameBridge {
         if (entity instanceof ServerPlayer player) {
             return wrap(player);
         }
+        if (entity instanceof net.minecraft.world.entity.projectile.FishingHook hook) {
+            return new McFishingHook(this, hook);
+        }
         if (entity instanceof LivingEntity living) {
             return new McLivingEntity(this, living);
         }
@@ -426,6 +435,14 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     /** The game mode, food and health hooks (ADR-043), shared by the player and entity hooks. */
+    ErisShearFishHooks shearFish() {
+        return shearFish;
+    }
+
+    ErisPlayerActionHooks playerActions() {
+        return playerActions;
+    }
+
     ErisPlayerStateHooks playerStates() {
         return playerStates;
     }

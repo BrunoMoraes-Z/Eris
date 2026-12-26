@@ -157,6 +157,7 @@ def stubTypes = [
         // of a projectile (a plain entity in the game, so it extends ErisEntity).
         UnsupportedTameable            : ['org.bukkit.entity.Tameable', 'ErisTameable', ';extends=dev.brms.eris.mc1211.paper.ErisAgeable;minus=org.bukkit.entity.Ageable;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         UnsupportedProjectile          : ['org.bukkit.entity.Projectile', 'ErisProjectile', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
+        UnsupportedFishHook              : ['org.bukkit.entity.FishHook', 'ErisFishHook', ';extends=dev.brms.eris.mc1211.paper.ErisProjectile;minus=org.bukkit.entity.Projectile;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         UnsupportedSmallFireball         : ['org.bukkit.entity.SmallFireball', 'ErisSmallFireball', ';extends=dev.brms.eris.mc1211.paper.ErisProjectile;minus=org.bukkit.entity.Projectile;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         UnsupportedLargeFireball         : ['org.bukkit.entity.LargeFireball', 'ErisLargeFireball', ';extends=dev.brms.eris.mc1211.paper.ErisProjectile;minus=org.bukkit.entity.Projectile;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         // ADR-039: the entities of hanging and object-damage events.
