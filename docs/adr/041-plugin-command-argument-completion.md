@@ -86,7 +86,7 @@ record CommandCompletionRequest(String label, String arguments, String buffer, L
 
 ### 5. Permissions
 
-The requirement of the command node decides, as on Paper: a line whose command the source may not use does not parse, so its completer is never asked. That covers the plugin's `testPermissionSilent` and a provider's decision on `command.<plugin>:<label>` (ADR-014 A.8). There is no second check. A provider that denies only the `args` child hides it from the client's tree, but Brigadier does not test children when it lists suggestions, so a hand-made request is still answered. Vanilla nodes behave the same way.
+The requirement of the command node decides, as on Paper: a line whose command the source may not use does not parse, so its completer is never asked. That covers the plugin's `testPermissionSilent` and a provider's decision on `command.<plugin>:<label>` (ADR-014 A.8). The completer has no second check. A request for the label itself (`/cs`) is different: stock Brigadier does not test children when it lists suggestions, while the Brigadier bundled in `paper-1.21.1.jar` build 133 skips a child that fails `canUse` **[verified]** (`CommandDispatcher#getCompletionSuggestions`). The client filters its own tree, so only a hand-made request shows the difference. `ErisLiteralNode#listSuggestions` therefore answers nothing for a plugin command (marked by `PluginRequirement`) the source may not use. A provider that denies only the `args` child hides it from the client's tree, but a hand-made request is still answered.
 
 ### 6. Same-name commands (ADR-023)
 
@@ -110,6 +110,7 @@ Completion follows the node, so it always comes from the command that would run:
 - `CommandMap#tabComplete` for a vanilla or mod command gives nothing instead of the game's suggestions. A `CommandBridge` query is added when a plugin needs it (ARCHITECTURE 9.2).
 - An empty answer is sent to the client, as NeoForge does; Paper sends nothing.
 - Commands of the Brigadier lifecycle API are not supported on Eris at all, so neither are their suggestions.
+- A hand-made request for a label still suggests commands of the game and of mods the source may not use, as NeoForge does; Paper filters those too (section 5).
 - Seen by the differential and since removed: Paper gates `/random` behind `minecraft.command.random`, an operator default, so a non-operator gets no completions for `/minecraft:random`. Eris does the same since ADR-014 Amendment F, and `TabCompleteDifferentialTest` expects no difference.
 - The differential sends its requests through the existing `Client` step of `FixtureScript`; no `Complete` step was added (track 4 above).
 
