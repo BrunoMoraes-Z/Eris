@@ -15,11 +15,11 @@ import org.bukkit.inventory.Inventory;
  * members of {@code Minecart} are those of {@link ErisMinecart}.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "this-escape"})
-public final class ErisStorageMinecart extends UnsupportedStorageMinecart
- {
+public final class ErisStorageMinecart extends UnsupportedStorageMinecart {
 
     private final ErisServer server;
     private final EntityBridge bridge;
+
     public ErisStorageMinecart(ErisServer server, EntityBridge bridge) {
         super(server, bridge);
         this.server = server;
@@ -68,9 +68,6 @@ public final class ErisStorageMinecart extends UnsupportedStorageMinecart
     @Override
     public Inventory getInventory() {
         return Containers.of(
-                server,
-                bridge.containerInventory().orElseThrow(),
-                self(),
-                InventoryType.CHEST);
+                server, bridge.containerInventory().orElseThrow(), self(), InventoryType.CHEST);
     }
 }

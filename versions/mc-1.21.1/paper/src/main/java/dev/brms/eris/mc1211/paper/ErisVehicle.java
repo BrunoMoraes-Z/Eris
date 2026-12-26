@@ -9,7 +9,7 @@ import org.bukkit.entity.Vehicle;
  * A mod's vehicle that is neither a boat nor a minecart, a flying carpet for example (ADR-062): a
  * {@code Vehicle} and nothing more.
  */
-@SuppressWarnings({"deprecation", "removal"})
+@SuppressWarnings({"unchecked", "deprecation", "removal"}) // erased stubs inherited
 public class ErisVehicle extends ErisEntity implements Vehicle {
 
     public ErisVehicle(ErisServer server, EntityBridge bridge) {

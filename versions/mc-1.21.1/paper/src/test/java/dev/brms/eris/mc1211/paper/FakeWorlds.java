@@ -1448,6 +1448,7 @@ final class FakeWorlds implements WorldDirectory {
 
         /** A mod's EntityMountEvent refusing every mount of this rider. */
         volatile boolean refusesMounts;
+
         volatile boolean refusesDismounts;
 
         @Override

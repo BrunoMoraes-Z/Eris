@@ -10,8 +10,8 @@ import org.junit.jupiter.api.Test;
 /**
  * ADR-057 track 5 on the pinned Paper reference and on Eris: the {@code cartdrive} fixture calls
  * every member of {@code Minecart} on the seven vanilla carts. Every line must be the same, so none
- * throws where Paper answers. ADR-062 (tracks V0 and V1) adds the boats, the egg, the inventory of a
- * container entity and {@code leaveVehicle}.
+ * throws where Paper answers. ADR-062 (tracks V0 and V1) adds the boats, the egg, the inventory of
+ * a container entity and {@code leaveVehicle}.
  */
 class MinecartDifferentialTest {
 
@@ -62,7 +62,9 @@ class MinecartDifferentialTest {
                 .contains("carts: BOAT: shape boat=true chest=false vehicle=true holder=false")
                 .contains("carts: CHEST_BOAT: shape boat=true chest=true vehicle=true holder=true")
                 .contains("carts: egg: spawn=EGGx1;")
-                .containsPattern("carts: leave: alone=false; mounted=true; left=true; inside=false;")
-                .containsPattern("carts: cart-inventory: CHEST_MINECART=27 CHEST DIAMONDx3 holder=true");
+                .containsPattern(
+                        "carts: leave: alone=false; mounted=true; left=true; inside=false;")
+                .containsPattern(
+                        "carts: cart-inventory: CHEST_MINECART=27 CHEST DIAMONDx3 holder=true");
     }
 }

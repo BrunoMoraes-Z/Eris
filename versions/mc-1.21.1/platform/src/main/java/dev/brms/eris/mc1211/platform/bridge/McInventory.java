@@ -31,9 +31,9 @@ import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 /**
  * A container behind the bridge. The game object is resolved on each call through a supplier: a
  * player's inventory is a new object after respawn, so the wrapper keys on the player UUID and
- * kind, and a horse's or a container entity's inventory on the entity's UUID; a plugin-made container is kept strongly by
- * the wrapper and keyed by the container's identity. {@link #equals} follows the contract of {@link
- * InventoryBridge}.
+ * kind, and a horse's or a container entity's inventory on the entity's UUID; a plugin-made
+ * container is kept strongly by the wrapper and keyed by the container's identity. {@link #equals}
+ * follows the contract of {@link InventoryBridge}.
  */
 final class McInventory implements InventoryBridge {
 

@@ -11,9 +11,9 @@ import org.bukkit.TreeSpecies;
 import org.bukkit.entity.Boat;
 
 /**
- * A boat, a mod's included (ADR-062): the members of Bukkit's {@code Boat} over {@link
- * BoatBridge}, as Paper's {@code CraftBoat} answers them. The chest boat extends it. Writes off the
- * server thread are queued to the next tick.
+ * A boat, a mod's included (ADR-062): the members of Bukkit's {@code Boat} over {@link BoatBridge},
+ * as Paper's {@code CraftBoat} answers them. The chest boat extends it. Writes off the server
+ * thread are queued to the next tick.
  *
  * <p>The speed, deceleration and work-on-land settings are stored here and have no effect, as on
  * Paper 1.21.1, where nothing but {@code CraftBoat} reads them.

@@ -3,7 +3,6 @@
 package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockLoot;
@@ -413,8 +412,7 @@ class HopperEventsTest {
             Box before = new Box(bridge, 5);
             before.set(0, ItemSnapshot.of("minecraft:diamond", 1));
             cart.container = before;
-            var holder =
-                    (InventoryHolder) ((ErisServer) Bukkit.getServer()).objects().entity(cart);
+            var holder = (InventoryHolder) ((ErisServer) Bukkit.getServer()).objects().entity(cart);
             assertThat(holder.getInventory().getItem(0)).isNotNull();
             assertThat(holder.getInventory().getHolder()).isSameAs(holder);
 

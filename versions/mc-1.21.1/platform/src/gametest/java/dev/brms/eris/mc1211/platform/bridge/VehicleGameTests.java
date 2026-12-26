@@ -188,7 +188,10 @@ public final class VehicleGameTests {
         view.set(0, ItemSnapshot.of("minecraft:diamond", 5));
         boat.hurt(helper.getLevel().damageSources().generic(), 100);
         require(helper, boat.isRemoved(), "not destroyed");
-        require(helper, dropped(helper, Items.DIAMOND) == 5, "drops: " + dropped(helper, Items.DIAMOND));
+        require(
+                helper,
+                dropped(helper, Items.DIAMOND) == 5,
+                "drops: " + dropped(helper, Items.DIAMOND));
         require(helper, view.size() == 0 && view.get(0).isEmpty(), "a dead boat is readable");
         refused(helper, view);
         clear(helper);
@@ -206,39 +209,37 @@ public final class VehicleGameTests {
         InventoryBridge view = wrap(helper, boat).containerInventory().orElseThrow();
         view.set(0, ItemSnapshot.of("minecraft:diamond", 5));
         helper.startSequence()
-                .thenWaitUntil(
-                        () -> {
-                            boolean ready =
-                                    nether.areEntitiesLoaded(chunk.toLong())
-                                            && nether.isPositionEntityTicking(centre);
-                            if (!ready) {
-                                long next = System.nanoTime() + 50_000_000L;
-                                nether.getServer().managedBlock(() -> System.nanoTime() >= next);
-                            }
-                            helper.assertTrue(ready, "the destination is not loaded");
-                        })
-                .thenExecute(
-                        () -> {
-                            ChestBoat moved =
-                                    (ChestBoat)
-                                            boat.changeDimension(
-                                                    new DimensionTransition(
-                                                            nether,
-                                                            Vec3.atBottomCenterOf(centre),
-                                                            Vec3.ZERO,
-                                                            0,
-                                                            0,
-                                                            DimensionTransition.DO_NOTHING));
-                            require(helper, moved != null && moved != boat, "no new object");
-                            require(helper, view.get(0).count() == 5, "view: " + view.get(0));
-                            view.set(0, ItemSnapshot.of("minecraft:diamond", 2));
-                            require(helper, moved.getItem(0).getCount() == 2, "not the new boat");
-                            require(helper, boat.getItem(0).getCount() == 5, "the old was written");
-                            require(helper, dropped(helper, Items.DIAMOND) == 0, "dropped items");
-                            moved.clearContent();
-                            moved.discard();
-                            nether.setChunkForced(chunk.x, chunk.z, false);
-                        })
+                .thenWaitUntil(() -> {
+                    boolean ready =
+                            nether.areEntitiesLoaded(chunk.toLong())
+                                    && nether.isPositionEntityTicking(centre);
+                    if (!ready) {
+                        long next = System.nanoTime() + 50_000_000L;
+                        nether.getServer().managedBlock(() -> System.nanoTime() >= next);
+                    }
+                    helper.assertTrue(ready, "the destination is not loaded");
+                })
+                .thenExecute(() -> {
+                    ChestBoat moved =
+                            (ChestBoat)
+                                    boat.changeDimension(
+                                            new DimensionTransition(
+                                                    nether,
+                                                    Vec3.atBottomCenterOf(centre),
+                                                    Vec3.ZERO,
+                                                    0,
+                                                    0,
+                                                    DimensionTransition.DO_NOTHING));
+                    require(helper, moved != null && moved != boat, "no new object");
+                    require(helper, view.get(0).count() == 5, "view: " + view.get(0));
+                    view.set(0, ItemSnapshot.of("minecraft:diamond", 2));
+                    require(helper, moved.getItem(0).getCount() == 2, "not the new boat");
+                    require(helper, boat.getItem(0).getCount() == 5, "the old was written");
+                    require(helper, dropped(helper, Items.DIAMOND) == 0, "dropped items");
+                    moved.clearContent();
+                    moved.discard();
+                    nether.setChunkForced(chunk.x, chunk.z, false);
+                })
                 .thenSucceed();
     }
 
@@ -272,9 +273,15 @@ public final class VehicleGameTests {
         egg.setItem(ItemStack.EMPTY);
         require(helper, thrown(helper, wrapped).equals("minecraft:egg"), "an empty one");
         Entity snowball = add(helper, EntityType.SNOWBALL);
-        require(helper, thrown(helper, wrap(helper, snowball)).equals("minecraft:snowball"), "snowball");
+        require(
+                helper,
+                thrown(helper, wrap(helper, snowball)).equals("minecraft:snowball"),
+                "snowball");
         Entity pig = add(helper, EntityType.PIG);
-        require(helper, thrown(helper, wrap(helper, pig)).equals("none"), "a pig stands for no item");
+        require(
+                helper,
+                thrown(helper, wrap(helper, pig)).equals("none"),
+                "a pig stands for no item");
         egg.discard();
         require(helper, thrown(helper, wrapped).equals("none"), "a gone egg");
         snowball.discard();
@@ -283,11 +290,7 @@ public final class VehicleGameTests {
     }
 
     private static String thrown(GameTestHelper helper, EntityBridge entity) {
-        return bridge(helper)
-                .items()
-                .thrownItem(entity)
-                .map(ItemSnapshot::typeKey)
-                .orElse("none");
+        return bridge(helper).items().thrownItem(entity).map(ItemSnapshot::typeKey).orElse("none");
     }
 
     private static void refused(GameTestHelper helper, InventoryBridge view) {

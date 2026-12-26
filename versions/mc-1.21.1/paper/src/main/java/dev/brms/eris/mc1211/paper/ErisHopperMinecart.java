@@ -9,17 +9,17 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 
 /**
- * A hopper minecart (ADR-039): an {@code InventoryHolder} entity, so a protection plugin can judge a
- * transfer that reaches it. The inventory stands for the entity (ADR-062): it follows it through a
- * dimension change or a reload, and once the cart is gone it is empty and refuses writes. The
+ * A hopper minecart (ADR-039): an {@code InventoryHolder} entity, so a protection plugin can judge
+ * a transfer that reaches it. The inventory stands for the entity (ADR-062): it follows it through
+ * a dimension change or a reload, and once the cart is gone it is empty and refuses writes. The
  * members of {@code Minecart} are those of {@link ErisMinecart}.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "this-escape"})
-public final class ErisHopperMinecart extends UnsupportedHopperMinecart
- {
+public final class ErisHopperMinecart extends UnsupportedHopperMinecart {
 
     private final ErisServer server;
     private final EntityBridge bridge;
+
     public ErisHopperMinecart(ErisServer server, EntityBridge bridge) {
         super(server, bridge);
         this.server = server;
@@ -68,9 +68,6 @@ public final class ErisHopperMinecart extends UnsupportedHopperMinecart
     @Override
     public Inventory getInventory() {
         return Containers.of(
-                server,
-                bridge.containerInventory().orElseThrow(),
-                self(),
-                InventoryType.HOPPER);
+                server, bridge.containerInventory().orElseThrow(), self(), InventoryType.HOPPER);
     }
 }

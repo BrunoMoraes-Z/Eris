@@ -7,7 +7,7 @@ import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.entity.Vehicle;
 
 /** The facade wrapper of a vehicle (ADR-062): a mod's, or the base of the boats. */
-@SuppressWarnings({"deprecation", "removal"})
+@SuppressWarnings({"unchecked", "deprecation", "removal"}) // erased stubs inherited
 public class CraftVehicle extends CraftEntity implements Vehicle {
 
     public CraftVehicle(CraftServer server, EntityBridge bridge) {

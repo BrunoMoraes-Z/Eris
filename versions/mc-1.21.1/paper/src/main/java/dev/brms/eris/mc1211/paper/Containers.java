@@ -16,9 +16,9 @@ import org.bukkit.inventory.InventoryHolder;
 /**
  * The Bukkit inventories and holders of the containers that automatic transfers reach (ADR-039): a
  * hopper's {@code Hopper}, a chest's {@code Chest} or {@code DoubleChest}, the state of any other
- * block (a mod's machine included), the hopper and chest minecarts and the chest boats. {@code getHolder()} and
- * {@code getHolder(false)} answer the same object, built when first asked, so an event nobody asks
- * costs no block state.
+ * block (a mod's machine included), the hopper and chest minecarts and the chest boats. {@code
+ * getHolder()} and {@code getHolder(false)} answer the same object, built when first asked, so an
+ * event nobody asks costs no block state.
  *
  * <p>Known differences from Paper: {@code getSource()} of a double chest is not itself a {@code
  * DoubleChestInventory} (its holder is a {@code DoubleChest}); a container entity other than a

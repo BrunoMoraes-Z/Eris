@@ -53,7 +53,8 @@ final class McBoat implements BoatBridge {
         }
         // As Paper's CraftBoat#getStatus: the last tick's answer, computed for a boat not ticked.
         Boat.Status known = ((BoatAccess) boat).eris$status();
-        return Status.valueOf((known != null ? known : ((BoatAccess) boat).eris$computeStatus()).name());
+        return Status.valueOf(
+                (known != null ? known : ((BoatAccess) boat).eris$computeStatus()).name());
     }
 
     @Override

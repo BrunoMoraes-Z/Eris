@@ -27,10 +27,7 @@ public final class ErisChestBoat extends UnsupportedChestBoat {
     @Override
     public Inventory getInventory() {
         return Containers.of(
-                server,
-                bridge.containerInventory().orElseThrow(),
-                self(),
-                InventoryType.CHEST);
+                server, bridge.containerInventory().orElseThrow(), self(), InventoryType.CHEST);
     }
 
     // Lootable (ADR-051), as Paper's PaperLootableEntity: nothing is rolled.

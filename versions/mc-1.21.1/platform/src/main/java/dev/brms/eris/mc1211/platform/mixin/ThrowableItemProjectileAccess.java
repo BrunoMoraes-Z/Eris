@@ -8,9 +8,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 /**
- * Target: {@code ThrowableItemProjectile#getDefaultItem()} (protected). Reason: a thrown item
- * whose stack is empty stands for its type's item, as Paper's {@code
- * CraftThrowableProjectile#getItem}. An invoker: no behaviour changes.
+ * Target: {@code ThrowableItemProjectile#getDefaultItem()} (protected). Reason: a thrown item whose
+ * stack is empty stands for its type's item, as Paper's {@code CraftThrowableProjectile#getItem}.
+ * An invoker: no behaviour changes.
  */
 @Mixin(value = ThrowableItemProjectile.class, priority = 1000)
 public interface ThrowableItemProjectileAccess {

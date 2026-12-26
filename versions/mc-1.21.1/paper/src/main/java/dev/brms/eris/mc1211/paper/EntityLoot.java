@@ -52,7 +52,8 @@ final class EntityLoot {
     static void setContainerTable(ErisServer server, EntityBridge entity, LootTable table) {
         AsyncGuard.catchOp(server, "entity loot table");
         if (!entity.setLootTable(key(table)) && table != null && entity.loot().isPresent()) {
-            throw Unsupported.method("Lootable#setLootTable on a container entity that holds items");
+            throw Unsupported.method(
+                    "Lootable#setLootTable on a container entity that holds items");
         }
     }
 
