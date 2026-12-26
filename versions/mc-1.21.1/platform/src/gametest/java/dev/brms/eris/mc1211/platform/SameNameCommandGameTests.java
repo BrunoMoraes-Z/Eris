@@ -11,6 +11,7 @@ import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.RootCommandNode;
 import dev.brms.eris.api.permission.ErisPermissions;
+import dev.brms.eris.bridge.CommandOwner;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
@@ -25,6 +26,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
@@ -33,11 +36,15 @@ import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
@@ -51,7 +58,8 @@ import net.neoforged.neoforge.server.command.CommandHelper;
 /**
  * Same-name command policy on the live server (ADR-023): a plugin command wins against a vanilla
  * one and loses against a mod's, both switchable, the namespaced ways in stay, and unregistering
- * brings the shadowed command back. Every test is one synchronous body on the server thread, so the
+ * brings the shadowed command back. With a bridge every vanilla command also answers to {@code
+ * minecraft:<label>} (amendment A). Every test is one synchronous body on the server thread, so the
  * tests of a batch cannot interleave on the shared dispatcher.
  */
 @SuppressWarnings("try")
@@ -729,7 +737,7 @@ public final class SameNameCommandGameTests {
         ErisGameBridge bridge = bridge(helper);
         Subscription registration = registerRecording(bridge, "eristestmod", "essentialsd", seen);
         try {
-            require(helper, root.overlay().isEmpty(), "a mod command was shadowed");
+            require(helper, root.getChild("eristestmod") == modNode, "a mod command was shadowed");
             require(
                     helper,
                     dispatcher.execute("eristestmod", console(helper, replies)) == 7,
@@ -770,7 +778,10 @@ public final class SameNameCommandGameTests {
         Subscription registration = null;
         try {
             registration = registerRecording(bridge, "gamemode", "essentialse", seen);
-            require(helper, root.overlay().isEmpty(), "vanilla was shadowed against the config");
+            require(
+                    helper,
+                    root.getChild("gamemode") == root.rawChild("gamemode"),
+                    "vanilla was shadowed against the config");
             require(
                     helper,
                     walkedNodes(dispatcher, op, "gamemode creative")
@@ -839,7 +850,8 @@ public final class SameNameCommandGameTests {
             registration = null;
             require(
                     helper,
-                    root.getChild("eristestmod") == modNode && root.overlay().isEmpty(),
+                    root.getChild("eristestmod") == modNode
+                            && !root.overlay().containsKey("mod:eristestmod"),
                     "the mod command did not come back");
             require(
                     helper,
@@ -861,6 +873,231 @@ public final class SameNameCommandGameTests {
                     "plugin-overrides-mod",
                     ErisConfigFile.Value.ofBoolean(ErisConfigDefaults.PLUGIN_OVERRIDES_MOD));
         }
+        helper.succeed();
+    }
+
+    // ---- minecraft: names (amendment A) ------------------------------------------------------
+
+    /** With no plugin command at all, the console reaches vanilla by {@code minecraft:<label>}. */
+    @GameTest(template = "empty")
+    public static void theConsoleUsesMinecraftNamesWithoutAnyPluginCommand(GameTestHelper helper)
+            throws CommandSyntaxException {
+        MinecraftServer server = server(helper);
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        CommandSourceStack console = server.createCommandSourceStack().withSuppressedOutput();
+        Difficulty before = server.getWorldData().getDifficulty();
+        Difficulty target = before == Difficulty.PEACEFUL ? Difficulty.EASY : Difficulty.PEACEFUL;
+        ErisGameBridge bridge = bridge(helper);
+        try {
+            dispatcher.execute("minecraft:difficulty " + target.getKey(), console);
+            require(
+                    helper,
+                    server.getWorldData().getDifficulty() == target,
+                    "minecraft:difficulty did not run");
+            int speed = server.getGameRules().getInt(GameRules.RULE_RANDOMTICKING);
+            require(
+                    helper,
+                    dispatcher.execute("minecraft:gamerule randomTickSpeed", console) == speed,
+                    "minecraft:gamerule did not run");
+            require(
+                    helper,
+                    usable(dispatcher, console, "minecraft:fill 0 0 0 1 1 1 minecraft:stone"),
+                    "minecraft:fill does not parse");
+            require(
+                    helper,
+                    usable(dispatcher, console, "minecraft:op eris_nobody"),
+                    "minecraft:op does not parse");
+        } finally {
+            server.setDifficulty(before, true);
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    /** Every sealed label has its name, leading where the label leads. */
+    @GameTest(template = "empty")
+    public static void everyVanillaLabelHasAMinecraftName(GameTestHelper helper) {
+        ErisRootNode root = root(helper);
+        ErisGameBridge bridge = bridge(helper);
+        try {
+            require(helper, !root.vanillaLabels().isEmpty(), "nothing was sealed");
+            for (String label : root.vanillaLabels()) {
+                require(
+                        helper,
+                        hasMinecraftName(root, label),
+                        "no minecraft:" + label + " or it leads elsewhere");
+                require(
+                        helper,
+                        bridge.commands().rootLabels().contains("minecraft:" + label),
+                        "rootLabels misses minecraft:" + label);
+            }
+            require(
+                    helper,
+                    root.getChild("minecraft:eristestmod") == null
+                            && root.getChild("minecraft:neoforge") == null,
+                    "a command of a mod got a minecraft: name");
+        } finally {
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    private static boolean hasMinecraftName(ErisRootNode root, String label) {
+        CommandNode<CommandSourceStack> alias = root.getChild("minecraft:" + label);
+        CommandNode<CommandSourceStack> end = root.rawChild(label);
+        while (end.getRedirect() != null) {
+            end = end.getRedirect();
+        }
+        return alias != null && alias.getRedirect() == end;
+    }
+
+    /** {@code tp} is itself a redirect: its {@code minecraft:} name runs the teleport. */
+    @GameTest(template = "empty")
+    public static void aRedirectedMinecraftNameRuns(GameTestHelper helper)
+            throws CommandSyntaxException {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        var sheep = helper.spawnWithNoFreeWill(EntityType.SHEEP, new BlockPos(1, 2, 1));
+        Vec3 to = sheep.position().add(0, 1, 0);
+        ErisGameBridge bridge = bridge(helper);
+        try {
+            dispatcher.execute(
+                    // Fixed notation: tests sit far enough out for toString to use an exponent.
+                    String.format(
+                            Locale.ROOT,
+                            "minecraft:tp %s %.3f %.3f %.3f",
+                            sheep.getUUID(),
+                            to.x,
+                            to.y,
+                            to.z),
+                    server(helper).createCommandSourceStack().withSuppressedOutput());
+            require(
+                    helper,
+                    sheep.position().distanceTo(to) < 0.01,
+                    "minecraft:tp did not move the entity: " + sheep.position() + " vs " + to);
+        } finally {
+            sheep.discard();
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    /** The name carries the requirement of its command: no way around it for a non-operator. */
+    @GameTest(template = "empty")
+    public static void aMinecraftNameKeepsTheRequirement(GameTestHelper helper) {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        ServerPlayer player = player(helper);
+        CommandSourceStack nonOp = player.createCommandSourceStack().withPermission(0);
+        String line = "minecraft:fill 0 0 0 1 1 1 minecraft:stone";
+        ErisGameBridge bridge = bridge(helper);
+        try {
+            require(helper, usable(dispatcher, opSource(player), line), "an operator cannot");
+            require(helper, !usable(dispatcher, nonOp, line), "a non-operator can fill");
+            require(
+                    helper,
+                    clientTree(dispatcher, nonOp).getChild("minecraft:fill") == null,
+                    "a non-operator is sent minecraft:fill");
+        } finally {
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    /** Closing the bridge leaves the tree as it was, with no plugin command ever registered. */
+    @GameTest(template = "empty")
+    public static void closingTheBridgeRemovesTheMinecraftNames(GameTestHelper helper) {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        ErisRootNode root = root(helper);
+        CommandSourceStack op = opSource(player(helper));
+        // A test spanning ticks may hold a bridge: start from the plain tree.
+        root.publishOverlay(Map.of());
+        List<CommandNode<CommandSourceStack>> before = List.copyOf(root.getChildren());
+        Set<String> sentBefore = childNames(clientTree(dispatcher, op));
+        ErisGameBridge bridge = bridge(helper);
+        try {
+            require(
+                    helper,
+                    clientTree(dispatcher, op).getChild("minecraft:fill") != null,
+                    "the client is not sent minecraft:fill");
+        } finally {
+            bridge.close();
+        }
+        require(helper, root.overlay().isEmpty(), "overlay left: " + root.overlay().keySet());
+        require(
+                helper,
+                List.copyOf(root.getChildren()).equals(before),
+                "the tree differs from before the bridge");
+        require(
+                helper,
+                childNames(clientTree(dispatcher, op)).equals(sentBefore)
+                        && !usable(dispatcher, op, "minecraft:list"),
+                "the client tree differs from before the bridge");
+        helper.succeed();
+    }
+
+    /**
+     * A mod adds to a vanilla command: {@code minecraft:<label>} is then the mod's and reaches what
+     * it added. {@code setidletimeout} is used by no other test; the extension cannot be undone.
+     */
+    @GameTest(template = "empty")
+    public static void aMinecraftNameReachesWhatAModAdded(GameTestHelper helper)
+            throws CommandSyntaxException {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        ErisGameBridge bridge = bridge(helper);
+        try {
+            dispatcher.register(
+                    Commands.literal("setidletimeout")
+                            .then(Commands.literal("erismodsub").executes(c -> 9)));
+            require(
+                    helper,
+                    dispatcher.execute(
+                                    "minecraft:setidletimeout erismodsub",
+                                    server(helper).createCommandSourceStack())
+                            == 9,
+                    "minecraft:setidletimeout did not reach the mod's subcommand");
+            require(
+                    helper,
+                    bridge.commands().ownerOf("minecraft:setidletimeout") == CommandOwner.MOD
+                            && bridge.commands().ownerOf("setidletimeout") == CommandOwner.MOD,
+                    "the owner of minecraft:setidletimeout is "
+                            + bridge.commands().ownerOf("minecraft:setidletimeout"));
+        } finally {
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A new dispatcher after {@code /reload} has no {@code minecraft:} name while the functions
+     * compile, and all of them when the reload is over, with no plugin command shadowing anything.
+     */
+    @GameTest(template = "empty")
+    public static void theMinecraftNamesComeBackAfterAReload(GameTestHelper helper) {
+        MinecraftServer server = server(helper);
+        ErisCommandDispatcher fresh = new ErisCommandDispatcher();
+        fresh.register(Commands.literal("list").executes(c -> 1));
+        ErisCommandDispatcher.sealVanilla(fresh);
+        ErisGameBridge bridge = bridge(helper);
+        try {
+            NeoForge.EVENT_BUS.post(
+                    new RegisterCommandsEvent(
+                            fresh,
+                            Commands.CommandSelection.DEDICATED,
+                            CommandBuildContext.simple(
+                                    server.registryAccess(),
+                                    server.getWorldData().enabledFeatures())));
+            require(helper, fresh.getRoot().overlay().isEmpty(), "published during the event");
+
+            bridge.applyCommandOverlays(fresh);
+
+            require(
+                    helper,
+                    fresh.getRoot().overlay().keySet().equals(Set.of("minecraft:list"))
+                            && hasMinecraftName(fresh.getRoot(), "list"),
+                    "after the reload: " + fresh.getRoot().overlay().keySet());
+        } finally {
+            bridge.close();
+        }
+        require(helper, fresh.getRoot().overlay().isEmpty(), "close left the new tree overlaid");
         helper.succeed();
     }
 
