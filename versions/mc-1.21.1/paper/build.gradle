@@ -133,8 +133,10 @@ def stubTypes = [
         UnsupportedChest               : ['org.bukkit.block.Chest', 'ErisChest', ';extends=dev.brms.eris.mc1211.paper.ErisBlockState;minus=org.bukkit.block.BlockState;ctor=dev.brms.eris.mc1211.paper.ErisBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean'],
         // ADR-039: the holders of automatic item transfers.
         UnsupportedHopper              : ['org.bukkit.block.Hopper', 'ErisHopper', ';extends=dev.brms.eris.mc1211.paper.ErisBlockState;minus=org.bukkit.block.BlockState;ctor=dev.brms.eris.mc1211.paper.ErisBlock,dev.brms.eris.mc1211.paper.ErisBlockData,boolean'],
-        UnsupportedHopperMinecart      : ['org.bukkit.entity.minecart.HopperMinecart', 'ErisHopperMinecart', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
-        UnsupportedStorageMinecart     : ['org.bukkit.entity.minecart.StorageMinecart', 'ErisStorageMinecart', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
+        // ADR-057 track 5: the minecart members, which the container carts inherit.
+        UnsupportedMinecart            : ['org.bukkit.entity.Minecart', 'ErisMinecart', ';extends=dev.brms.eris.mc1211.paper.ErisEntity;minus=org.bukkit.entity.Entity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
+        UnsupportedHopperMinecart      : ['org.bukkit.entity.minecart.HopperMinecart', 'ErisHopperMinecart', ';extends=dev.brms.eris.mc1211.paper.ErisMinecart;minus=org.bukkit.entity.Minecart;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
+        UnsupportedStorageMinecart     : ['org.bukkit.entity.minecart.StorageMinecart', 'ErisStorageMinecart', ';extends=dev.brms.eris.mc1211.paper.ErisMinecart;minus=org.bukkit.entity.Minecart;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.EntityBridge'],
         // M4: the entity sub-interfaces plugins branch on with instanceof (GriefPrevention's
         // livestock rule). One linear class each; the factory picks by the API's entity class.
         UnsupportedMob                 : ['org.bukkit.entity.Mob', 'ErisMob', ';extends=dev.brms.eris.mc1211.paper.ErisLivingEntity;minus=org.bukkit.entity.LivingEntity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],

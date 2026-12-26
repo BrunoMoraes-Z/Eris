@@ -221,6 +221,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.statedrive");
     }
 
+    /** The {@code cartdrive} fixture plugin: calls every Minecart member (ADR-057). */
+    public static Path cartDrivePlugin() {
+        return required("eris.test.fixture.cartdrive");
+    }
+
     /** The {@code bossbardrive} fixture plugin: shows and changes boss bars (ADR-053). */
     public static Path bossBarDrivePlugin() {
         return required("eris.test.fixture.bossbardrive");

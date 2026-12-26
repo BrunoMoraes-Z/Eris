@@ -20,5 +20,7 @@ public enum EntityShape {
     AGEABLE_MONSTER,
     ANIMALS,
     TAMEABLE,
-    PROJECTILE
+    PROJECTILE,
+    /** A minecart, a mod's known by its game class (ADR-057 section 7). Never living. */
+    MINECART
 }

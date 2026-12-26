@@ -206,6 +206,7 @@ The class of a **living instance** is exact and free. All of the mods above exte
 - A mod's drag wins over the flying modifier. Multiplying the two could pass 1 and accelerate the cart for ever.
 - The unset flying modifier reads 0.95, Paper's number, not NeoForge's `0.95f` widened to a double.
 - A non-finite value never reaches the cart: `Vec3d` refuses it and `setMaxSpeed` ignores it. Paper would accept it and give the cart a NaN position.
+- **Y bound.** Both vectors, and `EntityBridge#setVelocity`, hold the Y velocity within plus or minus the height of the level. The game clamps only x and z, so a Y factor above 1 compounds every tick, and the block collision scan covers the whole movement: the server froze. **Difference from Paper:** Paper clamps that scan instead, and leaves the velocity.
 - A mod cart that replaces one of these methods ignores the setting (MineColonies' cart replaces the track movement, Steve's Carts and Railcraft's locomotives the slowdown). That is the mod's decision.
 - The scan found no Mixin of either pack that names these four methods.
 
@@ -251,7 +252,7 @@ Also in track 2, after the platform part (section 7, steps 1 to 4): `EntityBridg
 **Track 5: `AbstractHorse` and `Minecart` on instances** (section 7 step 5 and section 8), vanilla included. After track 2; independent of tracks 3 and 4. Four small steps, each merged on its own; an interface is given only in the binding step, when all its members work:
 
 1. *Minecart, platform* (`neoforge-platform-engineer`, implemented): `EntityBridge#minecart()` and the Mixins. Accepted with GameTests: each Mixin is applied (`MixinAudit`); a cart nobody touched moves exactly as one without a holder; speed 0.2 and 0.8 on a vanilla rail, 5 is held at 1.2, wet rail, furnace cart unchanged; `slowWhenEmpty(false)`; both vectors; a cart with a changed `dragAir` keeps it; a test-mod cart that overrides the movement does not fail.
-2. *Minecart, binding and facade* (`paper-plugin-engineer`): `EntityShape.MINECART`, the chest and hopper carts included. Accepted with a Paper differential over the seven vanilla carts: no member of `Minecart` throws where Paper answers.
+2. *Minecart, binding and facade* (`paper-plugin-engineer`, implemented): `EntityShape.MINECART`, the chest and hopper carts included. Accepted with a Paper differential over the seven vanilla carts: no member of `Minecart` throws where Paper answers.
 3. *Horse, platform*: `EntityBridge#horse()`, `getMaxTemper`, the inventory view and the two menu call sites. Accepted with GameTests: a view taken before a chest is put on a donkey reads and writes the new container, with the total number of items unchanged; the same across a save and load; equal to the top of the open horse screen, armour and chest slots at Paper's numbers; `set` on a gone horse and a non-empty `set` on a dead one throw; the maximum domestication survives a save, has no effect without plugins, and a horse nobody touched saves no new key.
 4. *Horse, binding and facade*: `EntityShape.ABSTRACT_HORSE`. Accepted with a Paper differential over the vanilla horses for `AbstractHorse` and its inventory. **Not before step 3 is merged.**
 

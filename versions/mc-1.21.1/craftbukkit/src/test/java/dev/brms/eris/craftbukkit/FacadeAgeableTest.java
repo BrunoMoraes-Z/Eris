@@ -76,12 +76,38 @@ class FacadeAgeableTest {
         }
     }
 
+    @Test
+    void theFacadeWrapperOfEveryCartIsAMinecart() throws Exception {
+        var facade = new CraftFacadeImpl();
+        for (String key :
+                new String[] {
+                    "minecraft:minecart",
+                    "minecraft:chest_minecart",
+                    "minecraft:furnace_minecart",
+                    "minecraft:tnt_minecart",
+                    "minecraft:hopper_minecart",
+                    "minecraft:spawner_minecart",
+                    "minecraft:command_block_minecart",
+                    "somemod:wagon"
+                }) {
+            EntityBridge entity = answering(EntityBridge.class, "typeKey", key);
+            var wrapper = facade.newEntity(offThreadServer(), entity, EntityShape.MINECART);
+            assertThat(wrapper).as(key).isInstanceOf(org.bukkit.entity.Minecart.class);
+            assertThat(wrapper.getClass())
+                    .as(key)
+                    .isEqualTo(facade.wrapperClass(key, EntityShape.MINECART, false));
+        }
+    }
+
     /** A spawn by class is judged by these: they must be the classes the facade creates. */
     @Test
     void theAnnouncedWrapperClassesAreTheOnesCreated() throws Exception {
         var facade = new CraftFacadeImpl();
         for (EntityShape shape : EntityShape.values()) {
-            if (shape != EntityShape.PLAIN && shape != EntityShape.PROJECTILE) {
+            // The shapes of a living entity: a minecart is never one.
+            if (shape != EntityShape.PLAIN
+                    && shape != EntityShape.PROJECTILE
+                    && shape != EntityShape.MINECART) {
                 for (String key : new String[] {"minecraft:cow", "minecraft:armor_stand"}) {
                     assertThat(wrap(key, shape).getClass())
                             .as(key + " " + shape)
