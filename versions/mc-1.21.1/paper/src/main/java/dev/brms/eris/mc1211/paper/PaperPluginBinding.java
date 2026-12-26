@@ -56,6 +56,13 @@ public final class PaperPluginBinding implements PluginBinding {
         // ADR-057: before anything initialises EntityType or Biome.
         ModdedEnums.publish(
                 id -> bridge.items().keys(id), key -> bridge.items().entityType(key), logger);
+        // ADR-029 Amendment A: before anything initialises Material, and before any plugin loads.
+        ModdedMaterials.publish(
+                id -> bridge.items().keys(id),
+                key -> bridge.items().item(key),
+                pluginsDirectory.toAbsolutePath().getParent(),
+                logger);
+        ModdedMaterials.initialise();
         PaperBinding created = new PaperBinding(bridge, pluginLayer, pluginsDirectory, logger, nms);
         created.builtIns(List.copyOf(builtIns));
         created.libraryConfig(libraries);

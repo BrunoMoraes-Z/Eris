@@ -91,6 +91,7 @@ class ErisConfigTemplateTest {
                         "plugins.remap-spigot-paper-jar",
                         "plugins.reflection-remap",
                         "plugins.legacy-api-rewrite",
+                        "plugins.essentials-nbt-createkit",
                         "plugins.nms-plugins",
                         "plugins.paper-identity",
                         "plugins.nms-auto",
@@ -159,7 +160,7 @@ class ErisConfigTemplateTest {
                         "spigot.attribute.movement-speed",
                         "spigot.attribute.attack-damage",
                         "bukkit.spawn-radius");
-        assertThat(ErisConfigTemplate.KEYS).hasSize(73);
+        assertThat(ErisConfigTemplate.KEYS).hasSize(74);
     }
 
     @Test

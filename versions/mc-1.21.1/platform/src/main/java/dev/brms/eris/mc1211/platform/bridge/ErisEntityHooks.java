@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.EntityStateHooks;
 import dev.brms.eris.bridge.EntityTeleport;
+import dev.brms.eris.bridge.EntityWorldHooks;
 import dev.brms.eris.bridge.HangingBreak;
 import dev.brms.eris.bridge.HangingPlace;
 import dev.brms.eris.bridge.HookPoint;
@@ -21,6 +22,7 @@ import dev.brms.eris.bridge.TeleportReason;
 import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -39,12 +41,13 @@ import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 
 /**
  * Entity hooks. Spawn, death and teleport come from NeoForge events, no Mixin (roadmap M2); the
- * hanging and object damage hooks of ADR-039 are {@link ErisHangingHooks} and the entity state
- * hooks of ADR-050 are {@link ErisEntityStateHooks}. Each listener checks {@code hasSubscribers()}
- * first and builds no payload otherwise. They run on the server thread; an event that arrives on
- * another thread is dropped when it is cancellable or carries an outcome (spawn, teleport), as
- * ADR-009 decision 7 says (a death is a notification and is delivered later, see {@link
- * ErisDeathHooks}); drops are counted and warned about once per event class.
+ * hanging and object damage hooks of ADR-039 are {@link ErisHangingHooks}, the entity state hooks
+ * of ADR-050 are {@link ErisEntityStateHooks} and the entities that change blocks of ADR-045 are
+ * {@link ErisEntityWorldHooks}. Each listener checks {@code hasSubscribers()} first and builds no
+ * payload otherwise. They run on the server thread; an event that arrives on another thread is
+ * dropped when it is cancellable or carries an outcome (spawn, teleport), as ADR-009 decision 7
+ * says (a death is a notification and is delivered later, see {@link ErisDeathHooks}); drops are
+ * counted and warned about once per event class.
  *
  * <ul>
  *   <li>spawn: {@code EntityJoinLevelEvent} at {@code LOW} (after mods at NORMAL), not for players,
@@ -75,6 +78,7 @@ final class ErisEntityHooks implements EntityHooks {
     private final SimpleHookPoint<EntityTeleport> teleport;
     private final ActivatingHookPoint<EntityTeleport> teleportActive;
     private final ErisHangingHooks hanging;
+    private final ErisEntityWorldHooks entityWorld;
     private final ErisEntityStateHooks entityState;
     private final ErisItemHooks items;
     private final ErisDeathHooks deaths;
@@ -121,6 +125,7 @@ final class ErisEntityHooks implements EntityHooks {
                             PlatformHooks.TELEPORT.setActive(wanted);
                         });
         this.hanging = new ErisHangingHooks(bridge, logger);
+        this.entityWorld = new ErisEntityWorldHooks(bridge, logger);
         this.entityState = new ErisEntityStateHooks(bridge, logger);
         this.items = new ErisItemHooks(bridge, logger, spawn);
         this.deaths = new ErisDeathHooks(bridge, logger);
@@ -133,6 +138,7 @@ final class ErisEntityHooks implements EntityHooks {
 
     void close() {
         hanging.close();
+        entityWorld.close();
         entityState.close();
         items.close();
         deaths.close();
@@ -254,6 +260,11 @@ final class ErisEntityHooks implements EntityHooks {
     }
 
     @Override
+    public EntityWorldHooks entityWorld() {
+        return entityWorld;
+    }
+
+    @Override
     public EntityStateHooks entityState() {
         return entityState;
     }
@@ -326,6 +337,7 @@ final class ErisEntityHooks implements EntityHooks {
         spawn.fire(payload);
         if (!mod && payload.cancelled()) {
             event.setCanceled(true);
+            PluginSpawnRefusal.mark(entity);
             if (VetoSettings.entities) {
                 FinalVerdicts.record(event, FinalVerdicts.CANCEL);
             }

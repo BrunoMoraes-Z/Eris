@@ -137,6 +137,11 @@ public final class CraftFacadeImpl implements CraftFacade {
                     new org.bukkit.craftbukkit.entity.CraftCreeper(craft, entity);
             case "minecraft:zombified_piglin" ->
                     new org.bukkit.craftbukkit.entity.CraftPigZombie(craft, entity);
+            case "minecraft:enderman" ->
+                    new org.bukkit.craftbukkit.entity.CraftEnderman(craft, entity);
+            case "minecraft:snow_golem" ->
+                    new org.bukkit.craftbukkit.entity.CraftSnowman(craft, entity);
+            case "minecraft:wither" -> new org.bukkit.craftbukkit.entity.CraftWither(craft, entity);
             default -> null;
         };
     }
@@ -156,6 +161,15 @@ public final class CraftFacadeImpl implements CraftFacade {
             }
             if ("minecraft:zombified_piglin".equals(typeKey)) {
                 return org.bukkit.craftbukkit.entity.CraftPigZombie.class;
+            }
+            if ("minecraft:enderman".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftEnderman.class;
+            }
+            if ("minecraft:snow_golem".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftSnowman.class;
+            }
+            if ("minecraft:wither".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftWither.class;
             }
             return switch (shape) {
                 case TAMEABLE -> CraftTameable.class;

@@ -50,6 +50,7 @@ public final class FiredEvents {
                     ServiceRegisterEvent.class,
                     ServiceUnregisterEvent.class,
                     // M2: worlds, entities, teleports
+                    org.bukkit.event.world.WorldInitEvent.class,
                     WorldLoadEvent.class,
                     WorldUnloadEvent.class,
                     EntitySpawnEvent.class,
@@ -132,7 +133,12 @@ public final class FiredEvents {
                     // ADR-052: mob targets. Eris builds the subclass only, so the plain class is
                     // heard through it (both share one handler list).
                     org.bukkit.event.entity.EntityTargetEvent.class,
-                    org.bukkit.event.entity.EntityTargetLivingEntityEvent.class);
+                    org.bukkit.event.entity.EntityTargetLivingEntityEvent.class,
+                    // ADR-045: entities changing blocks
+                    org.bukkit.event.entity.EntityChangeBlockEvent.class,
+                    org.bukkit.event.entity.EntityBreakDoorEvent.class,
+                    org.bukkit.event.entity.EntityInteractEvent.class,
+                    org.bukkit.event.block.EntityBlockFormEvent.class);
 
     private FiredEvents() {}
 

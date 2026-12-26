@@ -299,6 +299,17 @@ public final class ErisConfigTemplate {
                         "changed shape (for example InventoryView became an interface), so they keep",
                         "working. Leave it true unless a plugin breaks because of it."));
         keys.add(
+                bool(
+                        plugins,
+                        "essentials-nbt-createkit",
+                        ErisConfigDefaults.ESSENTIALS_NBT_CREATEKIT,
+                        "essentials-nbt-createkit = false",
+                        "When EssentialsX is installed, /createkit stores every item as NBT data (a",
+                        "line starting with @ in kits.yml), so that names, enchantments and the data",
+                        "of mod items survive. Set it to false to let EssentialsX write its own",
+                        "readable format, which loses data. /give and /worth are not affected, and",
+                        "kits that already exist are not changed."));
+        keys.add(
                 new KeyDoc(
                         plugins,
                         "nms-plugins",

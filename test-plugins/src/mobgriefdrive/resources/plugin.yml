@@ -1,0 +1,9 @@
+name: MobGriefDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.mobgriefdrive.MobGriefDrivePlugin
+api-version: '1.21'
+softdepend: [WorldEdit, WorldGuard, GriefPrevention]
+description: Eris fixture (ADR-045) that lets mobs and a player change blocks and reports what changed.
+commands:
+  griefdone:
+    description: The walking test client reports that its step ended.

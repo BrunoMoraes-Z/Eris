@@ -129,6 +129,9 @@ public record FixtureScript(
     public static final Pattern WALK_CUE =
             Pattern.compile("^wg: walk (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?) (.+?)\\s*$");
 
+    /** {@code wg: fall <y>}: falls straight down and lands at that height. */
+    public static final Pattern FALL_CUE = Pattern.compile("^wg: fall (-?\\d+(?:\\.\\d+)?)\\s*$");
+
     /** {@code wg: respawn}: a dead client presses the respawn button. */
     public static final Pattern RESPAWN_CUE = Pattern.compile("^wg: respawn\\s*$");
 
@@ -256,6 +259,12 @@ public record FixtureScript(
     /** Stops the server through the console; the observation is the exit code. */
     public record Stop() implements Step {}
 
+    /**
+     * Records every console line so far whose message matches, in order, one observation each. For
+     * a scenario with many reports, after the step that saw it finish.
+     */
+    public record CollectConsole(Pattern pattern) implements Step {}
+
     public static Builder named(String name) {
         return new Builder(name);
     }
@@ -294,6 +303,11 @@ public record FixtureScript(
 
         public Builder awaitConsole(String label, String regex) {
             steps.add(new AwaitConsole(label, Pattern.compile(regex)));
+            return this;
+        }
+
+        public Builder collectConsole(String regex) {
+            steps.add(new CollectConsole(Pattern.compile(regex)));
             return this;
         }
 

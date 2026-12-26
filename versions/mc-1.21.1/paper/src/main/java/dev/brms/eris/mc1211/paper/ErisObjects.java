@@ -117,9 +117,33 @@ final class ErisObjects {
                 player.uuid(),
                 id -> {
                     server.playerCache().name(id, player.name());
+                    seedPlayed(id);
                     bridges.put(id, player);
                     return newPlayer(player);
                 });
+    }
+
+    /**
+     * Records when the player first and last played and whether before this session, so that an
+     * async task gets the right answer without any earlier main-thread read (ADR-009 Amendment D).
+     * Server thread.
+     */
+    void seedPlayed(UUID uuid) {
+        PlayerCache.Known known = server.playerCache().of(uuid);
+        dev.brms.eris.bridge.OfflinePlayerBridge data = bridge.offlinePlayers().byUuid(uuid);
+        known.played = data.hasPlayedBefore();
+        known.first = data.firstPlayed();
+        known.last = data.lastPlayed();
+    }
+
+    /**
+     * Keeps a connected player's profile for reads that no tick can answer; a player who is not
+     * connected keeps the last one. Server thread.
+     */
+    Optional<ProfileData> rememberProfile(UUID uuid) {
+        Optional<ProfileData> live = bridge.profiles().ofPlayer(uuid);
+        live.ifPresent(profile -> server.playerCache().of(uuid).profile = profile);
+        return live;
     }
 
     private final PendingSpawns pendingSpawns = new PendingSpawns();
@@ -270,7 +294,10 @@ final class ErisObjects {
                         : facade.newItemEntity(server, entity));
     }
 
-    /** The Eris wrapper of a type the API's events demand (ADR-050), or null for any other. */
+    /**
+     * The Eris wrapper of a type the API's events or protection plugins demand (ADR-045, ADR-050),
+     * or null for any other.
+     */
     static org.bukkit.entity.LivingEntity typed(
             ErisServer server, LivingEntityBridge entity, String typeKey) {
         // An if chain, not a switch, as everywhere in this class.
@@ -282,6 +309,15 @@ final class ErisObjects {
         }
         if ("minecraft:zombified_piglin".equals(typeKey)) {
             return new ErisPigZombie(server, entity);
+        }
+        if ("minecraft:enderman".equals(typeKey)) {
+            return new ErisEnderman(server, entity);
+        }
+        if ("minecraft:snow_golem".equals(typeKey)) {
+            return new ErisSnowman(server, entity);
+        }
+        if ("minecraft:wither".equals(typeKey)) {
+            return new ErisWither(server, entity);
         }
         return null;
     }
@@ -417,6 +453,15 @@ final class ErisObjects {
         }
         if ("minecraft:zombified_piglin".equals(typeKey)) {
             return ErisPigZombie.class;
+        }
+        if ("minecraft:enderman".equals(typeKey)) {
+            return ErisEnderman.class;
+        }
+        if ("minecraft:snow_golem".equals(typeKey)) {
+            return ErisSnowman.class;
+        }
+        if ("minecraft:wither".equals(typeKey)) {
+            return ErisWither.class;
         }
         if (living) {
             if (shape == EntityShape.TAMEABLE) {
@@ -658,8 +703,10 @@ final class ErisObjects {
             dev.brms.eris.bridge.BlockLoot loot,
             boolean lootChanged,
             StateData held) {
-        String name = data.getMaterial().name();
-        if (name.endsWith("_SIGN") || name.endsWith("_HANGING_SIGN")) {
+        org.bukkit.Material type = data.getMaterial();
+        String name = type.name();
+        if (!ModdedMaterials.isAdded(type)
+                && (name.endsWith("_SIGN") || name.endsWith("_HANGING_SIGN"))) {
             ErisSign sign =
                     new ErisSign(block, data, placed, pluginData(block, data, placed, held));
             return facade == null ? sign : facade.newSignState(block, data, placed, sign);

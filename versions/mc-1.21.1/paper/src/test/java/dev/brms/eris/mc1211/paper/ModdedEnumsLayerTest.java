@@ -85,6 +85,34 @@ class ModdedEnumsLayerTest {
         return values.stream().map(value -> ((Enum<?>) value).name()).toList();
     }
 
+    /** ADR-029 Amendment A: Material and MaterialSetTag of the binding jar, and the name table. */
+    private static void materialIsTheBindings(PluginLayerLoader layer, Path server)
+            throws Exception {
+        Class<?> material = layer.loadClass("org.bukkit.Material");
+        for (String name :
+                List.of("org.bukkit.Material", "com.destroystokyo.paper.MaterialSetTag")) {
+            assertThat(
+                            layer.loadClass(name)
+                                    .getProtectionDomain()
+                                    .getCodeSource()
+                                    .getLocation()
+                                    .toString())
+                    .contains("eris-paper-binding");
+        }
+        try (URLClassLoader originals = EnumFixtures.originals()) {
+            List<String> vanilla =
+                    java.util.Arrays.stream(
+                                    originals.loadClass(material.getName()).getEnumConstants())
+                            .map(constant -> ((Enum<?>) constant).name())
+                            .toList();
+            assertThat(java.util.Arrays.stream(material.getEnumConstants()))
+                    .extracting(constant -> ((Enum<?>) constant).name())
+                    .startsWith(vanilla.toArray(String[]::new))
+                    .contains("MOD_WIDGET");
+        }
+        assertThat(server.resolve(".eris/material-names.tsv")).content().contains("MOD_WIDGET");
+    }
+
     @Test
     void startingTheLayerGivesTheModsConstants(@TempDir Path tmp) throws Exception {
         FakeBridge bridge = new FakeBridge();
@@ -104,8 +132,20 @@ class ModdedEnumsLayerTest {
             thread.setContextClassLoader(layer);
             PluginBinding binding =
                     ServiceLoader.load(PluginBinding.class, layer).findFirst().orElseThrow();
+            // What runs before start must not initialise Material.
+            binding.compat(
+                    plugins,
+                    new dev.brms.eris.plugin.compat.CompatSettings(
+                            false,
+                            dev.brms.eris.plugin.loader.NmsGrants.none(),
+                            dev.brms.eris.plugin.loader.NmsGrants.none(),
+                            false,
+                            dev.brms.eris.plugin.loader.NmsGrants.none(),
+                            dev.brms.eris.plugin.loader.NmsGrants.none()),
+                    log);
             binding.start(bridge, layer, plugins, log);
             try {
+                materialIsTheBindings(layer, tmp);
                 Class<?> entityType = layer.loadClass("org.bukkit.entity.EntityType");
                 Class<?> biome = layer.loadClass("org.bukkit.block.Biome");
                 for (Class<?> type : List.of(entityType, biome)) {

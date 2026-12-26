@@ -145,8 +145,12 @@ final class FakeItems implements ItemBridge {
     final java.util.Map<String, java.util.function.Supplier<List<String>>> registries =
             new java.util.HashMap<>();
 
+    /** Runs at each registry key list and enchantment lookup, with the id or key asked. */
+    java.util.function.Consumer<String> onLookup = asked -> {};
+
     @Override
     public List<String> keys(String registryId) {
+        onLookup.accept(registryId);
         if (registries.containsKey(registryId)) {
             return registries.get(registryId).get();
         }
@@ -256,6 +260,26 @@ final class FakeItems implements ItemBridge {
                     "minecraft:generic_kill",
                     "minecraft:wind_charge");
         }
+        if ("minecraft:villager_profession".equals(registryId)) {
+            return java.util.stream.Stream.of(
+                            "none",
+                            "armorer",
+                            "butcher",
+                            "cartographer",
+                            "cleric",
+                            "farmer",
+                            "fisherman",
+                            "fletcher",
+                            "leatherworker",
+                            "librarian",
+                            "mason",
+                            "nitwit",
+                            "shepherd",
+                            "toolsmith",
+                            "weaponsmith")
+                    .map(name -> "minecraft:" + name)
+                    .toList();
+        }
         if ("minecraft:mob_effect".equals(registryId)) {
             return List.of(
                     "minecraft:speed",
@@ -334,8 +358,14 @@ final class FakeItems implements ItemBridge {
         return List.of();
     }
 
+    /** Data tags a test sets, by tag key; they come before the fixed ones. */
+    final java.util.Map<String, List<String>> tags = new java.util.HashMap<>();
+
     @Override
     public Optional<List<String>> tagValues(String registryId, String tagKey) {
+        if (tags.containsKey(tagKey)) {
+            return Optional.of(tags.get(tagKey));
+        }
         if ("minecraft:music_discs".equals(tagKey)) {
             return Optional.of(List.of("minecraft:music_disc_13"));
         }
@@ -349,12 +379,18 @@ final class FakeItems implements ItemBridge {
     }
 
     @Override
+    public List<String> tagKeys(String registryId) {
+        return List.of("minecraft:logs", "minecraft:planks", "minecraft:music_discs");
+    }
+
+    @Override
     public Optional<ItemTypeInfo> item(String key) {
         return Optional.ofNullable(items.get(key));
     }
 
     @Override
     public Optional<EnchantmentInfo> enchantment(String key) {
+        onLookup.accept(key);
         if (!key.startsWith("minecraft:") || !enchantments.contains(key.substring(10))) {
             return Optional.empty();
         }

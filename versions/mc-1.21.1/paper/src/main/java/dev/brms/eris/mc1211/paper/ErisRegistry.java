@@ -55,6 +55,26 @@ final class ErisRegistry extends UnsupportedRegistry {
         return known;
     }
 
+    /**
+     * Not {@code computeIfAbsent}: the factory may initialise an API class ({@code Enchantment},
+     * {@code PotionEffectType}, an interface with constants and default methods) whose static
+     * initialiser looks its constants up in this same registry, which a {@code ConcurrentHashMap}
+     * refuses as a recursive update, leaving the class unusable until restart. The first instance
+     * stored wins, so the constant and every later lookup are the same object.
+     */
+    private Keyed entry(String id) {
+        Keyed known = entries.get(id);
+        if (known != null) {
+            return known;
+        }
+        Keyed built = factory.apply(id);
+        if (built == null) {
+            return null;
+        }
+        Keyed first = entries.putIfAbsent(id, built);
+        return first == null ? built : first;
+    }
+
     @Override
     public Keyed get(NamespacedKey key) {
         String id = key.asString();
@@ -62,22 +82,6 @@ final class ErisRegistry extends UnsupportedRegistry {
             return null;
         }
         return entry(id);
-    }
-
-    /**
-     * Not {@code computeIfAbsent}: making the first value of a type initialises the API class,
-     * whose constants ask this registry again (a saved potion effect can be the first to do so).
-     */
-    private Keyed entry(String id) {
-        Keyed value = entries.get(id);
-        if (value == null) {
-            Keyed made = factory.apply(id);
-            value = made == null ? null : entries.putIfAbsent(id, made);
-            if (value == null) {
-                value = made;
-            }
-        }
-        return value;
     }
 
     @Override

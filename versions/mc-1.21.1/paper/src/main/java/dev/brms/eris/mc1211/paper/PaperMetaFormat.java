@@ -40,10 +40,11 @@ final class PaperMetaFormat {
 
     private static final String CUSTOM_DATA = "minecraft:custom_data";
 
-    private static final Set<String> ITEM_HOLDERS = Set.of(
-            "minecraft:container",
-            "minecraft:bundle_contents",
-            "minecraft:charged_projectiles");
+    private static final Set<String> ITEM_HOLDERS =
+            Set.of(
+                    "minecraft:container",
+                    "minecraft:bundle_contents",
+                    "minecraft:charged_projectiles");
 
     /** The kept entry of components the game refused, by component id. */
     private static final String REFUSED = "eris-refused";

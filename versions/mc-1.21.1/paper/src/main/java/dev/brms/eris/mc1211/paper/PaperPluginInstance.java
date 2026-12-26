@@ -59,6 +59,7 @@ final class PaperPluginInstance implements PluginInstance {
         // JavaPluginLoader fires the event after onEnable returned; a listener failure must not
         // undo an enabled plugin.
         if (plugin.isEnabled()) {
+            EssentialsKitNbt.afterEnable(server, plugin);
             fire(new PluginEnableEvent(plugin));
         }
     }

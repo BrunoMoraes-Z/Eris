@@ -72,6 +72,20 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         return (ErisServer) org.bukkit.Bukkit.getServer();
     }
 
+    /**
+     * Paper's {@code CraftMagicNumbers#getStatisticCriteriaKey}: the game's custom statistic for an
+     * untyped one. A typed one gives a custom name too, which is no statistic of the game; Paper
+     * answers the same.
+     */
+    @Override
+    public String getStatisticCriteriaKey(org.bukkit.Statistic statistic) {
+        String key =
+                statistic.getType() == org.bukkit.Statistic.Type.UNTYPED
+                        ? StatisticKeys.custom(statistic)
+                        : statistic.getKey().getKey();
+        return "minecraft.custom:minecraft." + key;
+    }
+
     /** The data version of Minecraft 1.21.1. */
     @Override
     public int getDataVersion() {
@@ -96,7 +110,8 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         }
         org.bukkit.Material modern =
                 org.bukkit.Material.getMaterial(legacy.name().substring("LEGACY_".length()));
-        return modern == null ? org.bukkit.Material.AIR : modern;
+        // A mod's constant named like the rest of a legacy name is not its modern form.
+        return modern == null || ModdedMaterials.isAdded(modern) ? org.bukkit.Material.AIR : modern;
     }
 
     @Override
@@ -131,12 +146,18 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         return registry.get(key);
     }
 
+    /**
+     * What {@code ItemStack.deserialize} asks. A null answer makes it drop the item, so a name Eris
+     * gave to a mod that is now gone answers the placeholder (ADR-029 Amendment A, rule A4).
+     */
     @Override
     public org.bukkit.Material getMaterial(String material, int version) {
         com.google.common.base.Preconditions.checkArgument(material != null, "material == null");
         com.google.common.base.Preconditions.checkArgument(
                 version <= getDataVersion(), "Newer version! Server downgrades are not supported!");
-        return org.bukkit.Material.getMaterial(OldItemNames.today(material, version));
+        org.bukkit.Material known =
+                org.bukkit.Material.getMaterial(OldItemNames.today(material, version));
+        return known != null ? known : ModdedMaterials.savedMaterial(material);
     }
 
     @Override

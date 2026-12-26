@@ -226,6 +226,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.bossbardrive");
     }
 
+    /** The {@code scoreboarddrive} fixture plugin: drives the scoreboard API (ADR-058). */
+    public static Path scoreboardDrivePlugin() {
+        return required("eris.test.fixture.scoreboarddrive");
+    }
+
     /** The {@code wedrive} fixture plugin: drives WorldEdit commands as the bot. */
     public static Path wedrivePlugin() {
         return required("eris.test.fixture.wedrive");
@@ -254,6 +259,11 @@ public final class TestEnvironment {
     /** The {@code hangingdrive} fixture plugin: stages hangings, stands and crystals (ADR-039). */
     public static Path hangingDrivePlugin() {
         return required("eris.test.fixture.hangingdrive");
+    }
+
+    /** The {@code mobgriefdrive} fixture plugin: mobs and a player changing blocks (ADR-045). */
+    public static Path mobGriefDrivePlugin() {
+        return required("eris.test.fixture.mobgriefdrive");
     }
 
     /** The {@code playerdrive} fixture plugin: stages the player state events (ADR-043). */

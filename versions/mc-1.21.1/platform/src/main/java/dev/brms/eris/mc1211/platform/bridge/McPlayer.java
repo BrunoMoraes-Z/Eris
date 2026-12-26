@@ -756,7 +756,9 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     public void setTabListComponents(String headerJson, String footerJson) {
         bridge.requireMainThread("player tab list");
         ServerPlayer player = current();
-        if (player != null) {
+        // Null during PlayerLoginEvent. NeoForge's method would store the texts, fail to send them
+        // and then send nothing for the same texts later, so it is not called at all.
+        if (player != null && player.connection != null) {
             player.setTabListHeaderFooter(tabText(headerJson), tabText(footerJson));
         }
     }

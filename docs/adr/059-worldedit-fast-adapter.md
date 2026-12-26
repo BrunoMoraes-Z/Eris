@@ -1,6 +1,6 @@
 # ADR-059: WorldEdit 7.3.9 with its v1_21 Paperweight adapter
 
-- Status: **Proposed** (design by `eris-architect`); track G (decision 8) is implemented
+- Status: **Proposed** (design by `eris-architect`); tracks A, B, C and G (decision 8) implemented; track D measured, **verdict not yet on** (see "Track D as measured")
 - Date: 2026-12-25
 - Relates to: ADR-012 (facade, M5 row table), ADR-013 (class visibility), ADR-017 (remapper, joint acceptance with N2), ADR-020 (items), ADR-029 (Material extension, proposed), ADR-035 Amendment E (`SpigotConfig` marker), ADR-036 (compatibility database), ADR-055 (biome writes)
 - Amends when accepted: ADR-012 M5 item 5 (new rows) and its wrapper lifetime, ADR-013 (one more overlay name), ADR-036 item 9 (the WorldEdit verdict)
@@ -64,8 +64,8 @@ Not needed. **[bytecode]** `PaperLib.isPaper()` only selects the asynchronous ta
    - `addFreshEntityWithPassengers`: the vanilla call, with the spawn reason passed to `CreatureSpawnEvent` as `World#spawnEntity` does.
    - `getBukkitEntity`: the one wrapper of the entity (ADR-012 identity rule); null when a mod or plugin refused the spawn, which WorldEdit accepts.
 2. **`WorldInitEvent`** fires for each world just before `WorldLoadEvent`, from the same hook, only with a listener. Known difference **[bytecode]**: Paper fires the init event of every start-up world first and the load events afterwards, while Eris fires init and load world by world.
-3. **`Server#getTags`** for blocks and items, over a new `bridge-api` read `ItemBridge#tagKeys(String registryId)` returning the tag ids. Approved here; it is `@MainThread` like `tagValues`.
-4. **`org.spigotmc.WatchdogThread` in the facade**, with Paper's `instance`, `lastTick` and `tick()`. `tick()` moves the server's `nextTickTimeNanos` to now, which is what the vanilla watchdog compares. Served by exact name to full grants only. Before building it, check which other granted plugins probe that name.
+3. **`Server#getTags`** for blocks and items, over a new `bridge-api` read `ItemBridge#tagKeys(String registryId)` returning the tag ids. Approved here; it is `@AnyThread` like `tagValues`, because Paper's `CraftServer#getTags` has no thread check **[bytecode]** and ADR-009 decision 2 says such reads never throw.
+4. **`org.spigotmc.WatchdogThread` in the facade**, with Paper's `instance`, `lastTick` and `tick()`. `tick()` moves the server's `nextTickTimeNanos` to now, which is what the vanilla watchdog compares. Served by exact name to full grants only. The architecture rule on class locations (profile `CB_BINDING`) exempts this one class by exact name, because plugins look it up under that name; every other rule of the profile still applies to it, and another class of `org.spigotmc` needs its own ADR. Before building it, check which other granted plugins probe that name.
 5. **The database entry becomes `nms = "on"`, `identity = "off"`, `spigot-config` absent, in the last step only**, in the change whose differential passes (ADR-036 item 3a). Consequences: the mapping download on first start and the server-wide facade, as for ProtocolLib. If the mapping file is unavailable the jar loads unremapped and WorldEdit falls back to its generic path, as today.
 6. **`//regen` is a separate, last track.** It builds a second `ServerLevel` with the key of a live dimension; mods that keep state per dimension or hook that constructor may mix the two. Mod stability comes first, so it stays unsupported (today: an error, no block changed) until a run on the pack shows it is safe. The constructor would need a new row kind that drops the three trailing Bukkit arguments.
 7. **Modded blocks wait for ADR-029**, which moves ahead of the rest of N2. Until then the README says that WorldEdit edits vanilla blocks only and stops at modded ones.
@@ -119,3 +119,50 @@ After D the owner has WorldEdit as on Paper for vanilla blocks, without `//regen
 ## Still to verify
 
 The adapter with a real player (wand, brushes, `//paste` with block updates), the prototype against Paper side by side, edits without history over modded blocks, which granted plugins probe `WatchdogThread`, and the state count and start cost with ADR-029.
+
+## Track D as measured
+
+Run on 2026-12-25 on commit `64138a61` plus the track D changes, WorldEdit 7.3.9 granted through `nms-plugins`.
+
+**Ordering: the database verdict waits.** With the mod `Material` constants of ADR-029 track 2 (`ea480629`, in review), the adapter would build the block state table of every mod at start (about 635 MB on the test pack), which the owner rejected, so track 5 (states on demand and the 50,000 state pattern limit) has to be in first. That is necessary and not sufficient. The mod block results below hold only because WorldEdit has no block state for a mod block: reading it throws before anything is written. Once mod blocks have constants and states, WorldEdit may overwrite, move and undo mod containers, and whether their contents survive has not been tested. Before the verdict merges, the mod block commands below have to be run again on a base with tracks 2 and 5, with containers of Mekanism and Sophisticated Storage as well, and the wording of the README, PROGRESS and the database entry checked against the result. The change that sets `nms = "on"` is a separate commit, marked in its message.
+
+**Against Paper** (`WorldEditDifferentialTest`, build 133): adapter enable, the edit commands, block properties and schematics, a sign, a filled chest, an armor stand, biomes, `##logs`, `/feature`, a pasted filled chest minecart with a forced collection before each undo and redo, `WorldInitEvent` order and the `minecraft` tags of blocks and items report the same. `//move -e` of 2,000 and 6,000 blocks into unloaded chunks loses nothing on either server.
+
+**Duplication that Paper has too.** Removing a container minecart drops its contents (`AbstractMinecartContainer#remove`, on Paper as in vanilla), and WorldEdit removes entities that way. `//move -e`, `//cut -e` and the `//undo` of a pasted chest minecart leave the items on the ground while a filled cart still exists. The acceptance text of track G, "none left, no items dropped", is therefore wrong: the carts are removed, and the items drop as on Paper.
+
+**Where Eris differs from Paper**, both a duplication only Paper has: after the `//undo` of a move into chunks nothing else had loaded, Paper leaves the moved armor stand and cow at the target and also restores them; after a long move Paper has rail items on the ground that Eris does not.
+
+**Modded blocks** (Eris with Farmer's Delight, Mekanism, Sophisticated Core and Sophisticated Storage installed; console-driven, not an automated test). **The only mod container edited was the Farmer's Delight oak cabinet**; no Mekanism or Sophisticated Storage block was placed.
+
+- The cabinet never lost its contents to an edit and nothing crashed. `//undo` restored the region after every failed edit.
+- **An edit that meets a modded block can stop with an internal error and leave the region half edited.** Seen with `//set`, `//set air`, `//walls`, `//replace <pattern>`, `//cut`, `//move`, `//stack` and `//paste`; `//replace stone dirt` completed around it. `//cut` has then cleared part of the region, and `//move` has moved part of it. Chests in a multi-chunk `//move` were each either at the source or at the target.
+- Putting it right depends on `//undo` while the player's history exists. History is held in memory, so a restart is expected to make the partial edit permanent (not tested). A plugin that edits through the API and does not undo on error keeps the partial edit.
+- `//undo` and `//redo` write without reading (`EditSession` uses its `bypassHistory` extent). A modded container placed where they write is overwritten and its contents are gone, as a vanilla chest is. The command then reports an internal error although it wrote the blocks. After `//undo` there is nothing left to undo. After `//redo` the history position has not moved: an immediate `//undo` does not revert that redo, and it takes `//redo` again and then `//undo`. With older edits in the history, that immediate `//undo` would presumably revert an earlier edit (not tested). Both were tried on a region of 4 blocks only. No command turns history off.
+- Without the grant WorldEdit refuses every edit ("Editing on unsupported versions is disabled"), so turning the verdict on is what first exposes an owner to partial edits.
+- Modded blocks named in a command are still "not recognized". A Twilight Forest deer was moved, cut, copied and undone correctly. A modded container entity was not tested.
+
+The commands, for the rerun, as typed in the console after `//world world` and `//toggleplace`, on a row of blocks `0..5,100,0` with filled vanilla chests at 0 and 4, stone at 1, 3 and 5 and the filled mod container at 2: `//pos1 0,100,0`, `//pos2 5,100,0`, then each of `//set glass`, `//set air`, `//replace stone dirt`, `//replace glass`, `//walls glass`, `//cut`, `//move 10 east`, `//move 2 east`, each followed by `//undo`. With the row vanilla and the container at the target: `//move 10 east`, `//stack 1 east`, and `//copy`, `//pos1 10,100,0`, `//paste`. With the container placed after the edit: `//set glass`, place, `//undo`; and `//set glass`, `//undo`, place, `//redo`, `//undo`, `//redo`, `//undo`. Across chunks: chests at `10..25,100,0..3`, the container at 60, `//move 40 east`, `//stack 3 east`, and `//copy`, `//pos1 50,100,0`, `//paste`, counting the filled chests before, after and after `//undo`.
+
+**Recommendation.** Keep the verdict `off` until that rerun shows that mod container contents survive, not merely until track 5 is in.
+
+**Watchdog** (`WorldEditWatchdogTest`, dedicated server, `max-tick-time` 15000; this is the acceptance run of track C). A `//set` of 6.5 million blocks held one tick for 46 s and its `//undo` for 33 s; the server survived both and a main-thread hang afterwards still stopped it. **The acceptance does not hold for a very short limit:** WorldEdit tells the watchdog only while it places blocks, and the side effects it applies when the edit is flushed (lighting, neighbours) run without a tick. With `max-tick-time` 3000 the server was stopped in that phase. This is WorldEdit's code, not Eris's; Paper's own watchdog defaults to 60 s. A large enough edit can stop an Eris server whose `max-tick-time` is shorter than that phase; its length at the default 60000 was not measured.
+
+**Gaps found on the way, outside WorldEdit:** `StorageMinecart#getInventory()` outside an item transfer and `World#addPluginChunkTicket` are not implemented.
+
+**Not verified:** a real client on the test pack clicking with a component-heavy modded item in hand (part of this track's acceptance, so track D is not accepted), the wand and brushes, and the joint acceptance of ADR-017.
+
+## Implementation notes (tracks B and C)
+
+**Track B.** `WorldInitEvent` is fired by the binding from the world-load hook, before `WorldLoadEvent`; the hook is subscribed when a plugin listens to either. NeoForge posts `LevelEvent.Load` for the overworld before `setInitialSpawn`, so the event precedes the spawn search and `prepareLevels`, as on Paper. `ItemBridge#tagKeys` is `@AnyThread` (decision 3 first said `@MainThread` by mistake). The platform read is safe on any thread: `MappedRegistry.tags` is a volatile map that a running server replaces and never changes in place. NeoForge clears it in place only when a failed mod registration rolls the registries back, before a server exists. `Server#getTags` reads the ids and then each tag's members, so a call during a data pack reload may mix old and new tags.
+
+**Track C.** The facade's `org.spigotmc.WatchdogThread` holds `instance`, `lastTick` and `tick()`. `lastTick` starts non-zero: WorldEdit's `SpigotWatchdog` calls `tick()` only while `lastTick != 0`, which on Paper the server loop guarantees, and Eris does not tick from the loop. `tick()` calls `CraftServer#erisTickWatchdog`, which needs the access transformer line for `MinecraftServer.nextTickTimeNanos` (platform; the facade compiles with the same file). Of the cached service plugins only WorldEdit and FastAsyncWorldEdit (which stays `off`) name the class.
+
+**Known differences from Paper.**
+
+- Paper fires the init event of every start-up world first and the load events afterwards; Eris goes world by world.
+- `Server#getTags` answers blocks and items; `fluids`, `entity_types` and `game_events` throw `UnsupportedOperationException`. A tag is a snapshot of its vanilla members: modded members have no `Material` (ADR-029), so a tag of modded entries only is empty.
+- `WatchdogThread` is not a `Thread` and has no `doStart`/`doStop`; `lastTick` moves only when a plugin calls `tick()`.
+- `tick()` off the server thread updates `lastTick` only.
+- Paper's `tick()` only feeds its watchdog. Vanilla's watchdog reads the tick loop's own next tick time, so `tick()` also stops the server from reporting "Can't keep up!" and from catching up the ticks lost before the call.
+
+The acceptance run of track C is under "Track D as measured": the GameTest server runs no watchdog.

@@ -59,6 +59,7 @@ Created on first start with every key present, at its default, each preceded by 
 | `[plugins] remap-spigot-paper-jar` | string | `""` | bootstrap | Local Paper jar to read mappings from; relative to the server directory. |
 | `[plugins] reflection-remap` | bool | `true` | binding | Reflection redirects (ADR-017). |
 | `[plugins] legacy-api-rewrite` | bool | `true` | binding | Legacy API class rewrite (ADR-024). |
+| `[plugins] essentials-nbt-createkit` | bool | `true` | binding | EssentialsX `/createkit` stores items as NBT (ADR-061). |
 | `[plugins] nms-plugins` | array of string | `[]` | plugin-runtime | NMS grant list (ADR-013); replaces `nms-plugins.txt`. |
 | `[plugins] paper-identity` | array of string | `[]` | platform -> plugin-runtime | Plugins told that the server is Paper (ADR-035 item 2); matched like `nms-plugins`. |
 | `[plugins] nms-auto` | bool | `true` | binding | Decide the NMS grant from the curated database, then a bytecode scan (ADR-036); `false` means only `nms-plugins`. |

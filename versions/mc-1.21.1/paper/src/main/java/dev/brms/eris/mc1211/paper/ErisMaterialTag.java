@@ -10,8 +10,8 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.Tag;
 
 /**
- * A tag of items or blocks as a set of {@link Material} (ADR-020). Members that are not vanilla
- * (modded items) have no material and are left out; a modded item is reached through its key.
+ * A tag of items or blocks as a set of {@link Material} (ADR-020). Membership is the game's data
+ * tag, by key, for vanilla and modded members alike. A member without a constant is left out.
  */
 final class ErisMaterialTag implements Tag<Material> {
 

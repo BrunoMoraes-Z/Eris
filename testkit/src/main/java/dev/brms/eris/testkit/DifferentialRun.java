@@ -418,6 +418,12 @@ public final class DifferentialRun {
                                 "console " + await.label(),
                                 "console: "));
             }
+            case FixtureScript.CollectConsole collect ->
+                    server.lines().stream()
+                            .map(line -> ConsoleLine.message(line).orElse(""))
+                            .filter(message -> collect.pattern().matcher(message).find())
+                            .map(message -> Observation.observed("console: " + message))
+                            .toList();
             case Console console -> {
                 int mark = server.mark();
                 server.send(console.command());
@@ -582,6 +588,10 @@ public final class DifferentialRun {
                 throw new java.io.UncheckedIOException(e);
             }
             return null;
+        }
+        Matcher fall = FixtureScript.FALL_CUE.matcher(text);
+        if (fall.find()) {
+            return MinimalClient.Walk.fall(Double.parseDouble(fall.group(1)));
         }
         if (FixtureScript.RESPAWN_CUE.matcher(text).find()) {
             return MinimalClient.Walk.pressRespawn();

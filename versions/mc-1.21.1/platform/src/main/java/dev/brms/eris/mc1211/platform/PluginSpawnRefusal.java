@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform;
+
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.neoforge.common.util.FakePlayer;
+
+/**
+ * A spawn a plugin refused, as the item that asked for it must see it. Paper's {@code
+ * addFreshEntity} answers {@code false} and its {@code EntityType#spawn} {@code null} for such a
+ * spawn, and the items listed by the {@code *RefusalMixin}s keep their stack then. NeoForge's game
+ * code ignores a cancelled join and uses the item up, which the game without plugins keeps doing:
+ * only a plugin's cancel marks the entity, never a mod's.
+ */
+public final class PluginSpawnRefusal {
+
+    private PluginSpawnRefusal() {}
+
+    /** Records that a plugin cancelled the join of {@code entity}. */
+    public static void mark(Entity entity) {
+        ((PluginRefusable) entity).eris$pluginRefused(true);
+    }
+
+    /** Whether a plugin cancelled the join of {@code entity} and it did not join anyway. */
+    public static boolean refused(Entity entity) {
+        return entity != null
+                && ((PluginRefusable) entity).eris$pluginRefused()
+                && !entity.isAddedToLevel();
+    }
+
+    /** Sends a real player its inventory again: the client predicted the used item. */
+    public static void resync(Player player) {
+        if (player instanceof ServerPlayer real
+                && !(player instanceof FakePlayer)
+                && real.connection != null) {
+            real.containerMenu.sendAllDataToRemote();
+        }
+    }
+}

@@ -1,0 +1,9 @@
+name: ScoreboardDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.scoreboarddrive.ScoreboardDrivePlugin
+api-version: '1.21'
+load: STARTUP
+description: Eris fixture (ADR-058) that drives the scoreboard API from a STARTUP plugin.
+commands:
+  sb:
+    description: Drives the scoreboard fixture.

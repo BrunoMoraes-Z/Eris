@@ -16,14 +16,15 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 /**
  * Items for the binding (ADR-020): the single place that maps snapshots to Bukkit stacks and a
- * stack's {@code Material} to a key. Modded items are addressed by key; {@link #materialOf} gives
- * them the placeholder {@link #PLACEHOLDER}, and {@link #keyOf(ItemStack)} (also published to
- * plugins through {@code ErisItems.keyOf}) tells the real identity.
+ * stack's {@code Material} to a key. A modded item has its own constant ({@code ModdedMaterials});
+ * without one {@link #materialOf} gives it the placeholder {@link #PLACEHOLDER}, and {@link
+ * #keyOf(ItemStack)} (also published to plugins through {@code ErisItems.keyOf}) tells the real
+ * identity.
  */
 @SuppressWarnings({"deprecation", "removal", "cast"})
 public final class ErisItems {
 
-    /** The material a modded item reports (ADR-020 decision 3); changed only here. */
+    /** The material a mod's item without a constant reports; changed only here. */
     static final Material PLACEHOLDER = Material.STRUCTURE_VOID;
 
     private final ErisServer server;
@@ -73,11 +74,11 @@ public final class ErisItems {
         if (info.isEmpty()) {
             return null;
         }
-        // Not computeIfAbsent: the first enchantment initialises the API's Enchantment class,
-        // which asks for enchantments again.
-        Enchantment made = new ErisEnchantment(server, info.get());
-        Enchantment raced = enchantments.putIfAbsent(info.get().key(), made);
-        return raced != null ? raced : made;
+        // Not computeIfAbsent: the first ErisEnchantment initialises Enchantment, whose constants
+        // come back here. The first instance stored wins, as in ErisRegistry.
+        Enchantment built = new ErisEnchantment(server, info.get());
+        Enchantment first = enchantments.putIfAbsent(info.get().key(), built);
+        return first == null ? built : first;
     }
 
     /** A detached Bukkit stack over a snapshot. */

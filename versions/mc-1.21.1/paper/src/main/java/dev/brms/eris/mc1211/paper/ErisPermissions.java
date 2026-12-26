@@ -491,6 +491,32 @@ final class ErisPermissions {
      * thread.
      */
     void registryChanged(java.util.Collection<String> names) {
+        rebuildDefaults();
+        nodesChanged(names);
+    }
+
+    /**
+     * Called after one permission was defined. It changes the expanded defaults only as a default
+     * itself ({@code mustRebuild}, also set when the registry was replaced) or as a parent that
+     * some default already reaches, whose children now count. While a rebuild runs, which may not
+     * have seen this permission, the answer is not known and they are rebuilt.
+     */
+    void registryAdded(String name, boolean mustRebuild, boolean hasChildren) {
+        ExpandedDefaults current = defaults.get();
+        if (mustRebuild
+                || current.version() != requested.get()
+                || (hasChildren && current.reaches(name))) {
+            rebuildDefaults();
+        }
+        nodesChanged(List.of(name));
+    }
+
+    /** How often the expanded defaults were rebuilt. */
+    long defaultsVersion() {
+        return defaults.get().version();
+    }
+
+    private void rebuildDefaults() {
         long version = requested.incrementAndGet();
         ExpandedDefaults next = ExpandedDefaults.of(version, server.getPluginManager());
         // A rebuild that started earlier must not replace a newer one.
@@ -499,6 +525,9 @@ final class ErisPermissions {
                 current = defaults.get()) {
             // lost the race: look again
         }
+    }
+
+    private void nodesChanged(java.util.Collection<String> names) {
         touched.addAll(names);
         for (Subject subject : subjects.values()) {
             invalidate(subject.uuid);
@@ -519,7 +548,9 @@ final class ErisPermissions {
             affected.add(it.next());
             it.remove();
         }
-        now.differences(before, affected);
+        if (now != before) {
+            now.differences(before, affected);
+        }
         for (String name : affected) {
             syncNode(name, now);
         }

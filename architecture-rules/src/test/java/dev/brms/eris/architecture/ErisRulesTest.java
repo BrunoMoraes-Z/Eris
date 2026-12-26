@@ -453,6 +453,27 @@ class ErisRulesTest {
                                         ArchitectureProfile.CB_BINDING, List.of(bad))))
                 .contains("Bad")
                 .contains("platform");
+        // ADR-059: one server class by exact name, nothing else of its package.
+        Path watchdog =
+                compile(
+                        "watchdog",
+                        Map.of(
+                                "org/spigotmc/WatchdogThread.java",
+                                "package org.spigotmc; public class WatchdogThread {}"));
+        assertThat(ArchitectureCheck.violations(ArchitectureProfile.CB_BINDING, List.of(watchdog)))
+                .isEmpty();
+        Path other =
+                compile(
+                        "other",
+                        Map.of(
+                                "org/spigotmc/RestartCommand.java",
+                                "package org.spigotmc; public class RestartCommand {}"));
+        assertThat(
+                        String.join(
+                                "\n",
+                                ArchitectureCheck.violations(
+                                        ArchitectureProfile.CB_BINDING, List.of(other))))
+                .contains("RestartCommand");
     }
 
     @Test

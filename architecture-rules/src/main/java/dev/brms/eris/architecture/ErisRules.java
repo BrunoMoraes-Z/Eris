@@ -189,12 +189,24 @@ public final class ErisRules {
                 .allowEmptyShould(true);
     }
 
-    /** CraftBukkit-layer classes live under {@code dev.brms.eris} or the plugin-visible package. */
+    /** The one server class outside CraftBukkit's package that plugins read by name (ADR-059). */
+    public static final String WATCHDOG_CLASS = "org.spigotmc.WatchdogThread";
+
+    /**
+     * CraftBukkit-layer classes live under {@code dev.brms.eris} or the plugin-visible package,
+     * except {@link #WATCHDOG_CLASS}, exempt by exact name.
+     */
     public static ArchRule classesUnderRootOrCraftBukkitPackage() {
         return classes()
+                .that()
+                .doNotHaveFullyQualifiedName(WATCHDOG_CLASS)
                 .should()
                 .resideInAnyPackage(ROOT_PACKAGE, "org.bukkit.craftbukkit..")
-                .as("All classes must live under dev.brms.eris or org.bukkit.craftbukkit")
+                .as(
+                        "All classes must live under dev.brms.eris or org.bukkit.craftbukkit,"
+                                + " or be "
+                                + WATCHDOG_CLASS
+                                + " (ADR-059)")
                 .allowEmptyShould(true);
     }
 

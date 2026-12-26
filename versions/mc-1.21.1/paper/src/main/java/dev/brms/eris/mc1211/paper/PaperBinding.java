@@ -266,6 +266,7 @@ public final class PaperBinding implements AutoCloseable {
                         logger);
         if (nms.decisions() != null) {
             stage.jarHashes(nms.decisions()::sha256); // one hash per jar per start (ADR-036)
+            stage.refusedByDatabase(nms.decisions()::refusedByDatabase);
         }
         host.remapStage(stage);
     }
@@ -297,10 +298,13 @@ public final class PaperBinding implements AutoCloseable {
         Bukkit.setServer(server);
         // Before any plugin runs and before any Netty thread can reach the API (ProtocolLib does).
         ApiHolders.initialise(pluginLayer, logger);
+        // Once, here, while only this thread can touch the API (class initialisation deadlock).
+        ApiHolders.initialiseConstants(pluginLayer, logger);
         subscribeHooks();
         if (sparkService != null) {
             sparkService.register();
         }
+        server.loadScoreboardCriteria();
         installLibraries();
         // Before any plugin loads: an onLoad may already open a connection (ADR-026 decision 7).
         registerDrivers();
@@ -507,7 +511,11 @@ public final class PaperBinding implements AutoCloseable {
                 () -> hooks.changedWorld().subscribe(this::onChangedWorld),
                 PlayerChangedWorldEvent.class);
         lazy(() -> hooks.respawn().subscribe(this::onRespawn), PlayerRespawnEvent.class);
-        lazy(() -> worldHooks.load().subscribe(this::onWorldLoad), WorldLoadEvent.class);
+        // WorldInitEvent comes from the same hook, just before the load event (ADR-059).
+        lazy(
+                () -> worldHooks.load().subscribe(this::onWorldLoad),
+                org.bukkit.event.world.WorldInitEvent.class,
+                WorldLoadEvent.class);
         // Always subscribed: the wrapper of an unloaded world must be dropped even with no
         // listener.
         subscriptions.add(worldHooks.unload().subscribe(this::onWorldUnload));
@@ -611,6 +619,7 @@ public final class PaperBinding implements AutoCloseable {
                 () -> entityState.target().subscribe(stateEvents::onTarget),
                 org.bukkit.event.entity.EntityTargetEvent.class,
                 org.bukkit.event.entity.EntityTargetLivingEntityEvent.class);
+        entityWorldEvents = new EntityWorldEvents(server, manager);
         manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();
@@ -823,6 +832,7 @@ public final class PaperBinding implements AutoCloseable {
     private BlockEvents blockEvents;
     private GameplayEvents gameplayEvents;
     private HangingEvents hangingEvents;
+    private EntityWorldEvents entityWorldEvents;
     private ItemEvents itemEvents;
     private DeathEvents deathEvents;
     private final java.util.Map<Class<?>, Subscription> inventorySubscriptions =
@@ -1066,6 +1076,24 @@ public final class PaperBinding implements AutoCloseable {
                 dev.brms.eris.bridge.ObjectDamage.class,
                 () -> entityHooks.objectDamage().subscribe(hangingEvents::onObjectDamage),
                 org.bukkit.event.entity.EntityDamageEvent.class);
+        // ADR-045: entities changing blocks. The keys are the payloads, since the handler lists are
+        // shared with other events (EntityBreakDoorEvent, EntityBlockFormEvent) or other hooks.
+        var entityWorld = entityHooks.entityWorld();
+        followAny(
+                dev.brms.eris.bridge.EntityBlockChange.class,
+                () -> entityWorld.changeBlock().subscribe(entityWorldEvents::onChange),
+                org.bukkit.event.entity.EntityChangeBlockEvent.class);
+        // A player tramples with PlayerInteractEvent, any other entity with EntityInteractEvent.
+        followAny(
+                dev.brms.eris.bridge.EntityBlockUse.class,
+                () -> entityWorld.useBlock().subscribe(entityWorldEvents::onUse),
+                org.bukkit.event.entity.EntityInteractEvent.class,
+                org.bukkit.event.player.PlayerInteractEvent.class);
+        // EntityBlockFormEvent is registered in BlockFormEvent's list.
+        followAny(
+                dev.brms.eris.bridge.EntityBlockForm.class,
+                () -> entityWorld.formBlock().subscribe(entityWorldEvents::onForm),
+                org.bukkit.event.block.BlockFormEvent.class);
     }
 
     /** Like {@link #follow(Class, Supplier)}, for one hook that feeds several Bukkit events. */
@@ -1130,7 +1158,10 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.hanging.HangingPlaceEvent.class,
                     // HangingBreakByEntityEvent shares this handler list.
                     org.bukkit.event.hanging.HangingBreakEvent.class,
-                    org.bukkit.event.player.PlayerInteractEvent.class);
+                    org.bukkit.event.player.PlayerInteractEvent.class,
+                    // EntityBreakDoorEvent shares this handler list.
+                    org.bukkit.event.entity.EntityChangeBlockEvent.class,
+                    org.bukkit.event.entity.EntityInteractEvent.class);
 
     private void listenerRegistered(Class<?> registration) {
         if (INVENTORY_EVENTS.contains(registration)) {
@@ -1154,6 +1185,11 @@ public final class PaperBinding implements AutoCloseable {
     // do not listen allocates nothing here. -----------------------------------------------------
 
     private void onWorldLoad(WorldLoad load) {
+        if (manager.hasListeners(org.bukkit.event.world.WorldInitEvent.class)) {
+            manager.callEvent(
+                    new org.bukkit.event.world.WorldInitEvent(
+                            server.objects().world(load.world())));
+        }
         if (manager.hasListeners(WorldLoadEvent.class)) {
             manager.callEvent(new WorldLoadEvent(server.objects().world(load.world())));
         }
@@ -1343,6 +1379,10 @@ public final class PaperBinding implements AutoCloseable {
     private void onJoin(PlayerJoin join) {
         // Always wrapped: attachments and metadata live on the wrapper from the first moment.
         Player player = server.objects().admit(join.player());
+        // Again, when the login already wrapped the player: the game knows more about a player who
+        // is connected.
+        server.objects().seedPlayed(join.player().uuid());
+        server.objects().rememberProfile(join.player().uuid());
         if (!manager.hasListeners(PlayerJoinEvent.class)) {
             return;
         }
@@ -1396,6 +1436,11 @@ public final class PaperBinding implements AutoCloseable {
                 }
             }
         } finally {
+            // Whoever leaves has played. The data file is not asked: the game may not have saved
+            // it yet when the quit fires.
+            PlayerCache.Known left = server.playerCache().of(quit.player().uuid());
+            left.played = true;
+            left.last = System.currentTimeMillis();
             server.objects().forget(quit.player().uuid());
         }
     }

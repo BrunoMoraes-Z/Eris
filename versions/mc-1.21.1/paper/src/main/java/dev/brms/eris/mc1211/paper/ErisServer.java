@@ -322,6 +322,50 @@ public class ErisServer extends UnsupportedServer {
                 .orElse(null);
     }
 
+    /**
+     * Paper's {@code CraftServer#getTags} for the block and item registries: every tag, with
+     * Paper's {@code Material}-only rule and its {@code IllegalArgumentException} for an unknown
+     * registry. The other registries Paper answers (fluids, entity types, game events) stay
+     * unsupported.
+     */
+    @Override
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public Iterable getTags(String registry, Class clazz) {
+        com.google.common.base.Preconditions.checkArgument(
+                registry != null, "registry cannot be null");
+        com.google.common.base.Preconditions.checkArgument(
+                clazz != null, "Class clazz cannot be null");
+        String registryId;
+        String kind;
+        switch (registry) {
+            case org.bukkit.Tag.REGISTRY_BLOCKS -> {
+                registryId = dev.brms.eris.bridge.ItemBridge.BLOCKS;
+                kind = "Block";
+            }
+            case org.bukkit.Tag.REGISTRY_ITEMS -> {
+                registryId = dev.brms.eris.bridge.ItemBridge.ITEMS;
+                kind = "Item";
+            }
+            case "fluids", "entity_types", "game_events" -> {
+                return super.getTags(registry, clazz);
+            }
+            default -> throw new IllegalArgumentException();
+        }
+        com.google.common.base.Preconditions.checkArgument(
+                clazz == org.bukkit.Material.class,
+                "%s namespace (%s) must have material type",
+                kind,
+                clazz.getName());
+        java.util.List<org.bukkit.Tag<org.bukkit.Material>> tags = new java.util.ArrayList<>();
+        for (String id : bridge.items().tagKeys(registryId)) {
+            NamespacedKey key = NamespacedKey.fromString(id);
+            bridge.items()
+                    .tagValues(registryId, id)
+                    .ifPresent(values -> tags.add(new ErisMaterialTag(key, values)));
+        }
+        return java.util.List.copyOf(tags);
+    }
+
     /** The enchantment of a key, or null. */
     org.bukkit.enchantments.Enchantment enchantment(String key) {
         return items.enchantment(key);
@@ -651,26 +695,70 @@ public class ErisServer extends UnsupportedServer {
     }
 
     private volatile ErisScoreboardManager scoreboardManager;
-    private final Object scoreboardManagerLock = new Object();
     private final java.util.Set<String> difficultyWarned =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    /** Null until the first world exists, as on Paper (ADR-058). */
+    /**
+     * Null until the game has read the saved scoreboard, so a {@code load: STARTUP} plugin gets
+     * null, as on Paper (ADR-058).
+     */
     @Override
     public org.bukkit.scoreboard.ScoreboardManager getScoreboardManager() {
+        return bridge.scoreboards().main().isEmpty() ? null : scoreboards();
+    }
+
+    /** The manager, also for the player's scoreboard. */
+    ErisScoreboardManager scoreboards() {
         ErisScoreboardManager manager = scoreboardManager;
-        if (manager != null) {
-            return manager;
-        }
-        if (bridge.worlds().list().isEmpty()) {
-            return null;
-        }
-        synchronized (scoreboardManagerLock) {
-            if (scoreboardManager == null) {
-                scoreboardManager = new ErisScoreboardManager(this);
+        if (manager == null) {
+            synchronized (criteria) {
+                if (scoreboardManager == null) {
+                    scoreboardManager = new ErisScoreboardManager(this);
+                }
+                manager = scoreboardManager;
             }
-            return scoreboardManager;
         }
+        return manager;
+    }
+
+    /** The criteria that are not statistics, by name. */
+    private final java.util.Map<String, ErisCriteria> criteria =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Reads the game's fixed criteria, once, on the server thread and before any plugin runs: the
+     * constants of {@code Criteria} look them up in a static initialiser, which must never wait for
+     * another thread (ADR-058).
+     */
+    void loadScoreboardCriteria() {
+        for (var criterion : bridge.scoreboards().fixedCriteria()) {
+            criteria.put(criterion.name(), new ErisCriteria(criterion));
+        }
+    }
+
+    /**
+     * The criteria of an objective. A fixed one is the instance the constants of {@code Criteria}
+     * hold, as on Paper, so plugins may compare with {@code ==}.
+     */
+    ErisCriteria criteriaOf(dev.brms.eris.bridge.ScoreCriterion criterion) {
+        ErisCriteria fixed = criteria.get(criterion.name());
+        return fixed != null ? fixed : new ErisCriteria(criterion);
+    }
+
+    /**
+     * Paper's {@code CraftCriteria#getFromBukkit}. A name that is not fixed (a statistic) is looked
+     * up on the server thread; one the game does not know counts as {@code dummy}.
+     */
+    @Override
+    public org.bukkit.scoreboard.Criteria getScoreboardCriteria(String name) {
+        ErisCriteria fixed = criteria.get(name);
+        if (fixed != null) {
+            return fixed;
+        }
+        return readOnMainThread(
+                        "scoreboard criterion lookup", () -> bridge.scoreboards().criterion(name))
+                .map(ErisCriteria::new)
+                .orElseGet(() -> new ErisCriteria(name));
     }
 
     /** One line per world whose plugin asked for a difficulty of its own (ADR-058). */
@@ -1479,7 +1567,11 @@ public class ErisServer extends UnsupportedServer {
         if (isPrimaryThread()) {
             for (OfflinePlayerBridge player : bridge.offlinePlayers().known()) {
                 playerCache.name(player.uuid(), player.name().orElse(null));
-                playerCache.of(player.uuid()).played = true;
+                // A connected player's flag was recorded on entry; a data file written during the
+                // first session must not overrule it.
+                if (objects.onlinePlayer(player.uuid()) == null) {
+                    playerCache.of(player.uuid()).played = true;
+                }
             }
         }
         for (UUID uuid : playerCache.all()) {

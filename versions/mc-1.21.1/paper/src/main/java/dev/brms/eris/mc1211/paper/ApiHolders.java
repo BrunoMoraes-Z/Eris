@@ -35,7 +35,35 @@ final class ApiHolders {
                     "io.papermc.paper.command.brigadier.argument.VanillaArgumentProvider",
                     "io.papermc.paper.world.flag.FeatureFlagProvider");
 
+    /**
+     * The API types whose static constants come from a registry and whose Eris implementation is
+     * initialised only after them: the two abstract classes Eris extends, and the one interface
+     * with constants and default methods that {@link KeyedValue}'s proxy implements. Initialising
+     * such a type and constructing its implementation each need the other's class initialisation
+     * lock, so two threads doing the first use at once deadlock for good.
+     */
+    static final List<String> CONSTANT_TYPES =
+            List.of(
+                    "org.bukkit.enchantments.Enchantment",
+                    "org.bukkit.potion.PotionEffectType",
+                    "org.bukkit.entity.Villager$Profession");
+
     private ApiHolders() {}
+
+    /**
+     * Initialises {@link #CONSTANT_TYPES} on the calling thread, before any plugin code runs. Needs
+     * {@code Bukkit.getServer()} and the game's registries. A type that fails (a vanilla entry is
+     * missing) is logged, as its first use would have failed too.
+     */
+    static void initialiseConstants(ClassLoader layer, System.Logger logger) {
+        for (String type : CONSTANT_TYPES) {
+            try {
+                Class.forName(type, true, layer);
+            } catch (ClassNotFoundException | RuntimeException | LinkageError t) {
+                logger.log(System.Logger.Level.WARNING, "Eris could not initialise " + type, t);
+            }
+        }
+    }
 
     /**
      * Runs every holder's static initialiser with {@code layer} as the context loader of the

@@ -75,6 +75,11 @@ public final class SavedItemsScenario {
             for (String path : KINDS) {
                 bridge.items.add("minecraft:" + path, 64, 0, null);
             }
+            ModdedMaterials.publish(
+                    bridge.items::keys,
+                    bridge.items::item,
+                    plugins.toAbsolutePath().getParent(),
+                    System.getLogger("eris-test"));
         }
         PaperBinding binding =
                 new PaperBinding(
