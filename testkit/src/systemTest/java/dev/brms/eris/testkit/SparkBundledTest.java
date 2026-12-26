@@ -152,7 +152,17 @@ class SparkBundledTest {
                                                 || e.logger()
                                                         .toLowerCase(java.util.Locale.ROOT)
                                                         .contains("/spark"))))
+                .filter(e -> !isSparkShutdownRace(e))
                 .toList();
+    }
+
+    /**
+     * spark's sampler thread reads the world while it stops; if the server is already stopping the
+     * read is refused and spark warns. A race inside spark, so it may or may not show.
+     */
+    private static boolean isSparkShutdownRace(LogEntry entry) {
+        return entry.message().equals("Exception occurred while getting world info")
+                && entry.text().contains("Server already shutting down");
     }
 
     /**

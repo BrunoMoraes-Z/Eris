@@ -122,6 +122,8 @@ class NmsFacadeTest {
         assertThat(
                         LogParser.parse(log).stream()
                                 .filter(e -> e.level().equals("WARN") || e.level().equals("ERROR"))
+                                // Vanilla's lag notice depends on how busy the machine is.
+                                .filter(e -> !e.message().startsWith("Can't keep up!"))
                                 // Eris's own one-time notice that the grant turned the facade on.
                                 .filter(e ->
                                         !e.message().startsWith("The CraftBukkit facade is on"))
