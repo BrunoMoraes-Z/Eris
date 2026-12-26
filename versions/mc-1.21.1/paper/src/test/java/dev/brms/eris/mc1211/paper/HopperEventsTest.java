@@ -3,7 +3,6 @@
 package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockLoot;
@@ -302,6 +301,9 @@ class HopperEventsTest {
         var hopperCart = new FakeWorlds.FakeEntity(bridge, "minecraft:hopper_minecart", at);
         var chestCart = new FakeWorlds.FakeEntity(bridge, "minecraft:chest_minecart", at);
 
+        // getInventory asks the entity, not the transfer (ADR-062).
+        hopperCart.container = cargo;
+        chestCart.container = cargo2;
         InventoryMoveItemEvent event =
                 fire(
                         new ItemEndpoint.Entity(chestCart, Optional.of(cargo2)),
@@ -400,15 +402,33 @@ class HopperEventsTest {
                 .containsExactly("owner");
     }
 
+    /** ADR-062: the inventory stands for the entity, in and outside a transfer. */
+    @Test
+    void aMinecartInventoryFollowsTheEntityOutsideATransfer() {
+        for (String type : new String[] {"minecraft:hopper_minecart", "minecraft:chest_minecart"}) {
+            var cart =
+                    new FakeWorlds.FakeEntity(
+                            bridge, type, new LocationRecord(WORLD, 1, 70, 1, 0, 0));
+            Box before = new Box(bridge, 5);
+            before.set(0, ItemSnapshot.of("minecraft:diamond", 1));
+            cart.container = before;
+            var holder = (InventoryHolder) ((ErisServer) Bukkit.getServer()).objects().entity(cart);
+            assertThat(holder.getInventory().getItem(0)).isNotNull();
+            assertThat(holder.getInventory().getHolder()).isSameAs(holder);
+
+            // A chunk reload or a dimension change: the same entity, another container.
+            cart.container = new Box(bridge, 7);
+            assertThat(holder.getInventory().getSize()).isEqualTo(7);
+        }
+    }
+
     /** A minecart that counts how often its identity is asked: building its inventory does. */
     private static final class CountedCart extends FakeWorlds.FakeEntity {
         final AtomicInteger asked = new AtomicInteger();
-        volatile int entityId;
 
-        CountedCart(FakeBridge game, String type, java.util.UUID uuid, int entityId) {
-            super(type, uuid, new LocationRecord(WORLD, 1, 70, 1, 0, 0));
+        CountedCart(FakeBridge game, String type) {
+            super(type, java.util.UUID.randomUUID(), new LocationRecord(WORLD, 1, 70, 1, 0, 0));
             this.game = game;
-            this.entityId = entityId;
         }
 
         @Override
@@ -416,69 +436,10 @@ class HopperEventsTest {
             asked.incrementAndGet();
             return super.uuid();
         }
-
-        @Override
-        public int entityId() {
-            return entityId;
-        }
     }
 
     private CountedCart cart(String type) {
-        return new CountedCart(bridge, type, java.util.UUID.randomUUID(), 100);
-    }
-
-    @Test
-    void aMinecartGivesNoInventoryOfAReplacedOrGoneEntity() {
-        for (String type : new String[] {"minecraft:hopper_minecart", "minecraft:chest_minecart"}) {
-            CountedCart cart = cart(type);
-            Box before = new Box(bridge, 5);
-            before.set(0, ItemSnapshot.of("minecraft:diamond", 1));
-            var end = new ItemEndpoint.Entity(cart, Optional.of(before));
-            InventoryHolder holder = fire(end, end).getSource().getHolder(false);
-            assertThat(holder.getInventory().getItem(0)).isNotNull();
-
-            // A chunk reload or a dimension change: the same UUID, another game entity.
-            cart.entityId = 101;
-            assertThatThrownBy(holder::getInventory)
-                    .isInstanceOf(UnsupportedOperationException.class);
-
-            Box after = new Box(bridge, 7);
-            var again = new ItemEndpoint.Entity(cart, Optional.of(after));
-            assertThat(fire(again, again).getSource().getHolder(false)).isSameAs(holder);
-            assertThat(holder.getInventory().getSize()).isEqualTo(7);
-
-            // Unloaded and not back: the bridge still answers the last id.
-            cart.alive = false;
-            assertThatThrownBy(holder::getInventory)
-                    .isInstanceOf(UnsupportedOperationException.class);
-        }
-    }
-
-    @Test
-    void aLateReadOfAnOldTransferDoesNotBringTheOldContainerBack() {
-        for (String type : new String[] {"minecraft:hopper_minecart", "minecraft:chest_minecart"}) {
-            CountedCart cart = cart(type);
-            var old = new ItemEndpoint.Entity(cart, Optional.of(new Box(bridge, 5)));
-            // Kept by a plugin; one holder never read, the other read once before the reload.
-            InventoryMoveItemEvent unread = fire(old, old);
-            InventoryMoveItemEvent read = fire(old, old);
-            var inventory = read.getSource();
-            InventoryHolder holder = inventory.getHolder(false);
-
-            cart.entityId = 101;
-            assertThat(unread.getSource().getHolder(false)).isSameAs(holder);
-            assertThatThrownBy(holder::getInventory)
-                    .isInstanceOf(UnsupportedOperationException.class);
-            assertThat(inventory.getHolder(false)).isSameAs(holder);
-            assertThatThrownBy(holder::getInventory)
-                    .isInstanceOf(UnsupportedOperationException.class);
-
-            var now = new ItemEndpoint.Entity(cart, Optional.of(new Box(bridge, 7)));
-            assertThat(fire(now, now).getSource().getHolder(false)).isSameAs(holder);
-            unread.getDestination().getHolder(false);
-            inventory.getHolder(false);
-            assertThat(holder.getInventory().getSize()).isEqualTo(7);
-        }
+        return new CountedCart(bridge, type);
     }
 
     @Test

@@ -550,6 +550,11 @@ public class ErisInventory extends UnsupportedInventory {
         if (holder instanceof ContainerHolder container) {
             return container.location();
         }
+        // The same view reached through a menu (ADR-062): the container entity's own place.
+        if (holder instanceof org.bukkit.entity.Minecart
+                || holder instanceof org.bukkit.entity.ChestBoat) {
+            return ((org.bukkit.entity.Entity) holder).getLocation();
+        }
         return bridge.holderBlock().map(at -> server.objects().location(at)).orElse(null);
     }
 

@@ -99,6 +99,30 @@ class FacadeAgeableTest {
         }
     }
 
+    @Test
+    void theFacadeWrappersOfVehiclesHaveTheirTypes() throws Exception {
+        var facade = new CraftFacadeImpl();
+        Object[][] rows = {
+            {"minecraft:boat", EntityShape.BOAT, org.bukkit.entity.Boat.class},
+            {"minecraft:chest_boat", EntityShape.CHEST_BOAT, org.bukkit.entity.ChestBoat.class},
+            {"somemod:carpet", EntityShape.VEHICLE, org.bukkit.entity.Vehicle.class},
+            {"minecraft:egg", EntityShape.PROJECTILE, org.bukkit.entity.Egg.class}
+        };
+        for (Object[] row : rows) {
+            String key = (String) row[0];
+            EntityShape shape = (EntityShape) row[1];
+            EntityBridge entity = answering(EntityBridge.class, "typeKey", key);
+            var wrapper = facade.newEntity(offThreadServer(), entity, shape);
+            assertThat(wrapper)
+                    .as(key)
+                    .isInstanceOf((Class<?>) row[2])
+                    .isInstanceOf(org.bukkit.craftbukkit.entity.CraftEntity.class);
+            assertThat(wrapper.getClass())
+                    .as(key)
+                    .isEqualTo(facade.wrapperClass(key, shape, false));
+        }
+    }
+
     /** A spawn by class is judged by these: they must be the classes the facade creates. */
     @Test
     void theAnnouncedWrapperClassesAreTheOnesCreated() throws Exception {
@@ -107,7 +131,10 @@ class FacadeAgeableTest {
             // The shapes of a living entity: a minecart is never one.
             if (shape != EntityShape.PLAIN
                     && shape != EntityShape.PROJECTILE
-                    && shape != EntityShape.MINECART) {
+                    && shape != EntityShape.MINECART
+                    && shape != EntityShape.BOAT
+                    && shape != EntityShape.CHEST_BOAT
+                    && shape != EntityShape.VEHICLE) {
                 for (String key : new String[] {"minecraft:cow", "minecraft:armor_stand"}) {
                     assertThat(wrap(key, shape).getClass())
                             .as(key + " " + shape)

@@ -63,6 +63,10 @@ class MixinAuditTest {
                 .contains("LivingEntityAccess -> net.minecraft.world.entity.LivingEntity")
                 // ADR-022 Amendment E: the invoker behind the snapshot's biome temperature.
                 .contains("BiomeAccess -> net.minecraft.world.level.biome.Biome")
+                .contains("BoatAccess -> net.minecraft.world.entity.vehicle.Boat")
+                .contains(
+                        "ThrowableItemProjectileAccess ->"
+                                + " net.minecraft.world.entity.projectile.ThrowableItemProjectile")
                 // ADR-035: the accessor that replaces the live game profile.
                 .contains("PlayerAccess -> net.minecraft.world.entity.player.Player")
                 // ADR-031: the plugin-cancel-is-final wraps. CommonHooks and EventHooks are

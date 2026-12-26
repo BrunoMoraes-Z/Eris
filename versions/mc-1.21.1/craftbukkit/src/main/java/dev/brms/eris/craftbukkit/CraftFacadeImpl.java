@@ -99,8 +99,20 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:tnt".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftTNTPrimed(craft, entity);
         }
+        if ("minecraft:egg".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftEgg(craft, entity);
+        }
         if (shape == EntityShape.MINECART) {
             return new org.bukkit.craftbukkit.entity.CraftMinecart(craft, entity);
+        }
+        if (shape == EntityShape.BOAT) {
+            return new org.bukkit.craftbukkit.entity.CraftBoat(craft, entity);
+        }
+        if (shape == EntityShape.CHEST_BOAT) {
+            return new org.bukkit.craftbukkit.entity.CraftChestBoat(craft, entity);
+        }
+        if (shape == EntityShape.VEHICLE) {
+            return new org.bukkit.craftbukkit.entity.CraftVehicle(craft, entity);
         }
         return shape == EntityShape.PROJECTILE
                 ? new CraftProjectile(craft, entity)
@@ -195,9 +207,13 @@ public final class CraftFacadeImpl implements CraftFacade {
                     org.bukkit.craftbukkit.entity.CraftMinecartChest.class;
             case "minecraft:end_crystal" -> org.bukkit.craftbukkit.entity.CraftEnderCrystal.class;
             case "minecraft:tnt" -> org.bukkit.craftbukkit.entity.CraftTNTPrimed.class;
+            case "minecraft:egg" -> org.bukkit.craftbukkit.entity.CraftEgg.class;
             default ->
                     switch (shape) {
                         case MINECART -> org.bukkit.craftbukkit.entity.CraftMinecart.class;
+                        case BOAT -> org.bukkit.craftbukkit.entity.CraftBoat.class;
+                        case CHEST_BOAT -> org.bukkit.craftbukkit.entity.CraftChestBoat.class;
+                        case VEHICLE -> org.bukkit.craftbukkit.entity.CraftVehicle.class;
                         case PROJECTILE -> CraftProjectile.class;
                         default -> CraftEntity.class;
                     };
