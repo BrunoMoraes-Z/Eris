@@ -62,6 +62,7 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
 
     /** Whether the damage of the case is the same on every run: a sword's is, a blast's is not. */
     private boolean steadyAmount;
+
     private Player bot;
     private World world;
 
@@ -89,8 +90,7 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
                 event.getVehicle(),
                 event.getAttacker(),
                 (steadyAmount
-                                ? " amount="
-                                        + String.format(Locale.ROOT, "%.1f", event.getDamage())
+                                ? " amount=" + String.format(Locale.ROOT, "%.1f", event.getDamage())
                                 : "")
                         + " cancelled="
                         + event.isCancelled());
@@ -269,8 +269,13 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
 
     private void stranger() {
         String[] names = {
-            "boat", "chest_boat", "minecart", "chest_minecart", "hopper_minecart",
-            "tnt_minecart", "ridden boat"
+            "boat",
+            "chest_boat",
+            "minecart",
+            "chest_minecart",
+            "hopper_minecart",
+            "tnt_minecart",
+            "ridden boat"
         };
         int z = 194;
         for (String name : names) {
@@ -343,11 +348,9 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
                         pitch = 14f;
                         away = 4;
                     } else if (kind == Kind.HIT) {
-                        bot.getInventory()
-                                .setItemInMainHand(new ItemStack(Material.DIAMOND_SWORD));
+                        bot.getInventory().setItemInMainHand(new ItemStack(Material.DIAMOND_SWORD));
                     }
-                    bot.teleport(
-                            new Location(world, x + 0.5 - away, Y + 1, z + 0.5, -90f, pitch));
+                    bot.teleport(new Location(world, x + 0.5 - away, Y + 1, z + 0.5, -90f, pitch));
                     events.clear();
                     steadyAmount = kind == Kind.HIT || kind == Kind.CREATIVE;
                     retreat = new Location(world, 236.5, Y + 1, z + 0.5);
@@ -387,8 +390,8 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
     }
 
     /**
-     * Out of pickup and blast range but beside the case: the harness simulates four chunks. The step
-     * after the teleport is a real movement packet, without which a headless client leaves the
+     * Out of pickup and blast range but beside the case: the harness simulates four chunks. The
+     * step after the teleport is a real movement packet, without which a headless client leaves the
      * server's idea of which chunks to tick behind.
      */
     private void park(int z) {

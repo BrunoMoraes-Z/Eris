@@ -88,7 +88,8 @@ abstract class VehicleEntityMixin {
             at =
                     @At(
                             value = "INVOKE",
-                            target = "Lnet/minecraft/world/entity/vehicle/VehicleEntity;discard()V"),
+                            target =
+                                    "Lnet/minecraft/world/entity/vehicle/VehicleEntity;discard()V"),
             require = 1)
     private boolean eris$vehicleDiscard(
             VehicleEntity vehicle, @Local(argsOnly = true) DamageSource source) {

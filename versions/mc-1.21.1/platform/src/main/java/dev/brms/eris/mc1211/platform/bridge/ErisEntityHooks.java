@@ -16,10 +16,10 @@ import dev.brms.eris.bridge.ItemMerge;
 import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.ObjectDamage;
-import dev.brms.eris.bridge.VehicleHooks;
 import dev.brms.eris.bridge.PlayerDeath;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.TeleportReason;
+import dev.brms.eris.bridge.VehicleHooks;
 import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
@@ -42,14 +42,14 @@ import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 
 /**
  * Entity hooks. Spawn, death and teleport come from NeoForge events, no Mixin (roadmap M2); the
- * hanging and object damage hooks of ADR-039 are {@link ErisHangingHooks}, the
- * vehicle hooks of ADR-062 are {@link ErisVehicleHooks}, the entity state hooks
- * of ADR-050 are {@link ErisEntityStateHooks} and the entities that change blocks of ADR-045 are
- * {@link ErisEntityWorldHooks}. Each listener checks {@code hasSubscribers()} first and builds no
- * payload otherwise. They run on the server thread; an event that arrives on another thread is
- * dropped when it is cancellable or carries an outcome (spawn, teleport), as ADR-009 decision 7
- * says (a death is a notification and is delivered later, see {@link ErisDeathHooks}); drops are
- * counted and warned about once per event class.
+ * hanging and object damage hooks of ADR-039 are {@link ErisHangingHooks}, the vehicle hooks of
+ * ADR-062 are {@link ErisVehicleHooks}, the entity state hooks of ADR-050 are {@link
+ * ErisEntityStateHooks} and the entities that change blocks of ADR-045 are {@link
+ * ErisEntityWorldHooks}. Each listener checks {@code hasSubscribers()} first and builds no payload
+ * otherwise. They run on the server thread; an event that arrives on another thread is dropped when
+ * it is cancellable or carries an outcome (spawn, teleport), as ADR-009 decision 7 says (a death is
+ * a notification and is delivered later, see {@link ErisDeathHooks}); drops are counted and warned
+ * about once per event class.
  *
  * <ul>
  *   <li>spawn: {@code EntityJoinLevelEvent} at {@code LOW} (after mods at NORMAL), not for players,

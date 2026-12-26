@@ -177,7 +177,12 @@ public final class VehicleEventGameTests {
             require(helper, seen.destroy.size() == 1, "creative destroy events");
             require(
                     helper,
-                    seen.destroy.get(0).attacker().orElseThrow().typeKey().equals("minecraft:player"),
+                    seen.destroy
+                            .get(0)
+                            .attacker()
+                            .orElseThrow()
+                            .typeKey()
+                            .equals("minecraft:player"),
                     "destroy attacker");
         } finally {
             leave(helper, player);
@@ -240,7 +245,10 @@ public final class VehicleEventGameTests {
                 require(helper, seen.destroy.size() == (atDamage ? 0 : 1), "destroy events");
             }
             // The discard itself drops the contents, once.
-            require(helper, dropped(helper, Items.DIAMOND) == 5, "" + dropped(helper, Items.DIAMOND));
+            require(
+                    helper,
+                    dropped(helper, Items.DIAMOND) == 5,
+                    "" + dropped(helper, Items.DIAMOND));
             require(helper, dropped(helper, Items.OAK_CHEST_BOAT) == 0, "the boat item too");
             clear(helper);
         }
