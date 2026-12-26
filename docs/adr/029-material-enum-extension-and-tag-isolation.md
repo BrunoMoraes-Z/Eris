@@ -262,7 +262,7 @@ Limits:
 - **It accepts mod entries.** It registers a block type for each constant with `isBlock()`, with no `minecraft` guard. The adapter reads the properties from the game's block and supports boolean, direction, enum and integer **[bytecode]**. The pack has no other kind (ADR-059).
 - **Schematics** store the block's key and properties. If the mod is gone, WorldEdit loads the block as air with a warning; the file is unchanged until someone saves over it. This is WorldEdit's behaviour everywhere.
 - **Without the adapter** (today's setting) block properties and block entity data are not carried. Mod blocks are therefore promised only after ADR-059 tracks A to D.
-- **[to verify]** A mod container may drop its items when an edit replaces it. `//undo` would then restore the contents as well and duplicate them.
+- Could a mod container drop its items when an edit replaces it, so that `//undo` duplicates them? Not for the four containers tried (Mekanism bin, Sophisticated Storage chest and barrel, Farmer's Delight cabinet): no drops and no duplication (ADR-059, "Mod blocks with states on demand"). Other containers are not tried.
 
 #### States on demand (owner requirement, 2026-12-25)
 
@@ -288,7 +288,7 @@ Limits:
 
 Reading a block whose id is not known yet needs no edit: the adapter already falls back to the block's text form, which builds that block.
 
-**Result.** Edits 1 to 3 were built with ASM and run with WorldEdit's classes and the pack's blocks **[measured]**. Edit 4 is **[to verify]**.
+**Result.** Edits 1 to 3 were built with ASM and run with WorldEdit's classes and the pack's blocks **[measured]**. Edit 4 is covered by `WorldEditLazyStatesTest`, and numeric ids and an MCEdit `.schematic` worked on the pack (ADR-059).
 
 | Used | States | Heap |
 |---|---|---|
