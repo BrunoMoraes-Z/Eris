@@ -1308,6 +1308,10 @@ public final class SameNameCommandGameTests {
             channel.outboundMessages().clear();
             dispatcher.execute("version", guest);
             dispatcher.execute("plugins", guest);
+            // The LabelTaker fixture: a plugin.yml command "version", which the built-in keeps, and
+            // a command it registers at run time as "pl", which that alias of /plugins goes to.
+            dispatcher.execute("labeltaker:version", guest);
+            dispatcher.execute("pl", guest);
             List<String> replies = new ArrayList<>();
             for (Object packet : channel.outboundMessages()) {
                 if (packet instanceof ClientboundSystemChatPacket chat) {
@@ -1319,6 +1323,12 @@ public final class SameNameCommandGameTests {
                     replies.stream().anyMatch(r -> r.contains("This server is running"))
                             && replies.stream().anyMatch(r -> r.startsWith("Plugins (")),
                     "no answer from /version or /plugins: " + replies);
+            require(
+                    helper,
+                    replies.contains("labeltaker version as labeltaker:version")
+                            && replies.contains("labeltaker pl")
+                            && replies.stream().noneMatch(r -> r.endsWith(" as version")),
+                    "the LabelTaker fixture did not get exactly its own names: " + replies);
 
             require(
                     helper,

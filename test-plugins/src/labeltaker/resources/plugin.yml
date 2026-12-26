@@ -1,0 +1,9 @@
+name: LabelTaker
+version: 1.0.0
+main: dev.brms.eris.fixture.labeltaker.LabelTakerPlugin
+api-version: '1.21'
+description: Eris fixture that wants labels of the built-in /version and /plugins commands.
+commands:
+  version:
+    description: Named like a built-in, which keeps the bare name.
+    aliases: [about, labelversion]

@@ -75,7 +75,7 @@ final class ErisCommandMap extends SimpleCommandMap {
 
     private final ErisServer server;
 
-    /** What the dispatcher was given for one built-in; changed on the main thread only. */
+    /** What the dispatcher was given for one built-in; guarded by the map's monitor. */
     private static final class BuiltIn {
         Set<String> labels = Set.of();
         final List<Subscription> subscriptions = new ArrayList<>();
@@ -87,6 +87,10 @@ final class ErisCommandMap extends SimpleCommandMap {
     private final Map<Command, BuiltIn> builtIns = new LinkedHashMap<>();
     // Set while clearCommands puts Bukkit's own commands back, which must stay out like at boot.
     private boolean restoringDefaults;
+
+    /** The bare names {@code /version} and {@code /plugins} are registered with. */
+    private static final Set<String> BUILT_IN_LABELS =
+            Set.of("version", "ver", "about", "plugins", "pl");
 
     // Paper replaced PluginsCommand with its own command; the API class is the one Eris uses.
     @SuppressWarnings("removal")
@@ -129,6 +133,17 @@ final class ErisCommandMap extends SimpleCommandMap {
         syncBuiltIns();
     }
 
+    /**
+     * Whether {@link PaperPluginInstance} may give the dispatcher {@code label} for {@code command}.
+     * A name of a built-in only when the map gave it to this command: {@code plugin.yml} commands
+     * are bridged before the built-ins and would otherwise hold it first. Every other name goes to
+     * whoever registers it first, as before.
+     */
+    synchronized boolean mayBridge(String label, Command command) {
+        String key = label.toLowerCase(Locale.ROOT).trim();
+        return !BUILT_IN_LABELS.contains(key) || knownCommands.get(key) == command;
+    }
+
     /** Call after the map changed: the dispatcher follows the labels of the built-ins. */
     void syncBuiltIns() {
         synchronized (this) {
@@ -144,37 +159,51 @@ final class ErisCommandMap extends SimpleCommandMap {
         synchronized (this) {
             current = new LinkedHashMap<>(builtIns);
         }
-        current.forEach((command, builtIn) -> {
-            Set<String> labels = new java.util.TreeSet<>();
-            synchronized (this) {
-                knownCommands.forEach((label, known) -> {
-                    if (known == command) {
-                        labels.add(label);
-                    }
-                });
-            }
-            if (labels.equals(builtIn.labels)) {
-                return;
-            }
-            builtIn.subscriptions.forEach(Subscription::close);
-            builtIn.subscriptions.clear();
-            builtIn.labels = labels;
-            // Two registrations: a bare name next to its "bukkit:" twin reads to the platform as
-            // a plugin command, which [commands] plugin-overrides-mod would let take a mod's name.
-            give(command, builtIn, labels.stream().filter(l -> l.indexOf(':') < 0).toList());
-            give(command, builtIn, labels.stream().filter(l -> l.indexOf(':') >= 0).toList());
-        });
+        current.forEach(this::apply);
     }
 
-    private void give(Command command, BuiltIn builtIn, List<String> labels) {
+    /** The monitor is never held while the bridge is called: that can run plugin code. */
+    private void apply(Command command, BuiltIn builtIn) {
+        Set<String> labels = new java.util.TreeSet<>();
+        List<Subscription> old;
+        synchronized (this) {
+            knownCommands.forEach((label, known) -> {
+                if (known == command) {
+                    labels.add(label);
+                }
+            });
+            if (builtIns.get(command) != builtIn || labels.equals(builtIn.labels)) {
+                return;
+            }
+            old = List.copyOf(builtIn.subscriptions);
+            builtIn.subscriptions.clear();
+            builtIn.labels = labels;
+        }
+        old.forEach(Subscription::close);
+        // Two registrations: a bare name next to its "bukkit:" twin reads to the platform as a
+        // plugin command, which [commands] plugin-overrides-mod would let take a mod's name. One
+        // handler for both, and the "bukkit:" names first: the platform names that twin when it
+        // logs that a mod keeps the bare name.
+        CommandHandler handler = handler(command);
+        List<Subscription> given = new ArrayList<>();
+        give(given, handler, labels.stream().filter(l -> l.indexOf(':') >= 0).toList());
+        give(given, handler, labels.stream().filter(l -> l.indexOf(':') < 0).toList());
+        synchronized (this) {
+            // clearCommands on another thread may have released the built-in in between.
+            if (builtIns.get(command) == builtIn) {
+                builtIn.subscriptions.addAll(given);
+                return;
+            }
+        }
+        given.forEach(Subscription::close);
+    }
+
+    private void give(List<Subscription> given, CommandHandler handler, List<String> labels) {
         if (!labels.isEmpty()) {
-            builtIn.subscriptions.add(
+            given.add(
                     server.bridge()
                             .commands()
-                            .register(
-                                    labels.get(0),
-                                    labels.subList(1, labels.size()),
-                                    handler(command)));
+                            .register(labels.get(0), labels.subList(1, labels.size()), handler));
         }
     }
 

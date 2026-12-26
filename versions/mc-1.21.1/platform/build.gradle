@@ -218,9 +218,10 @@ dependencies {
     add('gameTestNmsFixtures', project(path: ':test-plugins', configuration: 'nmsFixtureJars'))
 }
 def prepareGameTestPlugins = tasks.register('prepareGameTestPlugins', Sync) {
-    description = 'Copies the hello, failing and NMS fixture plugins into the GameTest server directory.'
+    description = 'Copies the GameTest fixture plugins into the GameTest server directory.'
     from(gameTestFixtures) {
-        include 'eris-fixture-hello-*.jar', 'eris-fixture-failing-*.jar', 'eris-fixture-driveruser-*.jar'
+        include 'eris-fixture-hello-*.jar', 'eris-fixture-failing-*.jar', 'eris-fixture-driveruser-*.jar',
+                'eris-fixture-labeltaker-*.jar'
     }
     from(gameTestNmsFixtures)
     into(layout.projectDirectory.dir('run/gametest/plugins'))
