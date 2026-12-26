@@ -12,9 +12,11 @@ import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import dev.brms.eris.mc1211.platform.AmmoRefund;
 import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
+import dev.brms.eris.mc1211.platform.ProjectileMixinSupport;
 import java.util.List;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -29,7 +31,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Target: {@code ProjectileWeaponItem}, the shot of bows and crossbows and of the mod weapons that
  * use its {@code shoot} (one that overrides {@code shoot} is not covered). Reason: a refused
  * projectile ({@code ProjectileLaunchEvent}) must not cost the ammunition, which the game takes
- * before, nor the durability, which it takes after. Like Paper the shot ends there.
+ * before, nor the durability, which it takes after. Like Paper the shot ends there. The same site
+ * asks {@code EntityShootBowEvent} (ADR-065) before the projectile is added.
  */
 @Mixin(value = ProjectileWeaponItem.class, priority = ProtectionMixinPriority.VALUE)
 abstract class ProjectileWeaponRefusalMixin {
@@ -111,9 +114,28 @@ abstract class ProjectileWeaponRefusalMixin {
             @Local(argsOnly = true) List<ItemStack> shot,
             @Local(ordinal = 1) ItemStack ammo,
             @Local int index,
+            @Local(argsOnly = true) InteractionHand hand,
+            @Local(argsOnly = true, ordinal = 0) float force,
             @Share("launched") LocalBooleanRef launched,
             @Share("free") LocalBooleanRef free,
             @Cancellable CallbackInfo ci) {
+        ProjectileMixinSupport.Bow hook = ProjectileMixinSupport.bow();
+        if (hook != null && entity instanceof Projectile projectile) {
+            ProjectileMixinSupport.Shot verdict =
+                    hook.shoot(shooter, weapon, ammo, projectile, hand, force);
+            if (verdict == ProjectileMixinSupport.Shot.REFUSED) {
+                AmmoRefund.refused(shooter, weapon, shot, index, ammo, launched.get(), free.get());
+                ci.cancel();
+                return false;
+            }
+            if (verdict == ProjectileMixinSupport.Shot.REPLACED) {
+                launched.set(true);
+                if (index == shot.size() - 1) {
+                    AmmoRefund.forget();
+                }
+                return true;
+            }
+        }
         boolean added = original.call(level, entity);
         if (!added && PluginSpawnRefusal.refused(entity)) {
             AmmoRefund.refused(shooter, weapon, shot, index, ammo, launched.get(), free.get());

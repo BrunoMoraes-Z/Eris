@@ -16,18 +16,33 @@ import net.neoforged.neoforge.common.util.FakePlayer;
  */
 public final class PluginSpawnRefusal {
 
+    // One flag per owner, so that neither switches off what the other armed. Guarded by the class.
+    private static boolean spawnListened;
+    private static boolean shotListened;
     private static volatile boolean armed;
 
     private PluginSpawnRefusal() {}
 
-    /** Whether a plugin listens for spawns, so that one can be refused at all. */
+    /** Whether a plugin listens for spawns or shots, so that a projectile can be refused at all. */
     public static boolean armed() {
         return armed;
     }
 
-    public static void armed(boolean listening) {
-        armed = listening;
-        if (!listening) {
+    /** Whether a plugin listens for spawns (the {@code entity.spawn} hook). */
+    public static synchronized void armed(boolean listening) {
+        spawnListened = listening;
+        update();
+    }
+
+    /** Whether a plugin listens for shots (ADR-065), which can refuse an arrow too. */
+    public static synchronized void armedForShots(boolean listening) {
+        shotListened = listening;
+        update();
+    }
+
+    private static void update() {
+        armed = spawnListened || shotListened;
+        if (!armed) {
             AmmoRefund.forget();
         }
     }

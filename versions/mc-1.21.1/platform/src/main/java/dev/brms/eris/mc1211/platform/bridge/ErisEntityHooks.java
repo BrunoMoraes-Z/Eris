@@ -17,6 +17,7 @@ import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.ObjectDamage;
 import dev.brms.eris.bridge.PlayerDeath;
+import dev.brms.eris.bridge.ProjectileHooks;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.TeleportReason;
 import dev.brms.eris.bridge.VehicleHooks;
@@ -80,6 +81,7 @@ final class ErisEntityHooks implements EntityHooks {
     private final SimpleHookPoint<EntityTeleport> teleport;
     private final ActivatingHookPoint<EntityTeleport> teleportActive;
     private final ErisHangingHooks hanging;
+    private final ErisProjectileHooks projectiles;
     private final ErisVehicleHooks vehicles;
     private final ErisEntityWorldHooks entityWorld;
     private final ErisEntityStateHooks entityState;
@@ -128,6 +130,7 @@ final class ErisEntityHooks implements EntityHooks {
                             PlatformHooks.TELEPORT.setActive(wanted);
                         });
         this.hanging = new ErisHangingHooks(bridge, logger);
+        this.projectiles = new ErisProjectileHooks(bridge, logger);
         this.vehicles = new ErisVehicleHooks(bridge, logger);
         this.entityWorld = new ErisEntityWorldHooks(bridge, logger);
         this.entityState = new ErisEntityStateHooks(bridge, logger);
@@ -142,6 +145,7 @@ final class ErisEntityHooks implements EntityHooks {
 
     void close() {
         hanging.close();
+        projectiles.close();
         vehicles.close();
         entityWorld.close();
         entityState.close();
@@ -262,6 +266,11 @@ final class ErisEntityHooks implements EntityHooks {
     @Override
     public HookPoint<EntityTeleport> teleport() {
         return teleportActive;
+    }
+
+    @Override
+    public ProjectileHooks projectiles() {
+        return projectiles;
     }
 
     @Override
