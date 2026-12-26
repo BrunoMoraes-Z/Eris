@@ -132,6 +132,17 @@ public interface ItemBridge {
     Optional<ItemSnapshot> entityItem(EntityBridge itemEntity);
 
     /**
+     * A copy of the stack a thrown item stands for ({@code ThrowableItemProjectile}: an egg, a
+     * snowball, a potion, mod subclasses included), empty for any other entity and when it is gone
+     * (ADR-062). It is apart from {@link #entityItem} because that one's presence tells an item
+     * frame from other hangings.
+     */
+    @MainThread
+    default Optional<ItemSnapshot> thrownItem(EntityBridge projectile) {
+        throw new UnsupportedOperationException("ItemBridge#thrownItem");
+    }
+
+    /**
      * Replaces the stack a dropped item holds; ignored for any other entity, item frames included
      * (writing a frame also needs Paper's sound flag, ADR-020).
      */
