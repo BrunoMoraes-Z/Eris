@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
 import net.minecraft.Util;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -48,7 +49,8 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
  * </ol>
  *
  * Pending futures are tracked per world key and completed empty on world unload and server stop.
- * After {@link #close()} nothing that would need a later tick is waited for (ADR-022 Amendment F).
+ * After {@link #close()} nothing that would need a later tick is waited for, and a thread blocked on
+ * a load is released once the server ended (ADR-022 Amendment F, {@link LoadFuture}).
  */
 final class ChunkLoads {
 
@@ -59,40 +61,48 @@ final class ChunkLoads {
     /**
      * Keeps the chunk while an asynchronous load runs. Vanilla's own {@code UNKNOWN} ticket lasts
      * one tick, which is enough for the blocking server-thread load but not for a load that spans
-     * ticks: the holder would drop and the future fail as "unloaded". Removed when the load ends.
+     * ticks: the holder would drop and the future fail as "unloaded". No timeout: a slow load must
+     * not expire on a running server. Removed when the load ends, and every pending load ends at
+     * unload or stop.
      */
     static final TicketType<ChunkPos> ASYNC_LOADING =
-            TicketType.create(
-                    "eris_async_loading", Comparator.comparingLong(ChunkPos::toLong), 2400);
+            TicketType.create("eris_async_loading", Comparator.comparingLong(ChunkPos::toLong));
 
     private static final String FULL_STATUS =
             BuiltInRegistries.CHUNK_STATUS.getKey(ChunkStatus.FULL).toString();
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
-    private final Map<String, Set<CompletableFuture<Optional<ChunkBridge>>>> pending =
+    private final Map<String, Set<LoadFuture<Optional<ChunkBridge>>>> pending =
             new ConcurrentHashMap<>();
+    private final BooleanSupplier serverEnded;
     private volatile boolean closed;
 
     ChunkLoads(ErisGameBridge bridge) {
+        this(bridge, AsyncReads.serverEnded(bridge.server()));
+    }
+
+    /** The end of the server is a parameter for the tests. */
+    ChunkLoads(ErisGameBridge bridge, BooleanSupplier serverEnded) {
         this.bridge = bridge;
         this.server = bridge.server();
+        this.serverEnded = serverEnded;
     }
 
     CompletableFuture<Optional<ChunkBridge>> load(
             McWorld world, int x, int z, boolean generate, boolean urgent) {
-        CompletableFuture<Optional<ChunkBridge>> result = new CompletableFuture<>();
+        LoadFuture<Optional<ChunkBridge>> result = new LoadFuture<>(serverEnded);
         // Once closed, only the server thread can still be answered: inline, for a loaded chunk.
         if (bridge.isStopping() || server.isStopped() || (closed && !server.isSameThread())) {
-            result.complete(Optional.empty());
+            result.abandon(Optional.empty());
             return result;
         }
-        Set<CompletableFuture<Optional<ChunkBridge>>> forWorld =
+        Set<LoadFuture<Optional<ChunkBridge>>> forWorld =
                 pending.computeIfAbsent(world.key(), k -> ConcurrentHashMap.newKeySet());
         forWorld.add(result);
         result.whenComplete((r, t) -> forWorld.remove(result));
         if (closed && !server.isSameThread()) {
-            result.complete(Optional.empty()); // close() may have drained before the add
+            result.abandon(Optional.empty()); // close() may have drained before the add
             return result;
         }
         server.execute(() -> start(world, x, z, generate, result));
@@ -101,9 +111,9 @@ final class ChunkLoads {
 
     /** Completes every pending load of a world with empty (world unload). */
     void drain(String worldKey) {
-        Set<CompletableFuture<Optional<ChunkBridge>>> forWorld = pending.remove(worldKey);
+        Set<LoadFuture<Optional<ChunkBridge>>> forWorld = pending.remove(worldKey);
         if (forWorld != null) {
-            for (CompletableFuture<Optional<ChunkBridge>> future : new ArrayList<>(forWorld)) {
+            for (LoadFuture<Optional<ChunkBridge>> future : new ArrayList<>(forWorld)) {
                 future.complete(Optional.empty());
             }
         }
@@ -112,7 +122,10 @@ final class ChunkLoads {
     /** Completes every pending load with empty (server stop, bridge close). */
     void drainAll() {
         for (String key : List.copyOf(pending.keySet())) {
-            drain(key);
+            Set<LoadFuture<Optional<ChunkBridge>>> forWorld = pending.remove(key);
+            if (forWorld != null) {
+                new ArrayList<>(forWorld).forEach(load -> load.abandon(Optional.empty()));
+            }
         }
     }
 
@@ -132,11 +145,11 @@ final class ChunkLoads {
             int x,
             int z,
             boolean generate,
-            CompletableFuture<Optional<ChunkBridge>> result) {
+            LoadFuture<Optional<ChunkBridge>> result) {
         try {
             ServerLevel level = world.levelOrNull();
             if (level == null || bridge.isStopping() || result.isDone()) {
-                result.complete(Optional.empty());
+                giveUp(result);
                 return;
             }
             ServerChunkCache cache = level.getChunkSource();
@@ -146,7 +159,7 @@ final class ChunkLoads {
                 return;
             }
             if (closed) {
-                result.complete(Optional.empty());
+                result.abandon(Optional.empty());
                 return;
             }
             if (generate) {
@@ -167,12 +180,21 @@ final class ChunkLoads {
                                         && !result.isDone()) {
                                     requestFull(world, level, x, z, result);
                                 } else {
-                                    result.complete(Optional.empty());
+                                    giveUp(result);
                                 }
                             },
                             server);
         } catch (Throwable t) {
             bridge.logFailure("chunk load", t);
+            giveUp(result);
+        }
+    }
+
+    /** Ends a load without a chunk: abandoned when the server is stopping, else just empty. */
+    private void giveUp(LoadFuture<Optional<ChunkBridge>> result) {
+        if (closed || bridge.isStopping() || serverEnded.getAsBoolean()) {
+            result.abandon(Optional.empty());
+        } else {
             result.complete(Optional.empty());
         }
     }
@@ -187,14 +209,13 @@ final class ChunkLoads {
             ServerLevel level,
             int x,
             int z,
-            CompletableFuture<Optional<ChunkBridge>> result) {
+            LoadFuture<Optional<ChunkBridge>> result) {
         ServerChunkCache cache = level.getChunkSource();
         ChunkPos pos = new ChunkPos(x, z);
         cache.addRegionTicket(ASYNC_LOADING, pos, 0, pos);
         result.whenComplete((done, failure) -> {
-            // Removal is a server-thread operation. The ticket type also expires by itself after
-            // 2400 ticks, so a load that never completes cannot pin the chunk longer than that;
-            // drain completes (and so releases) every pending load on unload and server stop.
+            // Removal is a server-thread operation. drain and drainAll complete (and so release)
+            // every pending load on unload and server stop.
             if (!server.isStopped()) {
                 server.execute(() -> cache.removeRegionTicket(ASYNC_LOADING, pos, 0, pos));
             }
@@ -217,7 +238,7 @@ final class ChunkLoads {
                                         server);
                     } catch (Throwable t) {
                         bridge.logFailure("chunk load", t);
-                        result.complete(Optional.empty());
+                        giveUp(result);
                     }
                 });
     }
@@ -229,7 +250,7 @@ final class ChunkLoads {
             int z,
             ChunkResult<ChunkAccess> chunkResult,
             Throwable failure,
-            CompletableFuture<Optional<ChunkBridge>> result) {
+            LoadFuture<Optional<ChunkBridge>> result) {
         try {
             if (failure != null
                     || chunkResult == null
@@ -237,7 +258,7 @@ final class ChunkLoads {
                     || world.levelOrNull() != level
                     || bridge.isStopping()
                     || !server.isSameThread()) {
-                result.complete(Optional.empty());
+                giveUp(result);
                 return;
             }
             // The future's own value, not getChunkNow: the visible chunk map is only promoted at
@@ -250,7 +271,7 @@ final class ChunkLoads {
             result.complete(Optional.of(new McChunk(bridge, world, x, z)));
         } catch (Throwable t) {
             bridge.logFailure("chunk load", t);
-            result.complete(Optional.empty());
+            giveUp(result);
         }
     }
 

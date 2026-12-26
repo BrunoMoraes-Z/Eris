@@ -832,7 +832,7 @@ final class FakeWorlds implements WorldDirectory {
                 int chunkX, int chunkZ, boolean generate, boolean urgent) {
             CompletableFuture<Optional<ChunkBridge>> future = new CompletableFuture<>();
             if (abandonLoads) {
-                future.complete(Optional.empty()); // as the platform once the server stops
+                future.complete(Optional.empty()); // as a failed load
                 return future;
             }
             game.later(() -> {

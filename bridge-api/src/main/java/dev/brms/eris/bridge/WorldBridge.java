@@ -170,7 +170,9 @@ public interface WorldBridge {
      * short-lived ticket afterwards, so it may unload later (Paper's {@code getChunkAtAsync}
      * contract). With {@code generate} {@code false} a chunk that does not exist on disk yields
      * empty. It completes empty, never exceptionally and never hangs, when the world unloads or the
-     * server stops first.
+     * server stops first. A thread that blocks on it, or on a stage derived from it, for a load the
+     * stop abandoned or will never run gets {@code IllegalStateException("Asynchronous block read
+     * aborted: the server is stopping")} (ADR-022 Amendment F).
      *
      * @param urgent load ahead of background work (players' own destination chunks)
      */

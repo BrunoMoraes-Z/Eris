@@ -33,6 +33,8 @@ final class AsyncReads {
     /** How long a read may wait before it is reported. */
     static final Duration WARN_AFTER = Duration.ofSeconds(5);
 
+    static final String STOPPING = "Asynchronous block read aborted: the server is stopping";
+
     /** Hops served per server tick. */
     static final int PER_TICK = 8;
 
@@ -60,7 +62,12 @@ final class AsyncReads {
     private final Set<Runnable> callers = ConcurrentHashMap.newKeySet();
 
     AsyncReads(MinecraftServer server, System.Logger logger) {
-        this(server, logger, () -> !server.isRunning() || server.isStopped(), WARN_AFTER);
+        this(server, logger, serverEnded(server), WARN_AFTER);
+    }
+
+    /** Whether the server thread will serve no more waiting callers. */
+    static BooleanSupplier serverEnded(MinecraftServer server) {
+        return () -> !server.isRunning() || server.isStopped();
     }
 
     /** The end of the server and the warning mark are parameters for the tests. */
@@ -162,8 +169,7 @@ final class AsyncReads {
         return hopAsync(
                 () -> CompletableFuture.completedFuture(read.get()),
                 () -> {
-                    throw new IllegalStateException(
-                            "Asynchronous block read aborted: the server is stopping");
+                    throw new IllegalStateException(STOPPING);
                 });
     }
 

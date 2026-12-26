@@ -1119,11 +1119,10 @@ public class ErisWorld extends UnsupportedWorld {
             // thread to load the chunk (ServerChunkCache#getChunk joins a main-thread task). Here
             // the wait is the asynchronous load, so the server thread is never blocked by it.
             Chunk chunk = awaitChunk(getChunkAtAsync(x, z, generate, false));
-            // Null is an answer only for a chunk that was not to be generated: otherwise the load
-            // was abandoned, and a plugin does not expect null here.
-            if (chunk == null && (generate || server.isStopping())) {
-                throw new IllegalStateException(
-                        "Asynchronous block read aborted: the server is stopping");
+            // The platform throws for a load the stop abandoned. No chunk where one was to be
+            // generated is a failed load or an unloaded world: Paper's answer for it.
+            if (chunk == null && generate) {
+                throw new IllegalStateException("Chunk not loaded when requested");
             }
             return chunk;
         }
@@ -1132,27 +1131,37 @@ public class ErisWorld extends UnsupportedWorld {
 
     /** Waits without a time limit, as Paper; a wait past five seconds is reported once. */
     private Chunk awaitChunk(CompletableFuture<Chunk> load) {
+        long warnAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(SLOW_CHUNK_SECONDS);
+        boolean interrupted = false;
         try {
-            return load.get(SLOW_CHUNK_SECONDS, TimeUnit.SECONDS);
-        } catch (TimeoutException e) {
-            if (SLOW_CHUNK_WARNED.compareAndSet(false, true)) {
-                server.getLogger()
-                        .warning(
-                                "A getChunkAt off the server thread is still waiting after "
-                                        + SLOW_CHUNK_SECONDS
-                                        + " s at "
-                                        + callSite()
-                                        + " (thread "
-                                        + Thread.currentThread().getName()
-                                        + "): it waits for the server thread to load the chunk (reported"
-                                        + " once)");
+            for (long left; (left = warnAt - System.nanoTime()) > 0; ) {
+                try {
+                    return load.get(left, TimeUnit.NANOSECONDS);
+                } catch (TimeoutException e) {
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true; // the wait goes on, and the flag is restored below
+                } catch (ExecutionException e) {
+                    return load.join(); // throws it
+                }
             }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt(); // join below keeps waiting and keeps the flag
-        } catch (ExecutionException e) {
-            // join below throws it
+            if (!load.isDone() && SLOW_CHUNK_WARNED.compareAndSet(false, true)) {
+                server.getLogger()
+                        .warning("A getChunkAt off the server thread is still waiting after "
+                                + SLOW_CHUNK_SECONDS
+                                + " s at "
+                                + callSite()
+                                + " (thread "
+                                + Thread.currentThread().getName()
+                                + "): it waits for the server thread to load the chunk (reported"
+                                + " once)");
+            }
+            return load.join();
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
-        return load.join();
     }
 
     private static String callSite() {

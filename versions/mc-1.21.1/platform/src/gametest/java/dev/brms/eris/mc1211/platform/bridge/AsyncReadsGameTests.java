@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.ResourceBundle;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ThreadLocalRandom;
@@ -50,15 +51,23 @@ public final class AsyncReadsGameTests {
             readers.add(offThread(() -> reads.hop(() -> "read")));
         }
         hold(1_500);
-        require(helper, readers.stream().noneMatch(CompletableFuture::isDone), "still waiting");
-        require(helper, log.lines.size() == 1, "one warning: " + log.lines);
-        String warning = log.lines.peek();
-        require(
-                helper,
-                warning.contains("still waiting")
-                        && warning.contains("no tick has finished")
-                        && warning.contains("\n\tat "),
-                warning);
+        boolean held = false;
+        try {
+            require(helper, readers.stream().noneMatch(CompletableFuture::isDone), "waiting");
+            require(helper, log.lines.size() == 1, "one warning: " + log.lines);
+            String warning = log.lines.peek();
+            require(
+                    helper,
+                    warning.contains("still waiting")
+                            && warning.contains("no tick has finished")
+                            && warning.contains("\n\tat "),
+                    warning);
+            held = true;
+        } finally {
+            if (!held) {
+                reads.close();
+            }
+        }
         eventually(
                 helper,
                 () -> {
@@ -89,7 +98,10 @@ public final class AsyncReadsGameTests {
             readers.add(offThread(() -> reads.hopAsync(CompletableFuture::new, () -> "closed")));
         }
         hold(500);
-        require(helper, readers.stream().noneMatch(CompletableFuture::isDone), "waiting");
+        if (readers.stream().anyMatch(CompletableFuture::isDone)) {
+            reads.close();
+            helper.fail("premise: every reader waits");
+        }
         ended.set(true);
         for (CompletableFuture<String> reader : readers) {
             require(helper, withoutTheServerThread(helper, reader).equals("closed"), "released");
@@ -213,6 +225,7 @@ public final class AsyncReadsGameTests {
                 helper,
                 () -> {
                     require(helper, published(helper, loaded), "publishing");
+                    try {
                     ChunkPos far = farChunk();
                     CompletableFuture<Optional<ChunkBridge>> pending =
                             loads.load(world, far.x, far.z, true, false);
@@ -220,12 +233,16 @@ public final class AsyncReadsGameTests {
                     loads.close();
                     require(
                             helper,
-                            pending.isDone() && pending.join().isEmpty(),
+                            pending.isDone() && pending.getNow(null).isEmpty(),
                             "the pending load");
+                    require(
+                            helper,
+                            message(pending::join).equals(AsyncReads.STOPPING),
+                            "a joined abandoned load");
                     ChunkPos other = farChunk();
                     CompletableFuture<Optional<ChunkBridge>> later =
                             loads.load(world, other.x, other.z, true, false);
-                    require(helper, later.isDone() && later.join().isEmpty(), "a later load");
+                    require(helper, later.isDone() && later.getNow(null).isEmpty(), "a later load");
                     CompletableFuture<Optional<ChunkBridge>> held =
                             loads.load(world, loaded.x, loaded.z, false, false);
                     require(
@@ -237,8 +254,14 @@ public final class AsyncReadsGameTests {
                                     helper,
                                     offThread(() ->
                                             loads.load(world, loaded.x, loaded.z, false, false)));
-                    require(helper, off.isDone() && off.join().isEmpty(), "off the server thread");
-                    helper.getLevel().setChunkForced(loaded.x, loaded.z, false);
+                    require(
+                            helper,
+                            off.isDone() && off.getNow(null).isEmpty(),
+                            "off the server thread");
+                    } finally {
+                        loads.close();
+                        helper.getLevel().setChunkForced(loaded.x, loaded.z, false);
+                    }
                 });
     }
 
@@ -259,7 +282,8 @@ public final class AsyncReadsGameTests {
                     }
                 });
         submitter.start();
-        while (count.get() < 100) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (count.get() < 100 && System.nanoTime() - deadline < 0) {
             Thread.onSpinWait();
         }
         loads.close();
@@ -271,6 +295,54 @@ public final class AsyncReadsGameTests {
         require(helper, !submitter.isAlive() && asked.size() == 2000, "submitted");
         require(helper, asked.stream().allMatch(CompletableFuture::isDone), "a load is pending");
         helper.succeed();
+    }
+
+    /**
+     * A thread blocked on a load is released once the server ended, while the server thread still
+     * runs the tick that would have to serve it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_async_reads")
+    public static void aThreadBlockedOnALoadIsReleasedWhenTheServerEnds(GameTestHelper helper) {
+        AtomicBoolean ended = new AtomicBoolean();
+        ChunkLoads loads = new ChunkLoads(bridge(helper), ended::get);
+        McWorld world = overworld(helper);
+        ChunkPos far = farChunk();
+        try {
+            // As getChunkAt does: a stage derived from the load, joined or awaited with a timeout.
+            CompletableFuture<String> joined =
+                    offThread(() ->
+                            message(() ->
+                                    loads.load(world, far.x, far.z, true, false)
+                                            .thenApply(Optional::isPresent)
+                                            .join()));
+            CompletableFuture<String> timed =
+                    offThread(() ->
+                            message(() ->
+                                    loads.load(world, far.x, far.z, true, false)
+                                            .get(1, TimeUnit.MINUTES)));
+            hold(500);
+            require(helper, !joined.isDone() && !timed.isDone(), "premise: both wait");
+            ended.set(true);
+            for (CompletableFuture<String> waiter : List.of(joined, timed)) {
+                String message = withoutTheServerThread(helper, waiter);
+                require(helper, message.equals(AsyncReads.STOPPING), message);
+            }
+            require(helper, ChunkLoads.ASYNC_LOADING.timeout() == 0, "a pending load expires");
+        } finally {
+            loads.close();
+        }
+        helper.succeed();
+    }
+
+    /** The message of the {@code IllegalStateException} the call ends with. */
+    private static String message(Callable<?> call) {
+        try {
+            return "answered " + call.call();
+        } catch (IllegalStateException e) {
+            return e.getMessage();
+        } catch (Exception e) {
+            return e.toString();
+        }
     }
 
     /** The lines an {@link AsyncReads} logs. */
