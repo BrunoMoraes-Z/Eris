@@ -85,6 +85,7 @@ final class ErisBlockHooks
     private final Consumer<BlockDropsEvent> dropsListener = this::onDrops;
     private final ErisFireHooks fire;
     private final ErisFluidHooks fluids;
+    private final ErisGrowthHooks growth;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     private final Consumer<ServerTickEvent.Post> tickEndListener =
             event -> PlacementFrames.discard();
@@ -122,6 +123,7 @@ final class ErisBlockHooks
         this.fire = new ErisFireHooks(bridge, logger);
         this.fluids = new ErisFluidHooks(bridge, logger, fire);
         fire.whenIgniteChanges(fluids::sync);
+        this.growth = new ErisGrowthHooks(logger);
     }
 
     /**
@@ -178,6 +180,7 @@ final class ErisBlockHooks
         closed = true;
         fire.close();
         fluids.close();
+        growth.close();
         PlacementFrames.close(this);
         if (tickEndOn) {
             NeoForge.EVENT_BUS.unregister(tickEndListener);
@@ -245,6 +248,11 @@ final class ErisBlockHooks
     @Override
     public HookPoint<dev.brms.eris.bridge.BlockFlow> flow() {
         return fluids.flow();
+    }
+
+    @Override
+    public dev.brms.eris.bridge.GrowthHooks growth() {
+        return growth;
     }
 
     HookPoint<dev.brms.eris.bridge.PlayerBucket> bucket() {
