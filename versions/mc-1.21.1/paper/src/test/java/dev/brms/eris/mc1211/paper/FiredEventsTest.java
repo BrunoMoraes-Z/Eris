@@ -418,6 +418,40 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.HealthRegain(
                             zombie, 1, dev.brms.eris.bridge.HealthRegain.Cause.MAGIC, false));
 
+            bridge.consume.fire(
+                    new dev.brms.eris.bridge.ItemConsume(
+                            player,
+                            false,
+                            () -> dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bread", 1)));
+            var bedAt =
+                    new dev.brms.eris.bridge.BlockRef(
+                            "minecraft:overworld", new dev.brms.eris.bridge.BlockCoord(0, 62, 0));
+            bridge.bedEnter.fire(
+                    new dev.brms.eris.bridge.BedEnter(
+                            player, bedAt, dev.brms.eris.bridge.BedEnter.Result.OK));
+            bridge.bedLeave.fire(new dev.brms.eris.bridge.BedLeave(player, bedAt));
+            bridge.shear.fire(
+                    dev.brms.eris.bridge.EntityShear.byPlayer(
+                            player,
+                            zombie,
+                            false,
+                            () -> dev.brms.eris.bridge.ItemSnapshot.of("minecraft:shears", 1),
+                            java.util.List::of));
+            bridge.shear.fire(
+                    dev.brms.eris.bridge.EntityShear.byDispenser(
+                            bedAt,
+                            zombie,
+                            () -> dev.brms.eris.bridge.ItemSnapshot.of("minecraft:shears", 1),
+                            java.util.List::of));
+            bridge.fish.fire(
+                    new dev.brms.eris.bridge.PlayerFish(
+                            player,
+                            dev.brms.eris.bridge.PlayerFish.State.FISHING,
+                            new FakeWorlds.FakeBobber(bridge, at),
+                            java.util.Optional.empty(),
+                            java.util.Optional.of(dev.brms.eris.bridge.EquipmentSlotKind.MAIN_HAND),
+                            0));
+
             // ADR-050: entity state.
             var mob = new FakeWorlds.FakeLiving(bridge, "minecraft:cow", at);
             var bolt = new FakeWorlds.FakeBolt(bridge, at, false);

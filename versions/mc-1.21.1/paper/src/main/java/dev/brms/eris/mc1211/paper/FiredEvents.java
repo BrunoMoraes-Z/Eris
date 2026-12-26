@@ -119,6 +119,14 @@ public final class FiredEvents {
                     org.bukkit.event.player.PlayerGameModeChangeEvent.class,
                     org.bukkit.event.entity.FoodLevelChangeEvent.class,
                     org.bukkit.event.entity.EntityRegainHealthEvent.class,
+                    // ADR-043: consume and beds
+                    org.bukkit.event.player.PlayerItemConsumeEvent.class,
+                    org.bukkit.event.player.PlayerBedEnterEvent.class,
+                    org.bukkit.event.player.PlayerBedLeaveEvent.class,
+                    // ADR-043: shearing and fishing
+                    org.bukkit.event.player.PlayerShearEntityEvent.class,
+                    org.bukkit.event.block.BlockShearEntityEvent.class,
+                    org.bukkit.event.player.PlayerFishEvent.class,
                     // ADR-050: weather and lightning
                     org.bukkit.event.weather.WeatherChangeEvent.class,
                     org.bukkit.event.weather.ThunderChangeEvent.class,

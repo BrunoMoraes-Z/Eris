@@ -276,6 +276,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.playerdrive");
     }
 
+    /** The {@code actiondrive} fixture plugin: consume, beds, shearing and fishing (ADR-043). */
+    public static Path actionDrivePlugin() {
+        return required("eris.test.fixture.actiondrive");
+    }
+
     /** The {@code healload} fixture plugin: the heal load of ADR-043 section 10. */
     public static Path healLoadPlugin() {
         return required("eris.test.fixture.healload");
