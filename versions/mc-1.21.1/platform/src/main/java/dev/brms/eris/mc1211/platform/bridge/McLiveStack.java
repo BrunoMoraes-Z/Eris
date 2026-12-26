@@ -42,7 +42,9 @@ final class McLiveStack implements LiveStack {
     private final ErisGameBridge bridge;
     private final McInventory home;
     private final int slot;
-    // Written by the server thread (by any thread once detached), read by any thread.
+    // Written by the server thread (by any thread once detached, or in a plugin's container), read
+    // by
+    // any thread.
     private volatile ItemStack stack;
     private volatile Item item;
     private volatile Mode mode;
@@ -307,7 +309,9 @@ final class McLiveStack implements LiveStack {
         if (mode == Mode.DETACHED) {
             return;
         }
-        bridge.requireMainThread("item write");
+        if (!home.pluginMade()) {
+            bridge.requireMainThread("item write");
+        }
         if (mode == Mode.IN_PLACE) {
             stack = copyOf(stack, stack.getCount());
         }
@@ -316,7 +320,7 @@ final class McLiveStack implements LiveStack {
     }
 
     private void requireWrite() {
-        if (mode != Mode.DETACHED) {
+        if (mode != Mode.DETACHED && !home.pluginMade()) {
             bridge.requireMainThread("item write");
         }
     }
