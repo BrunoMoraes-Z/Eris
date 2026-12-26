@@ -304,6 +304,16 @@ For ATM10 the first row would be about 50 MB (**estimate**). States of a used bl
 
 **Large tags as a pattern.** `//set ##minecraft:mineable/pickaxe` means 3,349 blocks and 139,672 states in the pack, about 370 MB (**estimate**). Eris counts the states before it builds them, from the property sizes, and refuses the pattern above 50,000 with a message that asks for a smaller tag or a list of blocks. Nine of the 1,018 tags in the pack's files are above it, `minecraft:walls` (64,662) included. The same tags work as masks. This is a fifth edit, in `BlockCategoryPatternParser`.
 
+#### Track 5 as built
+
+`WorldEditLazyStates` in the Paper binding holds the edits. They follow the list above, with three points it did not cover, all read from the 7.3.9 bytecode:
+
+- **`unready` does nothing either.** As shipped it empties the table and `ready` refills it; `WorldEditPlugin#onDisable` posts the `PlatformUnreadyEvent` that calls it. With `ready` empty, the states built before a disable would be left without ids for good.
+- **Invented ids start at 2^23.** WorldEdit gives a state the game has no id for the lowest free number. With the table filled during use, a block built later could own that game id, so the numbers now start above any game id. This is one constant in `BlockStateIdAccess`, part of edit 3.
+- **Withholding the adapter** replaces each `PaperweightAdapter` class with an empty synthetic class, which WorldEdit's adapter loader passes over without a message. The NMS grant itself stands. "Listed in `nms-plugins`" means the grant came from that list, not from the database or the scan (`CompatDecisions#nmsForced`).
+
+The ids of one block are assigned at the end of `generateStateMap`, inside the block's own lock, so no other thread gets the map before every state has its id.
+
 **`//regen`** stays off (ADR-059 track F). That track must make it read blocks through the adapter's fallback.
 
 **Blocks with another kind of property** now fail alone: an edit that types or reads one stops with an error. With the full table, one such block (ATM10 has one class) stopped the table half-way, and states without an id are cached by hash code, where two states can share a value and a wrong block could be placed. No `bridge-api` change is needed any more.

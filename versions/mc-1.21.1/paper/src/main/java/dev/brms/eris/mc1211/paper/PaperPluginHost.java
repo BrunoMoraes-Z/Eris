@@ -44,6 +44,13 @@ final class PaperPluginHost implements PluginHost {
     /** Whether a plugin holds the NMS grant (ADR-013); only a granted plugin gets the NMS shims. */
     private java.util.function.Predicate<String> nmsGranted = name -> false;
 
+    /** Whether {@code nms-plugins} gave the grant, not the compatibility database or scan. */
+    private java.util.function.Predicate<String> nmsForced = name -> true;
+
+    void nmsForced(java.util.function.Predicate<String> forced) {
+        this.nmsForced = forced;
+    }
+
     void remapStage(dev.brms.eris.plugin.remap.SpigotRemapStage stage) {
         this.remap = stage;
     }
@@ -133,7 +140,18 @@ final class PaperPluginHost implements PluginHost {
                 parent,
                 visible,
                 registry,
-                transformers(plugin.name(), description.getName()));
+                transformers(plugin.name(), description.getName(), jar));
+    }
+
+    /** The transformers of one loader, with the edits of a granted WorldEdit (ADR-029 A6) last. */
+    PluginClassTransformer transformers(
+            String name, String descriptionName, java.nio.file.Path jar) {
+        PluginClassTransformer base = transformers(name, descriptionName);
+        if (!name.equals(WorldEditLazyStates.PLUGIN) || !nmsGranted.test(name)) {
+            return base;
+        }
+        PluginClassTransformer lazy = WorldEditLazyStates.forPlugin(jar, nmsForced.test(name), log);
+        return (className, bytes) -> lazy.transform(className, base.transform(className, bytes));
     }
 
     /** The class transformers of one plugin's loader. */
