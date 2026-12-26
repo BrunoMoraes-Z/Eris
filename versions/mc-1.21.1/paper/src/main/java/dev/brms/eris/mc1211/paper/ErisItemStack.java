@@ -34,9 +34,9 @@ import org.bukkit.material.MaterialData;
  * changes the object wherever the game keeps it, and a slot that is given another stack leaves the
  * view with what it had.
  *
- * <p>Identity is the item key plus the component patch, not the {@code Material}: two different
- * modded items share the placeholder material and never compare equal. Public and non-final only
- * for the CraftBukkit facade ({@code CraftItemStack}).
+ * <p>Identity is the item key plus the component patch, not the {@code Material}: two modded items
+ * without a constant share the placeholder material and never compare equal. Public and non-final
+ * only for the CraftBukkit facade ({@code CraftItemStack}).
  *
  * <p>Saved in a configuration as {@code org.bukkit.inventory.ItemStack}, as Paper's {@code
  * CraftItemStack}. The annotation is not inherited: every subclass must repeat it.

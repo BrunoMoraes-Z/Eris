@@ -266,6 +266,7 @@ public final class PaperBinding implements AutoCloseable {
                         logger);
         if (nms.decisions() != null) {
             stage.jarHashes(nms.decisions()::sha256); // one hash per jar per start (ADR-036)
+            stage.refusedByDatabase(nms.decisions()::refusedByDatabase);
         }
         host.remapStage(stage);
     }

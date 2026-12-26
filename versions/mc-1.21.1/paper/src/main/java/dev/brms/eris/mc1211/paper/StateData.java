@@ -36,6 +36,10 @@ public final class StateData {
         HOPPER;
 
         static Kind of(Material type) {
+            // A mod's name says nothing about the block entity behind it.
+            if (ModdedMaterials.isAdded(type)) {
+                return null;
+            }
             String name = type.name();
             if (name.endsWith("_HANGING_SIGN")) {
                 return HANGING_SIGN;

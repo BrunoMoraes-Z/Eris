@@ -36,9 +36,9 @@ final class ErisItemType extends UnsupportedItemType
 
     /**
      * Paper's {@code CraftItemType#isRecord} tests the {@code jukebox_playable} default component;
-     * the bridge carries no default components, so a vanilla item is a record when it is in the
-     * {@code minecraft:music_discs} tag (the same set), and a modded disc is not (known
-     * difference).
+     * the bridge carries no default components, so an item is a record when it is in the {@code
+     * minecraft:music_discs} tag (the same set for vanilla items). A modded disc that its mod does
+     * not put in that tag is not (known difference).
      */
     @Override
     public boolean isRecord() {
@@ -134,7 +134,7 @@ final class ErisItemType extends UnsupportedItemType
         return info().translationKey();
     }
 
-    /** The vanilla material of this item, or null for a modded item (ADR-020). */
+    /** The material of this item, or null for a modded item without a constant. */
     @Override
     public Material asMaterial() {
         return MaterialMapping.materialOf(key);

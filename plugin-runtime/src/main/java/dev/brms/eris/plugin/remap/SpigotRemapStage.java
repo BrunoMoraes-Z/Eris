@@ -89,6 +89,7 @@ public final class SpigotRemapStage {
 
     private final boolean publishIndex;
     private volatile java.util.function.Function<Path, String> jarHashes;
+    private java.util.function.Predicate<String> refused = name -> false;
     private final Path localTiny; // where the provider keeps the file; null: not known
     private boolean offlineWarned;
     private java.util.function.Supplier<ClassReadLimits> limits = ClassReadLimits::new;
@@ -181,6 +182,15 @@ public final class SpigotRemapStage {
         this.jarHashes = hashes;
     }
 
+    /**
+     * The plugins whose missing grant is a verdict of the compatibility database (ADR-036): for
+     * them the hint to add them to {@code nms-plugins} is not printed, because the database says
+     * they must not be granted. The compatibility pass already reports that verdict.
+     */
+    public void refusedByDatabase(java.util.function.Predicate<String> refused) {
+        this.refused = Objects.requireNonNull(refused, "refused");
+    }
+
     private String jarSha(Path jar) throws IOException {
         java.util.function.Function<Path, String> shared = jarHashes;
         String known = shared == null ? null : shared.apply(jar);
@@ -242,6 +252,9 @@ public final class SpigotRemapStage {
                 return tooLarge(pluginName, jar, over);
             }
             if (!grants.granted(pluginName)) {
+                if (refused.test(pluginName)) {
+                    return jar;
+                }
                 log.log(
                         System.Logger.Level.INFO,
                         "Plugin "

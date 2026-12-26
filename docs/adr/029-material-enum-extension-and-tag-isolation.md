@@ -1,6 +1,6 @@
 # ADR-029: Material enum extension (stage 2, mandatory) and tag isolation
 
-- Status: accepted with Amendment A; track 1 (saved data) implemented
+- Status: accepted with Amendment A; tracks 1 (saved data) and 2 (constants) implemented
 - Date: 2026-12-20
 - Relates to: ADR-015 (decision 2 is replaced by this ADR), ADR-007 (plugin class loading), ADR-020 (items, `MaterialMapping`), ADR-022 (blocks), ADR-024 (ASM in the plugin layer), ADR-011 (reuse policy), roadmap 4.3, M2, M3, guard-rail G6
 - **Read Amendment A first.** It replaces the run-time mechanism of decision 1 with the build-time one of ADR-057, adds the saved-data rules and has the current tracks.
@@ -181,7 +181,7 @@ ADR-015 and ADR-020 are accepted and amended here (ADR-015 decision 2, ADR-020 d
 
 ## Amendment A: classes changed at build time, saved data, and WorldEdit (2026-12-25)
 
-- Status: accepted by the owner; track 1 implemented. The owner decided on 2026-12-25 to bring this ADR forward so that WorldEdit handles mod blocks.
+- Status: accepted by the owner; tracks 1 and 2 implemented. The owner decided on 2026-12-25 to bring this ADR forward so that WorldEdit handles mod blocks.
 - Relates to: ADR-057 (same mechanism for `EntityType` and `Biome`), ADR-059 (WorldEdit adapter; this is its track E), ADR-026 (replaced classes), ADR-020 (items).
 - **Replaces** decision 1 (run-time transformer, dry run, hash check, `LayerClassTransformer`), edit 2 of decision 3 (the deferred lock) and the part of decision 8 about them, with their tests. **Keeps** the names, the name table, the tag rule and `Registry.MATERIAL`.
 
@@ -340,6 +340,15 @@ Size as in ADR-059. Each is merged alone, in this order; 4 is independent once 2
 | 6. WorldEdit on the pack | `paper-plugin-engineer`, run by `stability-perf-engineer` | A6, after tracks 2 and 5 and ADR-059 tracks A to D | M | on the pack: `//set` with mod properties, `//copy`, `//paste`, `//undo`, `//replace` and a schematic round trip; a filled mod chest keeps its contents through `//set 0` and `//undo` with no item lost or duplicated; heap recorded at start and after the run, against A6 |
 
 Track 1 must be in the build before or together with track 2. Track 2 without it damages saved items.
+
+**Found while implementing track 2.**
+
+- **No build-time name list (A2).** The initialiser hands `ModdedMaterials` its vanilla constants, so the collision check needs no list. `publish` then initialises `Material` itself, so the table is written and every failure logged before a plugin loads.
+- **When the table fails (A3).** A constant exists only once its row is on disk: if the file cannot be written, new keys get no constant and their items keep the placeholder form, which needs no name. If the file cannot be read it is left alone and every key gets its derived name, so that saved items still find theirs. A damaged file is salvaged row by row instead of being rebuilt, because each valid row keeps the name of a removed mod; the file as it was is copied to `.bak`, `.bak.1`, and so on. A row is valid only when its name is the one derived from its key, plain or with the key's hash, so that a row cut inside its name is not taken for a shorter one; an empty file and a last row without a newline count as damage.
+- **Code that read names.** `Containers#typeOf`, the typed block states (`_SIGN`) and the legacy conversion (`fromLegacy` strips `LEGACY_` and looks the rest up) now skip added constants. Mod blocks behave there as before.
+- **A permission per material.** EssentialsX registers one permission per constant, one by one. Each rebuilt the expanded default permissions (ADR-014, Amendment D), which froze the start for many seconds on the pack. A new permission now rebuilds them only when it can change them, and the node registry is no longer copied for each node.
+- **Limits.** An entry that has only `type: MOD_X` and no meta, such as one written by hand, loads as a real structure void after its mod is removed. A table that is lost, or unreadable while its mod is gone, leaves that mod's saved items unloadable.
+- **Before track 5.** WorldEdit has no adapter by default, so it does not build a state table. An owner who lists it in `nms-plugins` gets the adapter and, with these constants, the full table of A6. Track 5 must be in before ADR-059 track D.
 
 ### A9. Open items of the original ADR, now closed
 

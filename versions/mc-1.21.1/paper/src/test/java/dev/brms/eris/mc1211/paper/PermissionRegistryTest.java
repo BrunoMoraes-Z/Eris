@@ -86,6 +86,70 @@ class PermissionRegistryTest {
         bridge.permissions.mod.clear();
     }
 
+    /**
+     * EssentialsX registers one permission per material, one by one, and then their parent. None of
+     * them is a default, so the expanded defaults, which take a while to build, stay as they are.
+     */
+    @Test
+    @Order(Integer.MAX_VALUE)
+    void registeringAPermissionPerMaterialDoesNotRebuildTheDefaults() {
+        var permissions = ((ErisServer) Bukkit.getServer()).permissions();
+        long before = permissions.defaultsVersion();
+        Map<String, Boolean> all = new java.util.LinkedHashMap<>();
+        org.junit.jupiter.api.Assertions.assertTimeout(
+                java.time.Duration.ofSeconds(30),
+                () -> {
+                    for (int i = 0; i < 40_000; i++) {
+                        String name = "essentials.hat.prevent-type.mod_thing_" + i;
+                        declare(name, org.bukkit.permissions.PermissionDefault.FALSE);
+                        all.put(name, true);
+                    }
+                    declare(
+                            "essentials.hat.prevent-type.*",
+                            org.bukkit.permissions.PermissionDefault.FALSE,
+                            all);
+                });
+
+        assertThat(permissions.defaultsVersion()).isEqualTo(before);
+        assertThat(nodeDefault("essentials.hat.prevent-type.mod_thing_39999"))
+                .isEqualTo(PermissionDefault.FALSE);
+        assertThat(nodeDefault("essentials.hat.prevent-type.*")).isEqualTo(PermissionDefault.FALSE);
+    }
+
+    @Test
+    void aPermissionThatCanChangeTheDefaultsRebuildsThem() {
+        var permissions = ((ErisServer) Bukkit.getServer()).permissions();
+        ErisPlayer player = connect("Rebuild");
+        declare(
+                "rebuild.root",
+                org.bukkit.permissions.PermissionDefault.TRUE,
+                Map.of("rebuild.middle", true));
+        long version = permissions.defaultsVersion();
+
+        // Not a default itself, but a default reaches it: its children now count.
+        declare(
+                "rebuild.middle",
+                org.bukkit.permissions.PermissionDefault.FALSE,
+                Map.of("rebuild.leaf", true));
+
+        assertThat(permissions.defaultsVersion()).isGreaterThan(version);
+        assertThat(player.hasPermission("rebuild.leaf")).isTrue();
+        assertThat(nodeDefault("rebuild.leaf")).isEqualTo(PermissionDefault.TRUE);
+
+        // A parent that no default reaches gives nothing and rebuilds nothing.
+        version = permissions.defaultsVersion();
+        declare(
+                "rebuild.apart",
+                org.bukkit.permissions.PermissionDefault.FALSE,
+                Map.of("rebuild.other", true));
+        assertThat(permissions.defaultsVersion()).isEqualTo(version);
+        assertThat(player.hasPermission("rebuild.other")).isFalse();
+
+        declare("rebuild.default", org.bukkit.permissions.PermissionDefault.TRUE);
+        assertThat(permissions.defaultsVersion()).isGreaterThan(version);
+        assertThat(player.hasPermission("rebuild.default")).isTrue();
+    }
+
     // --- Helpers --------------------------------------------------------------------------
 
     private static SimplePluginManager manager() {
