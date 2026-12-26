@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Cancellable;
@@ -25,7 +26,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Target: {@code ProjectileWeaponItem}, the shot of bows and crossbows, a mod's included. Reason: a
+ * Target: {@code ProjectileWeaponItem}, the shot of bows and crossbows and of the mod weapons that
+ * use its {@code shoot} (one that overrides {@code shoot} is not covered). Reason: a
  * refused projectile ({@code ProjectileLaunchEvent}) must not cost the ammunition, which the game
  * takes before, nor the durability, which it takes after. Like Paper the shot ends there.
  */
@@ -79,6 +81,21 @@ abstract class ProjectileWeaponRefusalMixin {
         return original.call(item, level, shooter, weapon, ammo, crit);
     }
 
+    /**
+     * Target: the result of {@code useAmmo}, whose local is the number of items taken. Reason: a
+     * refund gives back that number, not the size of the drawn stack.
+     */
+    @ModifyReturnValue(method = "useAmmo", at = @At("RETURN"), require = 1)
+    private static ItemStack eris$took(
+            ItemStack drawn,
+            @Local int taken,
+            @Local(argsOnly = true) LivingEntity shooter) {
+        if (PluginSpawnRefusal.armed()) {
+            AmmoRefund.took(drawn, taken, shooter);
+        }
+        return drawn;
+    }
+
     @WrapOperation(
             method = "shoot",
             at =
@@ -95,15 +112,19 @@ abstract class ProjectileWeaponRefusalMixin {
             @Local(argsOnly = true) ItemStack weapon,
             @Local(argsOnly = true) List<ItemStack> shot,
             @Local(ordinal = 1) ItemStack ammo,
+            @Local int index,
             @Share("launched") LocalBooleanRef launched,
             @Share("free") LocalBooleanRef free,
             @Cancellable CallbackInfo ci) {
         boolean added = original.call(level, entity);
         if (!added && PluginSpawnRefusal.refused(entity)) {
-            AmmoRefund.refused(shooter, weapon, shot, ammo, launched.get(), free.get());
+            AmmoRefund.refused(shooter, weapon, shot, index, ammo, launched.get(), free.get());
             ci.cancel();
         } else {
             launched.set(true);
+            if (PluginSpawnRefusal.armed() && index == shot.size() - 1) {
+                AmmoRefund.forget();
+            }
         }
         return added;
     }

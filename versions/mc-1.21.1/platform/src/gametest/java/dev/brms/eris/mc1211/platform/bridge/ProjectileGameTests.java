@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.EggThrow;
 import dev.brms.eris.bridge.EntityBlockChange;
 import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.mc1211.platform.AmmoRefund;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
@@ -36,6 +37,8 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingGetProjectileEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -294,6 +297,84 @@ public final class ProjectileGameTests {
         }
         int left = player.getInventory().countItem(TestModBows.ARROW);
         require(helper, left == 1, "free arrows " + left);
+        helper.succeed();
+    }
+
+    /** The bow is handed a copy that is in no slot; its source is consumed elsewhere. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aDetachedCopyComesBackToTheInventory(GameTestHelper helper) {
+        clear(helper);
+        ItemStack elsewhere = new ItemStack(Items.ARROW, 16);
+        Player player = archer(helper, new ItemStack(Items.BOW), ItemStack.EMPTY);
+        Consumer<LivingGetProjectileEvent> copy =
+                event -> {
+                    if (event.getEntity() == player) {
+                        event.setProjectileItemStack(elsewhere.copy());
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(LivingGetProjectileEvent.class, copy);
+        try (Subscription plugin = refuse(helper)) {
+            elsewhere.shrink(1); // what the mod that owns the stack takes
+            shootBow(helper, player);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(copy);
+        }
+        require(helper, arrows(player) == 1, "arrows " + arrows(player));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aDrawnWholeStackGivesBackOnlyWhatWasTaken(GameTestHelper helper) {
+        clear(helper);
+        TestModBows.quiver = new ItemStack(Items.ARROW, 16);
+        Player player = archer(helper, new ItemStack(TestModBows.QUIVER_BOW), ItemStack.EMPTY);
+        try (Subscription plugin = refuse(helper)) {
+            shootBow(helper, player);
+        }
+        require(helper, arrows(player) == 1, "arrows " + arrows(player));
+        require(helper, TestModBows.quiver.getCount() == 15, "quiver");
+        // A draw that answers a whole stack and says how many it took (the game's draw hook).
+        Player other = archer(helper, new ItemStack(Items.BOW), ItemStack.EMPTY);
+        ItemStack whole = new ItemStack(Items.ARROW, 16);
+        AmmoRefund.drawn(new ItemStack(Items.ARROW), other);
+        AmmoRefund.took(whole, 2, other);
+        AmmoRefund.refused(other, other.getMainHandItem(), List.of(whole), 0, whole, false, false);
+        require(helper, arrows(other) == 2, "taken two, got " + arrows(other));
+        helper.succeed();
+    }
+
+    /** Both arrows are paid for; {@code which} of them is refused. */
+    private static void pair(GameTestHelper helper, int which, int left, int flew, int count) {
+        clear(helper);
+        Player player = archer(helper, new ItemStack(TestModBows.PAIR_BOW), ItemStack.EMPTY);
+        player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.ARROW, count));
+        int[] asked = {0};
+        Consumer<EntitySpawn> refusing =
+                spawn -> {
+                    var where = spawn.entity().location();
+                    if (near(helper, where.x(), where.z()) && ++asked[0] == which) {
+                        spawn.cancelled(true);
+                    }
+                };
+        try (Subscription plugin = bridge(helper).entityHooks().spawn().subscribe(refusing)) {
+            shootBow(helper, player);
+        }
+        require(helper, arrows(player) == left, "refused " + which + ": " + arrows(player));
+        require(
+                helper,
+                around(helper, AbstractArrow.class).size() == flew,
+                "refused " + which + ": flew " + around(helper, AbstractArrow.class).size());
+        require(helper, player.getMainHandItem().getDamageValue() == flew, "durability");
+        clear(helper);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void everyPaidArrowOfARefusedShotComesBack(GameTestHelper helper) {
+        pair(helper, 1, 5, 0, 5);
+        pair(helper, 2, 4, 1, 5);
+        // The draws empty the stack.
+        pair(helper, 1, 2, 0, 2);
+        pair(helper, 2, 1, 1, 2);
         helper.succeed();
     }
 
