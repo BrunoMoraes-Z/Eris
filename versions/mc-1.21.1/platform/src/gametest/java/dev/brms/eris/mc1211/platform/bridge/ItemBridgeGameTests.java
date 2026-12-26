@@ -910,6 +910,36 @@ public final class ItemBridgeGameTests {
     }
 
     /**
+     * A view of a plugin container writes the object it holds and nothing else: the slot is not
+     * stored again, which off the server thread could undo a click made since (ADR-009 Amendment E).
+     */
+    @GameTest(template = "empty")
+    public static void viewsOfAPluginContainerNeverStoreTheSlotAgain(GameTestHelper helper)
+            throws InterruptedException {
+        ErisGameBridge bridge = bridge(helper);
+        InventoryBridge gui = bridge.items().createContainer(9);
+        gui.set(0, ItemSnapshot.of("minecraft:stone", 3));
+        net.minecraft.world.SimpleContainer box =
+                (net.minecraft.world.SimpleContainer) gui.nativeHandle();
+        int[] changes = {0};
+        box.addListener(changed -> changes[0]++);
+        net.minecraft.world.item.ItemStack held = box.getItem(0);
+        var view = gui.live(0);
+        Throwable thrown =
+                offThread(() -> {
+                    view.setCount(5);
+                    view.set(ItemSnapshot.of("minecraft:stone", 6));
+                    view.setCount(0);
+                    // The emptied object keeps its item, and a same-item write revives it.
+                    view.set(ItemSnapshot.of("minecraft:stone", 2));
+                });
+        require(helper, thrown == null, "off-thread view writes threw " + thrown);
+        require(helper, changes[0] == 0, "the slot was stored " + changes[0] + " times");
+        require(helper, box.getItem(0) == held && held.getCount() == 2, "the object was written");
+        helper.succeed();
+    }
+
+    /**
      * ProtocolLib reads CraftPlayer#getHandle and CraftWorld#getHandle on Netty threads. Both
      * resolve through the bridge handles, which must not throw off the server thread.
      */

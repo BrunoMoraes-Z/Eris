@@ -234,11 +234,15 @@ final class McInventory implements InventoryBridge {
      */
     private LiveStack view(
             Container container, int slot, net.minecraft.world.item.ItemStack stack) {
-        if (stack.isEmpty()) {
+        // The item first: another thread may empty a plugin's stack between the two reads.
+        net.minecraft.world.item.Item item = stack.getItem();
+        if (stack.isEmpty() || item == net.minecraft.world.item.Items.AIR) {
             return null;
         }
-        return keepsOwnStacks(container) && stored(container, slot) == stack
-                ? McLiveStack.inPlace(bridge, this, slot, stack, stack.getItem())
+        // A plugin's container is always a view of the object, never an adapter, whose writes
+        // store into the slot: the slot may change between two reads off the server thread.
+        return pluginMade() || keepsOwnStacks(container) && stored(container, slot) == stack
+                ? McLiveStack.inPlace(bridge, this, slot, stack, item)
                 : McLiveStack.adapter(bridge, this, slot, stack);
     }
 
@@ -373,7 +377,8 @@ final class McInventory implements InventoryBridge {
         List<PlayerBridge> viewers = new ArrayList<>();
         for (ServerPlayer player : bridge.server().getPlayerList().getPlayers()) {
             if (isOpenBy(player, container)) {
-                viewers.add(bridge.wrap(player));
+                // Never stores a wrapper: off the server thread the player may have left.
+                viewers.add(bridge.ownerPlayer(player));
             }
         }
         return viewers;
