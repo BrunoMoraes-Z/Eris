@@ -62,6 +62,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [059](059-worldedit-fast-adapter.md) | WorldEdit 7.3.9 with its v1_21 adapter: call-site shims, `WorldInitEvent`, `Server#getTags`, watchdog class, then the database grant; `//regen` last, modded blocks through ADR-029 | Proposed; tracks A, B, C and G implemented |
 | [061](061-essentials-createkit-nbt.md) | EssentialsX `/createkit` stores items as NBT by default, through its public item resolver API | Accepted; implemented |
 | [062](062-vehicles-and-riding.md) | Vehicle damage, destroy, enter, exit and move events, riding, `Boat` and mod vehicles by class; the lectern and egg events | Accepted; contracts only |
+| [066](066-entity-and-world-method-batch.md) | Next batch of Paper API methods: entity state, attributes, combat and line of sight (track E); ray traces, particles, forced chunks, dimension facts, spawn settings and trees (track W); contracts and tracks | Proposed; contracts only |
 
 ## Template
 

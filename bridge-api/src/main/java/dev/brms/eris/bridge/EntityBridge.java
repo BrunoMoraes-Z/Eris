@@ -490,4 +490,116 @@ public interface EntityBridge {
     default Optional<InventoryBridge> containerInventory() {
         throw new UnsupportedOperationException("EntityBridge#containerInventory");
     }
+
+    // --- ADR-066: the defaults throw until the platform implements them ------------------------
+
+    /**
+     * The entity's collision box now (racy snapshot). An entity that is gone answers its last box
+     * while the game object exists, and an empty box at the origin after that.
+     */
+    @AnyThread
+    default Box3d boundingBox() {
+        throw new UnsupportedOperationException("EntityBridge#boundingBox");
+    }
+
+    /** The width of the entity's current dimensions, which its box may differ from. */
+    @AnyThread
+    default double width() {
+        throw new UnsupportedOperationException("EntityBridge#width");
+    }
+
+    /** The height of the entity's current dimensions, see {@link #width()}. */
+    @AnyThread
+    default double height() {
+        throw new UnsupportedOperationException("EntityBridge#height");
+    }
+
+    /** Whether it stands on something; for an arrow, whether it is stuck in a block. */
+    @AnyThread
+    default boolean isOnGround() {
+        throw new UnsupportedOperationException("EntityBridge#isOnGround");
+    }
+
+    /** {@code Entity#isInWater}, as of the entity's last tick (racy snapshot). */
+    @AnyThread
+    default boolean isInWater() {
+        throw new UnsupportedOperationException("EntityBridge#isInWater");
+    }
+
+    /** {@code Entity#isUnderWater}: the eyes too (racy snapshot). */
+    @AnyThread
+    default boolean isUnderWater() {
+        throw new UnsupportedOperationException("EntityBridge#isUnderWater");
+    }
+
+    /** {@code Entity#isInLava}, as of the entity's last tick (racy snapshot). */
+    @AnyThread
+    default boolean isInLava() {
+        throw new UnsupportedOperationException("EntityBridge#isInLava");
+    }
+
+    /**
+     * The direction the entity faces, normally one of the four horizontal sides (racy snapshot).
+     */
+    @AnyThread
+    default BlockSide facing() {
+        throw new UnsupportedOperationException("EntityBridge#facing");
+    }
+
+    /** Ticks since the entity was loaded, {@code Entity#tickCount} (racy snapshot). */
+    @AnyThread
+    default int ticksLived() {
+        throw new UnsupportedOperationException("EntityBridge#ticksLived");
+    }
+
+    /**
+     * Sets {@code Entity#tickCount} alone. The despawn age of a dropped item and the fall time of a
+     * falling block are other numbers and stay.
+     */
+    @MainThread
+    default void setTicksLived(int ticks) {
+        throw new UnsupportedOperationException("EntityBridge#setTicksLived");
+    }
+
+    /** Whether a state is on, with the exceptions named in {@link EntityFlag} (racy snapshot). */
+    @AnyThread
+    default boolean flag(EntityFlag flag) {
+        throw new UnsupportedOperationException("EntityBridge#flag");
+    }
+
+    /** Switches a state through the game's own setter, so clients see it. */
+    @MainThread
+    default void setFlag(EntityFlag flag, boolean on) {
+        throw new UnsupportedOperationException("EntityBridge#setFlag");
+    }
+
+    /**
+     * Sets what {@link #isSneaking()} answers ({@code Entity#setShiftKeyDown}). A player's client
+     * overrules it with its next input.
+     */
+    @MainThread
+    default void setSneaking(boolean sneaking) {
+        throw new UnsupportedOperationException("EntityBridge#setSneaking");
+    }
+
+    /**
+     * The scoreboard tags, a copy. Main thread only: the game keeps them in a plain set it saves
+     * and the {@code /tag} command changes.
+     */
+    @MainThread
+    default java.util.Set<String> scoreboardTags() {
+        throw new UnsupportedOperationException("EntityBridge#scoreboardTags");
+    }
+
+    /** Adds a tag; {@code false} when it is there already or the entity has the game's 1024. */
+    @MainThread
+    default boolean addScoreboardTag(String tag) {
+        throw new UnsupportedOperationException("EntityBridge#addScoreboardTag");
+    }
+
+    /** Removes a tag; {@code false} when it is not there. */
+    @MainThread
+    default boolean removeScoreboardTag(String tag) {
+        throw new UnsupportedOperationException("EntityBridge#removeScoreboardTag");
+    }
 }
