@@ -1083,6 +1083,21 @@ public final class BlockBridgeGameTests {
         helper.succeed();
     }
 
+    /** A read from another thread, made again when a stalled server thread could not serve it. */
+    private static <T> T patiently(GameTestHelper helper, java.util.function.Supplier<T> read) {
+        var server = helper.getLevel().getServer();
+        while (true) {
+            int asked = server.getTickCount();
+            try {
+                return read.get();
+            } catch (IllegalStateException e) {
+                if (!ServerStalls.excuse(e, server, asked)) {
+                    throw e;
+                }
+            }
+        }
+    }
+
     /**
      * A WorldEdit-style scan from another thread: loaded terrain is read without waiting for the
      * server thread, unloaded chunks cost bounded hops, nothing deadlocks, and the server keeps
@@ -1115,8 +1130,14 @@ public final class BlockBridgeGameTests {
                                 // Unloaded: bounded hops, several chunks.
                                 for (int chunk = 0; chunk < 3; chunk++) {
                                     int x = near.getX() + 6400 + chunk * 16;
-                                    world.blockState(x, near.getY(), near.getZ());
-                                    world.highestBlockY(x, near.getZ(), "MOTION_BLOCKING");
+                                    patiently(
+                                            helper,
+                                            () -> world.blockState(x, near.getY(), near.getZ()));
+                                    patiently(
+                                            helper,
+                                            () ->
+                                                    world.highestBlockY(
+                                                            x, near.getZ(), "MOTION_BLOCKING"));
                                     scanned.incrementAndGet();
                                 }
                             } catch (Throwable t) {

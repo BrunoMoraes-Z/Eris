@@ -41,6 +41,7 @@ def handlerdriveFixtureJar = project(':test-plugins').tasks.named('handlerdriveJ
 def fireprobeFixtureJar = project(':test-plugins').tasks.named('fireprobeJar').flatMap { it.archiveFile }
 def fluiddriveFixtureJar = project(':test-plugins').tasks.named('fluiddriveJar').flatMap { it.archiveFile }
 def hangingdriveFixtureJar = project(':test-plugins').tasks.named('hangingdriveJar').flatMap { it.archiveFile }
+def mobgriefdriveFixtureJar = project(':test-plugins').tasks.named('mobgriefdriveJar').flatMap { it.archiveFile }
 def fluidprobeFixtureJar = project(':test-plugins').tasks.named('fluidprobeJar').flatMap { it.archiveFile }
 def tabdriveFixtureJar = project(':test-plugins').tasks.named('tabdriveJar').flatMap { it.archiveFile }
 def cmddriveFixtureJar = project(':test-plugins').tasks.named('cmddriveJar').flatMap { it.archiveFile }
@@ -138,7 +139,7 @@ tasks.named('test') {
         dependsOn ':test-plugins:helloJar', ':test-plugins:lingeringJar', ':test-plugins:servicesJar', ':test-plugins:fetchServicePlugins'
         systemProperty 'eris.test.fixture.lingering', lingeringFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:worldsJar', ':test-plugins:itemsJar', ':test-plugins:blocksJar', ':test-plugins:essdriveJar', ':test-plugins:protdriveJar', ':test-plugins:wedriveJar', ':test-plugins:wgdriveJar', ':test-plugins:firedriveJar', ':test-plugins:fireprobeJar', ':test-plugins:fluiddriveJar', ':test-plugins:fluidprobeJar', ':test-plugins:hopperdriveJar', ':test-plugins:hopperloadJar', ':test-plugins:cmddriveJar', ':test-plugins:tabdriveJar', ':test-plugins:permdriveJar', ':test-plugins:hangingdriveJar'
-        dependsOn ':test-plugins:handlerdriveJar', ':test-plugins:itemdriveJar', ':test-plugins:viewdriveJar', ':test-plugins:playerdriveJar', ':test-plugins:healloadJar', ':test-plugins:weatherdriveJar', ':test-plugins:helddriveJar', ':test-plugins:statedriveJar', ':test-plugins:bossbardriveJar', ':test-plugins:scoreboarddriveJar'
+        dependsOn ':test-plugins:handlerdriveJar', ':test-plugins:itemdriveJar', ':test-plugins:viewdriveJar', ':test-plugins:playerdriveJar', ':test-plugins:healloadJar', ':test-plugins:weatherdriveJar', ':test-plugins:helddriveJar', ':test-plugins:statedriveJar', ':test-plugins:bossbardriveJar', ':test-plugins:scoreboarddriveJar', ':test-plugins:mobgriefdriveJar'
         systemProperty 'eris.test.fixture.statedrive', statedriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.bossbardrive', bossbardriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.scoreboarddrive', scoreboarddriveFixtureJar.get().asFile.absolutePath
@@ -148,6 +149,7 @@ tasks.named('test') {
         systemProperty 'eris.test.fixture.playerdrive', playerdriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.healload', healloadFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.itemdrive', itemdriveFixtureJar.get().asFile.absolutePath
+        systemProperty 'eris.test.fixture.mobgriefdrive', mobgriefdriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.handlerdrive', handlerdriveFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.blocks', blocksFixtureJar.get().asFile.absolutePath
         systemProperty 'eris.test.fixture.essdrive', essdriveFixtureJar.get().asFile.absolutePath
