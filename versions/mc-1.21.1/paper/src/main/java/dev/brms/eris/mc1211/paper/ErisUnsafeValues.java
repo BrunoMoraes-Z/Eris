@@ -138,7 +138,12 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
                     java.util.Map.entry("FLOWER_POT", "FLOWER_POT_ITEM"),
                     java.util.Map.entry("POTTED_CACTUS", "FLOWER_POT"),
                     java.util.Map.entry("CARVED_PUMPKIN", "PUMPKIN"),
-                    java.util.Map.entry("SHULKER_BOX", "PURPLE_SHULKER_BOX"));
+                    java.util.Map.entry("SHULKER_BOX", "PURPLE_SHULKER_BOX"),
+                    java.util.Map.entry("DEAD_BUSH", "LONG_GRASS"),
+                    java.util.Map.entry("SUGAR_CANE", "SUGAR_CANE_BLOCK"),
+                    java.util.Map.entry("IRON_DOOR", "IRON_DOOR_BLOCK"),
+                    java.util.Map.entry("WHEAT", "CROPS"),
+                    java.util.Map.entry("CAKE", "CAKE_BLOCK"));
 
     private static final java.util.Map<String, String> RENAMED_BACK =
             RENAMED.entrySet().stream()

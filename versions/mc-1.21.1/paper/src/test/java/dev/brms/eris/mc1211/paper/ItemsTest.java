@@ -32,6 +32,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.material.Crops;
 import org.bukkit.material.MaterialData;
 import org.bukkit.material.Wool;
 import org.bukkit.plugin.Plugin;
@@ -169,30 +170,44 @@ class ItemsTest {
     }
 
     @Test
-    void theNamesThatChangedMeaningComeBackFromTheirLegacyForm() {
-        for (Material material :
-                List.of(
-                        Material.STONE,
-                        Material.MELON,
-                        Material.MELON_SLICE,
-                        Material.BRICK,
-                        Material.BRICKS,
-                        Material.NETHER_BRICK,
-                        Material.NETHER_BRICKS,
-                        Material.CARROT,
-                        Material.CARROTS,
-                        Material.POTATO,
-                        Material.POTATOES,
-                        Material.MAP,
-                        Material.FILLED_MAP,
-                        Material.FLOWER_POT,
-                        Material.POTTED_CACTUS,
-                        Material.CARVED_PUMPKIN,
-                        Material.SHULKER_BOX)) {
-            Material legacy = Bukkit.getUnsafe().toLegacy(material);
-            assertThat(legacy.isLegacy()).as(material.name()).isTrue();
-            assertThat(Bukkit.getUnsafe().fromLegacy(legacy)).isEqualTo(material);
-        }
+    void setDataAcceptsTheDataClassOfARenamedType() {
+        ItemStack wheat = gameStack("minecraft:wheat");
+
+        wheat.setData(new Crops());
+
+        assertThat(wheat.getData()).isInstanceOf(Crops.class);
+    }
+
+    @Test
+    void theRenamedMaterialsConvertAsOnPaper() {
+        Map<Material, Material> pairs =
+                Map.ofEntries(
+                        Map.entry(Material.MELON, Material.LEGACY_MELON_BLOCK),
+                        Map.entry(Material.MELON_SLICE, Material.LEGACY_MELON),
+                        Map.entry(Material.BRICK, Material.LEGACY_CLAY_BRICK),
+                        Map.entry(Material.BRICKS, Material.LEGACY_BRICK),
+                        Map.entry(Material.NETHER_BRICK, Material.LEGACY_NETHER_BRICK_ITEM),
+                        Map.entry(Material.NETHER_BRICKS, Material.LEGACY_NETHER_BRICK),
+                        Map.entry(Material.CARROT, Material.LEGACY_CARROT_ITEM),
+                        Map.entry(Material.CARROTS, Material.LEGACY_CARROT),
+                        Map.entry(Material.POTATO, Material.LEGACY_POTATO_ITEM),
+                        Map.entry(Material.POTATOES, Material.LEGACY_POTATO),
+                        Map.entry(Material.MAP, Material.LEGACY_EMPTY_MAP),
+                        Map.entry(Material.FILLED_MAP, Material.LEGACY_MAP),
+                        Map.entry(Material.FLOWER_POT, Material.LEGACY_FLOWER_POT_ITEM),
+                        Map.entry(Material.POTTED_CACTUS, Material.LEGACY_FLOWER_POT),
+                        Map.entry(Material.CARVED_PUMPKIN, Material.LEGACY_PUMPKIN),
+                        Map.entry(Material.SHULKER_BOX, Material.LEGACY_PURPLE_SHULKER_BOX),
+                        Map.entry(Material.DEAD_BUSH, Material.LEGACY_LONG_GRASS),
+                        Map.entry(Material.SUGAR_CANE, Material.LEGACY_SUGAR_CANE_BLOCK),
+                        Map.entry(Material.IRON_DOOR, Material.LEGACY_IRON_DOOR_BLOCK),
+                        Map.entry(Material.WHEAT, Material.LEGACY_CROPS),
+                        Map.entry(Material.CAKE, Material.LEGACY_CAKE_BLOCK));
+
+        pairs.forEach((modern, legacy) -> {
+            assertThat(Bukkit.getUnsafe().toLegacy(modern)).isEqualTo(legacy);
+            assertThat(Bukkit.getUnsafe().fromLegacy(legacy)).isEqualTo(modern);
+        });
         assertThat(Bukkit.getUnsafe().toLegacy(Material.PUMPKIN)).isEqualTo(Material.LEGACY_AIR);
         assertThat(Bukkit.getUnsafe().toLegacy(Material.PURPLE_SHULKER_BOX))
                 .isEqualTo(Material.LEGACY_AIR);
