@@ -15,13 +15,13 @@ import org.bukkit.inventory.InventoryHolder;
     "removal",
     "this-escape"
 }) // erased stubs inherited from the binding
-public class CraftContainerState extends CraftBlockState implements InventoryHolder {
+public class CraftContainerState extends CraftTileState implements InventoryHolder {
 
     private final ErisContainerState state;
 
     public CraftContainerState(
             CraftBlock block, ErisBlockData data, boolean placed, ErisContainerState state) {
-        super(block, data, placed);
+        super(block, data, placed, state);
         this.state = state;
         state.adoptedBy(this);
     }

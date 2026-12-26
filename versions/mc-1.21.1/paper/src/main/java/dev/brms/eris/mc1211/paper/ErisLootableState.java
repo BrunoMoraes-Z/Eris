@@ -8,17 +8,22 @@ import org.bukkit.loot.LootTable;
 import org.bukkit.loot.Lootable;
 
 /**
- * The state of a block that can hold a loot table and has no typed state of its own (a barrel, a
- * hopper, a mod's crate): {@link Lootable} and nothing more (ADR-022 Amendment E). The loot is what
- * was pending when the state was made or what the plugin set since; it is never rolled.
+ * The state of a block that can hold a loot table and has no typed state of its own (a decorated
+ * pot, a mod's crate): a {@code TileState} that is {@link Lootable} (ADR-022 Amendment E). The loot
+ * is what was pending when the state was made or what the plugin set since; it is never rolled.
  */
 @SuppressWarnings({"unchecked", "removal", "deprecation"}) // erased stubs inherited
-public final class ErisLootableState extends ErisBlockState implements Lootable {
+public final class ErisLootableState extends ErisTileState implements Lootable {
 
     private final StateLoot loot;
 
-    ErisLootableState(ErisBlock block, ErisBlockData data, boolean placed, BlockLoot captured) {
-        super(block, data, placed);
+    ErisLootableState(
+            ErisBlock block,
+            ErisBlockData data,
+            boolean placed,
+            BlockLoot captured,
+            StateData pluginData) {
+        super(block, data, placed, pluginData);
         this.loot = new StateLoot(captured);
     }
 

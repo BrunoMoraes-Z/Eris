@@ -315,6 +315,22 @@ def generateBlockForwards = tasks.register('generateBlockForwards', JavaExec) {
             stateForward('CraftSignBase', 'org.bukkit.block.Sign', 'signDelegate'),
             stateForward('CraftChestBase', 'org.bukkit.block.Chest', 'chestDelegate'),
             stateForward('CraftHopperBase', 'org.bukkit.block.Hopper', 'hopperDelegate'),
+            stateForward('CraftTileStateBase', 'org.bukkit.block.TileState', 'tileStateDelegate'),
+            stateForward('CraftBarrelBase', 'org.bukkit.block.Barrel', 'barrelDelegate'),
+            stateForward('CraftShulkerBoxBase', 'org.bukkit.block.ShulkerBox', 'shulkerBoxDelegate'),
+            stateForward('CraftDispenserBase', 'org.bukkit.block.Dispenser', 'dispenserDelegate'),
+            stateForward('CraftDropperBase', 'org.bukkit.block.Dropper', 'dropperDelegate'),
+            stateForward('CraftCrafterBase', 'org.bukkit.block.Crafter', 'crafterDelegate'),
+            stateForward('CraftFurnaceBase', 'org.bukkit.block.Furnace', 'furnaceDelegate'),
+            stateForward('CraftBlastFurnaceBase', 'org.bukkit.block.BlastFurnace', 'blastFurnaceDelegate'),
+            stateForward('CraftSmokerBase', 'org.bukkit.block.Smoker', 'smokerDelegate'),
+            stateForward('CraftBrewingStandBase', 'org.bukkit.block.BrewingStand', 'brewingStandDelegate'),
+            stateForward('CraftBedBase', 'org.bukkit.block.Bed', 'bedDelegate'),
     ]
 }
 sourceSets.main.java.srcDir(generateBlockForwards.map { blockForwardsDir })
+
+tasks.withType(Test).configureEach {
+    // Bukkit.setServer can run once per JVM: every test class gets a fresh one.
+    forkEvery = 1
+}

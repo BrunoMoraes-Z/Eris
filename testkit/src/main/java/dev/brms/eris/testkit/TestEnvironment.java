@@ -346,6 +346,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.blockdata");
     }
 
+    /** The {@code blockstatedrive} fixture plugin (ADR-063: container and tile states). */
+    public static Path blockStateDrivePlugin() {
+        return required("eris.test.fixture.blockstatedrive");
+    }
+
     /** The {@code items} fixture plugin (M3: materials, stacks, inventories). */
     public static Path itemsPlugin() {
         return required("eris.test.fixture.items");

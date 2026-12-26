@@ -830,7 +830,21 @@ final class ErisObjects {
     /** A block state snapshot; a placed one reads the pending loot of its block once. */
     ErisBlockState blockState(ErisBlock block, ErisBlockData data, boolean placed) {
         return blockState(
-                block, data, placed, placed ? pendingLoot(block, data) : null, false, null);
+                block, data, placed, placed ? pendingLoot(block, data) : null, false, null, placed);
+    }
+
+    /** The state that holds a container in a transfer event: it takes no items until asked. */
+    ErisBlockState holderState(ErisBlock block, ErisBlockData data) {
+        return blockState(block, data, true, pendingLoot(block, data), false, null, false);
+    }
+
+    /** Takes the items of a container state, on the server thread only. */
+    private void capture(ErisTileState state, boolean wanted) {
+        if (wanted
+                && state instanceof ErisContainerBlockState container
+                && server.isPrimaryThread()) {
+            container.capture();
+        }
     }
 
     /** {@code getState(false)}: a placed state whose persistent data is the block entity's. */
@@ -841,7 +855,8 @@ final class ErisObjects {
                 true,
                 pendingLoot(block, data),
                 false,
-                StateData.live(block, data.getMaterial()));
+                StateData.live(block, data.blockKey()),
+                false);
     }
 
     /**
@@ -854,7 +869,8 @@ final class ErisObjects {
             boolean placed,
             dev.brms.eris.bridge.BlockLoot loot,
             boolean lootChanged,
-            StateData held) {
+            StateData held,
+            boolean takeItems) {
         org.bukkit.Material type = data.getMaterial();
         String name = type.name();
         if (!ModdedMaterials.isAdded(type)
@@ -869,6 +885,7 @@ final class ErisObjects {
             if (lootChanged) {
                 chest.copiedChange();
             }
+            capture(chest, takeItems);
             return facade == null ? chest : facade.newChestState(block, data, placed, chest);
         }
         if (name.equals("HOPPER")) {
@@ -878,10 +895,23 @@ final class ErisObjects {
             if (lootChanged) {
                 hopper.copiedChange();
             }
+            capture(hopper, takeItems);
             return facade == null ? hopper : facade.newHopperState(block, data, placed, hopper);
         }
+        if (!ModdedMaterials.isAdded(type)) {
+            ErisTileState typed = typedState(block, data, placed, loot, held, name);
+            if (typed != null) {
+                if (lootChanged && typed instanceof ErisLootContainerState container) {
+                    container.copiedChange();
+                }
+                capture(typed, takeItems);
+                return facade == null ? typed : facade.newTileState(block, data, placed, typed);
+            }
+        }
         if (loot != null) {
-            ErisLootableState lootable = new ErisLootableState(block, data, placed, loot);
+            ErisLootableState lootable =
+                    new ErisLootableState(
+                            block, data, placed, loot, pluginData(block, data, placed, held));
             if (lootChanged) {
                 lootable.copiedChange();
             }
@@ -889,21 +919,76 @@ final class ErisObjects {
                     ? lootable
                     : facade.newLootableState(block, data, placed, lootable);
         }
+        var info = server.blocks().info(data.blockKey());
+        if (info.isPresent() && info.get().hasBlockEntity()) {
+            ErisTileState tile =
+                    new ErisTileState(block, data, placed, pluginData(block, data, placed, held));
+            return facade == null ? tile : facade.newTileState(block, data, placed, tile);
+        }
         return facade == null
                 ? new ErisBlockState(block, data, placed)
                 : facade.newBlockState(block, data, placed);
     }
 
+    /** The typed state of a vanilla block (ADR-063), or null when it has none. */
+    private static ErisTileState typedState(
+            ErisBlock block,
+            ErisBlockData data,
+            boolean placed,
+            dev.brms.eris.bridge.BlockLoot loot,
+            StateData held,
+            String name) {
+        return switch (name) {
+            case "BARREL" ->
+                    new ErisBarrel(
+                            block, data, placed, loot, pluginData(block, data, placed, held));
+            case "DISPENSER" ->
+                    new ErisDispenser(
+                            block, data, placed, loot, pluginData(block, data, placed, held));
+            case "DROPPER" ->
+                    new ErisDropper(
+                            block, data, placed, loot, pluginData(block, data, placed, held));
+            case "CRAFTER" ->
+                    new ErisCrafter(
+                            block, data, placed, loot, pluginData(block, data, placed, held));
+            case "FURNACE" ->
+                    new ErisFurnace(block, data, placed, pluginData(block, data, placed, held));
+            case "BLAST_FURNACE" ->
+                    new ErisBlastFurnace(
+                            block, data, placed, pluginData(block, data, placed, held));
+            case "SMOKER" ->
+                    new ErisSmoker(block, data, placed, pluginData(block, data, placed, held));
+            case "BREWING_STAND" ->
+                    new ErisBrewingStand(
+                            block, data, placed, pluginData(block, data, placed, held));
+            default -> {
+                if (name.endsWith("SHULKER_BOX")) {
+                    yield new ErisShulkerBox(
+                            block, data, placed, loot, pluginData(block, data, placed, held));
+                }
+                yield name.endsWith("_BED")
+                        ? new ErisBed(block, data, placed, pluginData(block, data, placed, held))
+                        : null;
+            }
+        };
+    }
+
     private static StateData pluginData(
             ErisBlock block, ErisBlockData data, boolean placed, StateData held) {
-        return held != null ? held : StateData.capture(block, data.getMaterial(), placed);
+        return held != null ? held : StateData.capture(block, data.blockKey(), placed);
     }
 
     /** The holder state of a block without a typed state, for an item transfer (ADR-039). */
     ErisBlockState containerState(ErisBlockState state) {
         ErisBlock block = (ErisBlock) state.getBlock();
         ErisBlockData data = (ErisBlockData) state.getBlockData();
-        ErisContainerState holder = new ErisContainerState(block, data, true, state.capturedLoot());
+        ErisContainerState holder =
+                new ErisContainerState(
+                        block,
+                        data,
+                        true,
+                        state.capturedLoot(),
+                        StateData.capture(block, data.blockKey(), true));
         return facade == null ? holder : facade.newContainerState(block, data, true, holder);
     }
 
@@ -1046,8 +1131,23 @@ final class ErisObjects {
             dev.brms.eris.bridge.InventoryBridge made,
             org.bukkit.inventory.InventoryHolder holder) {
         return facade == null
-                ? new ErisInventory(server, made, holder) {}
+                ? ErisInventory.create(server, made, holder)
                 : facade.newInventory(server, made, holder);
+    }
+
+    /** A container of {@code size} slots that no block owns, for a state's snapshot items. */
+    dev.brms.eris.bridge.InventoryBridge detachedContainer(int size) {
+        var items = bridge.items();
+        if (size == 5) {
+            return items.createContainer("minecraft:hopper").orElseThrow();
+        }
+        if (size == 9) {
+            return items.createContainer("minecraft:generic_3x3").orElseThrow();
+        }
+        if (size % 9 == 0) {
+            return items.createContainer(size);
+        }
+        return new SizedInventory(detachedContainer(size < 5 ? 5 : (size / 9 + 1) * 9), size);
     }
 
     /** The two halves of a double chest, uncached. */

@@ -365,6 +365,16 @@ public final class CraftFacadeImpl implements CraftFacade {
     }
 
     @Override
+    public dev.brms.eris.mc1211.paper.ErisBlockState newTileState(
+            dev.brms.eris.mc1211.paper.ErisBlock block,
+            dev.brms.eris.mc1211.paper.ErisBlockData data,
+            boolean placed,
+            dev.brms.eris.mc1211.paper.ErisTileState state) {
+        return org.bukkit.craftbukkit.block.CraftTileState.of(
+                (org.bukkit.craftbukkit.block.CraftBlock) block, data, placed, state);
+    }
+
+    @Override
     public org.bukkit.inventory.DoubleChestInventory newDoubleChestInventory(
             ErisServer server,
             dev.brms.eris.bridge.InventoryBridge both,
@@ -379,6 +389,15 @@ public final class CraftFacadeImpl implements CraftFacade {
             ErisServer server,
             dev.brms.eris.bridge.InventoryBridge inventory,
             org.bukkit.inventory.InventoryHolder holder) {
+        var declared = ErisInventory.declaredType(inventory, holder);
+        if (declared == org.bukkit.event.inventory.InventoryType.BREWING) {
+            return new org.bukkit.craftbukkit.inventory.CraftInventoryBrewer(
+                    server, inventory, holder);
+        }
+        if (ErisInventory.isFurnace(declared)) {
+            return new org.bukkit.craftbukkit.inventory.CraftInventoryFurnace(
+                    server, inventory, holder);
+        }
         return new org.bukkit.craftbukkit.inventory.CraftInventory(server, inventory, holder);
     }
 
