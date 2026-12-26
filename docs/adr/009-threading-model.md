@@ -238,3 +238,16 @@ No change to `bridge-api`.
 On the platform a player has no readable profile until the player list holds them, which is after `PlayerLoginEvent` and before the join hook. In that window `Player#getPlayerProfile` has the name and UUID only, on any thread, where Paper includes the skin. The binding cannot read what `bridge-api` does not give it.
 
 It does prevent the damage: such a profile, or any other made without the connected player's properties, is ignored by `setPlayerProfile` on its own player while it is still empty. A profile to which a plugin added properties, or from which it removed or cleared them, and a profile the plugin created itself, are written as given. A plugin that only reads the skin in this window still finds none. Closing the gap needs the platform to answer `ProfileBridge#ofPlayer` for a player who is logging in.
+
+## Amendment E: plugin-made inventories and detached item values are any-thread (2026-12-26, proposed by the Paper track, pending `eris-architect` review)
+
+### Context
+
+SkinsRestorer 15.12.7 builds its `/skins` GUI on a common-pool thread (`Bukkit.createInventory`, player heads, `setItem`) and opens it on the server thread. Eris threw `Asynchronous inventory create!`. **[verified, Paper 1.21.1 build 133, constant pool of every `org/bukkit/craftbukkit` class]** `AsyncCatcher`/`TickThread` appear only in `CraftServer`, `CraftWorld`, `CraftEntity`, `CraftLivingEntity`, `CraftHumanEntity`, `CraftPlayer`, the scoreboard manager and the shutdown thread; `CraftInventory`, `CraftInventoryCustom`, `CraftInventoryCreator`, `CraftItemStack` and `CraftItemFactory` carry no check.
+
+### Ruling asked for
+
+1. `ItemBridge#newStack`, `#parse`, `#toSnbt`, `#fromSnbt`, `#sameItemAndComponents` and both `#createContainer` are `@AnyThread`. They read only frozen registries, `ItemCodec` keeps no mutable state (Amendment B point 6), and each builds new objects from immutable arguments.
+2. `InventoryBridge` methods (not `nativeHandle`) and `LiveStack` writes work on any thread **for a container made by `createContainer`**, marked by its storage class (`PluginContainer`). No annotation changes: they stay `@MainThread`, which remains the rule for every other container, with the exception written in the Javadoc.
+3. This holds while a player has the container open, as on Paper. The storage is a fixed-size list of references, so a concurrent write cannot throw or resize under the server thread. An in-place write of a stack in an open container races with the menu that reads it (the case Amendment B accepted for `applyToHandle`), and a player's click racing a plugin's write can lose or duplicate an item of that GUI. Both are Paper's races, confined to a container no block, entity or mod owns.
+4. Player, ender chest, block, entity and mod containers keep the guard (Paper races there; Eris throws). Opening and closing stay on the server thread.
