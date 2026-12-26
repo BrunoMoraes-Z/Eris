@@ -1,6 +1,6 @@
 # ADR-062: Vehicles and riding, with the lectern and egg events
 
-- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`, nothing is implemented
+- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`; tracks V0 and V1 are implemented, V2 to V5 are not
 - Date: 2026-12-26
 - Relates to: ADR-016 (fake players), ADR-028 and ADR-031 (mod veto, final cancel), ADR-030 (movement), ADR-039 (decisions at the action site), ADR-045 (boats that break blocks), ADR-051 (passenger calls), ADR-057 sections 7 and 8 (kind by class, minecarts, horses)
 - Takes the vehicle part of the number ADR-047, which ADR-050 and ADR-051 reserved and nobody wrote

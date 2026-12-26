@@ -46,18 +46,18 @@ final class EntityLoot {
     }
 
     /**
-     * A container entity's table. One on a cart that holds items is refused: the game saves the
+     * A container entity's table. One on an entity that holds items is refused: the game saves the
      * table or the items, so the items would be lost. Paper patches the game to save both.
      */
-    static void setContainerTable(ErisServer server, EntityBridge cart, LootTable table) {
+    static void setContainerTable(ErisServer server, EntityBridge entity, LootTable table) {
         AsyncGuard.catchOp(server, "entity loot table");
-        if (!cart.setLootTable(key(table)) && table != null && cart.loot().isPresent()) {
-            throw Unsupported.method("Lootable#setLootTable on a minecart that holds items");
+        if (!entity.setLootTable(key(table)) && table != null && entity.loot().isPresent()) {
+            throw Unsupported.method("Lootable#setLootTable on a container entity that holds items");
         }
     }
 
-    static void setContainerSeed(ErisServer server, EntityBridge cart, long seed) {
+    static void setContainerSeed(ErisServer server, EntityBridge entity, long seed) {
         AsyncGuard.catchOp(server, "entity loot table");
-        cart.setLootSeed(seed);
+        entity.setLootSeed(seed);
     }
 }

@@ -16,34 +16,26 @@ import org.bukkit.inventory.InventoryHolder;
 /**
  * The Bukkit inventories and holders of the containers that automatic transfers reach (ADR-039): a
  * hopper's {@code Hopper}, a chest's {@code Chest} or {@code DoubleChest}, the state of any other
- * block (a mod's machine included) and the hopper and chest minecarts. {@code getHolder()} and
+ * block (a mod's machine included), the hopper and chest minecarts and the chest boats. {@code getHolder()} and
  * {@code getHolder(false)} answer the same object, built when first asked, so an event nobody asks
  * costs no block state.
  *
  * <p>Known differences from Paper: {@code getSource()} of a double chest is not itself a {@code
  * DoubleChestInventory} (its holder is a {@code DoubleChest}); a container entity other than a
- * hopper or chest minecart (a chest boat, a mod's vehicle) has no holder.
+ * hopper or chest minecart or a chest boat (a mod's cart) has no holder.
  */
 final class Containers {
 
     private Containers() {}
 
-    /**
-     * The entity id of an entity end, to be read while the transfer is asked about: later the
-     * bridge answers for whatever entity has the UUID by then. Zero for a block end.
-     */
-    static int entityId(ItemEndpoint endpoint) {
-        return endpoint instanceof ItemEndpoint.Entity end ? end.entity().entityId() : 0;
-    }
-
     /** One end of an item transfer. Not cached: the holder belongs to this end. */
-    static ErisInventory endpoint(ErisServer server, ItemEndpoint endpoint, int entityId) {
+    static ErisInventory endpoint(ErisServer server, ItemEndpoint endpoint) {
         InventoryBridge found = endpoint.container().orElse(null);
         InventoryBridge bridge = found != null ? found : NoSlotInventory.of(endpoint);
         ContainerHolder holder =
                 endpoint instanceof ItemEndpoint.Block block
                         ? new BlockEnd(server, block.at())
-                        : new EntityEnd(server, (ItemEndpoint.Entity) endpoint, entityId);
+                        : new EntityEnd(server, (ItemEndpoint.Entity) endpoint);
         return server.objects().newInventory(bridge, holder);
     }
 
@@ -63,12 +55,10 @@ final class Containers {
                 .newInventory(bridge, new StateHolder(holder, type, block.getLocation()));
     }
 
-    /** {@code getInventory} of a hopper or chest minecart: what the last transfer showed. */
+    /** {@code getInventory} of a container entity: a hopper or chest minecart, a chest boat. */
     static Inventory of(
-            ErisServer server, InventoryBridge bridge, Entity cart, InventoryType type) {
-        return server.objects()
-                .newInventory(
-                        bridge, new StateHolder((InventoryHolder) cart, type, cart.getLocation()));
+            ErisServer server, InventoryBridge bridge, Entity entity, InventoryType type) {
+        return server.objects().newInventory(bridge, new OwnEntity(entity, type));
     }
 
     static InventoryType typeOf(Material material) {
@@ -105,6 +95,24 @@ final class Containers {
         @Override
         public Inventory getInventory() {
             return resolve.getInventory();
+        }
+    }
+
+    /** A container entity's own inventory: a plugin may keep it while the entity moves. */
+    private record OwnEntity(Entity entity, InventoryType type) implements ContainerHolder {
+        @Override
+        public InventoryHolder resolve() {
+            return (InventoryHolder) entity;
+        }
+
+        @Override
+        public Location location() {
+            return entity.getLocation();
+        }
+
+        @Override
+        public Inventory getInventory() {
+            return resolve().getInventory();
         }
     }
 
@@ -232,10 +240,7 @@ final class Containers {
         private final ErisServer server;
         private final ItemEndpoint.Entity end;
 
-        private final int entityId;
-
-        EntityEnd(ErisServer server, ItemEndpoint.Entity end, int entityId) {
-            this.entityId = entityId;
+        EntityEnd(ErisServer server, ItemEndpoint.Entity end) {
             this.server = server;
             this.end = end;
         }
@@ -243,9 +248,6 @@ final class Containers {
         @Override
         public InventoryHolder resolve() {
             Entity entity = server.objects().entity(end.entity());
-            if (entity instanceof ErisContainerCart cart) {
-                end.container().ifPresent(found -> cart.container(found, entityId));
-            }
             return entity instanceof InventoryHolder holder ? holder : null;
         }
 

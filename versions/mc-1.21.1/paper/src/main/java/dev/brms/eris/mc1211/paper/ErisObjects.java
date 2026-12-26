@@ -355,6 +355,15 @@ final class ErisObjects {
         if (shape == EntityShape.MINECART) {
             return org.bukkit.entity.Minecart.class;
         }
+        if (shape == EntityShape.CHEST_BOAT) {
+            return org.bukkit.entity.ChestBoat.class;
+        }
+        if (shape == EntityShape.BOAT) {
+            return org.bukkit.entity.Boat.class;
+        }
+        if (shape == EntityShape.VEHICLE) {
+            return org.bukkit.entity.Vehicle.class;
+        }
         if (shape == EntityShape.TAMEABLE) {
             return Tameable.class;
         }
@@ -414,15 +423,35 @@ final class ErisObjects {
         if (facade == null && "minecraft:fireball".equals(entity.typeKey())) {
             return new ErisLargeFireball(server, entity);
         }
-        if (facade == null && shapeOf(entity) == EntityShape.PROJECTILE) {
+        if (facade == null
+                && shapeOf(entity) == EntityShape.PROJECTILE
+                && !"minecraft:egg".equals(entity.typeKey())) {
             return new ErisProjectile(server, entity);
         }
         if (facade != null) {
             return facade.newEntity(server, entity, shapeOf(entity));
         }
-        return shapeOf(entity) == EntityShape.MINECART
-                ? new ErisMinecart(server, entity)
-                : new ErisEntity(server, entity);
+        return plain(entity, shapeOf(entity));
+    }
+
+    private Entity plain(EntityBridge entity, EntityShape shape) {
+        // An if chain, not a switch, as everywhere in this class.
+        if ("minecraft:egg".equals(entity.typeKey())) {
+            return new ErisEgg(server, entity);
+        }
+        if (shape == EntityShape.MINECART) {
+            return new ErisMinecart(server, entity);
+        }
+        if (shape == EntityShape.BOAT) {
+            return new ErisBoat(server, entity);
+        }
+        if (shape == EntityShape.CHEST_BOAT) {
+            return new ErisChestBoat(server, entity);
+        }
+        if (shape == EntityShape.VEHICLE) {
+            return new ErisVehicle(server, entity);
+        }
+        return new ErisEntity(server, entity);
     }
 
     /**
@@ -498,6 +527,18 @@ final class ErisObjects {
         }
         if (shape == EntityShape.MINECART) {
             return ErisMinecart.class;
+        }
+        if (shape == EntityShape.BOAT) {
+            return ErisBoat.class;
+        }
+        if (shape == EntityShape.CHEST_BOAT) {
+            return ErisChestBoat.class;
+        }
+        if (shape == EntityShape.VEHICLE) {
+            return ErisVehicle.class;
+        }
+        if ("minecraft:egg".equals(typeKey)) {
+            return ErisEgg.class;
         }
         return shape == EntityShape.PROJECTILE ? ErisProjectile.class : ErisEntity.class;
     }
@@ -586,6 +627,12 @@ final class ErisObjects {
         if (org.bukkit.entity.Minecart.class.isAssignableFrom(type)) {
             return EntityShape.MINECART;
         }
+        if (org.bukkit.entity.ChestBoat.class.isAssignableFrom(type)) {
+            return EntityShape.CHEST_BOAT;
+        }
+        if (org.bukkit.entity.Boat.class.isAssignableFrom(type)) {
+            return EntityShape.BOAT;
+        }
         if (Projectile.class.isAssignableFrom(type)) {
             return EntityShape.PROJECTILE;
         }
@@ -618,6 +665,15 @@ final class ErisObjects {
         // A mod's cart, one that extends the chest cart too, is a Minecart only (ADR-057).
         if (kind == dev.brms.eris.bridge.EntityKind.MINECART) {
             return EntityShape.MINECART;
+        }
+        if (kind == dev.brms.eris.bridge.EntityKind.CHEST_BOAT) {
+            return EntityShape.CHEST_BOAT;
+        }
+        if (kind == dev.brms.eris.bridge.EntityKind.BOAT) {
+            return EntityShape.BOAT;
+        }
+        if (kind == dev.brms.eris.bridge.EntityKind.VEHICLE) {
+            return EntityShape.VEHICLE;
         }
         // An if chain, not a switch: a switch on the enum would add a synthetic class to this one.
         if (category == dev.brms.eris.bridge.EntityCategory.ANIMAL) {

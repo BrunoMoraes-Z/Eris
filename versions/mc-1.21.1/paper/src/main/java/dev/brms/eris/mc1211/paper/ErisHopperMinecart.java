@@ -3,41 +3,27 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.EntityBridge;
-import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedHopperMinecart;
 import org.bukkit.Material;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 
 /**
- * A hopper minecart (ADR-039): an {@code InventoryHolder} entity, so a protection plugin can judge
- * a transfer that reaches it. {@code getInventory} works only for a minecart an item transfer has
- * shown, and only for as long as that very minecart is in the world. The members of {@code
- * Minecart} are those of {@link ErisMinecart}.
+ * A hopper minecart (ADR-039): an {@code InventoryHolder} entity, so a protection plugin can judge a
+ * transfer that reaches it. The inventory stands for the entity (ADR-062): it follows it through a
+ * dimension change or a reload, and once the cart is gone it is empty and refuses writes. The
+ * members of {@code Minecart} are those of {@link ErisMinecart}.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "this-escape"})
 public final class ErisHopperMinecart extends UnsupportedHopperMinecart
-        implements ErisContainerCart {
+ {
 
     private final ErisServer server;
     private final EntityBridge bridge;
-    private volatile Shown shown;
-
-    /** The container of one game entity: a reloaded minecart is a new one with a new id. */
-    private record Shown(InventoryBridge container, int entityId) {}
-
     public ErisHopperMinecart(ErisServer server, EntityBridge bridge) {
         super(server, bridge);
         this.server = server;
         this.bridge = bridge;
-    }
-
-    @Override
-    public void container(InventoryBridge found, int entityId) {
-        // A late read of an old transfer must not bring its container back.
-        if (bridge.entityId() == entityId) {
-            this.shown = new Shown(found, entityId);
-        }
     }
 
     /** Fixed by the class of the cart, as Paper's {@code CraftMinecart} answers it. */
@@ -81,12 +67,10 @@ public final class ErisHopperMinecart extends UnsupportedHopperMinecart
 
     @Override
     public Inventory getInventory() {
-        Shown known = shown;
-        // The wrapper outlives the game entity (one per UUID): the old container of a reloaded
-        // minecart, or of one that changed dimension, would swallow or duplicate items.
-        if (known == null || !bridge.isAlive() || bridge.entityId() != known.entityId()) {
-            throw Unsupported.method("HopperMinecart#getInventory() outside an item transfer");
-        }
-        return Containers.of(server, known.container(), self(), InventoryType.HOPPER);
+        return Containers.of(
+                server,
+                bridge.containerInventory().orElseThrow(),
+                self(),
+                InventoryType.HOPPER);
     }
 }

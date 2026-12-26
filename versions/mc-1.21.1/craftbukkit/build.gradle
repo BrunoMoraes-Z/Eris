@@ -210,6 +210,21 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
                     ';delegate=org.bukkit.entity.minecart.StorageMinecart;accessor=cartDelegate',
+            'CraftBoatBase=org.bukkit.entity.Boat' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftVehicle' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
+                    ';minus=org.bukkit.entity.Vehicle' +
+                    ';delegate=org.bukkit.entity.Boat;accessor=boatDelegate',
+            'CraftChestBoatBase=org.bukkit.entity.ChestBoat' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftBoat' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisBoat' +
+                    ';minus=org.bukkit.entity.Boat' +
+                    ';delegate=org.bukkit.entity.ChestBoat;accessor=chestBoatDelegate',
+            'CraftEggBase=org.bukkit.entity.Egg' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.Egg;accessor=eggDelegate',
             'CraftSmallFireballBase=org.bukkit.entity.SmallFireball' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
