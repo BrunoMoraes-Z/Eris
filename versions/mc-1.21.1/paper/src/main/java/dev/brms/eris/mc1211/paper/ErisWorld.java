@@ -3,10 +3,17 @@
 package dev.brms.eris.mc1211.paper;
 
 import com.google.common.base.Preconditions;
+import dev.brms.eris.bridge.BlockCoord;
+import dev.brms.eris.bridge.BlockHit;
+import dev.brms.eris.bridge.Box3d;
 import dev.brms.eris.bridge.ChunkBridge;
+import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.ParticleBurst;
+import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.RayFluids;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedWorld;
@@ -1235,6 +1242,728 @@ public class ErisWorld extends UnsupportedWorld {
     @Override
     public void loadChunk(Chunk chunk) {
         loadChunk(chunk.getX(), chunk.getZ(), true);
+    }
+
+    // --- Rays and collisions (ADR-066) ----------------------------------------------------------
+
+    @Override
+    public org.bukkit.util.RayTraceResult rayTraceEntities(
+            Location start, org.bukkit.util.Vector direction, double maxDistance) {
+        return rayTraceEntities(start, direction, maxDistance, 0.0, null);
+    }
+
+    @Override
+    public org.bukkit.util.RayTraceResult rayTraceEntities(
+            Location start, org.bukkit.util.Vector direction, double maxDistance, double raySize) {
+        return rayTraceEntities(start, direction, maxDistance, raySize, null);
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public org.bukkit.util.RayTraceResult rayTraceEntities(
+            Location start,
+            org.bukkit.util.Vector direction,
+            double maxDistance,
+            java.util.function.Predicate filter) {
+        return rayTraceEntities(start, direction, maxDistance, 0.0, filter);
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public org.bukkit.util.RayTraceResult rayTraceEntities(
+            Location start,
+            org.bukkit.util.Vector direction,
+            double maxDistance,
+            double raySize,
+            java.util.function.Predicate filter) {
+        return rayTraceEntities(
+                (io.papermc.paper.math.Position) start, direction, maxDistance, raySize, filter);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public org.bukkit.util.RayTraceResult rayTraceEntities(
+            io.papermc.paper.math.Position start,
+            org.bukkit.util.Vector direction,
+            double maxDistance,
+            double raySize,
+            java.util.function.Predicate filter) {
+        Rays.check(this, start, direction);
+        if (!Rays.hasLength(maxDistance)) {
+            return null;
+        }
+        org.bukkit.util.Vector from = start.toVector();
+        org.bukkit.util.BoundingBox area =
+                org.bukkit.util.BoundingBox.of(from, from)
+                        .expandDirectional(Rays.span(direction, maxDistance))
+                        .expand(raySize);
+        return Rays.nearest(getNearbyEntities(area, filter), from, direction, maxDistance, raySize);
+    }
+
+    @Override
+    public org.bukkit.util.RayTraceResult rayTraceBlocks(
+            Location start, org.bukkit.util.Vector direction, double maxDistance) {
+        return rayTraceBlocks(
+                start, direction, maxDistance, org.bukkit.FluidCollisionMode.NEVER, false);
+    }
+
+    @Override
+    public org.bukkit.util.RayTraceResult rayTraceBlocks(
+            Location start,
+            org.bukkit.util.Vector direction,
+            double maxDistance,
+            org.bukkit.FluidCollisionMode fluidCollisionMode) {
+        return rayTraceBlocks(start, direction, maxDistance, fluidCollisionMode, false);
+    }
+
+    @Override
+    public org.bukkit.util.RayTraceResult rayTraceBlocks(
+            Location start,
+            org.bukkit.util.Vector direction,
+            double maxDistance,
+            org.bukkit.FluidCollisionMode fluidCollisionMode,
+            boolean ignorePassableBlocks) {
+        return rayTraceBlocks(
+                (io.papermc.paper.math.Position) start,
+                direction,
+                maxDistance,
+                fluidCollisionMode,
+                ignorePassableBlocks,
+                null);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public org.bukkit.util.RayTraceResult rayTraceBlocks(
+            io.papermc.paper.math.Position start,
+            org.bukkit.util.Vector direction,
+            double maxDistance,
+            org.bukkit.FluidCollisionMode fluidCollisionMode,
+            boolean ignorePassableBlocks,
+            java.util.function.Predicate filter) {
+        Rays.check(this, start, direction);
+        Preconditions.checkArgument(
+                fluidCollisionMode != null, "FluidCollisionMode cannot be null");
+        if (!Rays.hasLength(maxDistance)) {
+            return null;
+        }
+        org.bukkit.util.Vector span = Rays.span(direction, maxDistance);
+        Vec3d from = new Vec3d(start.x(), start.y(), start.z());
+        Vec3d to =
+                new Vec3d(
+                        start.x() + span.getX(), start.y() + span.getY(), start.z() + span.getZ());
+        RayFluids fluids = RayFluids.valueOf(fluidCollisionMode.name());
+        java.util.function.Predicate<BlockCoord> blocks =
+                filter == null ? null : at -> filter.test(getBlockAt(at.x(), at.y(), at.z()));
+        return server.readOnMainThread(
+                        "ray trace",
+                        () -> bridge.rayTraceBlocks(from, to, fluids, ignorePassableBlocks, blocks))
+                .map(this::rayResult)
+                .orElse(null);
+    }
+
+    private org.bukkit.util.RayTraceResult rayResult(BlockHit hit) {
+        Vec3d at = hit.position();
+        BlockCoord block = hit.block();
+        return new org.bukkit.util.RayTraceResult(
+                new org.bukkit.util.Vector(at.x(), at.y(), at.z()),
+                getBlockAt(block.x(), block.y(), block.z()),
+                org.bukkit.block.BlockFace.valueOf(hit.side().name()));
+    }
+
+    @Override
+    @SuppressWarnings("rawtypes")
+    public org.bukkit.util.RayTraceResult rayTrace(
+            Location start,
+            org.bukkit.util.Vector direction,
+            double maxDistance,
+            org.bukkit.FluidCollisionMode fluidCollisionMode,
+            boolean ignorePassableBlocks,
+            double raySize,
+            java.util.function.Predicate filter) {
+        return rayTrace(
+                (io.papermc.paper.math.Position) start,
+                direction,
+                maxDistance,
+                fluidCollisionMode,
+                ignorePassableBlocks,
+                raySize,
+                filter,
+                null);
+    }
+
+    /** As Paper: an entity counts only when it is nearer than the block the ray hits. */
+    @Override
+    @SuppressWarnings("rawtypes")
+    public org.bukkit.util.RayTraceResult rayTrace(
+            io.papermc.paper.math.Position start,
+            org.bukkit.util.Vector direction,
+            double maxDistance,
+            org.bukkit.FluidCollisionMode fluidCollisionMode,
+            boolean ignorePassableBlocks,
+            double raySize,
+            java.util.function.Predicate filter,
+            java.util.function.Predicate blockFilter) {
+        org.bukkit.util.RayTraceResult block =
+                rayTraceBlocks(
+                        start,
+                        direction,
+                        maxDistance,
+                        fluidCollisionMode,
+                        ignorePassableBlocks,
+                        blockFilter);
+        org.bukkit.util.Vector from = start.toVector();
+        double limit = block == null ? maxDistance : from.distance(block.getHitPosition());
+        org.bukkit.util.RayTraceResult entity =
+                rayTraceEntities(start, direction, limit, raySize, filter);
+        if (block == null) {
+            return entity;
+        }
+        return entity != null && from.distanceSquared(entity.getHitPosition()) < limit * limit
+                ? entity
+                : block;
+    }
+
+    /** As Paper: at most 128 blocks, through collision shapes, fluids ignored. */
+    @Override
+    public boolean lineOfSightExists(Location from, Location to) {
+        Preconditions.checkArgument(
+                from != null, "from parameter in lineOfSightExists cannot be null");
+        Preconditions.checkArgument(to != null, "to parameter in lineOfSightExists cannot be null");
+        if (from.getWorld() != to.getWorld()) {
+            return false;
+        }
+        Vec3d start = new Vec3d(from.getX(), from.getY(), from.getZ());
+        Vec3d end = new Vec3d(to.getX(), to.getY(), to.getZ());
+        double dx = end.x() - start.x();
+        double dy = end.y() - start.y();
+        double dz = end.z() - start.z();
+        if (dx * dx + dy * dy + dz * dz > 128.0 * 128.0) {
+            return false;
+        }
+        return server.readOnMainThread(
+                        "line of sight",
+                        () -> bridge.rayTraceBlocks(start, end, RayFluids.NEVER, true, null))
+                .isEmpty();
+    }
+
+    @Override
+    public boolean hasCollisionsIn(org.bukkit.util.BoundingBox boundingBox) {
+        Box3d box =
+                new Box3d(
+                        corner(boundingBox.getMinX(), boundingBox.getMinY(), boundingBox.getMinZ()),
+                        corner(
+                                boundingBox.getMaxX(),
+                                boundingBox.getMaxY(),
+                                boundingBox.getMaxZ()));
+        return server.readOnMainThread("collision check", () -> bridge.hasCollisions(box));
+    }
+
+    // --- Particles (ADR-066) --------------------------------------------------------------------
+
+    private void particles(
+            org.bukkit.Particle particle,
+            List<Player> receivers,
+            Player source,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data,
+            boolean force) {
+        ParticleBurst burst =
+                Particles.burst(
+                        server, particle, x, y, z, count, offsetX, offsetY, offsetZ, extra, data,
+                        force);
+        List<PlayerBridge> targets =
+                receivers == null
+                        ? null
+                        : receivers.stream()
+                                .map(server.objects()::bridgeOf)
+                                .filter(java.util.Objects::nonNull)
+                                .toList();
+        PlayerBridge from = source == null ? null : server.objects().bridgeOf(source);
+        AsyncGuard.run(
+                server, "World#spawnParticle", () -> bridge.spawnParticles(burst, targets, from));
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle, double x, double y, double z, int count) {
+        particles(particle, null, null, x, y, z, count, 0, 0, 0, 1, null, false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ) {
+        particles(particle, null, null, x, y, z, count, offsetX, offsetY, offsetZ, 1, null, false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra) {
+        particles(
+                particle, null, null, x, y, z, count, offsetX, offsetY, offsetZ, extra, null,
+                false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data,
+            boolean force) {
+        particles(
+                particle, null, null, x, y, z, count, offsetX, offsetY, offsetZ, extra, data,
+                force);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            Object data) {
+        particles(particle, null, null, x, y, z, count, offsetX, offsetY, offsetZ, 1, data, false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle, double x, double y, double z, int count, Object data) {
+        particles(particle, null, null, x, y, z, count, 0, 0, 0, 1, data, false);
+    }
+
+    @Override
+    public void spawnParticle(org.bukkit.Particle particle, Location location, int count) {
+        particles(
+                particle,
+                null,
+                null,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                0,
+                0,
+                0,
+                1,
+                null,
+                false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ) {
+        particles(
+                particle,
+                null,
+                null,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                offsetX,
+                offsetY,
+                offsetZ,
+                1,
+                null,
+                false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra) {
+        particles(
+                particle,
+                null,
+                null,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                offsetX,
+                offsetY,
+                offsetZ,
+                extra,
+                null,
+                false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data) {
+        particles(
+                particle,
+                null,
+                null,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                offsetX,
+                offsetY,
+                offsetZ,
+                extra,
+                data,
+                false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data,
+            boolean force) {
+        particles(
+                particle,
+                null,
+                null,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                offsetX,
+                offsetY,
+                offsetZ,
+                extra,
+                data,
+                force);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            Object data) {
+        particles(
+                particle,
+                null,
+                null,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                offsetX,
+                offsetY,
+                offsetZ,
+                1,
+                data,
+                false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle, Location location, int count, Object data) {
+        particles(
+                particle,
+                null,
+                null,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                0,
+                0,
+                0,
+                1,
+                data,
+                false);
+    }
+
+    @Override
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            List receivers,
+            Player source,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data,
+            boolean force) {
+        particles(
+                particle, receivers, source, x, y, z, count, offsetX, offsetY, offsetZ, extra, data,
+                force);
+    }
+
+    // --- Trees and block writes (ADR-066) -------------------------------------------------------
+
+    @Override
+    public boolean generateTree(Location location, org.bukkit.TreeType type) {
+        return generateTree(location, java.util.concurrent.ThreadLocalRandom.current(), type);
+    }
+
+    @Override
+    public boolean generateTree(
+            Location location, java.util.Random random, org.bukkit.TreeType type) {
+        AsyncGuard.catchOp(server, "tree generation");
+        int x = location.getBlockX();
+        int y = location.getBlockY();
+        int z = location.getBlockZ();
+        return bridge.placeFeature(x, y, z, Trees.featureKey(type), random);
+    }
+
+    @Override
+    public void setType(int x, int y, int z, org.bukkit.Material material) {
+        getBlockAt(x, y, z).setType(material);
+    }
+
+    @Override
+    public void setType(Location location, org.bukkit.Material material) {
+        setType(location.getBlockX(), location.getBlockY(), location.getBlockZ(), material);
+    }
+
+    @Override
+    public void setBlockData(int x, int y, int z, org.bukkit.block.data.BlockData data) {
+        getBlockAt(x, y, z).setBlockData(data);
+    }
+
+    @Override
+    public void setBlockData(Location location, org.bukkit.block.data.BlockData data) {
+        setBlockData(location.getBlockX(), location.getBlockY(), location.getBlockZ(), data);
+    }
+
+    // --- Forced chunks (ADR-066) ----------------------------------------------------------------
+
+    @Override
+    public boolean isChunkForceLoaded(int x, int z) {
+        return forcedChunks().contains(new ChunkCoord(x, z));
+    }
+
+    @Override
+    public void setChunkForceLoaded(int x, int z, boolean forced) {
+        AsyncGuard.run(
+                server, "World#setChunkForceLoaded", () -> bridge.setChunkForced(x, z, forced));
+    }
+
+    @Override
+    public Collection<Chunk> getForceLoadedChunks() {
+        return forcedChunks().stream()
+                .map(chunk -> getChunkAt(chunk.x(), chunk.z()))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
+    private List<ChunkCoord> forcedChunks() {
+        return server.readOnMainThread("forced chunk read", bridge::forcedChunks);
+    }
+
+    // --- Dimension and spawning (ADR-066) -------------------------------------------------------
+
+    @Override
+    public boolean isNatural() {
+        return bridge.dimensionTraits().natural();
+    }
+
+    @Override
+    public boolean isBedWorks() {
+        return bridge.dimensionTraits().bedWorks();
+    }
+
+    @Override
+    public boolean isRespawnAnchorWorks() {
+        return bridge.dimensionTraits().respawnAnchorWorks();
+    }
+
+    @Override
+    public boolean isPiglinSafe() {
+        return bridge.dimensionTraits().piglinSafe();
+    }
+
+    @Override
+    public boolean isUltraWarm() {
+        return bridge.dimensionTraits().ultraWarm();
+    }
+
+    @Override
+    public boolean hasCeiling() {
+        return bridge.dimensionTraits().hasCeiling();
+    }
+
+    @Override
+    public boolean hasRaids() {
+        return bridge.dimensionTraits().hasRaids();
+    }
+
+    @Override
+    public boolean isFixedTime() {
+        return bridge.dimensionTraits().fixedTime();
+    }
+
+    @Override
+    public boolean isDayTime() {
+        AsyncGuard.racy(server, "World#isDayTime");
+        return bridge.isDay();
+    }
+
+    @Override
+    public boolean isHardcore() {
+        return bridge.isHardcore();
+    }
+
+    @Override
+    public boolean getAllowMonsters() {
+        AsyncGuard.racy(server, "World#getAllowMonsters");
+        return bridge.spawnsMonsters();
+    }
+
+    @Override
+    public boolean getAllowAnimals() {
+        AsyncGuard.racy(server, "World#getAllowAnimals");
+        return bridge.spawnsAnimals();
+    }
+
+    @Override
+    public void setSpawnFlags(boolean allowMonsters, boolean allowAnimals) {
+        AsyncGuard.run(
+                server,
+                "World#setSpawnFlags",
+                () -> bridge.setSpawnFlags(allowMonsters, allowAnimals));
+    }
+
+    // Spawn limits and ticks per spawn: the game has none per dimension, so bukkit.yml answers, as
+    // for the server.
+
+    private static org.bukkit.entity.SpawnCategory limited(
+            org.bukkit.entity.SpawnCategory category) {
+        Preconditions.checkArgument(category != null, "SpawnCategory cannot be null");
+        Preconditions.checkArgument(
+                category != org.bukkit.entity.SpawnCategory.MISC,
+                "SpawnCategory.%s are not supported",
+                category);
+        return category;
+    }
+
+    @Override
+    public int getSpawnLimit(org.bukkit.entity.SpawnCategory category) {
+        return server.getSpawnLimit(limited(category));
+    }
+
+    @Override
+    public long getTicksPerSpawns(org.bukkit.entity.SpawnCategory category) {
+        return server.getTicksPerSpawns(limited(category));
+    }
+
+    @Override
+    public int getMonsterSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.MONSTER);
+    }
+
+    @Override
+    public long getTicksPerMonsterSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.MONSTER);
+    }
+
+    @Override
+    public int getAnimalSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.ANIMAL);
+    }
+
+    @Override
+    public long getTicksPerAnimalSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.ANIMAL);
+    }
+
+    @Override
+    public int getWaterAnimalSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.WATER_ANIMAL);
+    }
+
+    @Override
+    public long getTicksPerWaterSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.WATER_ANIMAL);
+    }
+
+    @Override
+    public int getWaterAmbientSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.WATER_AMBIENT);
+    }
+
+    @Override
+    public long getTicksPerWaterAmbientSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.WATER_AMBIENT);
+    }
+
+    @Override
+    public int getWaterUndergroundCreatureSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.WATER_UNDERGROUND_CREATURE);
+    }
+
+    @Override
+    public long getTicksPerWaterUndergroundCreatureSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.WATER_UNDERGROUND_CREATURE);
+    }
+
+    @Override
+    public int getAmbientSpawnLimit() {
+        return getSpawnLimit(org.bukkit.entity.SpawnCategory.AMBIENT);
+    }
+
+    @Override
+    public long getTicksPerAmbientSpawns() {
+        return getTicksPerSpawns(org.bukkit.entity.SpawnCategory.AMBIENT);
     }
 
     // --- Metadata ---------------------------------------------------------------------------
