@@ -129,5 +129,8 @@ final class HangingEvents {
                         && "minecraft:armor_stand".equals(hook.victim().typeKey()))) {
             hook.cancelled(true);
         }
+        if (!event.isCancelled()) {
+            event.getEntity().setLastDamageCause(event);
+        }
     }
 }

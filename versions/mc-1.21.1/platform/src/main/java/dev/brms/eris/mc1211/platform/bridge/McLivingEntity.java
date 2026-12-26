@@ -2,25 +2,44 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.AttributeBridge;
+import dev.brms.eris.bridge.DamageRequest;
 import dev.brms.eris.bridge.EffectInfo;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntityHit;
 import dev.brms.eris.bridge.EquipmentSlotKind;
+import dev.brms.eris.bridge.HealthRegain;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.Vec3d;
+import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
 import dev.brms.eris.mc1211.platform.TargetMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.EntityAccess;
+import java.util.Optional;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.AgeableMob;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Zoglin;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /** A living entity: the entity members plus health, with the same thread contract. */
 class McLivingEntity extends McEntity implements LivingEntityBridge {
@@ -216,9 +235,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
             // McInventory#set applies.
             made.limitSize(
                     McLiveStack.limit(
-                            living instanceof net.minecraft.world.entity.player.Player player
-                                    ? player.getInventory()
-                                    : null,
+                            living instanceof Player player ? player.getInventory() : null,
                             living.getItemBySlot(slot(slot)).getCount()));
             living.setItemSlot(slot(slot), made);
         }
@@ -269,7 +286,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         net.minecraft.world.damagesource.DamageSource reason = living.damageSources().generic();
         if (source != null && source.nativeHandle() instanceof Entity attacker) {
             reason =
-                    attacker instanceof net.minecraft.world.entity.player.Player player
+                    attacker instanceof Player player
                             ? living.damageSources().playerAttack(player)
                             : attacker instanceof LivingEntity mob
                                     ? living.damageSources().mobAttack(mob)
@@ -339,5 +356,332 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         if (handle() instanceof Mob mob) {
             mob.setNoAi(!ai);
         }
+    }
+
+    // --- ADR-066: health, damage, sight and the rest ----------------------------------------
+
+    @Override
+    public final Optional<AttributeBridge> attribute(String key) {
+        ResourceLocation id = ResourceLocation.tryParse(key);
+        if (id == null) {
+            return Optional.empty();
+        }
+        try {
+            LivingEntity living = living();
+            var holder = BuiltInRegistries.ATTRIBUTE.getHolder(id);
+            if (living == null
+                    || holder.isEmpty()
+                    || !living.getAttributes().hasAttribute(holder.get())) {
+                return Optional.empty();
+            }
+            return Optional.of(new McAttribute(this, id.toString(), holder.get()));
+        } catch (RuntimeException e) {
+            // A racy read of the attribute map off the server thread (ADR-009 rule 1).
+            if (server.isSameThread()) {
+                throw e;
+            }
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public final double absorption() {
+        LivingEntity living = living();
+        return living == null ? 0 : living.getAbsorptionAmount();
+    }
+
+    @Override
+    public final void setAbsorption(double amount) {
+        bridge.requireMainThread("entity health");
+        LivingEntity living = living();
+        if (living != null) {
+            living.setAbsorptionAmount((float) amount);
+        }
+    }
+
+    @Override
+    public final void heal(double amount, HealthRegain.Cause cause) {
+        bridge.requireMainThread("entity health");
+        LivingEntity living = living();
+        if (living == null) {
+            return;
+        }
+        PlayerStateMixinSupport.Heals hook = PlayerStateMixinSupport.heals();
+        if (hook != null) {
+            PlayerStateMixinSupport.healCause(hook, living, cause, false);
+        }
+        try {
+            living.heal((float) amount);
+        } finally {
+            // A mod that stops the heal before its event leaves the note: the next heal would get
+            // it.
+            if (hook != null) {
+                hook.forget(living);
+            }
+        }
+    }
+
+    @Override
+    public final void damage(double amount, DamageRequest source) {
+        bridge.requireMainThread("entity damage");
+        LivingEntity living = living();
+        if (living == null) {
+            return;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(source.damageTypeKey());
+        var type =
+                id == null
+                        ? Optional.<net.minecraft.core.Holder.Reference<DamageType>>empty()
+                        : living.registryAccess()
+                                .registryOrThrow(Registries.DAMAGE_TYPE)
+                                .getHolder(id);
+        if (type.isEmpty()) {
+            throw new IllegalArgumentException("No damage type " + source.damageTypeKey());
+        }
+        Vec3d at = source.position();
+        living.hurt(
+                new net.minecraft.world.damagesource.DamageSource(
+                        type.get(),
+                        nativeEntity(source.direct()),
+                        nativeEntity(source.causing()),
+                        at == null ? null : new Vec3(at.x(), at.y(), at.z())),
+                (float) amount);
+    }
+
+    private static Entity nativeEntity(EntityBridge entity) {
+        return entity != null && entity.nativeHandle() instanceof Entity found ? found : null;
+    }
+
+    @Override
+    public final int noDamageTicks() {
+        LivingEntity living = living();
+        return living == null ? 0 : living.invulnerableTime;
+    }
+
+    @Override
+    public final void setNoDamageTicks(int ticks) {
+        bridge.requireMainThread("entity damage ticks");
+        LivingEntity living = living();
+        if (living != null) {
+            living.invulnerableTime = ticks;
+            // CraftPlayer also ends the spawn protection with it.
+            if (living instanceof ServerPlayer player) {
+                player.spawnInvulnerableTime = ticks;
+            }
+        }
+    }
+
+    @Override
+    public final int maximumNoDamageTicks() {
+        LivingEntity living = living();
+        return living == null ? 0 : living.invulnerableDuration;
+    }
+
+    @Override
+    public final double lastDamage() {
+        LivingEntity living = living();
+        return living == null ? 0 : living.lastHurt;
+    }
+
+    @Override
+    public final void setLastDamage(double amount) {
+        bridge.requireMainThread("entity damage");
+        LivingEntity living = living();
+        if (living != null) {
+            living.lastHurt = (float) amount;
+        }
+    }
+
+    @Override
+    public final Optional<PlayerBridge> killer() {
+        LivingEntity living = living();
+        return living != null && living.lastHurtByPlayer instanceof ServerPlayer player
+                ? Optional.of(bridge.ownerPlayer(player))
+                : Optional.empty();
+    }
+
+    @Override
+    public final void setKiller(PlayerBridge player) {
+        bridge.requireMainThread("entity killer");
+        LivingEntity living = living();
+        if (living == null) {
+            return;
+        }
+        ServerPlayer killer = null;
+        if (player != null) {
+            if (!(player.nativeHandle() instanceof ServerPlayer found)) {
+                return;
+            }
+            killer = found;
+        }
+        // As CraftLivingEntity#setKiller: the fields, so lastHurtByMob keeps its timestamp.
+        living.lastHurtByPlayer = killer;
+        living.lastHurtByMob = killer;
+        living.lastHurtByPlayerTime = killer == null ? 0 : 100;
+    }
+
+    @Override
+    public final boolean clearEffects() {
+        bridge.requireMainThread("entity effect");
+        LivingEntity living = living();
+        return living != null && living.removeAllEffects();
+    }
+
+    @Override
+    public final boolean hasLineOfSight(EntityBridge other) {
+        bridge.requireMainThread("line of sight");
+        LivingEntity living = living();
+        Entity target = nativeEntity(other);
+        return living != null && target != null && living.hasLineOfSight(target);
+    }
+
+    @Override
+    public final boolean hasLineOfSight(LocationRecord place) {
+        bridge.requireMainThread("line of sight");
+        LivingEntity living = living();
+        if (living == null
+                || !(living.level() instanceof ServerLevel level)
+                || !level.dimension().location().toString().equals(place.worldKey())) {
+            return false;
+        }
+        Vec3 from = new Vec3(living.getX(), living.getEyeY(), living.getZ());
+        Vec3 to = new Vec3(place.x(), place.y(), place.z());
+        return from.distanceToSqr(to) <= 128.0 * 128.0
+                && McSight.firstBlock(level, from, to, living, ClipContext.Block.COLLIDER) == null;
+    }
+
+    /** As Paper's {@code LivingEntity#getTargetEntity} and {@code rayTraceEntity} (build 133). */
+    @Override
+    public final Optional<EntityHit> targetEntity(int maxDistance, boolean ignoreBlocks) {
+        bridge.requireMainThread("target entity");
+        if (maxDistance < 1 || maxDistance > 120) {
+            throw new IllegalArgumentException("maxDistance must be between 1-120");
+        }
+        LivingEntity living = living();
+        if (living == null || !(living.level() instanceof ServerLevel level)) {
+            return Optional.empty();
+        }
+        Vec3 start = living.getEyePosition(1.0F);
+        Vec3 reach = living.getLookAngle().scale(maxDistance);
+        Vec3 end = start.add(reach);
+        Entity found = null;
+        Vec3 point = null;
+        double best = 0;
+        AABB search = living.getBoundingBox().expandTowards(reach).inflate(1.0);
+        for (Entity candidate :
+                level.getEntities(
+                        living, search, EntitySelector.NO_SPECTATORS.and(Entity::isPickable))) {
+            AABB box = candidate.getBoundingBox().inflate(candidate.getPickRadius());
+            Optional<Vec3> clip = box.clip(start, end);
+            if (clip.isPresent()) {
+                double distance = start.distanceToSqr(clip.get());
+                if (distance < best || best == 0) {
+                    found = candidate;
+                    point = clip.get();
+                    best = distance;
+                }
+            }
+        }
+        if (found == null) {
+            return Optional.empty();
+        }
+        if (!ignoreBlocks) {
+            // getRayTrace of Paper: the head's rotation, outlines, no fluids.
+            Vec3 eye =
+                    new Vec3(living.getX(), living.getY() + living.getEyeHeight(), living.getZ());
+            Vec3 look =
+                    Vec3.directionFromRotation(living.getXRot(), living.getYHeadRot())
+                            .scale(maxDistance);
+            Vec3 block =
+                    McSight.firstBlock(
+                            level, eye, eye.add(look), living, ClipContext.Block.OUTLINE);
+            if (block != null && eye.distanceToSqr(block) <= eye.distanceToSqr(point)) {
+                return Optional.empty();
+            }
+        }
+        return Optional.of(
+                new EntityHit(bridge.entity(found), new Vec3d(point.x, point.y, point.z)));
+    }
+
+    @Override
+    public final boolean removeWhenFarAway() {
+        return living() instanceof Mob mob && !mob.isPersistenceRequired();
+    }
+
+    @Override
+    public final void setRemoveWhenFarAway(boolean remove) {
+        bridge.requireMainThread("mob persistence");
+        if (living() instanceof Mob mob) {
+            mob.persistenceRequired = !remove;
+        }
+    }
+
+    @Override
+    public final Optional<Boolean> canPickUpItems() {
+        return living() instanceof Mob mob ? Optional.of(mob.canPickUpLoot()) : Optional.empty();
+    }
+
+    @Override
+    public final boolean setCanPickUpItems(boolean pickUp) {
+        bridge.requireMainThread("mob pickup");
+        if (living() instanceof Mob mob) {
+            mob.setCanPickUpLoot(pickUp);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public final void swing(boolean offHand) {
+        bridge.requireMainThread("entity swing");
+        LivingEntity living = living();
+        if (living != null) {
+            living.swing(offHand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, true);
+        }
+    }
+
+    @Override
+    public final void attack(EntityBridge target) {
+        bridge.requireMainThread("entity attack");
+        LivingEntity living = living();
+        Entity victim = nativeEntity(target);
+        if (living == null || victim == null) {
+            return;
+        }
+        if (living instanceof Player player) {
+            player.attack(victim);
+        } else {
+            living.doHurtTarget(victim);
+        }
+    }
+
+    @Override
+    public final void knockback(double strength, double directionX, double directionZ) {
+        bridge.requireMainThread("entity knockback");
+        LivingEntity living = living();
+        if (living != null) {
+            living.knockback(strength, directionX, directionZ);
+            // The motion goes to the client, as after a hit.
+            living.hurtMarked = true;
+        }
+    }
+
+    @Override
+    public final boolean isSleeping() {
+        LivingEntity living = living();
+        return living != null && living.isSleeping();
+    }
+
+    @Override
+    public final boolean isClimbing() {
+        bridge.requireMainThread("entity climbing");
+        LivingEntity living = living();
+        return living != null && living.onClimbable();
+    }
+
+    @Override
+    public final boolean isRiptiding() {
+        LivingEntity living = living();
+        return living != null && living.isAutoSpinAttack();
     }
 }
