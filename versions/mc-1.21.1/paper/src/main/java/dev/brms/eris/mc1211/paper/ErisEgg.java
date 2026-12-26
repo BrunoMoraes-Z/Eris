@@ -29,8 +29,6 @@ public final class ErisEgg extends UnsupportedEgg {
         var items = server.items();
         // Through the binding, as any other stack it hands out.
         return items.stack(
-                items.bridge()
-                        .thrownItem(bridge)
-                        .orElse(ItemSnapshot.of("minecraft:egg", 1)));
+                items.bridge().thrownItem(bridge).orElse(ItemSnapshot.of("minecraft:egg", 1)));
     }
 }
