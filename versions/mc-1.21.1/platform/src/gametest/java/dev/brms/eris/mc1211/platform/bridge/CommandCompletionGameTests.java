@@ -486,38 +486,55 @@ public final class CommandCompletionGameTests {
     }
 
     /** The console and off-thread mods: the handler runs on the server thread all the same. */
+    // Asked in a later tick: the synchronous tests of the batch all run in the first one, and when
+    // they take longer than the completion timeout the request is answered empty before the server
+    // thread gets to it.
     @GameTest(template = "empty", timeoutTicks = 200)
-    public static void aRequestFromAnotherThreadRunsOnTheServerThread(GameTestHelper helper)
-            throws InterruptedException {
+    public static void aRequestFromAnotherThreadRunsOnTheServerThread(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         Mock mock = mock(helper);
         Recording handler = new Recording("a");
         Subscription registration =
                 bridge.commands().register("eriscmplasync", List.of("cp:eriscmplasync"), handler);
-        ParseResults<CommandSourceStack> parsed =
-                parse(dispatcher(helper), op(mock), "/eriscmplasync ");
-        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
         AtomicReference<CompletableFuture<Suggestions>> answer = new AtomicReference<>();
-        Thread asker =
-                new Thread(
-                        () -> answer.set(dispatcher.getCompletionSuggestions(parsed)),
-                        "eris-test-completion");
-        asker.start();
-        asker.join();
-        require(helper, handler.requests.isEmpty(), "the handler ran off the server thread");
         Thread serverThread = Thread.currentThread();
-        helper.succeedWhen(() -> {
-            if (!answer.get().isDone()) {
-                throw new GameTestAssertException("still waiting for the server thread");
-            }
-            require(
-                    helper,
-                    texts(answer.get().join()).equals(List.of("a"))
-                            && handler.threads.equals(List.of(serverThread)),
-                    "answer " + texts(answer.get().join()) + " on " + handler.threads);
-            registration.close();
-            bridge.close();
-            remove(helper, mock);
-        });
+        helper.startSequence()
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    ParseResults<CommandSourceStack> parsed =
+                            parse(dispatcher(helper), op(mock), "/eriscmplasync ");
+                    CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+                    Thread asker =
+                            new Thread(
+                                    () -> answer.set(dispatcher.getCompletionSuggestions(parsed)),
+                                    "eris-test-completion");
+                    asker.start();
+                    try {
+                        asker.join();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(e);
+                    }
+                    require(
+                            helper,
+                            handler.requests.isEmpty(),
+                            "the handler ran off the server thread");
+                })
+                .thenWaitUntil(() -> {
+                    if (!answer.get().isDone()) {
+                        throw new GameTestAssertException("still waiting for the server thread");
+                    }
+                })
+                .thenExecute(() -> {
+                    require(
+                            helper,
+                            texts(answer.get().join()).equals(List.of("a"))
+                                    && handler.threads.equals(List.of(serverThread)),
+                            "answer " + texts(answer.get().join()) + " on " + handler.threads);
+                    registration.close();
+                    bridge.close();
+                    remove(helper, mock);
+                })
+                .thenSucceed();
     }
 }

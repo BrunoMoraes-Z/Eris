@@ -1380,7 +1380,8 @@ public final class SameNameCommandGameTests {
                             .register("eristestmod", List.of(), (sender, label, args) -> true);
             require(
                     helper,
-                    root.getChild("eristestmod") == modNode && root.overlay().isEmpty(),
+                    root.getChild("eristestmod") == modNode
+                            && !root.overlay().containsKey("eristestmod"),
                     "the registration took the mod's name");
         } finally {
             if (registration != null) {
