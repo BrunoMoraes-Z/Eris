@@ -20,6 +20,8 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
     private final String rootLabel;
     private final boolean rootChild;
     private final boolean bare;
+    // The command an alias stands for, else null.
+    private final CommandNode<CommandSourceStack> follows;
     // Created on first use. Read without a lock: every field of a VanillaGate is final.
     private VanillaGate vanillaGate;
 
@@ -54,13 +56,16 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
                 rootLabel,
                 rootChild,
                 // Read now: a permission mod may replace the requirement later.
-                requirement == NO_REQUIREMENT);
+                requirement == NO_REQUIREMENT,
+                null);
     }
 
     /**
      * With an explicit permission node, for the overlay nodes of {@link ErisRootNode} whose
      * identity differs from their path (a {@code minecraft:gamemode} alias asks the node of the
-     * vanilla command it leads to, and takes its facts).
+     * vanilla command it leads to, and takes its facts). With {@code follows} set the node answers
+     * {@link #canUse}, {@link #getCommand} and {@link #getRequirement} from that node as it is now,
+     * so an alias is never more permissive than its command.
      */
     ErisLiteralNode(
             OriginRegistry origins,
@@ -74,7 +79,8 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
             String permissionNode,
             String rootLabel,
             boolean rootChild,
-            boolean bare) {
+            boolean bare,
+            CommandNode<CommandSourceStack> follows) {
         super(literal, command, requirement, redirect, modifier, forks);
         this.origins = origins;
         this.path = path;
@@ -82,6 +88,17 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
         this.rootLabel = rootLabel;
         this.rootChild = rootChild;
         this.bare = bare;
+        this.follows = follows;
+    }
+
+    @Override
+    public Command<CommandSourceStack> getCommand() {
+        return follows == null ? super.getCommand() : follows.getCommand();
+    }
+
+    @Override
+    public Predicate<CommandSourceStack> getRequirement() {
+        return follows == null ? super.getRequirement() : follows.getRequirement();
     }
 
     @Override
@@ -116,6 +133,9 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
 
     @Override
     public boolean canUse(CommandSourceStack source) {
+        if (follows != null) {
+            return follows.canUse(source);
+        }
         boolean active = CommandPermissions.active();
         boolean paper = CommandPermissions.paperDefaults();
         if (!active && !paper) {

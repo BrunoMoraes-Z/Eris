@@ -127,6 +127,7 @@ public final class ErisGameBridge implements GameBridge {
         NeoForge.EVENT_BUS.addListener(stoppingListener);
         // Last: a constructor that throws must leave no Mixin handler behind.
         blocks.hooksImpl().install();
+        commands.publishMinecraftNames();
     }
 
     /** Removes every NeoForge listener this bridge registered. */
@@ -404,9 +405,9 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     /**
-     * Shows the plugin commands that shadow a vanilla or mod command in {@code dispatcher}. Done by
-     * the bridge itself at the end of every reload; public for the in-game tests, which cannot
-     * rebuild the live {@code Commands}.
+     * Shows the plugin commands that shadow a vanilla or mod command, and the {@code minecraft:}
+     * names, in {@code dispatcher}. Done by the bridge itself at the end of every reload; public
+     * for the in-game tests, which cannot rebuild the live {@code Commands}.
      */
     public void applyCommandOverlays(
             com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack>
