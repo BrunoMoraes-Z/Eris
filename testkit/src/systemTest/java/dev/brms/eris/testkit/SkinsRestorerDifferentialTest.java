@@ -453,6 +453,34 @@ class SkinsRestorerDifferentialTest {
                         }
                     }
                 }
+                case 0x58 -> {
+                    // The players' own synched values, byte for byte after the entity id.
+                    DataInputStream in =
+                            new DataInputStream(new ByteArrayInputStream(packet.data()));
+                    String who = entities.get(varInt(in));
+                    if (who != null) {
+                        parts.add(
+                                "data "
+                                        + who
+                                        + " "
+                                        + java.util.HexFormat.of().formatHex(in.readAllBytes()));
+                    }
+                }
+                case 0x1F -> {
+                    // The operator level and reduced debug info a refresh sets (22 to 28).
+                    DataInputStream in =
+                            new DataInputStream(new ByteArrayInputStream(packet.data()));
+                    String who = entities.get(in.readInt());
+                    int status = in.readUnsignedByte();
+                    if (who != null && status >= 22 && status <= 28) {
+                        parts.add("status " + who + " " + status);
+                    }
+                }
+                case 0x22 -> {
+                    if (packet.data()[0] == 11) {
+                        parts.add("immediate-respawn");
+                    }
+                }
                 case 0x47 -> parts.add("respawn");
                 case 0x40 -> parts.add("position");
                 case 0x5D -> parts.add("health");
