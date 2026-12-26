@@ -209,6 +209,11 @@ public final class ErisConfigTemplate {
                         "# [permissions] Permission nodes that Eris registers for plugins, the way Paper",
                         "# reads permissions.yml. Eris never reads or writes a permissions.yml file."));
         out.put(
+                ErisConfigDefaults.DIAGNOSTICS,
+                List.of(
+                        "# [diagnostics] Extra log output to find the cause of a problem. Everything here",
+                        "# is off by default and changes nothing in the game."));
+        out.put(
                 ErisConfigDefaults.SPIGOT_ATTRIBUTE,
                 List.of(
                         "# [spigot.attribute] The attribute maximums of spigot.yml. Reported to plugins",
@@ -235,7 +240,8 @@ public final class ErisConfigTemplate {
                     ErisConfigDefaults.SPIGOT_MESSAGES,
                     ErisConfigDefaults.SPIGOT_COMMANDS,
                     ErisConfigDefaults.SPIGOT_ATTRIBUTE,
-                    ErisConfigDefaults.PERMISSIONS);
+                    ErisConfigDefaults.PERMISSIONS,
+                    ErisConfigDefaults.DIAGNOSTICS);
 
     /** Every key of the file, in the order it is written. */
     static final List<KeyDoc> KEYS = keys();
@@ -892,6 +898,18 @@ public final class ErisConfigTemplate {
                                 "Allowed: a whole number, 0 or more",
                                 "Default: none (the key is absent until a plugin sets it)",
                                 "Example: spawn-radius = 16")));
+        keys.add(
+                bool(
+                        ErisConfigDefaults.DIAGNOSTICS,
+                        "skin",
+                        ErisConfigDefaults.DIAGNOSTICS_SKIN,
+                        "skin = true",
+                        "Logs what each connection is sent about player skins: the profile at login,",
+                        "every player-list add and remove and every respawn. For each profile it says",
+                        "whether it has textures and a signature, with a short hash of each; the values",
+                        "themselves are never logged. Lines start with \"skin-diagnostic\". It works with",
+                        "and without plugins. Restart the server after changing it."));
+
         return List.copyOf(keys);
     }
 
