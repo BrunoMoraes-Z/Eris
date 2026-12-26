@@ -12,10 +12,10 @@ import org.bukkit.command.defaults.VersionCommand;
 
 /**
  * Bukkit's {@code /version} with the server version answered on the calling thread. Paper's {@code
- * VersionCommand#sendVersion} starts a thread for the update lookup and sends the reply from it, but
- * sending to a sender is a main-thread call of the bridge (a command block would be changed off
- * thread, an RCON reply would be lost) and Eris has nothing to look up. {@code /version <plugin>} is
- * Bukkit's own and already synchronous. The message has the layout of Paper's.
+ * VersionCommand#sendVersion} starts a thread for the update lookup and sends the reply from it,
+ * but sending to a sender is a main-thread call of the bridge (a command block would be changed off
+ * thread, an RCON reply would be lost) and Eris has nothing to look up. {@code /version <plugin>}
+ * is Bukkit's own and already synchronous. The message has the layout of Paper's.
  */
 final class ErisVersionCommand extends VersionCommand {
 

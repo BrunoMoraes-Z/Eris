@@ -78,6 +78,8 @@ final class ErisCommandMap extends SimpleCommandMap {
     private final Map<Command, Registration> bridged;
     private final List<Command> builtIns = new ArrayList<>();
 
+    // Paper replaced PluginsCommand with its own command; the API class is the one Eris uses.
+    @SuppressWarnings("removal")
     ErisCommandMap(ErisServer server) {
         super(server, new HashMap<>());
         this.server = server;
@@ -91,6 +93,7 @@ final class ErisCommandMap extends SimpleCommandMap {
      * Gives the dispatcher {@code /version} and {@code /plugins}, by this explicit list. A name a
      * mod owns stays the mod's (the platform's ADR-023 rule). Main thread.
      */
+    @SuppressWarnings("removal")
     void bridgeBuiltIns() {
         bridgeBuiltIn("version", ErisVersionCommand.class);
         bridgeBuiltIn("plugins", PluginsCommand.class);

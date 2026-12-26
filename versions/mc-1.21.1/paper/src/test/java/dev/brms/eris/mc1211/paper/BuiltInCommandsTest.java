@@ -101,9 +101,7 @@ class BuiltInCommandsTest {
         FakeBridge.FakePlayer player = bridge.connect("Guest");
 
         for (String label : LABELS) {
-            assertThat(bridge.commands.get(label).testPermissionSilent(player))
-                    .as(label)
-                    .isTrue();
+            assertThat(bridge.commands.get(label).testPermissionSilent(player)).as(label).isTrue();
         }
         bridge.dispatch(player, "version");
         assertThat(player.messages)
@@ -123,10 +121,7 @@ class BuiltInCommandsTest {
 
         assertThat(bridge.dispatch(player, "icanhasbukkit")).isTrue();
 
-        assertThat(player.messages)
-                .singleElement()
-                .asString()
-                .contains("This server is running");
+        assertThat(player.messages).singleElement().asString().contains("This server is running");
         assertThat(problems).isEmpty();
     }
 }

@@ -39,11 +39,7 @@ class BuiltInCommandDeclarationTest {
         BukkitCommandPermissions.register(server);
 
         assertThat(server.getPluginManager().getPermission("bukkit.command.version")).isSameAs(own);
-        assertThat(
-                        bridge.permissions()
-                                .node("bukkit.command.version")
-                                .orElseThrow()
-                                .defaultValue())
+        assertThat(bridge.permissions().node("bukkit.command.version").orElseThrow().defaultValue())
                 .isEqualTo(PermissionDefault.OP);
         assertThat(server.getPluginManager().getPermission("bukkit.command").getChildren())
                 .containsEntry("bukkit.command.version", true);
