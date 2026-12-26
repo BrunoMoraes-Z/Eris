@@ -318,9 +318,8 @@ class PaperSavedItemsTest {
     @Test
     void aRefusedComponentNeverReplacesOneTheItemHasNow() throws Exception {
         ItemStack loaded = load("trim:\n  material: absent:ruby\n  pattern: minecraft:coast\n");
-        ErisServer server = (ErisServer) Bukkit.getServer();
         ItemStack trimmed =
-                server.items()
+                server().items()
                         .stack(
                                 snapshot(loaded)
                                         .withComponent(
@@ -332,6 +331,81 @@ class PaperSavedItemsTest {
 
         assertThat(snapshot(again).set().get("minecraft:trim")).contains("minecraft:gold");
         assertThat(yamlOf(again)).contains("absent:ruby");
+    }
+
+    /** Text component JSON only the game reads: relative positions, a mod's content type. */
+    @Test
+    void jsonTheApiCannotParseIsNeverTurnedIntoText() throws Exception {
+        for (String json :
+                new String[] {
+                    "{\"nbt\":\"a.b\",\"block\":\"~ ~ ~\"}",
+                    "{\"type\":\"somemod:thing\",\"value\":\"x\"}",
+                    "{\"text\":\"\",\"extra\":[{\"somemod\":1}]}"
+                }) {
+            String snbt = Snbt.write(json);
+            ItemStack item =
+                    server().items()
+                            .stack(
+                                    ItemSnapshot.of("minecraft:diamond_sword", 1)
+                                            .withComponent("minecraft:custom_name", snbt)
+                                            .withComponent("minecraft:item_name", snbt)
+                                            .withComponent("minecraft:lore", "[" + snbt + "]"));
+
+            ItemStack again = savedAndLoaded(savedAndLoaded(item));
+
+            assertThat(yamlOf(item)).doesNotContain("display-name:").contains("unhandled:");
+            assertThat(snapshot(again).set()).isEqualTo(snapshot(item).set());
+
+            // And read from a file that has it under Paper's own keys.
+            ItemStack loaded = load("display-name: '" + json + "'\nlore:\n- '" + json + "'\n");
+            assertThat(Snbt.parse(snapshot(loaded).set().get("minecraft:custom_name")))
+                    .isEqualTo(json);
+        }
+    }
+
+    @Test
+    void anUnreadableItemInsideDoesNotCostTheOthers() throws Exception {
+        for (String[] held :
+                new String[][] {
+                    {"minecraft:container", "[{slot:0,item:{id:\"absent:thing\",count:2}}]"},
+                    {"minecraft:bundle_contents", "[{id:\"absent:thing\",count:2}]"},
+                    {"minecraft:charged_projectiles", "[{id:\"absent:thing\",count:1}]"},
+                    {"minecraft:food", "{using_converts_to:{id:\"absent:thing\",count:1}}"}
+                }) {
+            ItemStack item =
+                    server().items()
+                            .stack(
+                                    ItemSnapshot.of("minecraft:diamond_sword", 1)
+                                            .withComponent(held[0], held[1]));
+
+            ItemStack again = savedAndLoaded(item);
+
+            assertThat(snapshot(again).set()).containsKey(held[0]);
+        }
+    }
+
+    @Test
+    void damagedOrForeignKeptDataCostsNothing() throws Exception {
+        for (String kept : new String[] {"\"a: [\"", "\"- 1\"", "5"}) {
+            ItemStack item =
+                    server().items()
+                            .stack(
+                                    ItemSnapshot.of("minecraft:diamond_sword", 1)
+                                            .withComponent(
+                                                    "minecraft:custom_data",
+                                                    "{ErisPaperData:" + kept + ",z:1}")
+                                            .withComponent("minecraft:damage", "3"));
+
+            ItemStack again = savedAndLoaded(savedAndLoaded(item));
+
+            assertThat(snapshot(again).set()).containsKey("minecraft:damage");
+            assertThat(Snbt.parse(snapshot(again).set().get("minecraft:custom_data")))
+                    .isEqualTo(Snbt.parse("{ErisPaperData:" + kept + ",z:1}"));
+        }
+    }
+
+    private static ErisServer server() {
+        return (ErisServer) Bukkit.getServer();
     }
 
     private static String yamlOf(ItemStack item) {

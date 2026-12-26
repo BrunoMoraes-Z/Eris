@@ -40,6 +40,11 @@ final class PaperMetaFormat {
 
     private static final String CUSTOM_DATA = "minecraft:custom_data";
 
+    private static final Set<String> ITEM_HOLDERS = Set.of(
+            "minecraft:container",
+            "minecraft:bundle_contents",
+            "minecraft:charged_projectiles");
+
     /** The kept entry of components the game refused, by component id. */
     private static final String REFUSED = "eris-refused";
 
@@ -153,6 +158,14 @@ final class PaperMetaFormat {
             validate();
 
             if (!kept.isEmpty()) {
+                if (customData.containsKey(KEPT)) {
+                    // Damaged or not ours, and in the way: under a free name beside it.
+                    int n = 1;
+                    while (customData.containsKey(KEPT + n)) {
+                        n++;
+                    }
+                    customData.put(KEPT + n, customData.remove(KEPT));
+                }
                 customData.put(KEPT, saveKept(kept));
             }
             if (!customData.isEmpty()) {
@@ -179,7 +192,9 @@ final class PaperMetaFormat {
             }
             Set<String> refused = new LinkedHashSet<>();
             for (String component : new ArrayList<>(components.keySet())) {
-                if (component.equals(CUSTOM_DATA)) {
+                // What holds items is never set aside whole: one item of a removed mod would take
+                // the good ones with it. It stays, and using the item fails loudly.
+                if (component.equals(CUSTOM_DATA) || holdsItems(component)) {
                     continue;
                 }
                 String snbt = Snbt.write(components.get(component));
@@ -194,6 +209,13 @@ final class PaperMetaFormat {
             if (!refused.isEmpty()) {
                 warn(REFUSED, new IllegalArgumentException("Refused by the game: " + refused));
             }
+        }
+
+        private boolean holdsItems(String component) {
+            return ITEM_HOLDERS.contains(component)
+                    || component.equals("minecraft:food")
+                            && components.get(component) instanceof Map<?, ?> food
+                            && food.containsKey("using_converts_to");
         }
 
         /** Keeps a component value beside any kept earlier under the same id. */
@@ -261,22 +283,30 @@ final class PaperMetaFormat {
 
         /** Data an earlier read kept, met again as the custom data of a meta written by Eris. */
         private void keptFromCustomData() {
-            if (customData.remove(KEPT) instanceof String yaml) {
-                Map<String, Object> again = new LinkedHashMap<>();
-                loadKept(yaml)
-                        .forEach((key, value) -> {
-                            // Read again: the server may know it now.
-                            if (kept.containsKey(key)) {
-                                again.put(key, value);
-                            } else {
-                                reread(key, value);
-                            }
-                        });
-                again.forEach((key, value) -> {
-                    Object merged = merge(kept.get(key), value);
-                    kept.put(key, merged != null ? merged : value);
-                });
+            if (!(customData.get(KEPT) instanceof String yaml)) {
+                return; // Not ours: it stays where it is.
             }
+            Map<String, Object> loaded;
+            try {
+                loaded = loadKept(yaml);
+            } catch (RuntimeException e) {
+                warn(KEPT, e);
+                return; // Damaged: the same.
+            }
+            customData.remove(KEPT);
+            Map<String, Object> again = new LinkedHashMap<>();
+            loaded.forEach((key, value) -> {
+                // Read again: the server may know it now.
+                if (kept.containsKey(key)) {
+                    again.put(key, value);
+                } else {
+                    reread(key, value);
+                }
+            });
+            again.forEach((key, value) -> {
+                Object merged = merge(kept.get(key), value);
+                kept.put(key, merged != null ? merged : value);
+            });
         }
 
         /**
@@ -582,13 +612,18 @@ final class PaperMetaFormat {
 
         /**
          * As Paper's {@code fromJSONOrString}: whatever its lenient JSON reader takes is a text
-         * component (a bare word too), everything else is legacy text.
+         * component (a bare word too), everything else is legacy text. A JSON object or array the
+         * API cannot parse (a mod's content type, a relative block position) stays as it is: only
+         * the game reads it.
          */
         private static String json(Object value) {
             String text = SavedTypes.text(value);
             String component = componentJson(text);
             if (component != null) {
                 return component;
+            }
+            if (isJsonStructure(text)) {
+                return text;
             }
             if (text.indexOf('\u00a7') < 0) {
                 // The tree Paper makes of text without codes.
@@ -602,11 +637,31 @@ final class PaperMetaFormat {
 
         /** Paper reads an item name as JSON only; other text is kept, not guessed at. */
         private static String strictJson(Object value) {
-            String component = componentJson(SavedTypes.text(value));
+            String text = SavedTypes.text(value);
+            String component = componentJson(text);
+            if (component == null && isJsonStructure(text)) {
+                return text;
+            }
             if (component == null) {
                 throw new IllegalArgumentException("Not a text component: " + value);
             }
             return component;
+        }
+
+        /** Whether the text is exactly one object or array of strict JSON. */
+        private static boolean isJsonStructure(String text) {
+            try (com.google.gson.stream.JsonReader json =
+                    new com.google.gson.stream.JsonReader(new java.io.StringReader(text))) {
+                var first = json.peek();
+                if (first != com.google.gson.stream.JsonToken.BEGIN_OBJECT
+                        && first != com.google.gson.stream.JsonToken.BEGIN_ARRAY) {
+                    return false;
+                }
+                json.skipValue();
+                return json.peek() == com.google.gson.stream.JsonToken.END_DOCUMENT;
+            } catch (java.io.IOException | RuntimeException e) {
+                return false;
+            }
         }
 
         /** The JSON of the component the text is, or null when it is none. */
@@ -1030,7 +1085,7 @@ final class PaperMetaFormat {
                             component.equals(ErisItemMeta.CUSTOM_NAME)
                                     ? "display-name"
                                     : "item-name";
-                    if (tree instanceof String s && plain(s)) {
+                    if (tree instanceof String s && plain(s) && roundTrips(s)) {
                         out.put(key, s);
                     } else {
                         unhandled.put(component, tree);
@@ -1039,7 +1094,9 @@ final class PaperMetaFormat {
                 case ErisItemMeta.LORE -> {
                     if (tree instanceof List<?> l
                             && !l.isEmpty()
-                            && l.stream().allMatch(e -> e instanceof String && plain(e))) {
+                            && l.stream()
+                                    .allMatch(e ->
+                                            e instanceof String s && plain(s) && roundTrips(s))) {
                         out.put("lore", l);
                     } else {
                         unhandled.put(component, tree);
@@ -1130,6 +1187,14 @@ final class PaperMetaFormat {
         return out;
     }
 
+    /**
+     * Whether a component string under Paper's own key is read back unchanged, and as the same
+     * component: JSON the API cannot parse stays in {@code unhandled}, which the game reads.
+     */
+    private static boolean roundTrips(String json) {
+        return json.equals(Reader.componentJson(json));
+    }
+
     /** The keys of {@code CraftMetaBookSigned}; false when the content has no such form. */
     private static boolean signedBook(Map<String, Object> out, Object tree) {
         if (!(tree instanceof Map<?, ?> book) || !BOOK_KEYS.containsAll(book.keySet())) {
@@ -1141,7 +1206,7 @@ final class PaperMetaFormat {
         if (book.get("pages") instanceof List<?> list) {
             for (Object page : list) {
                 Object text = raw(page);
-                if (text == null || !plain(text)) {
+                if (!(text instanceof String s) || !plain(s) || !s.equals(Reader.json(s))) {
                     return false;
                 }
                 pages.add(text);
@@ -1177,7 +1242,7 @@ final class PaperMetaFormat {
             try {
                 kept = loadKept(yaml);
                 custom.remove(KEPT);
-            } catch (IllegalArgumentException e) {
+            } catch (RuntimeException e) {
                 // Damaged: stays where it is.
             }
         }
