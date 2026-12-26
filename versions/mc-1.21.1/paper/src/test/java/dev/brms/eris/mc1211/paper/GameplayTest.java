@@ -363,6 +363,31 @@ class GameplayTest {
     }
 
     @Test
+    void theEntityOfATntCartExplosionIsAnExplosiveMinecart() {
+        var cart =
+                new FakeWorlds.FakeEntity(
+                        bridge,
+                        "minecraft:tnt_minecart",
+                        new dev.brms.eris.bridge.LocationRecord(WORLD, 1, 65, 1, 0, 0));
+        cart.kind = dev.brms.eris.bridge.EntityKind.MINECART;
+        seen.clear();
+
+        bridge.blocks.explosionHook.fire(
+                new ExplosionBlocks(
+                        WORLD,
+                        0,
+                        63,
+                        0,
+                        Optional.of(cart),
+                        new ArrayList<>(List.of(new BlockCoord(0, 62, 0))),
+                        0.25F));
+
+        assertThat(seen).hasSize(1);
+        assertThat(((EntityExplodeEvent) seen.get(0)).getEntity())
+                .isInstanceOf(org.bukkit.entity.minecart.ExplosiveMinecart.class);
+    }
+
+    @Test
     void anExplosionListIsMutableAndEntityOrBlockSourceSelectsTheEvent() {
         var zombie =
                 new FakeWorlds.FakeLiving(

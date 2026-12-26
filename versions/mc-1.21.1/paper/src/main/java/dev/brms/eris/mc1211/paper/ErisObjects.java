@@ -404,6 +404,9 @@ final class ErisObjects {
         if (facade == null && "minecraft:chest_minecart".equals(entity.typeKey())) {
             return new ErisStorageMinecart(server, entity);
         }
+        if (facade == null && "minecraft:tnt_minecart".equals(entity.typeKey())) {
+            return new ErisExplosiveMinecart(server, entity);
+        }
         if (facade == null) {
             Entity decoration = decoration(entity);
             if (decoration != null) {
@@ -477,6 +480,9 @@ final class ErisObjects {
         }
         if ("minecraft:chest_minecart".equals(typeKey)) {
             return ErisStorageMinecart.class;
+        }
+        if ("minecraft:tnt_minecart".equals(typeKey)) {
+            return ErisExplosiveMinecart.class;
         }
         if ("minecraft:tnt".equals(typeKey)) {
             return ErisTntPrimed.class;

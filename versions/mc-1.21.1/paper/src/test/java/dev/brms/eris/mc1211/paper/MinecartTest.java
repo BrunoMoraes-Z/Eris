@@ -18,6 +18,7 @@ import org.bukkit.Material;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Vehicle;
+import org.bukkit.entity.minecart.ExplosiveMinecart;
 import org.bukkit.entity.minecart.HopperMinecart;
 import org.bukkit.entity.minecart.PoweredMinecart;
 import org.bukkit.entity.minecart.RideableMinecart;
@@ -80,7 +81,7 @@ class MinecartTest {
     }
 
     @Test
-    void everyCartIsAMinecartAndOnlyTheContainerCartsHaveASubtype() {
+    void everyCartIsAMinecartAndOnlyContainerAndTntCartsHaveASubtype() {
         for (String type : CARTS) {
             Entity cart = wrap(fake(type));
             assertThat(cart).as(type).isInstanceOf(Minecart.class).isInstanceOf(Vehicle.class);
@@ -91,6 +92,9 @@ class MinecartTest {
             assertThat(cart instanceof HopperMinecart)
                     .as(type)
                     .isEqualTo(type.equals("minecraft:hopper_minecart"));
+            assertThat(cart instanceof ExplosiveMinecart)
+                    .as(type)
+                    .isEqualTo(type.equals("minecraft:tnt_minecart"));
         }
     }
 
@@ -156,6 +160,18 @@ class MinecartTest {
         assertThat(((Minecart) wrap(tnt)).getMinecartMaterial()).isEqualTo(Material.TNT_MINECART);
         assertThat(((Minecart) wrap(fake("somemod:wagon_of_tests"))).getMinecartMaterial())
                 .isEqualTo(Material.MINECART);
+    }
+
+    @Test
+    void aTntCartSpawnsByItsClassAndKeepsItsTypeAndItem() {
+        var world = Bukkit.getWorlds().get(0);
+
+        ExplosiveMinecart spawned =
+                world.spawn(new Location(world, 1, 65, 1), ExplosiveMinecart.class);
+
+        assertThat(spawned.getType()).isEqualTo(org.bukkit.entity.EntityType.TNT_MINECART);
+        assertThat(spawned.getMinecartMaterial()).isEqualTo(Material.TNT_MINECART);
+        assertThatThrownBy(spawned::ignite).isInstanceOf(UnsupportedOperationException.class);
     }
 
     /** As Paper's: the class means the plain cart; the exact subtypes stay refused. */
