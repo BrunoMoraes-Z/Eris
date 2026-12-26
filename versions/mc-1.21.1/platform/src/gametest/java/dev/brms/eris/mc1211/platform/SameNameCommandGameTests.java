@@ -1233,8 +1233,7 @@ public final class SameNameCommandGameTests {
                 registerRecording(bridge, "gamemode", "essentialsn", new ArrayList<>());
         try {
             WeakReference<ErisCommandDispatcher> old = replacedDispatcher(bridge);
-            NeoForge.EVENT_BUS.post(
-                    new OnDatapackSyncEvent(server(helper).getPlayerList(), null));
+            NeoForge.EVENT_BUS.post(new OnDatapackSyncEvent(server(helper).getPlayerList(), null));
             for (int attempt = 0; attempt < 50 && old.get() != null; attempt++) {
                 System.gc();
             }

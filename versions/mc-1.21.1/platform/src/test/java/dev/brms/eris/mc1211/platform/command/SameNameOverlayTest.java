@@ -172,8 +172,7 @@ class SameNameOverlayTest {
     void theAliasFollowsTheCommandOfItsTargetAsItIsNow() {
         ErisCommandDispatcher dispatcher = vanilla();
         ErisRootNode root = dispatcher.getRoot();
-        CommandNode<CommandSourceStack> alias =
-                root.alias("minecraft:list", root.rawChild("list"));
+        CommandNode<CommandSourceStack> alias = root.alias("minecraft:list", root.rawChild("list"));
         Command<CommandSourceStack> later = context -> 2;
 
         dispatcher.register(literal("list").executes(later));
