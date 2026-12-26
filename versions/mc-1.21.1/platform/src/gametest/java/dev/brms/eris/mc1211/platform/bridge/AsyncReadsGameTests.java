@@ -226,38 +226,42 @@ public final class AsyncReadsGameTests {
                 () -> {
                     require(helper, published(helper, loaded), "publishing");
                     try {
-                    ChunkPos far = farChunk();
-                    CompletableFuture<Optional<ChunkBridge>> pending =
-                            loads.load(world, far.x, far.z, true, false);
-                    require(helper, !pending.isDone(), "premise: the load is pending");
-                    loads.close();
-                    require(
-                            helper,
-                            pending.isDone() && pending.getNow(null).isEmpty(),
-                            "the pending load");
-                    require(
-                            helper,
-                            message(pending::join).equals(AsyncReads.STOPPING),
-                            "a joined abandoned load");
-                    ChunkPos other = farChunk();
-                    CompletableFuture<Optional<ChunkBridge>> later =
-                            loads.load(world, other.x, other.z, true, false);
-                    require(helper, later.isDone() && later.getNow(null).isEmpty(), "a later load");
-                    CompletableFuture<Optional<ChunkBridge>> held =
-                            loads.load(world, loaded.x, loaded.z, false, false);
-                    require(
-                            helper,
-                            held.isDone() && held.join().isPresent(),
-                            "a loaded chunk on the server thread");
-                    CompletableFuture<Optional<ChunkBridge>> off =
-                            withoutTheServerThread(
-                                    helper,
-                                    offThread(() ->
-                                            loads.load(world, loaded.x, loaded.z, false, false)));
-                    require(
-                            helper,
-                            off.isDone() && off.getNow(null).isEmpty(),
-                            "off the server thread");
+                        ChunkPos far = farChunk();
+                        CompletableFuture<Optional<ChunkBridge>> pending =
+                                loads.load(world, far.x, far.z, true, false);
+                        require(helper, !pending.isDone(), "premise: the load is pending");
+                        loads.close();
+                        require(
+                                helper,
+                                pending.isDone() && pending.getNow(null).isEmpty(),
+                                "the pending load");
+                        require(
+                                helper,
+                                message(pending::join).equals(AsyncReads.STOPPING),
+                                "a joined abandoned load");
+                        ChunkPos other = farChunk();
+                        CompletableFuture<Optional<ChunkBridge>> later =
+                                loads.load(world, other.x, other.z, true, false);
+                        require(
+                                helper,
+                                later.isDone() && later.getNow(null).isEmpty(),
+                                "a later load");
+                        CompletableFuture<Optional<ChunkBridge>> held =
+                                loads.load(world, loaded.x, loaded.z, false, false);
+                        require(
+                                helper,
+                                held.isDone() && held.join().isPresent(),
+                                "a loaded chunk on the server thread");
+                        CompletableFuture<Optional<ChunkBridge>> off =
+                                withoutTheServerThread(
+                                        helper,
+                                        offThread(() ->
+                                                loads.load(
+                                                        world, loaded.x, loaded.z, false, false)));
+                        require(
+                                helper,
+                                off.isDone() && off.getNow(null).isEmpty(),
+                                "off the server thread");
                     } finally {
                         loads.close();
                         helper.getLevel().setChunkForced(loaded.x, loaded.z, false);

@@ -1147,14 +1147,15 @@ public class ErisWorld extends UnsupportedWorld {
             }
             if (!load.isDone() && SLOW_CHUNK_WARNED.compareAndSet(false, true)) {
                 server.getLogger()
-                        .warning("A getChunkAt off the server thread is still waiting after "
-                                + SLOW_CHUNK_SECONDS
-                                + " s at "
-                                + callSite()
-                                + " (thread "
-                                + Thread.currentThread().getName()
-                                + "): it waits for the server thread to load the chunk (reported"
-                                + " once)");
+                        .warning(
+                                "A getChunkAt off the server thread is still waiting after "
+                                        + SLOW_CHUNK_SECONDS
+                                        + " s at "
+                                        + callSite()
+                                        + " (thread "
+                                        + Thread.currentThread().getName()
+                                        + "): it waits for the server thread to load the chunk (reported"
+                                        + " once)");
             }
             return load.join();
         } finally {

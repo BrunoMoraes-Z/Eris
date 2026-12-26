@@ -49,8 +49,8 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
  * </ol>
  *
  * Pending futures are tracked per world key and completed empty on world unload and server stop.
- * After {@link #close()} nothing that would need a later tick is waited for, and a thread blocked on
- * a load is released once the server ended (ADR-022 Amendment F, {@link LoadFuture}).
+ * After {@link #close()} nothing that would need a later tick is waited for, and a thread blocked
+ * on a load is released once the server ended (ADR-022 Amendment F, {@link LoadFuture}).
  */
 final class ChunkLoads {
 

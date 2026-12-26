@@ -328,7 +328,7 @@ class WorldEntityTest {
     }
 
     @Test
-    void anOffThreadChunkLoadThatEndsEmptyThrowsAsOnPaper() {
+    void anOffThreadChunkLoadThatEndsEmptyThrowsAsOnPaper() throws Exception {
         World world = Bukkit.getWorld("world");
         FakeWorlds.FakeWorld fake = bridge.worlds.world("minecraft:overworld");
         fake.abandonLoads = true;
