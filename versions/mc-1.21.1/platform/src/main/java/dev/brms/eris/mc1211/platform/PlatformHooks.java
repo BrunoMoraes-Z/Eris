@@ -54,6 +54,12 @@ public final class PlatformHooks {
      */
     public static final Hook MESSAGING = new Hook();
 
+    /**
+     * A horse's own maximum domestication (ADR-057 section 8): on while plugins run. The value is
+     * saved and loaded either way; only its effect on {@code getMaxTemper} is switched.
+     */
+    public static final Hook DOMESTICATION = new Hook();
+
     private PlatformHooks() {}
 
     /** Whether any hook is active. */

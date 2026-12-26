@@ -8,6 +8,7 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityCategory;
 import dev.brms.eris.bridge.EntityKind;
 import dev.brms.eris.bridge.EntityOrigin;
+import dev.brms.eris.bridge.HorseBridge;
 import dev.brms.eris.bridge.LightningInfo;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.MinecartBridge;
@@ -851,5 +852,12 @@ class McEntity implements EntityBridge {
         return traits.kind() == EntityKind.MINECART
                 ? Optional.of(new McMinecart(this))
                 : Optional.empty();
+    }
+
+    @Override
+    public final Optional<HorseBridge> horse() {
+        return traits.breed() == null
+                ? Optional.empty()
+                : Optional.of(new McHorse(this, traits.breed()));
     }
 }
