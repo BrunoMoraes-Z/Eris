@@ -310,6 +310,24 @@ final class ErisInventoryHooks
         }
     }
 
+    /**
+     * Closes an open menu of a player who is logging out, while a plugin listens for the close.
+     * NeoForge closes it from {@code Player#remove}, after the save, so whatever a handler moved
+     * then was lost or duplicated; Paper closes it first. Without a subscriber NeoForge's order
+     * stands. A menu that throws is left closed, so that the removal does not run it again.
+     */
+    void closeBeforeLogout(ServerPlayer player) {
+        if (!close.hasSubscribers() || !player.hasContainerOpen()) {
+            return;
+        }
+        try {
+            player.doCloseContainer();
+        } catch (Throwable t) {
+            player.containerMenu = player.inventoryMenu;
+            failed("closeBeforeLogout", t);
+        }
+    }
+
     private void onClose(PlayerContainerEvent.Close event) {
         try {
             onCloseImpl(event);

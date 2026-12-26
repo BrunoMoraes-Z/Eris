@@ -347,6 +347,8 @@ final class ErisHooks implements PlayerHooks {
             return;
         }
         try {
+            // Before the quit hook and the save, as on Paper.
+            bridge.inventoryHooksImpl().closeBeforeLogout(player);
             Component held = PlatformHooks.QUIT.active() ? ErisJoinState.takeQuit(player) : null;
             Component message = held;
             if (quit.hasSubscribers()) {
@@ -359,6 +361,8 @@ final class ErisHooks implements PlayerHooks {
                 ErisJoinState.broadcastExcept(bridge.server().getPlayerList(), message, player);
             }
         } finally {
+            // A quit handler may have opened a menu: its close must not come after the save.
+            bridge.inventoryHooksImpl().closeBeforeLogout(player);
             ErisJoinState.forget(player);
             bridge.mcWorlds().refreshPlayers(player);
             bridge.forget(player);

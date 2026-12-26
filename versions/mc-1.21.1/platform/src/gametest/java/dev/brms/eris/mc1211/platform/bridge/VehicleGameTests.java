@@ -325,15 +325,17 @@ public final class VehicleGameTests {
         helper.succeed();
     }
 
-    /** A logout saves the ridden vehicle with the player before the menu closes. */
+    /**
+     * A logout saves the ridden vehicle with the player: the close comes first, so what its handler
+     * takes is saved in neither place twice.
+     */
     @GameTest(template = "empty", batch = BATCH)
-    public static void aCloseAfterALogoutWhileRidingReadsNothingAndTakesNothing(
-            GameTestHelper helper) {
+    public static void aCloseAtALogoutWhileRidingComesBeforeTheSave(GameTestHelper helper) {
         ChestBoat boat = (ChestBoat) add(helper, EntityType.CHEST_BOAT);
         boat.setItem(0, new ItemStack(Items.DIAMOND, 5));
         ServerPlayer player = join(helper, boat.position());
         require(helper, player.startRiding(boat, true), "not riding");
-        List<String> problems = new ArrayList<>();
+        ItemSnapshot five = bridge(helper).itemCodec().snapshot(new ItemStack(Items.DIAMOND, 5));
         int[] closes = new int[1];
         boolean[] removed = new boolean[1];
         try (Subscription closing =
@@ -343,19 +345,24 @@ public final class VehicleGameTests {
                         .subscribe(e -> {
                             closes[0]++;
                             removed[0] = boat.isRemoved();
-                            probe(e.top().orElseThrow(), 27, problems);
+                            e.player().inventory().set(0, five);
+                            e.top().orElseThrow().set(0, ItemSnapshot.of("minecraft:air", 0));
                         })) {
             player.openMenu(boat);
+            player.disconnect();
             leave(helper, player);
         }
         require(helper, closes[0] == 1, "closes " + closes[0]);
-        require(helper, removed[0], "the boat was not removed at the close");
-        require(helper, problems.isEmpty(), problems.toString());
-        require(helper, boat.countItem(Items.DIAMOND) == 5, "the object changed");
+        require(helper, !removed[0], "the boat was removed at the close");
+        require(helper, boat.countItem(Items.DIAMOND) == 0, "still in the boat");
         CompoundTag data = helper.getLevel().getServer().getPlayerList().load(player).orElseThrow();
         CompoundTag saved = data.getCompound("RootVehicle").getCompound("Entity");
-        require(helper, count(saved) == 5, "saved with the player: " + saved);
-        require(helper, player.getInventory().isEmpty(), "the player got items");
+        require(helper, count(saved) == 0, "still saved with the boat: " + saved);
+        int held = 0;
+        for (Tag item : data.getList("Inventory", Tag.TAG_COMPOUND)) {
+            held += ((CompoundTag) item).getInt("count");
+        }
+        require(helper, held == 5, "saved with the player: " + held);
         helper.succeed();
     }
 
