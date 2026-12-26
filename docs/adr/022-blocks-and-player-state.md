@@ -339,14 +339,15 @@ Status: implemented. Evidence: `BlockMultiPlaceGameTests`, and the bed and door 
 **Ruling.** While a plugin listens to placements, and only then:
 
 - the used stack has its components from before the use when the event is posted, and gets the result back on the accepted path as Paper does;
-- when a plugin's refusal takes effect, item entities that the use or the restore of the blocks put into the world are removed, and every inventory slot the use changed is put back, unless a plugin changed it in the event;
-- a use that exchanged the used stack for another one (a powder snow bucket, or a mod item) has the used stack in the hand while the plugins are asked;
+- when a plugin's refusal takes effect and no block entity was at the clicked or a changed position, item entities the use put into the world are removed (not the loot of what died) and every inventory slot the use changed is put back, unless a plugin changed it in the event;
+- what the restore of the blocks spills is removed only as far as the player keeps those items anyway: the contents the used item carries (`container`, `block_entity_data` items) and what was put back into slots;
+- a use that exchanged the used stack in the hand for another one (a powder snow bucket, or a mod item) has the used stack in the hand while the plugins are asked, but never a stack that was not in the hand before the use;
 - the client is resent its inventory.
 
 No Mixin beyond three injections in `CommonHooks#onPlaceItemIntoWorld`; the drops are caught with `EntityJoinLevelEvent`, registered only with the place listener.
 
 **Differences from Paper**, both on the side of not duplicating or losing items: the drops of fact 4 are removed, and the slots of fact 5 are restored.
 
-**Not covered.** Material a mod item takes from outside the player's inventory (a networked or world-stored container, an equipment slot of another mod) and blocks it changes without `Level#setBlock` are not put back. Items such a block ejects during the same use are removed with the other drops, so those are lost. A refusal by a mod alone behaves as on NeoForge, apart from fact 2 while a plugin listens.
+**Not covered.** A loss is worse than a duplication NeoForge already has, so these are left as NeoForge leaves them: a block entity at the clicked or a changed position (a mod may move contents out before the block is captured, and the revert brings it back empty), so nothing the use took, gave or dropped is touched there; contents an item carries in a mod's own components or as a loot table; material a mod item takes from outside the inventory; blocks changed without `Level#setBlock`; a refusal by a mod alone, apart from fact 2 while a plugin listens. One risk remains where no block entity was involved: a mod item that moves items into the inventory or the world from a source the revert does not restore (another container, an entity it removes) loses them on a refusal.
 
 Evidence: `PlaceCancelGameTests`, `PlaceCancelDifferentialTest`.

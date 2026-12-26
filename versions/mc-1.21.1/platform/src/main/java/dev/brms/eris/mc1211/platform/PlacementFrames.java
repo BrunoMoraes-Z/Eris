@@ -2,10 +2,16 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import dev.brms.eris.mc1211.platform.mixin.ItemStackAccess;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentPatch;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.PatchedDataComponentMap;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -16,6 +22,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.context.UseOnContext;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -59,6 +67,8 @@ public final class PlacementFrames {
         private final Slot[] before;
         // What the use put into the world: a block's drops, or items it threw out.
         private final List<ItemEntity> drops = new ArrayList<>(0);
+        // The loot of what died during the use, which no refusal brings back to life.
+        private final List<ItemEntity> loot = new ArrayList<>(0);
 
         private Use(Use previous, UseOnContext context, ServerPlayer player) {
             this.previous = previous;
@@ -85,6 +95,11 @@ public final class PlacementFrames {
         private DataComponentPatch unused;
         private DataComponentPatch spent;
         private boolean refused;
+        // A block entity was there before the use, so contents may have left it that the revert
+        // does not bring back: what the use gave or dropped then stays.
+        private boolean storage;
+        // What a refusal gives back elsewhere, and the revert therefore must not spill as well.
+        private List<ItemStack> kept;
         // What a plugin left in the stack the game places from, when it changed it in the event.
         private ItemStack changed;
         private int changedCount;
@@ -115,7 +130,8 @@ public final class PlacementFrames {
          * be placed: {@code SolidBucketItem#useOn} puts the empty bucket in the hand, and a mod
          * item may do the same. Puts the used one, whose count NeoForge has restored, back for the
          * time of the question, as Paper asks before it exchanges them. A stack the use moved to
-         * another slot stays where it is.
+         * another slot stays where it is, and a used stack that was not in that slot before the
+         * use (a mod item placing from its own storage) is not put there.
          *
          * @return whether it did, and {@link #answered} must follow
          */
@@ -123,7 +139,10 @@ public final class PlacementFrames {
             Inventory inventory = player.getInventory();
             ItemStack now = inventory.getItem(slot);
             ItemStack held = context.getItemInHand();
-            if (now == held || held.isEmpty()) {
+            if (now == held
+                    || held.isEmpty()
+                    || use == null
+                    || use.before[slot].stack() != held) {
                 return false;
             }
             for (int i = 0; i < inventory.getContainerSize(); i++) {
@@ -228,14 +247,91 @@ public final class PlacementFrames {
             }
         }
 
+        /** Whether a block entity stood where the use worked, see {@link #storage}. */
+        private boolean hadStorage() {
+            BlockPos clicked = context.getClickedPos();
+            boolean changed = false;
+            for (BlockSnapshot snapshot : snapshots) {
+                if (snapshot.getState().hasBlockEntity()) {
+                    return true;
+                }
+                changed |= snapshot.getPos().equals(clicked);
+            }
+            return !changed && context.getLevel().getBlockState(clicked).hasBlockEntity();
+        }
+
+        /**
+         * The items a refusal returns to the player by itself: what the used item carries and,
+         * without {@link #storage}, what the use took from inventory slots.
+         */
+        private List<ItemStack> keptItems() {
+            List<ItemStack> items = new ArrayList<>();
+            ItemStack held = context.getItemInHand();
+            ItemContainerContents contents = held.get(DataComponents.CONTAINER);
+            if (contents != null) {
+                contents.nonEmptyStream().forEach(stack -> items.add(stack.copy()));
+            }
+            CustomData data = held.get(DataComponents.BLOCK_ENTITY_DATA);
+            if (data != null) {
+                var registries = context.getLevel().registryAccess();
+                for (Tag tag : data.copyTag().getList("Items", Tag.TAG_COMPOUND)) {
+                    ItemStack stack = ItemStack.parseOptional(registries, (CompoundTag) tag);
+                    if (!stack.isEmpty()) {
+                        items.add(stack);
+                    }
+                }
+            }
+            if (!storage && use != null && shown != null) {
+                for (int i = 0; i < shown.length; i++) {
+                    Slot before = use.before[i];
+                    int taken =
+                            before.count()
+                                    - (shown[i].stack() == before.stack() ? shown[i].count() : 0);
+                    if (taken > 0 && !before.same(shown[i])) {
+                        Item item =
+                                ((ItemStackAccess) (Object) before.stack()).eris$item();
+                        items.add(
+                                new ItemStack(item.builtInRegistryHolder(), taken, before.patch()));
+                    }
+                }
+            }
+            return items;
+        }
+
+        /**
+         * The revert spills {@code entity}: as far as the player gets these items back anyway, they
+         * are taken off it.
+         *
+         * @return whether nothing is left of it
+         */
+        private boolean spills(ItemEntity entity) {
+            if (kept == null) {
+                kept = keptItems();
+            }
+            ItemStack spilled = entity.getItem();
+            for (ItemStack stack : kept) {
+                if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, spilled)) {
+                    int covered = Math.min(stack.getCount(), spilled.getCount());
+                    stack.shrink(covered);
+                    spilled.shrink(covered);
+                    if (spilled.isEmpty()) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
         /**
          * The refusal took effect and the blocks are back. What the use took from or added to other
-         * slots goes back too, and what it put into the world is removed: its sources are restored.
-         * A slot the plugins changed themselves is left to them.
+         * slots goes back too, and what it put into the world is removed. Neither happens when a
+         * block entity was there: the revert may bring it back without what the use moved out of it,
+         * and then what was given or dropped is the only copy. A slot the plugins changed
+         * themselves is left to them.
          */
         private void undo() {
             Inventory inventory = player.getInventory();
-            if (use != null && shown != null) {
+            if (!storage && use != null && shown != null) {
                 for (int i = 0; i < shown.length; i++) {
                     Slot before = use.before[i];
                     if (!before.same(shown[i]) && shown[i].holds(inventory.getItem(i))) {
@@ -251,7 +347,12 @@ public final class PlacementFrames {
                 }
             }
             if (use != null) {
-                use.drops.forEach(ItemEntity::discard);
+                for (ItemEntity drop : use.drops) {
+                    // The used stack itself thrown out is back in the hand in any case.
+                    if (!storage || drop.getItem() == context.getItemInHand()) {
+                        drop.discard();
+                    }
+                }
             }
             // The client predicted the use.
             if (player.connection != null && !player.hasDisconnected()) {
@@ -301,21 +402,31 @@ public final class PlacementFrames {
     }
 
     /**
-     * An item entity is about to join {@code level}. Returns whether it must not: it comes from
-     * putting back the blocks of a placement a plugin refused, such as the contents of a container
-     * that the used item carried, which the player keeps (Paper skips {@code onRemove} there).
+     * An item entity is about to join {@code level}. Returns whether it must not: the revert of a
+     * refused placement spills it and the player keeps those items anyway, such as the contents of
+     * a container that the used item carries (Paper skips {@code onRemove} there).
      */
     public static boolean joining(ItemEntity item, ServerLevel level) {
         if (top == null && using == null || !level.getServer().isSameThread()) {
             return false;
         }
         if (level.restoringBlockSnapshots) {
-            return top != null && top.refused;
+            return top != null && top.refused && top.spills(item);
         }
-        if (using != null) {
+        if (using != null && !using.loot.contains(item)) {
             using.drops.add(item);
         }
         return false;
+    }
+
+    /** Something dies and is about to drop {@code loot}. */
+    public static void dying(Collection<ItemEntity> loot) {
+        if (using != null
+                && !loot.isEmpty()
+                && loot.iterator().next().level() instanceof ServerLevel level
+                && level.getServer().isSameThread()) {
+            using.loot.addAll(loot);
+        }
     }
 
     /**
@@ -332,6 +443,7 @@ public final class PlacementFrames {
         }
         used = null;
         if (!snapshots.isEmpty()) {
+            top.storage = top.hadStorage();
             top.unuse(before);
         }
     }

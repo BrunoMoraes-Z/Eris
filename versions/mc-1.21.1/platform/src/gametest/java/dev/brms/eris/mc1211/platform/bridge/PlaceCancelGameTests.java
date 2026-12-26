@@ -24,6 +24,11 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.Containers;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -247,6 +252,194 @@ public final class PlaceCancelGameTests {
             drops(helper, pos).forEach(ItemEntity::discard);
         }
         helper.succeed();
+    }
+
+    /**
+     * A container upgrade as mods write it: the contents are taken out, the block is replaced and
+     * they are put into the new one (PneumaticCraft's chest upgrade). The revert brings the old
+     * block back empty, so what the new one spills is the only copy.
+     */
+    @GameTest(template = "empty")
+    public static void aRefusedContainerUpgradeKeepsTheContents(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 25, Blocks.CHEST.defaultBlockState());
+        container(helper, pos).setItem(0, new ItemStack(Items.DIAMOND, 5));
+        ServerPlayer player = mockPlayer(helper);
+        Consumer<BlockEvent.BlockToolModificationEvent> upgrade =
+                moddedUse(
+                        player,
+                        () -> {
+                            ItemStack taken = container(helper, pos).removeItem(0, 64);
+                            helper.getLevel()
+                                    .setBlockAndUpdate(pos, Blocks.BARREL.defaultBlockState());
+                            container(helper, pos).setItem(0, taken);
+                        });
+        refusedUpgrade(helper, player, upgrade, pos, Blocks.CHEST, Items.DIAMOND);
+    }
+
+    /** The contents are dropped before the block is replaced (Iron Furnaces' upgrade). */
+    @GameTest(template = "empty")
+    public static void aRefusedUpgradeThatDropsTheContentsKeepsThem(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 28, Blocks.FURNACE.defaultBlockState());
+        container(helper, pos).setItem(0, new ItemStack(Items.RAW_IRON, 5));
+        ServerPlayer player = mockPlayer(helper);
+        Consumer<BlockEvent.BlockToolModificationEvent> upgrade =
+                moddedUse(
+                        player,
+                        () -> {
+                            Containers.dropItemStack(
+                                    helper.getLevel(),
+                                    pos.getX(),
+                                    pos.getY(),
+                                    pos.getZ(),
+                                    container(helper, pos).getItem(0));
+                            helper.getLevel()
+                                    .setBlockAndUpdate(
+                                            pos, Blocks.BLAST_FURNACE.defaultBlockState());
+                        });
+        refusedUpgrade(helper, player, upgrade, pos, Blocks.FURNACE, Items.RAW_IRON);
+    }
+
+    /** The contents are handed to the player before the block is replaced. */
+    @GameTest(template = "empty")
+    public static void aRefusedUpgradeThatHandsOverTheContentsKeepsThem(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 31, Blocks.CHEST.defaultBlockState());
+        container(helper, pos).setItem(0, new ItemStack(Items.EMERALD, 5));
+        ServerPlayer player = mockPlayer(helper);
+        Consumer<BlockEvent.BlockToolModificationEvent> upgrade =
+                moddedUse(
+                        player,
+                        () -> {
+                            player.getInventory()
+                                    .setItem(12, container(helper, pos).removeItem(0, 64));
+                            helper.getLevel()
+                                    .setBlockAndUpdate(pos, Blocks.BARREL.defaultBlockState());
+                        });
+        refusedUpgrade(helper, player, upgrade, pos, Blocks.CHEST, Items.EMERALD);
+    }
+
+    /** Five items before the refused upgrade, five after it, wherever they are. */
+    private static void refusedUpgrade(
+            GameTestHelper helper,
+            ServerPlayer player,
+            Consumer<BlockEvent.BlockToolModificationEvent> upgrade,
+            BlockPos pos,
+            Block block,
+            Item item) {
+        NeoForge.EVENT_BUS.addListener(BlockEvent.BlockToolModificationEvent.class, upgrade);
+        try (Subscription ignored = refuse(e -> {})) {
+            useOn(player, new ItemStack(Items.IRON_HOE), pos);
+            require(helper, state(helper, pos).is(block), "back: " + state(helper, pos));
+            int stored = container(helper, pos).countItem(item);
+            int carried = player.getInventory().countItem(item);
+            int dropped =
+                    drops(helper, pos).stream()
+                            .filter(d -> d.getItem().is(item))
+                            .mapToInt(d -> d.getItem().getCount())
+                            .sum();
+            require(
+                    helper,
+                    stored + carried + dropped == 5,
+                    "stored " + stored + " carried " + carried + " dropped " + dropped);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(upgrade);
+            removePlayer(helper, player);
+            drops(helper, pos).forEach(ItemEntity::discard);
+        }
+        helper.succeed();
+    }
+
+    /** A click on a container must not reopen the duplication of a filled chest item. */
+    @GameTest(template = "empty")
+    public static void aRefusedFilledChestAgainstAContainerSpillsNothing(GameTestHelper helper) {
+        BlockPos clicked = spot(helper, 34, Blocks.BARREL.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        ItemStack chest = new ItemStack(Items.CHEST);
+        chest.set(
+                DataComponents.CONTAINER,
+                ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND, 64))));
+        try (Subscription ignored = refuse(e -> {})) {
+            useOn(player, chest, clicked);
+            require(helper, state(helper, clicked.above()).isAir(), "no chest");
+            require(helper, drops(helper, clicked).isEmpty(), "spilled: " + drops(helper, clicked));
+            require(helper, held(player).has(DataComponents.CONTAINER), "kept: " + held(player));
+        } finally {
+            removePlayer(helper, player);
+            drops(helper, clicked).forEach(ItemEntity::discard);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A mod item that places a block from its own storage, with a stack that is in no slot
+     * (Occultism's ritual satchel). The item in the hand stays, also when a plugin rewrites it.
+     */
+    @GameTest(template = "empty")
+    public static void aRefusedPlacementFromADetachedStackLeavesTheHandAlone(
+            GameTestHelper helper) {
+        BlockPos pos = spot(helper, 37, Blocks.STONE.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        ItemStack satchel = new ItemStack(Items.SHULKER_BOX);
+        satchel.set(
+                DataComponents.CONTAINER,
+                ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND, 5))));
+        player.setItemInHand(InteractionHand.MAIN_HAND, satchel);
+        Consumer<BlockPlace> rewrite =
+                e -> player.setItemInHand(InteractionHand.MAIN_HAND, held(player).copy());
+        try {
+            for (Consumer<BlockPlace> inEvent : List.of(rewrite, (Consumer<BlockPlace>) e -> {})) {
+                try (Subscription ignored = refuse(inEvent)) {
+                    ItemStack stored = new ItemStack(Items.COBBLESTONE, 7);
+                    stored.useOn(
+                            new UseOnContext(
+                                    helper.getLevel(),
+                                    player,
+                                    InteractionHand.MAIN_HAND,
+                                    stored,
+                                    new BlockHitResult(
+                                            Vec3.atCenterOf(pos), Direction.UP, pos, false)));
+                    ItemStack now = held(player);
+                    require(
+                            helper,
+                            now.is(Items.SHULKER_BOX)
+                                    && now.has(DataComponents.CONTAINER)
+                                    && now.get(DataComponents.CONTAINER)
+                                                    .nonEmptyStream()
+                                                    .mapToInt(ItemStack::getCount)
+                                                    .sum()
+                                            == 5,
+                            "the satchel and its contents: " + now);
+                }
+            }
+        } finally {
+            removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /** What dies during a refused use stays dead, so its loot stays. */
+    @GameTest(template = "empty")
+    public static void theLootOfADeathDuringARefusedUseStays(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 40, Blocks.DIRT.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        Pig pig = EntityType.PIG.create(helper.getLevel());
+        pig.moveTo(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5);
+        helper.getLevel().addFreshEntity(pig);
+        Consumer<BlockEvent.BlockToolModificationEvent> kill = moddedUse(player, pig::kill);
+        NeoForge.EVENT_BUS.addListener(BlockEvent.BlockToolModificationEvent.class, kill);
+        try (Subscription ignored = refuse(e -> {})) {
+            useOn(player, new ItemStack(Items.IRON_HOE), pos);
+            require(helper, !drops(helper, pos).isEmpty(), "the loot is gone");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(kill);
+            removePlayer(helper, player);
+            drops(helper, pos).forEach(ItemEntity::discard);
+            pig.discard();
+        }
+        helper.succeed();
+    }
+
+    private static Container container(GameTestHelper helper, BlockPos pos) {
+        return (Container) helper.getLevel().getBlockEntity(pos);
     }
 
     private static Consumer<BlockEvent.BlockToolModificationEvent> moddedUse(
