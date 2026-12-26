@@ -352,6 +352,9 @@ final class ErisObjects {
     /** The API interface a wrapper of this shape implements, the most specific one. */
     private static Class<? extends Entity> apiClass(EntityShape shape) {
         // An if chain, not a switch, as everywhere in this class.
+        if (shape == EntityShape.MINECART) {
+            return org.bukkit.entity.Minecart.class;
+        }
         if (shape == EntityShape.TAMEABLE) {
             return Tameable.class;
         }
@@ -414,9 +417,12 @@ final class ErisObjects {
         if (facade == null && shapeOf(entity) == EntityShape.PROJECTILE) {
             return new ErisProjectile(server, entity);
         }
-        return facade == null
-                ? new ErisEntity(server, entity)
-                : facade.newEntity(server, entity, shapeOf(entity));
+        if (facade != null) {
+            return facade.newEntity(server, entity, shapeOf(entity));
+        }
+        return shapeOf(entity) == EntityShape.MINECART
+                ? new ErisMinecart(server, entity)
+                : new ErisEntity(server, entity);
     }
 
     /**
@@ -490,6 +496,9 @@ final class ErisObjects {
         if ("minecraft:fireball".equals(typeKey)) {
             return ErisLargeFireball.class;
         }
+        if (shape == EntityShape.MINECART) {
+            return ErisMinecart.class;
+        }
         return shape == EntityShape.PROJECTILE ? ErisProjectile.class : ErisEntity.class;
     }
 
@@ -547,20 +556,22 @@ final class ErisObjects {
                 entity.typeKey(),
                 entity.category(),
                 entity.tameable(),
-                entity instanceof LivingEntityBridge);
+                entity instanceof LivingEntityBridge,
+                entity.entityKind());
     }
 
     /**
      * The shape of an entity type. A vanilla key keeps exactly the interface Paper's {@code
-     * EntityType} gives it (the API class); category and tameable flag decide for a mod's key,
-     * whose added constant has only a placeholder class (ADR-057), and for a key with no constant.
-     * A test asserts the two derivations agree for every vanilla type.
+     * EntityType} gives it (the API class); category, tameable flag and kind decide for a mod's
+     * key, whose added constant has only a placeholder class (ADR-057), and for a key with no
+     * constant. A test asserts the two derivations agree for every vanilla type.
      */
     static EntityShape shapeOf(
             String typeKey,
             dev.brms.eris.bridge.EntityCategory category,
             boolean tameable,
-            boolean living) {
+            boolean living,
+            dev.brms.eris.bridge.EntityKind kind) {
         EntityType type = ErisEntity.typeOf(typeKey);
         // An added constant's class is only a placeholder (ADR-057): the category decides.
         if (type != EntityType.UNKNOWN
@@ -568,10 +579,13 @@ final class ErisObjects {
                 && type.getEntityClass() != null) {
             return fromApi(type.getEntityClass(), living);
         }
-        return fromCategory(category, tameable, living);
+        return fromCategory(category, tameable, living, kind);
     }
 
     static EntityShape fromApi(Class<? extends Entity> type, boolean living) {
+        if (org.bukkit.entity.Minecart.class.isAssignableFrom(type)) {
+            return EntityShape.MINECART;
+        }
         if (Projectile.class.isAssignableFrom(type)) {
             return EntityShape.PROJECTILE;
         }
@@ -597,7 +611,14 @@ final class ErisObjects {
     }
 
     static EntityShape fromCategory(
-            dev.brms.eris.bridge.EntityCategory category, boolean tameable, boolean living) {
+            dev.brms.eris.bridge.EntityCategory category,
+            boolean tameable,
+            boolean living,
+            dev.brms.eris.bridge.EntityKind kind) {
+        // A mod's cart, one that extends the chest cart too, is a Minecart only (ADR-057).
+        if (kind == dev.brms.eris.bridge.EntityKind.MINECART) {
+            return EntityShape.MINECART;
+        }
         // An if chain, not a switch: a switch on the enum would add a synthetic class to this one.
         if (category == dev.brms.eris.bridge.EntityCategory.ANIMAL) {
             return tameable ? EntityShape.TAMEABLE : EntityShape.ANIMALS;

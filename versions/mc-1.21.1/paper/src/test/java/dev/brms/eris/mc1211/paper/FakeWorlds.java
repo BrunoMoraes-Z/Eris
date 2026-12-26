@@ -503,13 +503,20 @@ final class FakeWorlds implements WorldDirectory {
                     .toList();
         }
 
+        /** A cart is no living entity; anything else the fake creates is one. */
+        private static FakeEntity newEntity(String typeKey, LocationRecord at) {
+            return typeKey.endsWith("minecart")
+                    ? new FakeEntity(typeKey, UUID.randomUUID(), at)
+                    : new FakeLiving(typeKey, UUID.randomUUID(), at);
+        }
+
         @Override
         public Optional<EntityBridge> spawnEntity(LocationRecord at, String entityTypeKey) {
             game.requireMain("entity spawn");
             if (!game.creates(entityTypeKey)) {
                 return Optional.empty();
             }
-            FakeLiving spawned = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);
+            FakeEntity spawned = newEntity(entityTypeKey, at);
             spawned.game = game;
             // The game fires the spawn hook inside the call; a cancel leaves the entity out of the
             // world but still handed back, as McWorld does.
@@ -535,7 +542,7 @@ final class FakeWorlds implements WorldDirectory {
             if (!game.creates(entityTypeKey)) {
                 return Optional.empty();
             }
-            FakeLiving entity = new FakeLiving(entityTypeKey, UUID.randomUUID(), at);
+            FakeEntity entity = newEntity(entityTypeKey, at);
             entity.game = game;
             created.add(entityTypeKey + " " + finalizeSpawn);
             return Optional.of(entity);
@@ -912,6 +919,114 @@ final class FakeWorlds implements WorldDirectory {
         }
     }
 
+    /** The minecart members over plain fields, with the platform's refusals and thread rule. */
+    static final class FakeMinecart implements dev.brms.eris.bridge.MinecartBridge {
+        private final FakeEntity entity;
+        volatile double damage;
+        volatile double maxSpeed = 0.4;
+        volatile boolean slowWhenEmpty = true;
+        volatile Vec3d flying = new Vec3d(0.95, 0.95, 0.95);
+        volatile Vec3d derailed = new Vec3d(0.5, 0.5, 0.5);
+        volatile String display = "minecraft:air";
+        volatile boolean customDisplay;
+        volatile int offset = 6;
+        volatile String itemKey = "minecraft:minecart";
+
+        FakeMinecart(FakeEntity entity) {
+            this.entity = entity;
+        }
+
+        private void written() {
+            entity.game.requireMain("minecart");
+        }
+
+        @Override
+        public double damage() {
+            return damage;
+        }
+
+        @Override
+        public void setDamage(double value) {
+            written();
+            damage = value;
+        }
+
+        @Override
+        public double maxSpeed() {
+            return maxSpeed;
+        }
+
+        @Override
+        public void setMaxSpeed(double speed) {
+            written();
+            if (speed >= 0 && speed < Double.POSITIVE_INFINITY) {
+                maxSpeed = speed;
+            }
+        }
+
+        @Override
+        public boolean slowWhenEmpty() {
+            return slowWhenEmpty;
+        }
+
+        @Override
+        public void setSlowWhenEmpty(boolean slow) {
+            written();
+            slowWhenEmpty = slow;
+        }
+
+        @Override
+        public Vec3d flyingVelocityMod() {
+            return flying;
+        }
+
+        @Override
+        public void setFlyingVelocityMod(Vec3d factor) {
+            written();
+            flying = factor;
+        }
+
+        @Override
+        public Vec3d derailedVelocityMod() {
+            return derailed;
+        }
+
+        @Override
+        public void setDerailedVelocityMod(Vec3d factor) {
+            written();
+            derailed = factor;
+        }
+
+        @Override
+        public String displayBlock() {
+            return display;
+        }
+
+        @Override
+        public void setDisplayBlock(String state) {
+            written();
+            display = state == null ? "minecraft:air" : state;
+            customDisplay = state != null;
+        }
+
+        @Override
+        public int displayOffset() {
+            return offset;
+        }
+
+        @Override
+        public void setDisplayOffset(int value) {
+            written();
+            offset = value;
+            customDisplay = true;
+        }
+
+        @Override
+        public String itemKey() {
+            return itemKey;
+        }
+    }
+
     /** A non-living entity of the fake game. */
     static final class FakeBolt extends FakeEntity {
         boolean effect;
@@ -1047,6 +1162,16 @@ final class FakeWorlds implements WorldDirectory {
         volatile dev.brms.eris.bridge.EntityCategory categoryOverride;
         volatile Boolean tameableOverride;
         volatile dev.brms.eris.bridge.EntityKind kind = dev.brms.eris.bridge.EntityKind.OTHER;
+
+        /** ADR-057 section 8: present for a cart, told by its kind or a vanilla cart key. */
+        final FakeMinecart cart = new FakeMinecart(this);
+
+        @Override
+        public Optional<dev.brms.eris.bridge.MinecartBridge> minecart() {
+            return kind == dev.brms.eris.bridge.EntityKind.MINECART || type.endsWith("minecart")
+                    ? Optional.of(cart)
+                    : Optional.empty();
+        }
 
         @Override
         public dev.brms.eris.bridge.EntityKind entityKind() {

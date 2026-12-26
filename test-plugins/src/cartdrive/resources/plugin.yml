@@ -1,0 +1,8 @@
+name: CartDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.cartdrive.CartDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-057 track 5) that calls every Minecart member on each vanilla cart.
+commands:
+  cartdrive:
+    description: Spawns each vanilla minecart, reads and writes its members and reports them.
