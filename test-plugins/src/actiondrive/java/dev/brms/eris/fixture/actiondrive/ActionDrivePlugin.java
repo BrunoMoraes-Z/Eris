@@ -179,6 +179,11 @@ public final class ActionDrivePlugin extends JavaPlugin implements Listener {
         return block.getX() + "," + block.getY() + "," + block.getZ();
     }
 
+    /** A bogged drops mushrooms of a random colour: the colour is left out. */
+    private static String anyColour(String text) {
+        return text.replaceAll("(RED|BROWN)_MUSHROOM(, (RED|BROWN)_MUSHROOM)?", "MUSHROOM");
+    }
+
     private static String kinds(List<ItemStack> items) {
         TreeSet<String> kinds = new TreeSet<>();
         items.forEach(item -> kinds.add(item.getType().name()));
@@ -195,7 +200,9 @@ public final class ActionDrivePlugin extends JavaPlugin implements Listener {
                         + " hand="
                         + event.getHand()
                         + " drops="
-                        + kinds(event.getDrops()));
+                        + (event.getEntity().getType() == EntityType.BOGGED
+                                ? anyColour(kinds(event.getDrops()))
+                                : kinds(event.getDrops())));
         if (refuses()) {
             event.setCancelled(true);
         } else if (act == Act.EDIT) {
@@ -251,18 +258,19 @@ public final class ActionDrivePlugin extends JavaPlugin implements Listener {
         if (!waiting || !events.contains(text)) {
             events.add(text);
         }
-        if (act == Act.CANCEL
-                || (act == Act.CANCEL_ONCE
+        boolean refusedCatch =
+                act == Act.CANCEL_ONCE
                         && state == PlayerFishEvent.State.CAUGHT_FISH
-                        && !cancelledOnce)) {
-            if (act == Act.CANCEL_ONCE) {
-                cancelledOnce = true;
-                later(2, () -> bot.sendMessage(reelCue));
-            }
+                        && !cancelledOnce;
+        if (refusedCatch) {
+            cancelledOnce = true;
+            reelOnBite = true;
+        }
+        if (act == Act.CANCEL || refusedCatch) {
             event.setCancelled(true);
         } else if (state == PlayerFishEvent.State.BITE && reelOnBite) {
             reelOnBite = false;
-            later(3, () -> bot.sendMessage(reelCue));
+            later(1, () -> bot.sendMessage(reelCue));
         }
     }
 
@@ -399,6 +407,11 @@ public final class ActionDrivePlugin extends JavaPlugin implements Listener {
                     "gamerule doWeatherCycle false",
                     "gamerule doDaylightCycle false",
                     "gamerule doMobSpawning false",
+                    // Loot of the mobs the fixture removes, and lines that depend on random loot
+                    // or on when an item is picked up, would differ between the servers.
+                    "gamerule doMobLoot false",
+                    "gamerule announceAdvancements false",
+                    "gamerule sendCommandFeedback false",
                     "gamerule randomTickSpeed 0",
                     "gamerule playersSleepingPercentage 101",
                     "weather clear",
@@ -572,7 +585,14 @@ public final class ActionDrivePlugin extends JavaPlugin implements Listener {
         then(1, () -> bot.sendMessage("wg: click " + find(type).getEntityId()));
         until(label + " asked", () -> !events.isEmpty());
         then(3, () -> {});
-        report(label, () -> items(what == Act.EDIT) + " cow=" + (find(EntityType.COW) != null));
+        report(
+                label,
+                () ->
+                        (type == EntityType.BOGGED
+                                        ? anyColour(items(false))
+                                        : items(what == Act.EDIT))
+                                + " cow="
+                                + (find(EntityType.COW) != null));
     }
 
     private void byDispenser(String label, Act what) {
@@ -618,6 +638,11 @@ public final class ActionDrivePlugin extends JavaPlugin implements Listener {
         then(5, () -> bot.getInventory().setItemInMainHand(new ItemStack(Material.FISHING_ROD)));
     }
 
+    /** Waits until an event of this state was reported; a click takes a while to arrive. */
+    private void awaitFish(String label, String state) {
+        until(label, () -> events.stream().anyMatch(e -> e.startsWith("fish " + state)));
+    }
+
     private void fishing() {
         console("fill 243 " + (Y - 3) + " 189 251 " + Y + " 197 minecraft:obsidian");
         console("fill 244 " + (Y - 2) + " 190 250 " + Y + " 196 minecraft:water");
@@ -634,14 +659,17 @@ public final class ActionDrivePlugin extends JavaPlugin implements Listener {
         rod(242.5, 193.5);
         begin(Act.ALLOW);
         cue(water);
+        awaitFish("cast", "FISHING");
         then(40, () -> {});
         then(1, () -> act = Act.CANCEL);
         cue(water);
+        awaitFish("reel refused asked", "REEL_IN");
         then(10, () -> {});
         report("reel in refused", this::bobbers);
         begin(Act.ALLOW);
         cue(water);
-        then(10, () -> {});
+        until("reeled in", () -> find(EntityType.FISHING_BOBBER) == null);
+        then(5, () -> {});
         report("reel in", this::bobbers);
 
         rod(242.5, 193.5);
@@ -666,17 +694,22 @@ public final class ActionDrivePlugin extends JavaPlugin implements Listener {
         rod(238.5, 186.5);
         begin(Act.ALLOW);
         cue(ground);
+        awaitFish("cast to the ground", "FISHING");
         then(40, () -> {});
         cue(ground);
+        awaitFish("from the ground", "IN_GROUND");
         then(10, () -> {});
         report("reel in from the ground", this::bobbers);
 
         rod(238.5, 186.5);
         console("summon minecraft:armor_stand 241.5 " + (Y + 1) + " 186.5");
         begin(Act.ALLOW);
-        cue("wg: bucket 243 " + Y + " 186 1 main -90 10");
+        String stand = "wg: bucket 243 " + Y + " 186 1 main -90 10";
+        cue(stand);
+        awaitFish("cast at the stand", "FISHING");
         then(30, () -> {});
-        cue("wg: bucket 243 " + Y + " 186 1 main -90 10");
+        cue(stand);
+        awaitFish("from the stand", "CAUGHT_ENTITY");
         then(10, () -> {});
         report("reel in an entity", this::bobbers);
     }
