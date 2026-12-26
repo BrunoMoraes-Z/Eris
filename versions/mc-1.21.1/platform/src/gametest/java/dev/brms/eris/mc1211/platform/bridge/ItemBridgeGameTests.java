@@ -911,7 +911,8 @@ public final class ItemBridgeGameTests {
 
     /**
      * A view of a plugin container writes the object it holds and nothing else: the slot is not
-     * stored again, which off the server thread could undo a click made since (ADR-009 Amendment E).
+     * stored again, which off the server thread could undo a click made since (ADR-009 Amendment
+     * E).
      */
     @GameTest(template = "empty")
     public static void viewsOfAPluginContainerNeverStoreTheSlotAgain(GameTestHelper helper)

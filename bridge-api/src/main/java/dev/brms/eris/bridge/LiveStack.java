@@ -22,8 +22,8 @@ package dev.brms.eris.bridge;
  * game moved the object out of that container; this is Paper's race, left to the plugin. For such a
  * stack, a change of count and a {@link #set} with the same item type change the object only: the
  * container is not told and the slot is not written. A {@code set} with another item type has to
- * replace the object in the slot; it checks that the slot still holds it and then writes, so a click
- * between the two can duplicate or lose the item.
+ * replace the object in the slot; it checks that the slot still holds it and then writes, so a
+ * click between the two can duplicate or lose the item.
  */
 public interface LiveStack {
 
