@@ -136,8 +136,24 @@ public final class PlayerActionMixinSupport {
             resend(player, used);
             return false;
         }
-        meal.set(answer);
+        meal.set(answer != null ? answer : new Meal(false, null, null));
         return true;
+    }
+
+    /**
+     * A use the plugins were asked about is over and the hand is written. The client predicted the
+     * game's result, and a stack equal to the old one is not sent again by itself, so the inventory
+     * goes again, as on Paper.
+     */
+    public static void completedUse(LivingEntity entity, Meal meal) {
+        ServerPlayer player = realPlayer(entity);
+        if (player == null) {
+            return;
+        }
+        player.containerMenu.sendAllDataToRemote();
+        if (meal.used() != null || meal.replacement() != null) {
+            player.resetSentInfo();
+        }
     }
 
     /** The client used the item by itself: inventory, health, food and stew effects go again. */

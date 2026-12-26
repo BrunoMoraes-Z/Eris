@@ -119,7 +119,7 @@ NeoForge's `LivingEntityUseItemEvent.Finish` is posted *after* `finishUsingItem`
 
 The answer travels from 1 to 3 in one main-thread record bound to the player and the game time.
 
-- **Known differences:** a refused use plays no final particles or sound. The effects a client predicts from a refused suspicious stew are taken back by a special call on Paper; whether Eris needs it is **[to verify]**.
+- **Known differences:** a refused use plays no final particles or sound. The effects a client predicts from a refused suspicious stew are taken back by a special call on Paper; Eris sends the same packets (implemented from that call; not observed with a real client). Paper also resends the inventory after every completed use, and so does Eris while a plugin listens.
 - Potions, milk, honey and mod items that finish a use come through here, as on Paper. The Supplementaries lunch basket is reported as the basket **[inferred]**.
 
 ### 5. Beds

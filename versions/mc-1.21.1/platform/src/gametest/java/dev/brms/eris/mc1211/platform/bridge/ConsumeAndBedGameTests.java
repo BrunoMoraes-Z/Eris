@@ -263,6 +263,25 @@ public final class ConsumeAndBedGameTests {
             require(helper, hand(player, new ItemStack(Items.STICK, 7)), "replacement");
             require(helper, player.getFoodData().getFoodLevel() == 15, "replacement still feeds");
 
+            // The hand ends as it began, which the game would not send by itself: the client
+            // predicted one bread less.
+            player.getFoodData().setFoodLevel(10);
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, 3));
+            seen.onConsume =
+                    e ->
+                            e.replacement(
+                                    Optional.of(
+                                            bridge.itemCodec()
+                                                    .snapshot(new ItemStack(Items.BREAD, 3))));
+            player.containerMenu.broadcastChanges();
+            sent(mock, Object.class);
+            use(player, InteractionHand.MAIN_HAND);
+            require(helper, hand(player, new ItemStack(Items.BREAD, 3)), "same stack back");
+            require(
+                    helper,
+                    sent(mock, ClientboundContainerSetContentPacket.class),
+                    "no inventory resend after a completed use");
+
             // A plugin that stops the use itself: nothing is used up.
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD, 3));
             seen.onConsume = e -> player.stopUsingItem();
@@ -350,7 +369,7 @@ public final class ConsumeAndBedGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void fakePlayersConsumeAndSleepWithoutEvents(GameTestHelper helper) {
+    public static void fakePlayersConsumeWithoutEvents(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer fake =
                 FakePlayerFactory.get(

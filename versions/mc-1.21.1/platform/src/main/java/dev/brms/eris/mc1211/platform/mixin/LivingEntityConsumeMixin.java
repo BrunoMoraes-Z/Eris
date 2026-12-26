@@ -12,6 +12,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Target: {@code LivingEntity#completeUsingItem}, server players. Reason (ADR-043 section 4):
@@ -70,5 +72,22 @@ abstract class LivingEntityConsumeMixin {
             ItemStack result, @Share("eris$meal") LocalRef<PlayerActionMixinSupport.Meal> meal) {
         PlayerActionMixinSupport.Meal answer = meal.get();
         return answer == null || answer.replacement() == null ? result : answer.replacement();
+    }
+
+    @Inject(
+            method = "completeUsingItem",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/world/entity/LivingEntity;stopUsingItem()V",
+                            shift = At.Shift.AFTER),
+            require = 1)
+    private void eris$resendInventory(
+            CallbackInfo callback,
+            @Share("eris$meal") LocalRef<PlayerActionMixinSupport.Meal> meal) {
+        PlayerActionMixinSupport.Meal asked = meal.get();
+        if (asked != null) {
+            PlayerActionMixinSupport.completedUse((LivingEntity) (Object) this, asked);
+        }
     }
 }
