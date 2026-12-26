@@ -11,7 +11,7 @@
 ![version](https://img.shields.io/badge/version-0.1.0--SNAPSHOT-7b42bc?style=for-the-badge)
 ![status](https://img.shields.io/badge/status-pre--alpha-d9534f?style=for-the-badge)
 ![license](https://img.shields.io/badge/license-GPL--3.0-lightgrey?style=for-the-badge)
-[![CI](https://github.com/BrunoMoraes-Z/Eris/actions/workflows/ci.yml/badge.svg)](https://github.com/BrunoMoraes-Z/Eris/actions/workflows/ci.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/BrunoMoraes-Z/Eris/ci.yml?branch=main&style=for-the-badge&label=CI&logo=githubactions&logoColor=white)](https://github.com/BrunoMoraes-Z/Eris/actions/workflows/ci.yml)
 
 [📊 Progress](docs/PROGRESS.md) · [🗺️ Roadmap](docs/PLUGIN-ROADMAP.md) · [🏛️ Architecture](docs/ARCHITECTURE.md) · [📚 Decisions](docs/adr/README.md)
 
@@ -46,7 +46,7 @@ Eris is a **hybrid Minecraft server distribution**, in the lineage of MCPC+, The
 
 | Goal | Status | Where it stands |
 |---|:---:|---|
-| 🧱 NeoForge mods behave as on official NeoForge | ✅ | Verified up to the 468-mod ATM10 pack |
+| 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 24.0% of the methods |
 | 📜 Paper API | 🟡 | 25.4% of the whole API, 23.6% of the events |
 | 🚰 Spigot API | 🟡 | Partial (`spigot()` basics); not measured yet |
@@ -54,13 +54,25 @@ Eris is a **hybrid Minecraft server distribution**, in the lineage of MCPC+, The
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
 | 📡 Packets (ProtocolLib) | 🟡 | Works in tests; no real NeoForge client yet |
 | 📚 Plugin libraries and JDBC drivers | ✅ | Same as Paper in differential tests |
-| 🔐 Permissions across plugins and mods | ✅ | Bridge, mod API and per-command nodes |
+| 🔐 Permissions across plugins and mods | 🟡 | Works; Maven release and provider order open |
 | 📈 spark profiler | ✅ | Bundled |
 | 🚀 Minecraft 26.1 | ⬜ | Not started |
 
 ✅ done · 🟡 in progress · ⬜ not started
 
-Milestones, areas, event families and plugins: **[progress dashboard](docs/PROGRESS.md)**.
+Areas, event families and plugins: **[progress dashboard](docs/PROGRESS.md)**.
+
+## 🏁 Milestones
+
+| | Milestone | Scope | Methods at the end |
+|:---:|---|---|---:|
+| ✅ | **M0** | Coverage metric, stubs, guard-rails | 93 (2.0%) |
+| ✅ | **M1** | Service plugins: permissions, profiles, services, schedulers, login events | 200 (4.3%) |
+| ✅ | **M2** | Worlds, chunks, entities, locations, teleport | 310 (6.6%) |
+| ✅ | **M3** | Blocks, items, inventories, item meta | 724 (15.4%) |
+| 🟡 | **M4** | Block and entity events with cancellation | in progress |
+| 🟡 | **M5** | Scoreboards, boss bars, persistent data, skins | in progress |
+| ⬜ | **M6** | Remaining events, recipes, loot, world generation | |
 
 ## 🚀 Quick start
 
@@ -77,6 +89,9 @@ java -Xmx8G -jar eris-1.21.1-*.jar nogui
 | 🔌 Add Paper plugins | Drop them into `plugins/` |
 | 🧱 Add NeoForge mods | Drop them into `mods/` |
 | ⌨️ Check the server | `eris version`, `eris status`, `eris plugins` |
+
+> [!IMPORTANT]
+> Updating a server? Back up `plugins/` and `.eris/material-names.tsv` first. Mod items now have their own `Material` constants, so a config that lists `STRUCTURE_VOID` for "any mod item" no longer matches them.
 
 ## 🎯 Target versions
 

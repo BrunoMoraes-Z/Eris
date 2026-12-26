@@ -24,7 +24,7 @@ Coverage and events: `paperCoverageReport` on `main` at 65e4a11b. Test results a
 
 | Goal | Status | Where it stands |
 |---|:---:|---|
-| 🧱 NeoForge mods behave as on official NeoForge | ✅ | Verified up to the 468-mod ATM10 pack |
+| 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 24.0% of the methods |
 | 📜 Paper API | 🟡 | 25.4% of the whole API, 23.6% of the events |
 | 🚰 Spigot API | 🟡 | Partial (`spigot()` basics); not measured yet |
@@ -32,7 +32,7 @@ Coverage and events: `paperCoverageReport` on `main` at 65e4a11b. Test results a
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
 | 📡 Packets (ProtocolLib) | 🟡 | Works in tests; no real NeoForge client yet |
 | 📚 Plugin libraries and JDBC drivers | ✅ | Same as Paper in differential tests |
-| 🔐 Permissions across plugins and mods | ✅ | Bridge, mod API and per-command nodes |
+| 🔐 Permissions across plugins and mods | 🟡 | Works; Maven release and provider order open |
 | 📈 spark profiler | ✅ | Bundled |
 | 🚀 Minecraft 26.1 | ⬜ | Not started |
 
@@ -89,6 +89,8 @@ Details: [Paper API](compatibility/paper-api.md) · [Plugin roadmap](PLUGIN-ROAD
 | ✉️ Plugin messaging¹ | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 22 |
 | 📁 Other packages | `░░░░░░░░░░░░░░░░░░░░` | 1.1% | 7 / 657 |
 
+The rows add up to 1058, not 1194: methods implemented only through a subtype are not credited to their area.
+
 ¹ `sendPluginMessage` and `PluginMessageListener` work; the report does not credit them to these interfaces.
 
 <a id="paper-events"></a>
@@ -127,9 +129,9 @@ Details: [Paper API](compatibility/paper-api.md) · [Plugin roadmap](PLUGIN-ROAD
 | ChestShop 3.12.2 | 🟡 | Shop scenario with real trades matches |
 | WorldGuard 7.0.12 | 🟡 | Scripted region run matches |
 | WorldEdit 7.3.9 | 🟡 | Vanilla blocks match; `//regen` does not work |
-| FastAsyncWorldEdit 2.16.3 | ⬜ | Refused cleanly; needs the NMS adapter |
+| FastAsyncWorldEdit 2.16.3 ➕ | ⬜ | Refused cleanly; needs the NMS adapter |
 | SkinsRestorer 15.12.7 | 🟡 | Applies skins, 2 documented differences (offline) |
-| ProtocolLib 5.3.0 ➕ | 🟡 | Listeners and rewrites match; no real NeoForge client yet |
+| ProtocolLib 5.3.0 | 🟡 | Listeners and rewrites match; no real NeoForge client yet |
 | LuckPerms 5.5.96 ➕ | ✅ | 0 differences in the scripted run |
 | Multiverse-Core 5.9.0 ➕ | 🟡 | Loads and lists worlds; cannot create or import them |
 

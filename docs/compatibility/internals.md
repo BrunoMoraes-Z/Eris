@@ -83,7 +83,7 @@ Missing:
 
 **Goal:** ProtocolLib-style plugins read and write packets without breaking NeoForge's network negotiation with modded clients.
 
-**Current stage:** in progress (track N3): ProtocolLib enables and the tests of the ProtocolLib row above pass as recorded there; T4 (a real NeoForge client behind ProtocolLib) has not run.
+**Current stage:** in progress (track N3): ProtocolLib enables and the tests of the [ProtocolLib section](plugins.md) pass as recorded there; T4 (a real NeoForge client behind ProtocolLib) has not run.
 
 Missing:
 - [x] ADR-018 for packet access written (proposed 2026-12-21; owner question Q1 gates only Phase B).

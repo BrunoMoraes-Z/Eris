@@ -35,25 +35,7 @@
 - **Player movement (ADR-030), platform side done (track 2):** the `player.move` hook with Paper's threshold, plugin authority over every teleport and dimension change of a player (gates on `ServerGamePacketListenerImpl#teleport` and `ServerPlayer#changeDimension`, outermost among mod wrappers), exemptions for vanilla corrections, join, respawn, fake players and bridge teleports, 19 GameTests; the Paper `PlayerMoveEvent` mapping (track 3) is done; the WorldGuard differential now drives real movement (track 4, `WorldGuardDifferentialTest`: walk across region borders, entry/exit deny, greeting/farewell, plugin and console `/tp` into a denied region, all equal to Paper) and `MoveHookBenchmark` meets the ADR-030 budget (inactive +0.4 ns, 0 B/op; below threshold +3.9 ns, 0 B/op; above threshold 23 ns, 128 B/op; teleport gate 0 ns).
 - The stack of `PlayerInteractEvent` and `BlockPlaceEvent` is the live stack of the hand, and a player is never given more than 99 in one stack, which the game cannot save (ADR-049, `HeldItemDifferentialTest`).
 
-| Family | Concrete events | Fired after M0 | Fired after M1 | Fired now |
-|---|---|---|---|
-| Entity | 124 | 0 | 0 | 28 (food level, health regain, item spawn, item merge, item despawn, spawn, creature spawn, death, player death, teleport, pickup item, damage, damage by entity, damage by block, explode, combust, combust by block, combust by entity, tame, transform, zap, pig zap, creeper power, change block, break door, interact, target, target living entity) |
-| Player | 117 | 3 (join, quit, chat) | 6 (+ async pre-login, login, kick) | 24 (consume, bed enter, bed leave, shear, fish, game mode, command preprocess, + teleport, changed world, respawn, drop item, held item, move, interact, interact entity, interact at entity, bucket empty and fill) |
-| Block | 61 | 0 | 0 | 16 (shear entity, break, place, multi-place, explode, piston extend and retract, sign change, dispense, drop item, ignite, burn, spread, from-to, form, entity form) |
-| Inventory | 25 | 0 | 0 | 7 (open, close, click, drag, creative, move item, pickup item) |
-| Server | 20 | 0 | 5 (plugin enable/disable, server load, service register/unregister) | 6 (+ tab complete) |
-| World | 19 | 0 | 0 | 3 (init, load, unload) |
-| Vehicle | 9 | 0 | 0 | 2 (damage, destroy) |
-| Profile | 5 | 0 | 0 | 0 |
-| Raid | 4 | 0 | 0 | 0 |
-| Hanging | 3 | 0 | 0 | 3 (place, break, break by entity) |
-| Weather | 3 | 0 | 0 | 3 (weather change, thunder change, lightning strike) |
-| Border, Brigadier | 3 each | 0 | 0 | 0 |
-| Packet, enchantment | 2 each | 0 | 0 | 0 |
-| Loot table, command | 1 each | 0 | 0 | 0 |
-| **Total** | **402** | **3 (0.7%)** | **11 (2.7%)** | **90 (22.4%)** |
-
-The last column is `api-coverage-events.tsv` at 1418ca33 plus the two target events (ADR-052), the eight entity state events (ADR-050), the two hopper events and the two command events (`PlayerCommandPreprocessEvent`, `TabCompleteEvent`), the hanging ones (2026-12-23), `WorldInitEvent` (ADR-059) and the four of ADR-045; the other two are the state at each milestone.
+**History:** 3 of 402 fired after M0 (player join, quit, chat) and 11 after M1 (plus async pre-login, login, kick, plugin enable and disable, server load, service register and unregister). Current counts per family: [dashboard](../PROGRESS.md#paper-events).
 
 ### Login events (pre-login, login, kick)
 

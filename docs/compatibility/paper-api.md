@@ -4,26 +4,17 @@
 
 ## What works today
 
-- 1194 of 4696 abstract methods (25.4%)
-- typed block states for containers, furnaces, brewing stands and beds, and every block entity is a `TileState` (ADR-063)
-- scoreboards (ADR-058)
-- every minecart, a mod's included, is a `Minecart` with its members (ADR-057)
-- boats, chest boats and other vehicles, mod ones included, have their types, and `leaveVehicle` works (ADR-062)
-- `Server#getTags` for blocks and items and the watchdog class WorldEdit reads (ADR-059)
-- action bar, titles, sounds and tab list texts (ADR-056)
-- persistent data of signs, chests and hoppers (ADR-019 Amendment A)
-- `Bukkit.dispatchCommand` runs vanilla and mod commands, RCON, command-block and entity senders reach plugins (ADR-034)
-- M0, M1, M2 and M3 done (items, inventories, blocks, block data, Player basics)
-- boss bars (Bukkit, keyed, Adventure
-- wither, dragon and raid bars not yet)
-- biome, game rule and experience writes, redstone power queries (ADR-055)
-- mod entity types and biomes have their own `EntityType` and `Biome` constants (ADR-057
-- not yet proven with real plugins and mods)
-- mod items and blocks have their own `Material` constants, such as `FARMERSDELIGHT_WILD_POTATOES` (ADR-029
-- not yet tried with real mods and plugins
-- a config that lists `STRUCTURE_VOID` for "any mod item" no longer matches them
-- back up `plugins/` and `.eris/material-names.tsv` before updating)
-- M4 in progress (interaction, damage, explosion, piston and sign events, `Sign` and `Chest` states)
+- **Items and blocks:** M0 to M3 done (items, inventories, blocks, block data, Player basics). Typed block states for containers, furnaces, brewing stands and beds; every block entity is a `TileState` (ADR-063).
+- **Persistent data:** signs, chests and hoppers (ADR-019 Amendment A).
+- **Entities:** every minecart, a mod's included, is a `Minecart` with its members (ADR-057). Boats, chest boats and other vehicles, mod ones included, have their types, and `leaveVehicle` works (ADR-062).
+- **Mod content:** mod entity types and biomes have their own `EntityType` and `Biome` constants (ADR-057; not yet proven with real plugins and mods). Mod items and blocks have their own `Material` constants, such as `FARMERSDELIGHT_WILD_POTATOES` (ADR-029; not yet tried with real mods and plugins).
+- **World:** biome, game rule and experience writes, redstone power queries (ADR-055). `Server#getTags` for blocks and items and the watchdog class WorldEdit reads (ADR-059).
+- **Players:** scoreboards (ADR-058); boss bars (Bukkit, keyed, Adventure; not yet wither, dragon and raid bars); action bar, titles, sounds and tab list texts (ADR-056).
+- **Commands:** `Bukkit.dispatchCommand` runs vanilla and mod commands; RCON, command-block and entity senders reach plugins (ADR-034).
+- **In progress (M4):** interaction, damage, explosion, piston and sign events, `Sign` and `Chest` states.
+
+> [!IMPORTANT]
+> A config that lists `STRUCTURE_VOID` for "any mod item" no longer matches mod items. Back up `plugins/` and `.eris/material-names.tsv` before updating.
 
 ## Stage, history and milestones
 
@@ -40,7 +31,9 @@
 | API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721 | 40 / 721 | 43 / 721 | 43 / 721 | 43 / 721 | 42 / 721 | 43 / 721 | 43 / 721 |
 | API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 | 206 / 721 | 227 / 721 | 230 / 721 | 230 / 721 | 236 / 721 | 238 / 721 | 238 / 721 |
 
-By area at 1418ca33, grouped by package from `api-coverage-types.tsv`: abstract methods declared there, and how many of them a class of the same type implements. This column sums to 737, not 864, because it does not credit a supertype's declaration that is implemented only through a subtype (so `HumanEntity` and `RegionAccessor` show nothing of their own).
+**Today (65e4a11b):** 1194 / 4696 methods (25.4%), 67 / 721 types with any implementation, 249 / 721 types reachable; current areas are on the [dashboard](../PROGRESS.md#paper-api).
+
+**Old snapshot, kept as history.** By area at 1418ca33, grouped by package from `api-coverage-types.tsv`: abstract methods declared there, and how many of them a class of the same type implements. This column sums to 737, not 864, because it does not credit a supertype's declaration that is implemented only through a subtype (so `HumanEntity` and `RegionAccessor` show nothing of their own).
 
 | Area | Types | Methods | Implemented |
 |---|---|---|---|
@@ -64,9 +57,9 @@ Milestones (details in PLUGIN-ROADMAP §3):
 - [x] **M0** Full-API coverage metric, `Unsupported*` stubs, guard-rails.
 - [x] **M1** Service plugins: permissions, offline players, profiles, server info, services, messaging, metadata, Paper schedulers.
   - Closing items done: `AsyncPlayerPreLoginEvent` (off the server thread, on a platform login pool), `PlayerLoginEvent` (main thread, with the game's ban/whitelist/full verdict pre-set and overridable) and `PlayerKickEvent` (cancellable, reason and leave message editable), each with a Mixin audited by a GameTest and a 0-difference differential against Paper build 133 (`LoginDifferentialTest`, 30 steps).
-  - Open items of the three events: see "Login events" below.
+  - Open items of the three events: see "Login events" in [events](events.md).
 - [x] **M2** Worlds, chunks, entities, locations, teleport (merged 2026-12-19).
-  - Paper side: `World`, `Chunk`, `Entity`, `LivingEntity`, `Player` members, `Server#getWorld(s)` in Paper's order (overworld, nether, end, then mod dimensions), locations, teleport (sync and async) with `PlayerTeleportEvent`/`EntityTeleportEvent`, the thread rules of ADR-009, `getFullTime` as the unbounded day counter, and the ten events below; `WorldsDifferentialTest` matches Paper with 0 differences.
+  - Paper side: `World`, `Chunk`, `Entity`, `LivingEntity`, `Player` members, `Server#getWorld(s)` in Paper's order (overworld, nether, end, then mod dimensions), locations, teleport (sync and async) with `PlayerTeleportEvent`/`EntityTeleportEvent`, the thread rules of ADR-009, `getFullTime` as the unbounded day counter, and ten events; `WorldsDifferentialTest` matches Paper with 0 differences.
   - Platform side: `WorldDirectory`/`WorldBridge`, `ChunkBridge`, `EntityBridge`/`LivingEntityBridge`, async chunk loading with the `generate=false` disk check, cross-dimension teleport, the off-thread snapshot mirror, hooks from NeoForge events (subscribed only while a plugin listens).
   - A vanilla stop-loop spin seen only with plugins is bounded by `ServerStopMixin` (active only while plugins run).
   - Open: EssentialsX differential (needs M3 `Material`/`ItemStack`), cancellable death and unload, spawn reasons, death drops and experience, `TimeSkipEvent` on `setFullTime`.

@@ -67,6 +67,7 @@
 - A long edit survives the watchdog down to a point (`WorldEditWatchdogTest`, ADR-059).
 - Mod blocks have block types and states on demand (ADR-029): edits, undo and mod containers were checked from the console on the test pack (ADR-059, "Mod blocks with states on demand"), not on every mod block.
 - Open: `//regen`, a real client on the test pack (a protocol bot clicked with every mod item as a default stack and with filled containers, no error; a backpack with contents was not tried), the wand and brushes
+- With vanilla blocks, `//set`, `//copy`, `//paste`, `//undo`, `//move` with entities and schematics behave as on Paper; mod blocks can be named, set, copied, moved and undone (checked on the test pack with a few mod containers).
 
 ## FastAsyncWorldEdit 2.16.3
 
@@ -140,21 +141,4 @@
 - A fourth (Eris only) sets a mod provider against the real LuckPerms on a mod node, a command node and a plugin node: an explicit grant or denial, `*` included, wins; with no LuckPerms entry the mod decides, for operators too (owner decision of 2026-12-22).
 - `FacadeTierBootTest` boots facade-only, full and mixed sets: the negotiation guard and the remap stage exist only with a full grant (ADR-036 Amendment C.6).
 
-LuckPerms (not in the list, but common; one of the five essential plugins) replaces the player's `Permissible` through `CraftHumanEntity`, so it needs the CraftBukkit facade (N1); it runs on the facade-only tier (row above).
-
-## Summary as of the last check
-
-- 2 of 9 match Paper (Vault, PlaceholderAPI)
-- Multiverse-Core 5.9.0 (not one of the nine) loads and lists the three vanilla worlds, but `/mv create`, `import`, `clone` and `unload` do not work yet (the scoreboard API works, its packets not yet compared with Paper)
-- WorldEdit 7.3.9 loads its own `v1_21` adapter with no setting and edits vanilla blocks as on Paper (`//set`, `//copy`, `//paste`, `//undo`, `//move` with entities, schematics
-- ADR-059)
-- mod blocks can be named, set, copied, moved and undone (checked on the test pack from the console with a few mod containers, not on every mod block), and `//regen` does not work
-- FastAsyncWorldEdit needs that adapter (NMS) and is refused cleanly with its own message
-- GriefPrevention and ChestShop match Paper in the M4 protection scenario, including the extension of a new claim down to player blocks, a chest and a barrel buried under it (claims
-- a build made only of modded blocks does not extend one
-- the livestock, pet and arrow rules, shops with real trades through Vault and EssentialsX) with or without an NMS grant (the facade's entities keep the `Animals`/`Monster`/`Tameable`/`Projectile` interfaces)
-- WorldGuard 7.0.12 enables and its scripted region run (define, flags, build, use, chest, pvp, mob-spawning, entry, exit, greeting, farewell, `regions.yml`) matches Paper build 133 apart from a documented counter, with movement driven by real packets from the bot client (ADR-030: region entry and exit deny, greeting, farewell, and a refused plugin or console `/tp` into a denied region equal Paper) and the other events driven by a fixture
-- EssentialsX matches for the M3 command list (`/sethome`, `/home`, `/spawn`, `/setspawn`, `/back`, `/tp`, `/heal`, `/feed`, `/fly`, `/gamemode`, `/time`, `/weather`, `/kit`, `/msg` run through the dispatcher
-- a plugin command takes a vanilla name, as on Paper, ADR-023)
-- SkinsRestorer 15.12.7 (with the NMS grant, offline) applies a stored skin at login and `/skin set` at run time, and the textures the server reads, the tab-list packets a second client receives and the messages match Paper apart from 2 documented differences, both from entity pairing (a stationary second client is paired with the player's entity only after a section change on Eris)
-- LuckPerms 5.5.96 runs with no configuration (compatibility database, facade-only tier) and its scripted run (user and group permissions with inheritance, `/lp sync`, H2 storage) matches Paper build 133 with 0 differences, its answers for 18 `plugin.yml` default and child nodes (operator and non-operator, `/op`, `/deop`, `Player#setOp`, nodes added, changed and removed at run time) equal Paper's, a node it grants or revokes reaches the game's command check, its replies reach an operator and a non-operator and changes made with an operator online survive a restart, as on Paper (`/lp` argument tab completion matches Paper for the lines tried), and against a permission mod's answers LuckPerms wins where it has an explicit entry and the mod decides where it has none (the facade-only tier is a visibility boundary, not a security one)
+LuckPerms (not in the list, but common; one of the five essential plugins) replaces the player's `Permissible` through `CraftHumanEntity`, so it needs the CraftBukkit facade (N1); it runs on the facade-only tier (see its section above).

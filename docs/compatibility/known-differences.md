@@ -42,7 +42,7 @@
 
 **Open items:**
 - Argument completion of plugin commands (ADR-041) works; `AsyncTabCompleteEvent`, `AsyncPlayerSendSuggestionsEvent` and the console `TabCompleteEvent` are not fired, so a plugin that offers completions only there gets none.
-- ProtocolLib on a user's Java 25: no action needed, fixed (see the ProtocolLib row).
+- ProtocolLib on a user's Java 25: no action needed, fixed (see [ProtocolLib](plugins.md)).
 
 **Modded entity types and biomes (ADR-057 track 1, 2026-12-25).**
 
@@ -101,7 +101,7 @@
 
 - `WorldInitEvent` fires before each world's load event, `Server#getTags` answers blocks and items, and fully granted plugins see `org.spigotmc.WatchdogThread`.
 - Binding, loader and facade unit tests, 236 GameTests (`items`, `runtime`, `worlds`, `parity`) and `spotlessCheck build` pass; coverage 1022 of 4696, 79 events.
-- The dedicated-server run of the watchdog (short `max-tick-time`) and a differential against Paper are not done; WorldEdit keeps its database verdict until track D (done, see the WorldEdit row above).
+- The dedicated-server run of the watchdog (short `max-tick-time`) and a differential against Paper are not done; WorldEdit keeps its database verdict until track D (done, see [WorldEdit](plugins.md)).
 
 **Legacy item data (2026-12-26).**
 
