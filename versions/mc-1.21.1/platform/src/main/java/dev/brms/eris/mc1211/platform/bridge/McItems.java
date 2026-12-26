@@ -26,7 +26,6 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -38,9 +37,9 @@ import net.minecraft.world.item.enchantment.Enchantment;
 
 /**
  * Items and registries behind the bridge (ADR-020). Registry reads work from any thread: the
- * registries are frozen once the server runs. The three opaque-handle copies ({@code nativeHandle},
- * {@code snapshotOfHandle}, {@code applyToHandle}) are any-thread (ADR-009 Amendment B); every
- * other stack operation is main-thread only.
+ * registries are frozen once the server runs. So is what only converts between detached values: the
+ * opaque-handle copies (ADR-009 Amendment B), new, parsed, serialized and compared stacks, and the
+ * creation of a plugin's container (Amendment E). Item entity operations are main-thread only.
  */
 final class McItems implements ItemBridge {
     @Override
@@ -221,7 +220,6 @@ final class McItems implements ItemBridge {
 
     @Override
     public Optional<ItemSnapshot> newStack(String itemKey, int count) {
-        bridge.requireMainThread("item stack");
         ResourceLocation id = id(itemKey);
         if (id == null) {
             return Optional.empty();
@@ -234,7 +232,6 @@ final class McItems implements ItemBridge {
 
     @Override
     public ItemSnapshot parse(String text) {
-        bridge.requireMainThread("item parse");
         try {
             ItemParser.ItemResult result =
                     new ItemParser(server.registryAccess()).parse(new StringReader(text));
@@ -248,7 +245,6 @@ final class McItems implements ItemBridge {
 
     @Override
     public String toSnbt(ItemSnapshot stack) {
-        bridge.requireMainThread("item serialize");
         ItemStack game = codec.toStack(stack);
         if (game.isEmpty()) {
             return "{}";
@@ -262,7 +258,6 @@ final class McItems implements ItemBridge {
 
     @Override
     public Optional<ItemSnapshot> fromSnbt(String snbt) {
-        bridge.requireMainThread("item deserialize");
         try {
             // The same reader as components, so NaN and infinite numbers stay numbers.
             Tag tag = WireSnbt.parse(snbt);
@@ -278,25 +273,22 @@ final class McItems implements ItemBridge {
 
     @Override
     public boolean sameItemAndComponents(ItemSnapshot a, ItemSnapshot b) {
-        bridge.requireMainThread("item compare");
         return ItemStack.isSameItemSameComponents(codec.toStack(a), codec.toStack(b));
     }
 
     @Override
     public InventoryBridge createContainer(int size) {
-        bridge.requireMainThread("inventory create");
         String key = McMenus.keyForSize(size);
         if (key == null || size <= 0) {
             throw new IllegalArgumentException(
                     "Size for custom inventory must be a multiple of 9 between 9 and 54 slots (or 5): "
                             + size);
         }
-        return McInventory.ofContainer(bridge, new SimpleContainer(size), key);
+        return McInventory.ofContainer(bridge, new PluginContainer(size), key);
     }
 
     @Override
     public Optional<InventoryBridge> createContainer(String menuTypeKey) {
-        bridge.requireMainThread("inventory create");
         int size =
                 switch (menuTypeKey) {
                     case "minecraft:hopper" -> 5;
@@ -318,7 +310,7 @@ final class McItems implements ItemBridge {
         if (size <= 0 || size > 54) {
             return Optional.empty();
         }
-        return Optional.of(McInventory.ofContainer(bridge, new SimpleContainer(size), menuTypeKey));
+        return Optional.of(McInventory.ofContainer(bridge, new PluginContainer(size), menuTypeKey));
     }
 
     @Override
