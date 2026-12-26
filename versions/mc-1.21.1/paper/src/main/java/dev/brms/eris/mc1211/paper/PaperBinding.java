@@ -297,6 +297,8 @@ public final class PaperBinding implements AutoCloseable {
         Bukkit.setServer(server);
         // Before any plugin runs and before any Netty thread can reach the API (ProtocolLib does).
         ApiHolders.initialise(pluginLayer, logger);
+        // Once, here, while only this thread can touch the API (class initialisation deadlock).
+        ApiHolders.initialiseConstants(pluginLayer, logger);
         subscribeHooks();
         if (sparkService != null) {
             sparkService.register();

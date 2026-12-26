@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 
 /** The mark {@code PluginSpawnRefusal} reads: one field, never saved. */
-@Mixin(Entity.class)
+@Mixin(value = Entity.class, priority = 1000)
 abstract class PluginRefusedEntityMixin implements PluginRefusable {
 
     @Unique private boolean eris$pluginRefused;

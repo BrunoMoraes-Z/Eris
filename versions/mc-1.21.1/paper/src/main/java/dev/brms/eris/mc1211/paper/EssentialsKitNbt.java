@@ -95,6 +95,10 @@ final class EssentialsKitNbt {
         if (item == null || item.getType().isAir()) {
             return null;
         }
-        return "@" + Base64Coder.encodeLines(item.serializeAsBytes());
+        try {
+            return "@" + Base64Coder.encodeLines(item.serializeAsBytes());
+        } catch (RuntimeException unavailable) {
+            return null; // for example off the server thread: EssentialsX's own format
+        }
     }
 }

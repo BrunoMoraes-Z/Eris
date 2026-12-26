@@ -23,7 +23,8 @@ abstract class ArmorStandDispenseRefusalMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/EntityType;spawn(Lnet/minecraft/server/level/ServerLevel;Ljava/util/function/Consumer;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/MobSpawnType;ZZ)Lnet/minecraft/world/entity/Entity;"),
-            require = 1)
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private Entity eris$refusedStand(Entity spawned) {
         return PluginSpawnRefusal.refused(spawned) ? null : spawned;
     }
