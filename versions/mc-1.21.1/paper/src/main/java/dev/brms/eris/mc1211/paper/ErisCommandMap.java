@@ -25,6 +25,8 @@ import java.util.function.Function;
 import org.bukkit.command.Command;
 import org.bukkit.command.PluginIdentifiableCommand;
 import org.bukkit.command.SimpleCommandMap;
+import org.bukkit.command.defaults.PluginsCommand;
+import org.bukkit.command.defaults.VersionCommand;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.Plugin;
 
@@ -42,6 +44,10 @@ import org.bukkit.plugin.Plugin;
  * registers under the same label takes precedence (wrappers answer {@code canBeOverriden() ==
  * true}); the wrapper is what remains when it is gone. Only the main thread asks the game who owns
  * a label; any other thread sees the wrappers a main-thread call created earlier.
+ *
+ * <p>Of the commands Bukkit's own map holds, only {@code /version} and {@code /plugins} (with their
+ * aliases) reach the dispatcher, through {@link #bridgeBuiltIns}. {@code reload} never does, so the
+ * vanilla {@code /reload} stays.
  *
  * <p>Known differences from Paper: the nodes are the same shape as those of {@code plugin.yml}
  * commands (a root literal with a greedy argument; not one node per Brigadier-native command); a
@@ -67,14 +73,51 @@ final class ErisCommandMap extends SimpleCommandMap {
     }
 
     private final ErisServer server;
-    // Null while the superclass constructor registers Bukkit's own commands: those have no
-    // handler in the game and stay out of the dispatcher, as before.
+    // Null while the superclass constructor registers Bukkit's own commands: those stay out of the
+    // dispatcher until bridgeBuiltIns picks the ones that go in.
     private final Map<Command, Registration> bridged;
+    private final List<Command> builtIns = new ArrayList<>();
 
     ErisCommandMap(ErisServer server) {
         super(server, new HashMap<>());
         this.server = server;
+        // Bukkit's map has no /plugins of its own; Paper's server adds it. Registered while
+        // bridged is still null, so it waits for bridgeBuiltIns like /version.
+        register("bukkit", new PluginsCommand("plugins"));
         this.bridged = new IdentityHashMap<>();
+    }
+
+    /**
+     * Gives the dispatcher {@code /version} and {@code /plugins}, by this explicit list. A name a
+     * mod owns stays the mod's (the platform's ADR-023 rule). Main thread.
+     */
+    void bridgeBuiltIns() {
+        bridgeBuiltIn("version", ErisVersionCommand.class);
+        bridgeBuiltIn("plugins", PluginsCommand.class);
+    }
+
+    private void bridgeBuiltIn(String name, Class<? extends Command> type) {
+        Command command = knownCommands.get("bukkit:" + name);
+        // A plugin that put its own command there had it bridged when it registered it.
+        if (command != null && command.getClass() == type) {
+            builtIns.add(command);
+            bridge(name, "bukkit", command);
+        }
+    }
+
+    /** Takes what {@link #bridgeBuiltIns} gave the dispatcher out again. */
+    void releaseBuiltIns() {
+        List<Subscription> closing = new ArrayList<>();
+        synchronized (this) {
+            for (Command command : builtIns) {
+                Registration registration = bridged.remove(command);
+                if (registration != null && registration.subscription != null) {
+                    closing.add(registration.subscription);
+                }
+            }
+            builtIns.clear();
+        }
+        closing.forEach(Subscription::close);
     }
 
     private final Map<String, ErisBrigadierCommand> wrappers = new ConcurrentHashMap<>();
@@ -246,6 +289,10 @@ final class ErisCommandMap extends SimpleCommandMap {
         if (command instanceof ErisBrigadierCommand wrapper) {
             wrapper.refuse("register");
             return false;
+        }
+        // Only the superclass constructor registers Bukkit's VersionCommand (see the class).
+        if (bridged == null && command.getClass() == VersionCommand.class) {
+            command = new ErisVersionCommand();
         }
         boolean registered = super.register(label, fallbackPrefix, command);
         if (bridged != null && BRIDGED_ELSEWHERE.get() == null) {

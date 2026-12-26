@@ -296,7 +296,9 @@ spark is an ordinary mod from the platform's point of view and the platform neve
 ### 8.2 Commands and branding
 
 - `/eris version` (Eris, MC, NeoForge, Paper API, Java), `/eris plugins`, `/eris status` (time per plugin per tick, counted errors).
-- Paper's `/version` and `/plugins` answer with Eris data.
+- Paper's `/version` (`ver`, `about`) and `/plugins` (`pl`), and their `bukkit:` forms, answer with Eris data. They are the only commands of Bukkit's own map that reach the dispatcher (an explicit list; Bukkit's `reload` never does, so vanilla `/reload` stays). A mod that owns one of the names keeps it (ADR-023). Like the rest of the plugin runtime they exist only when there is a plugin.
+- `bukkit.command.help`, `bukkit.command.plugins` and `bukkit.command.version` default to everyone, `bukkit.command.reload` to operators (Paper's `CommandPermissions`). They are declared after the plugins and `permissions.yml` (`[permissions]` of `eris.toml`), so either definition wins; on Paper a late `permissions.yml` cannot redefine them.
+- Differences from Paper: `/version` answers at once on the server thread instead of looking up updates on another thread (no "Checking version, please wait..."), and says that Eris checks none; `/plugins` is Bukkit's flat list, not Paper's grouped one.
 - Same-name plugin and vanilla or mod commands: see the "Plugin command names" paragraph in 9.4 (ADR-023). Its `config/eris/commands.toml` is folded into `[commands]` of `eris.toml` on the first start (ADR-032).
 - The brand sent to clients (F3 screen) stays NeoForge's by default, so client mods that inspect it are not confused (to verify; configurable in `eris.toml`).
 
