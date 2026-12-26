@@ -2,23 +2,40 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.BlockChanges;
 import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockFade;
+import dev.brms.eris.bridge.BlockFertilize;
 import dev.brms.eris.bridge.BlockGrow;
 import dev.brms.eris.bridge.GrowthHooks;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.LeavesDecay;
+import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.bridge.StructureGrow;
+import dev.brms.eris.mc1211.platform.BoneMealSupport;
 import dev.brms.eris.mc1211.platform.GrowthMixinSupport;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
  * The growth and fade hooks of ADR-064, decided at the action site by the growth Mixins after every
@@ -29,8 +46,10 @@ final class ErisGrowthHooks
         implements GrowthHooks,
                 GrowthMixinSupport.Grow,
                 GrowthMixinSupport.Fade,
-                GrowthMixinSupport.Decay {
+                GrowthMixinSupport.Decay,
+                BoneMealSupport.Trees {
 
+    private final ErisGameBridge bridge;
     private final System.Logger logger;
     private final SimpleHookPoint<BlockGrow> growHook;
     private final SimpleHookPoint<BlockFade> fadeHook;
@@ -38,13 +57,21 @@ final class ErisGrowthHooks
     private final ActivatingHookPoint<BlockGrow> growActive;
     private final ActivatingHookPoint<BlockFade> fadeActive;
     private final ActivatingHookPoint<LeavesDecay> decayActive;
+    private final SimpleHookPoint<StructureGrow> structureHook;
+    private final SimpleHookPoint<BlockFertilize> fertilizeHook;
+    private final ActivatingHookPoint<StructureGrow> structureActive;
+    private final ActivatingHookPoint<BlockFertilize> fertilizeActive;
+    private final Consumer<ServerTickEvent.Post> tickEndListener =
+            event -> BoneMealSupport.discard();
     private final Set<String> failures = ConcurrentHashMap.newKeySet();
     // A level's key text: the game builds a new String on every ResourceLocation#toString.
     private final Map<ResourceKey<Level>, String> worldKeys = new ConcurrentHashMap<>();
     // Guarded by this.
     private boolean closed;
+    private boolean tickEndOn;
 
-    ErisGrowthHooks(System.Logger logger) {
+    ErisGrowthHooks(ErisGameBridge bridge, System.Logger logger) {
+        this.bridge = bridge;
         this.logger = logger;
         this.growHook = new SimpleHookPoint<>("block.grow", logger);
         this.fadeHook = new SimpleHookPoint<>("block.fade", logger);
@@ -52,6 +79,10 @@ final class ErisGrowthHooks
         this.growActive = new ActivatingHookPoint<>(growHook, this::sync);
         this.fadeActive = new ActivatingHookPoint<>(fadeHook, this::sync);
         this.decayActive = new ActivatingHookPoint<>(decayHook, this::sync);
+        this.structureHook = new SimpleHookPoint<>("block.structureGrow", logger);
+        this.fertilizeHook = new SimpleHookPoint<>("block.fertilize", logger);
+        this.structureActive = new ActivatingHookPoint<>(structureHook, this::sync);
+        this.fertilizeActive = new ActivatingHookPoint<>(fertilizeHook, this::sync);
     }
 
     @Override
@@ -69,6 +100,16 @@ final class ErisGrowthHooks
         return decayActive;
     }
 
+    @Override
+    public HookPoint<StructureGrow> structure() {
+        return structureActive;
+    }
+
+    @Override
+    public HookPoint<BlockFertilize> fertilize() {
+        return fertilizeActive;
+    }
+
     private synchronized void sync() {
         if (closed) {
             return;
@@ -77,11 +118,22 @@ final class ErisGrowthHooks
                 growHook.hasSubscribers() ? this : null,
                 fadeHook.hasSubscribers() ? this : null,
                 decayHook.hasSubscribers() ? this : null);
+        boolean trees = structureHook.hasSubscribers() || fertilizeHook.hasSubscribers();
+        BoneMealSupport.set(trees ? this : null);
+        // Stays until close: a use may be left behind in the tick the last listener leaves.
+        if (trees && !tickEndOn) {
+            NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, tickEndListener);
+            tickEndOn = true;
+        }
     }
 
     synchronized void close() {
         closed = true;
         GrowthMixinSupport.clear(this);
+        BoneMealSupport.clear(this);
+        if (tickEndOn) {
+            NeoForge.EVENT_BUS.unregister(tickEndListener);
+        }
     }
 
     private void failed(String what, Throwable t) {
@@ -173,5 +225,231 @@ final class ErisGrowthHooks
             failed("leavesDecay", t);
             return false;
         }
+    }
+
+    // --- trees and bone meal (ADR-064 section 3) ----------------------------------------------
+
+    @Override
+    public boolean wants(boolean grew, boolean fertilizing) {
+        return grew && structureHook.hasSubscribers()
+                || fertilizing && fertilizeHook.hasSubscribers();
+    }
+
+    /** What the plugins left of a change: nothing when refused. */
+    private record Verdict(boolean refused, Set<BlockPos> removed) {}
+
+    private static final Verdict UNTOUCHED = new Verdict(false, Set.of());
+
+    /** Who and what, for the two payloads. */
+    private record Origin(
+            BlockPos at,
+            String feature,
+            boolean grew,
+            boolean fertilizing,
+            boolean fromBonemeal,
+            Player player) {}
+
+    /**
+     * Asks about {@code changes}, which the world holds. Afterwards it holds them as the handlers
+     * left them, or the old blocks when refused; nothing has been told of either.
+     */
+    private Verdict settle(ServerLevel level, List<GrowthCapture.Change> changes, Origin origin) {
+        if (changes.isEmpty() || !wants(origin.grew(), origin.fertilizing())) {
+            return UNTOUCHED;
+        }
+        BlockChanges view = null;
+        boolean cancelled = false;
+        try {
+            GrowthCapture.revert(level, changes);
+            view = GrowthCapture.view(changes);
+            cancelled = ask(level, view, origin);
+        } catch (Throwable t) {
+            // The game's own result stands.
+            failed("structure", t);
+            view = null;
+        }
+        return cancelled
+                ? new Verdict(true, Set.of())
+                : new Verdict(false, GrowthCapture.write(level, changes, view));
+    }
+
+    private boolean ask(ServerLevel level, BlockChanges blocks, Origin origin) {
+        Optional<PlayerBridge> player =
+                origin.player() instanceof ServerPlayer real && !(real instanceof FakePlayer)
+                        ? Optional.of(bridge.wrap(real))
+                        : Optional.empty();
+        String worldKey = worldKey(level);
+        BlockCoord at = coord(origin.at());
+        // What a handler writes is its own, not part of a mod's capture around this.
+        boolean capturing = level.captureBlockSnapshots;
+        level.captureBlockSnapshots = false;
+        try {
+            boolean cancelled = false;
+            if (origin.grew() && structureHook.hasSubscribers()) {
+                StructureGrow structure =
+                        new StructureGrow(
+                                worldKey,
+                                at,
+                                Optional.ofNullable(origin.feature()),
+                                origin.fromBonemeal(),
+                                player,
+                                blocks);
+                structureHook.fire(structure);
+                cancelled = structure.cancelled();
+            }
+            if (origin.fertilizing() && fertilizeHook.hasSubscribers()) {
+                BlockFertilize fertilize =
+                        new BlockFertilize(worldKey, at, player, blocks, cancelled);
+                fertilizeHook.fire(fertilize);
+                cancelled = fertilize.cancelled();
+            }
+            return cancelled;
+        } finally {
+            level.captureBlockSnapshots = capturing;
+        }
+    }
+
+    @Override
+    public boolean useRefused(
+            ServerLevel level,
+            BoneMealSupport.Use use,
+            Player player,
+            List<BlockSnapshot> snapshots) {
+        try {
+            List<GrowthCapture.Change> changes =
+                    GrowthCapture.changes(level, snapshots, null, List.of());
+            Verdict verdict =
+                    settle(
+                            level,
+                            changes,
+                            new Origin(use.at(), use.feature(), use.grew(), true, true, player));
+            // NeoForge reverts and keeps the item; a single removed position is a refusal too.
+            if (verdict.refused() || changes.size() == 1 && !verdict.removed().isEmpty()) {
+                resend(player);
+                return true;
+            }
+            // NeoForge walks this very list after the hook returns.
+            snapshots.removeIf(snapshot -> verdict.removed().contains(snapshot.getPos()));
+            return false;
+        } catch (Throwable t) {
+            failed("useBonemeal", t);
+            return false;
+        }
+    }
+
+    /** The client predicted the use of the item (ADR-022 Amendment J). */
+    private static void resend(Player player) {
+        if (player instanceof ServerPlayer real
+                && !(real instanceof FakePlayer)
+                && real.connection != null
+                && !real.hasDisconnected()) {
+            real.containerMenu.sendAllDataToRemote();
+        }
+    }
+
+    /** What ran under a capture switched on here or around this. */
+    private record Captured(List<BlockSnapshot> snapshots, boolean nested) {}
+
+    private static Captured capture(ServerLevel level, Runnable action) {
+        boolean nested = level.captureBlockSnapshots;
+        int start = level.capturedBlockSnapshots.size();
+        level.captureBlockSnapshots = true;
+        boolean done = false;
+        try {
+            action.run();
+            done = true;
+        } finally {
+            level.captureBlockSnapshots = nested;
+            // What was written before a throw is still told to the world.
+            if (!done && !nested) {
+                List<BlockSnapshot> added =
+                        level.capturedBlockSnapshots.subList(
+                                start, level.capturedBlockSnapshots.size());
+                List<BlockSnapshot> left = new ArrayList<>(added);
+                added.clear();
+                GrowthCapture.announce(level, left);
+            }
+        }
+        List<BlockSnapshot> added =
+                level.capturedBlockSnapshots.subList(start, level.capturedBlockSnapshots.size());
+        List<BlockSnapshot> snapshots = new ArrayList<>(added);
+        added.clear();
+        return new Captured(snapshots, nested);
+    }
+
+    /** Gives the captured changes back to an outer capture, or announces them. */
+    private static void release(ServerLevel level, Captured captured, Set<BlockPos> removed) {
+        List<BlockSnapshot> left = captured.snapshots();
+        left.removeIf(snapshot -> removed.contains(snapshot.getPos()));
+        if (captured.nested()) {
+            level.capturedBlockSnapshots.addAll(left);
+        } else {
+            GrowthCapture.announce(level, left);
+        }
+    }
+
+    @Override
+    public boolean bonemeal(
+            ServerLevel level,
+            BoneMealSupport.Use use,
+            Player player,
+            boolean dispenser,
+            Runnable action) {
+        Captured captured = capture(level, action);
+        Verdict verdict = UNTOUCHED;
+        try {
+            verdict =
+                    settle(
+                            level,
+                            GrowthCapture.changes(level, captured.snapshots(), null, List.of()),
+                            new Origin(
+                                    use.at(), use.feature(), use.grew(), true, !dispenser, player));
+        } catch (Throwable t) {
+            failed("bonemeal", t);
+        }
+        if (!verdict.refused()) {
+            release(level, captured, verdict.removed());
+        }
+        return verdict.refused();
+    }
+
+    @Override
+    public boolean natural(
+            ServerLevel level,
+            BlockPos pos,
+            BlockState sapling,
+            List<BlockPos> saplings,
+            ConfiguredFeature<?, ?> feature,
+            BooleanSupplier place) {
+        boolean[] placed = {false};
+        Captured captured = capture(level, () -> placed[0] = place.getAsBoolean());
+        Verdict verdict = UNTOUCHED;
+        try {
+            if (placed[0]) {
+                var key =
+                        level.registryAccess()
+                                .registryOrThrow(Registries.CONFIGURED_FEATURE)
+                                .getKey(feature);
+                verdict =
+                        settle(
+                                level,
+                                GrowthCapture.changes(
+                                        level, captured.snapshots(), sapling, saplings),
+                                new Origin(
+                                        pos,
+                                        key == null ? null : key.toString(),
+                                        true,
+                                        false,
+                                        false,
+                                        null));
+            }
+        } catch (Throwable t) {
+            failed("natural", t);
+        }
+        if (verdict.refused()) {
+            return false;
+        }
+        release(level, captured, verdict.removed());
+        return placed[0];
     }
 }

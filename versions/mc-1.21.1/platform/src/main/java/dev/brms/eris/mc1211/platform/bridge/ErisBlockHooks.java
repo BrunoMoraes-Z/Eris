@@ -123,7 +123,7 @@ final class ErisBlockHooks
         this.fire = new ErisFireHooks(bridge, logger);
         this.fluids = new ErisFluidHooks(bridge, logger, fire);
         fire.whenIgniteChanges(fluids::sync);
-        this.growth = new ErisGrowthHooks(logger);
+        this.growth = new ErisGrowthHooks(bridge, logger);
     }
 
     /**
@@ -689,6 +689,12 @@ final class ErisBlockHooks
                 return;
             }
             PlacementFrames.Frame placement = PlacementFrames.of(player, event.getBlockSnapshot());
+            // ADR-064: bone meal is BlockFertilizeEvent or StructureGrowEvent, not a placement.
+            if (placement != null
+                    && dev.brms.eris.mc1211.platform.BoneMealSupport.replacesPlaceEvent(
+                            placement.context())) {
+                return;
+            }
             BlockPos against =
                     placement != null
                             ? placement.context().getClickedPos()

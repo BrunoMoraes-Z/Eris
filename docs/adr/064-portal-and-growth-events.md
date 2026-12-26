@@ -1,6 +1,6 @@
 # ADR-064: Portal and growth events
 
-- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`, nothing is implemented
+- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`. The platform side of G1 and G2 is implemented; portals (P1), G3 and the bindings are not
 - Date: 2026-12-26
 - Relates to: ADR-016 (fake players), ADR-022 Amendment J (refused placements), ADR-028 and ADR-031 (mod veto, final cancel), ADR-030 (teleport gate), ADR-039 (decisions at the action site), ADR-058 (Multiverse)
 - Evidence: **[verified]** read in Paper 1.21.1 build 133 (its classes, decompiled locally), in the NeoForge 21.1.268 sources, or in GriefPrevention 16.18.5 and WorldGuard 7.0.12; **[scan]** the Mixins of the 76-mod pack; **[to verify]** at implementation. No server was run for this document.
@@ -102,7 +102,12 @@ Step 2 is needed: WorldGuard sets the root block to air inside the event when it
 - A fake player or machine fires both events with an empty player. GriefPrevention then refuses only a growth into another owner's claim **[verified]**.
 - `@WrapOperation` is used here against the rule of ADR-039 because these calls are rare: one per tree or bone meal.
 
-**To verify in G2:** no container spills when its block is put back; bees survive in a nest; a chunk that is first loaded during the capture keeps its own late block updates out of it.
+**Checked in G2** (GameTests): a container the growth made does not spill when its block is put back (it is emptied first and written again from its recorded data); bees survive in a nest. **Still to verify:** a chunk that is first loaded during the capture keeps its own late block updates out of it.
+
+**As implemented in G2:**
+
+- A player's bone meal is asked about at the `onBlockPlace` and `onMultiBlockPlace` calls of `CommonHooks#onPlaceItemIntoWorld`, not at the return of the `EventHooks` methods: the same answer at the same moment, but a mod that posts its own placement during the use cannot be mistaken for it.
+- `BlockPlaceEvent` goes silent for a use only when an event of this section fires for it: `BlockFertilizeEvent` has a listener, or `StructureGrowEvent` has one and the use grew a feature. Bone meal on grass or a crop with only a tree listener stays a placement.
 
 ## Contracts
 
@@ -124,7 +129,7 @@ Step 2 is needed: WorldGuard sets the root block to air inside the event when it
 
 - `bridge-api` grows by ten types and two accessors. No bootstrap port and no `ReleaseManifest` change.
 - About 35 new Mixin classes, most with one hook. Without plugins each site is one null check, no capture is switched on and nothing is allocated, except for the call object of a `@WrapOperation` on the rare sites.
-- With a listener for trees, a tree is written twice. Measure in G2.
+- With a listener for trees, a tree is written twice. The cost has not been measured yet.
 - **Differences from Paper:** edited states of a `PortalCreate` are ignored, and it names no player for `FIRE`; the fertilize event also fires for villagers and machines, and a refused one costs them no bone meal.
 - **Left out:** `EntityPortalEnter`, `EntityPortalReady`, `EntityPortalExit`, `PlayerTeleportEndGateway`, `MoistureChange`, and `EntityTeleportEvent` for entities that change dimension.
 
