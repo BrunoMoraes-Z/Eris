@@ -20,6 +20,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Minecart;
 import org.bukkit.entity.Tameable;
 import org.bukkit.entity.Zombie;
 import org.junit.jupiter.api.AfterAll;
@@ -161,7 +162,10 @@ class ModdedEntityKindsTest {
         }
 
         assertThat(steed.getType().getEntityClass()).isEqualTo(Tameable.class);
-        assertThat(wagon.getType().getEntityClass()).isEqualTo(Entity.class);
+        // ADR-057 track 5: a mod cart is a Minecart; a mod horse is no AbstractHorse yet.
+        assertThat(wagon).isInstanceOf(Minecart.class);
+        assertThat(wagon.getType().getEntityClass()).isEqualTo(Minecart.class);
+        assertThat(steed).isNotInstanceOf(org.bukkit.entity.AbstractHorse.class);
         for (Entity entity : List.of(steed, wagon, llama, fly)) {
             assertThat(entity.getType().getEntityClass().isInstance(entity))
                     .as(entity.getType().name())

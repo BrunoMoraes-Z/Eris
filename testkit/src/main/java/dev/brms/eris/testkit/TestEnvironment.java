@@ -221,6 +221,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.statedrive");
     }
 
+    /** The {@code cartdrive} fixture plugin: calls every Minecart member (ADR-057). */
+    public static Path cartDrivePlugin() {
+        return required("eris.test.fixture.cartdrive");
+    }
+
     /** The {@code bossbardrive} fixture plugin: shows and changes boss bars (ADR-053). */
     public static Path bossBarDrivePlugin() {
         return required("eris.test.fixture.bossbardrive");
@@ -309,6 +314,11 @@ public final class TestEnvironment {
     /** The {@code itemmeta} fixture plugin (ADR-048: meta subtypes and item PDC). */
     public static Path itemMetaPlugin() {
         return required("eris.test.fixture.itemmeta");
+    }
+
+    /** The {@code savedmeta} fixture plugin: item YAML moved between Paper and Eris. */
+    public static Path savedMetaPlugin() {
+        return required("eris.test.fixture.savedmeta");
     }
 
     /** The {@code entitydata} fixture plugin (ADR-019: entity persistent data). */

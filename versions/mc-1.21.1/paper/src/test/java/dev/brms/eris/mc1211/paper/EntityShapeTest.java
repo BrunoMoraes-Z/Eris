@@ -66,7 +66,8 @@ class EntityShapeTest {
             }
             EntityShape byApi = ErisObjects.fromApi(type.getEntityClass(), row.living());
             EntityShape byCategory =
-                    ErisObjects.fromCategory(row.category(), row.tameable(), row.living());
+                    ErisObjects.fromCategory(
+                            row.category(), row.tameable(), row.living(), row.kind());
             if (withoutAge(byApi) != byCategory) {
                 disagreements.add(row.key() + ": API " + byApi + ", category " + byCategory);
             }
@@ -117,7 +118,8 @@ class EntityShapeTest {
         List<String> monsters = new ArrayList<>();
         for (Row row : table()) {
             EntityShape shape =
-                    ErisObjects.shapeOf(row.key(), row.category(), row.tameable(), row.living());
+                    ErisObjects.shapeOf(
+                            row.key(), row.category(), row.tameable(), row.living(), row.kind());
             if (shape == EntityShape.AGEABLE_CREATURE) {
                 creatures.add(row.key().replace("minecraft:", ""));
             }
@@ -136,7 +138,13 @@ class EntityShapeTest {
                         "piglin",
                         "piglin_brute",
                         "zoglin");
-        assertThat(ErisObjects.shapeOf("somemod:zombie", EntityCategory.MONSTER, false, true))
+        assertThat(
+                        ErisObjects.shapeOf(
+                                "somemod:zombie",
+                                EntityCategory.MONSTER,
+                                false,
+                                true,
+                                EntityKind.OTHER))
                 .isEqualTo(EntityShape.MONSTER);
     }
 

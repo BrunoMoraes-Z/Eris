@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedUnsafeValues;
 import dev.brms.eris.plugin.loader.PluginClassTransformer;
 import java.util.function.BooleanSupplier;
@@ -157,12 +158,25 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
     }
 
     /**
+     * Saved potion effects and banner patterns are read through this (the API's own map
+     * constructors).
+     */
+    @Override
+    public org.bukkit.Keyed get(org.bukkit.Registry registry, org.bukkit.NamespacedKey key) {
+        return registry.get(key);
+    }
+
+    /**
      * What {@code ItemStack.deserialize} asks. A null answer makes it drop the item, so a name Eris
      * gave to a mod that is now gone answers the placeholder (ADR-029 Amendment A, rule A4).
      */
     @Override
     public org.bukkit.Material getMaterial(String material, int version) {
-        org.bukkit.Material known = org.bukkit.Material.getMaterial(material);
+        com.google.common.base.Preconditions.checkArgument(material != null, "material == null");
+        com.google.common.base.Preconditions.checkArgument(
+                version <= getDataVersion(), "Newer version! Server downgrades are not supported!");
+        org.bukkit.Material known =
+                org.bukkit.Material.getMaterial(OldItemNames.today(material, version));
         return known != null ? known : ModdedMaterials.savedMaterial(material);
     }
 
@@ -269,24 +283,62 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         }
     }
 
+    /**
+     * As Paper, gzipped NBT of the stack with its data version. A stack of a mod item, or with a
+     * mod component, or one that cannot be written as NBT, keeps the SNBT text of the game (Paper
+     * could not read it either way).
+     */
     @Override
     public byte[] serializeItem(org.bukkit.inventory.ItemStack stack) {
         ErisServer server = server();
-        return server.bridge()
-                .items()
-                .toSnbt(server.items().snapshotOf(stack))
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        ItemSnapshot snapshot = server.items().snapshotOf(stack);
+        String snbt = server.bridge().items().toSnbt(snapshot);
+        if (PaperMetaFormat.isVanilla(snapshot)) {
+            try {
+                if (Snbt.parse(snbt) instanceof java.util.Map<?, ?> tree) {
+                    java.util.Map<String, Object> root = new java.util.LinkedHashMap<>();
+                    tree.forEach((key, value) -> root.put((String) key, value));
+                    root.put("DataVersion", getDataVersion());
+                    return PaperMetaFormat.writeGzip(root);
+                }
+            } catch (IllegalArgumentException | java.io.IOException e) {
+                System.getLogger("eris")
+                        .log(System.Logger.Level.WARNING, "Item saved as SNBT text", e);
+            }
+        }
+        return snbt.getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
+    /** Reads Paper's bytes and the SNBT text that earlier builds wrote. */
     @Override
     public org.bukkit.inventory.ItemStack deserializeItem(byte[] data) {
         ErisServer server = server();
-        String snbt = new String(data, java.nio.charset.StandardCharsets.UTF_8);
+        String snbt =
+                PaperMetaFormat.isGzip(data)
+                        ? paperSnbt(data)
+                        : new String(data, java.nio.charset.StandardCharsets.UTF_8);
         return server.bridge()
                 .items()
                 .fromSnbt(snbt)
                 .map(server.items()::stack)
                 .orElseThrow(() -> new IllegalArgumentException("Not a serialised item"));
+    }
+
+    private String paperSnbt(byte[] data) {
+        java.util.Map<String, Object> root = PaperMetaFormat.readGzip(data);
+        Object saved = root.remove("DataVersion");
+        int version = saved instanceof Number n ? n.intValue() : -1;
+        if (version != getDataVersion()) {
+            // Upgrading needs the game's data fixers, which the bridge does not offer; reading old
+            // data as it is would drop what was renamed since.
+            throw new IllegalArgumentException(
+                    "Item bytes of data version "
+                            + version
+                            + " cannot be read; only version "
+                            + getDataVersion()
+                            + " (Minecraft 1.21.1) is supported");
+        }
+        return Snbt.write(root);
     }
 
     @Override

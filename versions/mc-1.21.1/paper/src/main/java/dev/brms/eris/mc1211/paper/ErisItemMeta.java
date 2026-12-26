@@ -272,6 +272,10 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
         data = data.withoutComponent(key, false);
     }
 
+    final Set<ItemFlag> pendingFlags() {
+        return pendingFlags;
+    }
+
     /** Takes over the flags another meta holds without a component. */
     final void copyPendingFlags(ErisItemMeta from) {
         pendingFlags.addAll(from.pendingFlags);
@@ -745,14 +749,29 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
     public boolean equals(Object o) {
         return o instanceof ErisItemMeta other
                 && kind == other.kind
-                && data().set().equals(other.data().set())
+                && canonical(data().set()).equals(canonical(other.data().set()))
                 && data().removed().equals(other.data().removed())
                 && pendingFlags.equals(other.pendingFlags);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(data().set(), data().removed(), pendingFlags);
+        return Objects.hash(canonical(data().set()), data().removed(), pendingFlags);
+    }
+
+    /** The components with their SNBT in one spelling, whoever wrote it. */
+    private static Map<String, String> canonical(Map<String, String> components) {
+        Map<String, String> result = new HashMap<>();
+        components.forEach((key, value) -> {
+            String text = value;
+            try {
+                text = Snbt.write(Snbt.parse(value));
+            } catch (RuntimeException e) {
+                // Compared as written.
+            }
+            result.put(key, text);
+        });
+        return result;
     }
 
     @Override
@@ -767,6 +786,11 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
 
     @Override
     public Map<String, Object> serialize() {
+        Map<String, Object> paper = PaperMetaFormat.write(this);
+        if (paper != null) {
+            return paper;
+        }
+        // A mod item or component: Paper could not read it, so Eris's own form keeps it opaque.
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("meta-type", "UNSPECIFIC");
         map.put("eris-type", data.typeKey());
@@ -783,6 +807,9 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
     /** Called by Bukkit's configuration serialization with the map {@link #serialize} wrote. */
     public static ConfigurationSerializable deserialize(Map<String, Object> map) {
         ErisServer server = (ErisServer) org.bukkit.Bukkit.getServer();
+        if (!map.containsKey("eris-components")) {
+            return PaperMetaFormat.read(server, map);
+        }
         String type = SavedTypes.text(map.getOrDefault("eris-type", "minecraft:air"));
         Map<String, String> components = new HashMap<>();
         Object raw = map.get("eris-components");

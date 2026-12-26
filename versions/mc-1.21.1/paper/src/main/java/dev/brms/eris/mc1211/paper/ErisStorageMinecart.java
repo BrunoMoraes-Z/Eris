@@ -12,9 +12,8 @@ import org.bukkit.inventory.Inventory;
 /**
  * A chest minecart (ADR-039): an {@code InventoryHolder} entity, so a protection plugin can judge a
  * transfer that reaches it. {@code getInventory} works only for a minecart an item transfer has
- * shown, and only for as long as that very minecart is in the world. Of the other minecart members,
- * {@code getMinecartMaterial} answers and the rest throw a clear {@link
- * UnsupportedOperationException}.
+ * shown, and only for as long as that very minecart is in the world. The members of {@code
+ * Minecart} are those of {@link ErisMinecart}.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "this-escape"})
 public final class ErisStorageMinecart extends UnsupportedStorageMinecart
