@@ -86,8 +86,7 @@ public final class AsyncReadsGameTests {
         // 64 hold a permit and sit in the queue, the others wait for one.
         List<CompletableFuture<String>> readers = new ArrayList<>();
         for (int i = 0; i < 70; i++) {
-            readers.add(
-                    offThread(() -> reads.hopAsync(CompletableFuture::new, () -> "closed")));
+            readers.add(offThread(() -> reads.hopAsync(CompletableFuture::new, () -> "closed")));
         }
         hold(500);
         require(helper, readers.stream().noneMatch(CompletableFuture::isDone), "waiting");
@@ -365,8 +364,8 @@ public final class AsyncReadsGameTests {
     }
 
     /**
-     * {@code succeedWhen} for a check that may throw something else than the game's assertion, which
-     * would take the whole server down: such a failure is kept and fails every later tick.
+     * {@code succeedWhen} for a check that may throw something else than the game's assertion,
+     * which would take the whole server down: such a failure is kept and fails every later tick.
      */
     private static void eventually(GameTestHelper helper, Runnable check) {
         AtomicReference<String> broken = new AtomicReference<>();

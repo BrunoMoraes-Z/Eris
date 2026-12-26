@@ -1085,8 +1085,8 @@ public final class BlockBridgeGameTests {
 
     /**
      * A WorldEdit-style scan from another thread: loaded terrain is read without waiting for the
-     * server thread, unloaded chunks cost hops, nothing deadlocks, and the server keeps
-     * ticking while it runs.
+     * server thread, unloaded chunks cost hops, nothing deadlocks, and the server keeps ticking
+     * while it runs.
      */
     @GameTest(template = "empty", timeoutTicks = 600)
     public static void anAsyncScanNeitherDeadlocksNorStarvesTheTick(GameTestHelper helper) {

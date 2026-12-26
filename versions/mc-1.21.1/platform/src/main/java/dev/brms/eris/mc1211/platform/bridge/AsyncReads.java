@@ -169,11 +169,11 @@ final class AsyncReads {
 
     /**
      * Like {@link #hop} for a read that may have to wait for something else, such as a chunk load:
-     * {@code read} runs on the server thread, must not block, and the caller waits for the future it
-     * returns. {@code onClose} is the answer once {@link #close} was called or the server ended.
+     * {@code read} runs on the server thread, must not block, and the caller waits for the future
+     * it returns. {@code onClose} is the answer once {@link #close} was called or the server ended.
      * There is no time limit and an interrupt does not end the wait (the flag is restored), as on
-     * Paper. One of the permits is held only until the server thread has served the request, so slow
-     * loads do not keep other reads out of the queue.
+     * Paper. One of the permits is held only until the server thread has served the request, so
+     * slow loads do not keep other reads out of the queue.
      */
     <T> T hopAsync(Supplier<CompletableFuture<T>> read, Supplier<T> onClose) {
         long started = System.nanoTime();
