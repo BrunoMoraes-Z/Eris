@@ -21,6 +21,7 @@ import dev.brms.eris.bridge.TeleportReason;
 import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -326,6 +327,7 @@ final class ErisEntityHooks implements EntityHooks {
         spawn.fire(payload);
         if (!mod && payload.cancelled()) {
             event.setCanceled(true);
+            PluginSpawnRefusal.mark(entity);
             if (VetoSettings.entities) {
                 FinalVerdicts.record(event, FinalVerdicts.CANCEL);
             }
