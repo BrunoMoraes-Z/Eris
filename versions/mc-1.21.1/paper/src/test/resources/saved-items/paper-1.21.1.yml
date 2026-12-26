@@ -1,0 +1,677 @@
+items:
+  sword:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: DIAMOND_SWORD
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      display-name: '{"text":"Blade","color":"red"}'
+      lore:
+      - '"one"'
+      - '{"text":"two","italic":false}'
+      custom-model-data: 42
+      enchants:
+        minecraft:sharpness: 5
+        minecraft:unbreaking: 3
+      repair-cost: 3
+      Unbreakable: true
+      Damage: 7
+  hidden:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: DIAMOND_SWORD
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      enchants:
+        minecraft:mending: 1
+      attribute-modifiers:
+        minecraft:generic.attack_damage:
+        - ==: org.bukkit.attribute.AttributeModifier
+          amount: 3.5
+          slot: mainhand
+          operation: 0
+          key: minecraft:x
+        minecraft:generic.movement_speed:
+        - ==: org.bukkit.attribute.AttributeModifier
+          amount: 0.5
+          operation: 2
+          key: eris:y
+      ItemFlags:
+      - HIDE_ENCHANTS
+      - HIDE_ATTRIBUTES
+      - HIDE_UNBREAKABLE
+      - HIDE_ADDITIONAL_TOOLTIP
+      Unbreakable: true
+  misc:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: STONE
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      item-name: '"Named"'
+      hide-tool-tip: true
+      enchantment-glint-override: true
+      fire-resistant: true
+      max-stack-size: 16
+      rarity: EPIC
+  durable:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: STICK
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      max-stack-size: 1
+      Damage: 5
+      max-damage: 100
+  food:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: APPLE
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      food:
+        ==: Food
+        nutrition: 3
+        saturation: 2.5
+        can-always-eat: true
+        eat-seconds: 1.2
+        using-converts-to:
+          ==: org.bukkit.inventory.ItemStack
+          v: 3955
+          type: BOWL
+        effects:
+        - ==: FoodEffect
+          effect:
+            ==: PotionEffect
+            effect: minecraft:speed
+            duration: 100
+            amplifier: 0
+            ambient: false
+            has-particles: true
+            has-icon: true
+          probability: 0.5
+  tool:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: DIAMOND_PICKAXE
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      tool:
+        ==: Tool
+        default-mining-speed: 2.0
+        damage-per-block: 2
+        rules:
+        - ==: ToolRule
+          blocks: '#minecraft:mineable/pickaxe'
+          speed: 8.0
+          correct-for-drops: true
+        - ==: ToolRule
+          blocks:
+          - minecraft:stone
+          - minecraft:dirt
+          speed: 1.0
+  jukebox:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: MUSIC_DISC_13
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      jukebox-playable:
+        ==: JukeboxPlayable
+        song: minecraft:pigstep
+        show-in-tooltip: false
+  trim:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: DIAMOND_CHESTPLATE
+    meta:
+      ==: ItemMeta
+      meta-type: ARMOR
+      ItemFlags:
+      - HIDE_ARMOR_TRIM
+      trim:
+        material: minecraft:gold
+        pattern: minecraft:coast
+  leather:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: LEATHER_CHESTPLATE
+    meta:
+      ==: ItemMeta
+      meta-type: COLORABLE_ARMOR
+      ItemFlags:
+      - HIDE_DYE
+      trim:
+        material: minecraft:iron
+        pattern: minecraft:wild
+      color:
+        ==: Color
+        ALPHA: 255
+        RED: 0
+        BLUE: 255
+        GREEN: 0
+  horse:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: LEATHER_HORSE_ARMOR
+    meta:
+      ==: ItemMeta
+      meta-type: LEATHER_ARMOR
+      color:
+        ==: Color
+        ALPHA: 255
+        RED: 0
+        BLUE: 0
+        GREEN: 255
+  potion:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: POTION
+    meta:
+      ==: ItemMeta
+      meta-type: POTION
+      potion-type: minecraft:strong_swiftness
+      custom-color:
+        ==: Color
+        ALPHA: 255
+        RED: 0
+        BLUE: 123
+        GREEN: 0
+      custom-effects:
+      - ==: PotionEffect
+        effect: minecraft:jump_boost
+        duration: 200
+        amplifier: 1
+        ambient: true
+        has-particles: false
+        has-icon: true
+  arrow:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: TIPPED_ARROW
+    meta:
+      ==: ItemMeta
+      meta-type: POTION
+      potion-type: minecraft:poison
+  rocket:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: FIREWORK_ROCKET
+    meta:
+      ==: ItemMeta
+      meta-type: FIREWORK
+      firework-effects:
+      - ==: Firework
+        flicker: true
+        trail: true
+        colors:
+        - ==: Color
+          ALPHA: 255
+          RED: 0
+          BLUE: 255
+          GREEN: 0
+        fade-colors:
+        - ==: Color
+          ALPHA: 255
+          RED: 0
+          BLUE: 1
+          GREEN: 0
+        type: STAR
+      power: 2
+  charge:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: FIREWORK_STAR
+    meta:
+      ==: ItemMeta
+      meta-type: FIREWORK_EFFECT
+      firework-effect:
+        ==: Firework
+        flicker: false
+        trail: false
+        colors:
+        - ==: Color
+          ALPHA: 255
+          RED: 255
+          BLUE: 0
+          GREEN: 0
+        - ==: Color
+          ALPHA: 255
+          RED: 0
+          BLUE: 255
+          GREEN: 0
+        fade-colors: []
+        type: CREEPER
+  writable:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: WRITABLE_BOOK
+    meta:
+      ==: ItemMeta
+      meta-type: BOOK
+      pages:
+      - a
+      - b
+  written:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: WRITTEN_BOOK
+    meta:
+      ==: ItemMeta
+      meta-type: BOOK_SIGNED
+      title: T
+      author: A
+      pages:
+      - '"p1"'
+      - '{"text":"p2","bold":true}'
+      resolved: true
+      generation: 1
+  head:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: PLAYER_HEAD
+    meta:
+      ==: ItemMeta
+      meta-type: SKULL
+      skull-owner:
+        ==: PlayerProfile
+        uniqueId: 00000001-0000-0002-0000-000300000004
+        name: Steve
+        properties:
+        - name: textures
+          value: eyJ0ZXh0dXJlcyI6e319
+      note_block_sound: minecraft:entity.pig.ambient
+  stored:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: ENCHANTED_BOOK
+    meta:
+      ==: ItemMeta
+      meta-type: ENCHANTED
+      stored-enchants:
+        minecraft:mending: 1
+        minecraft:sharpness: 10
+  banner:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: WHITE_BANNER
+    meta:
+      ==: ItemMeta
+      meta-type: BANNER
+      patterns:
+      - ==: Pattern
+        color: BLUE
+        pattern: minecraft:creeper
+      - ==: Pattern
+        color: RED
+        pattern: minecraft:stripe_top
+  shield:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: SHIELD
+    meta:
+      ==: ItemMeta
+      meta-type: SHIELD
+      base-color: RED
+      patterns:
+      - ==: Pattern
+        color: BLUE
+        pattern: minecraft:creeper
+  map:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: FILLED_MAP
+    meta:
+      ==: ItemMeta
+      meta-type: MAP
+      map-id: 5
+      display-map-color:
+        ==: Color
+        ALPHA: 255
+        RED: 0
+        BLUE: 255
+        GREEN: 0
+  crossbow:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: CROSSBOW
+    meta:
+      ==: ItemMeta
+      meta-type: CROSSBOW
+      charged-projectiles:
+      - ==: org.bukkit.inventory.ItemStack
+        v: 3955
+        type: ARROW
+      - ==: org.bukkit.inventory.ItemStack
+        v: 3955
+        type: FIREWORK_ROCKET
+        meta:
+          ==: ItemMeta
+          meta-type: FIREWORK
+          display-name: '"loaded"'
+  bundle:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: BUNDLE
+    meta:
+      ==: ItemMeta
+      meta-type: BUNDLE
+      items:
+      - ==: org.bukkit.inventory.ItemStack
+        v: 3955
+        type: STONE
+        amount: 4
+      - ==: org.bukkit.inventory.ItemStack
+        v: 3955
+        type: DIAMOND_SWORD
+        meta:
+          ==: ItemMeta
+          meta-type: UNSPECIFIC
+          display-name: '"in bundle"'
+          Damage: 3
+  shulker:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: SHULKER_BOX
+    meta:
+      ==: ItemMeta
+      meta-type: TILE_ENTITY
+      internal: H4sIAAAAAAAA/2XPUQrCMAwG4H/rBrMPoviwU+wCu4zUtkrZmkhbEW9vi0gnQh4Sko8kEpAYLyvrZbKUXHpNmv2dKRdxh5N3ZHVQ1zRrpqRyFSSAVqCLK6ecZt+5ZP2A1hkcKzBOeSYj0Gt+UBkVJb6u/3HjnzvHJ4etbiRkvU3gsCHKq5v9bMCAfe2Ux9AswBsXxLaL6QAAAA==
+      blockMaterial: SHULKER_BOX
+  chest:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: CHEST
+    meta:
+      ==: ItemMeta
+      meta-type: TILE_ENTITY
+      internal: H4sIAAAAAAAA/+NiYOBiEEjKyU/O1k3NK8ksqdQtSUznYGDKTGHgz83MS00uSkwrsUrOSC0u4WDgci4tLsnP9UvMTWVgVqpQYmAAAJ7IRJxAAAAA
+      blockMaterial: CHEST
+  spawner:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: SPAWNER
+    meta:
+      ==: ItemMeta
+      meta-type: TILE_ENTITY
+      internal: H4sIAAAAAAAA/+NiYOBiEEjKyU/O1k3NK8ksqdQtSUznYuAMLkgsz3NJLEnkYmCDSHAwMGWmMPDmZualJhclppVYFWSmMzBAREURorn5SfHFIM2pRQwMAHrj/7JfAAAA
+      blockMaterial: SPAWNER
+  horn:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: GOAT_HORN
+    meta:
+      ==: ItemMeta
+      meta-type: MUSIC_INSTRUMENT
+      instrument: minecraft:ponder_goat_horn
+  ominous:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: OMINOUS_BOTTLE
+    meta:
+      ==: ItemMeta
+      meta-type: OMINOUS_BOTTLE
+      ominous-bottle-amplifier: 3
+  stew:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: SUSPICIOUS_STEW
+    meta:
+      ==: ItemMeta
+      meta-type: SUSPICIOUS_STEW
+      effects:
+      - ==: PotionEffect
+        effect: minecraft:speed
+        duration: 100
+        amplifier: 0
+        ambient: true
+        has-particles: true
+        has-icon: true
+  knowledge:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: KNOWLEDGE_BOOK
+    meta:
+      ==: ItemMeta
+      meta-type: KNOWLEDGE_BOOK
+      Recipes:
+      - minecraft:stick
+  fish:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: TROPICAL_FISH_BUCKET
+    meta:
+      ==: ItemMeta
+      meta-type: TROPICAL_FISH_BUCKET
+      internal: H4sIAAAAAAAA/+NiYOBiEEwqTc5OLdFNzSvJLKnULUlMZ2YQcAKLhSUWZSbmlYQkpjMwMPAwMAAAEBJbfjAAAAA=
+      fish-variant: 12
+  axolotl:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: AXOLOTL_BUCKET
+    meta:
+      ==: ItemMeta
+      meta-type: AXOLOTL_BUCKET
+      internal: H4sIAAAAAAAA/+NiYOBiEEwqTc5OLdFNzSvJLKnULUlMZ2ZgD0ssykzMK2FgYGBiYAAAjWEiLCcAAAA=
+      axolotl-variant: 2
+  compass:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: COMPASS
+    meta:
+      ==: ItemMeta
+      meta-type: COMPASS
+      LodestonePosWorld: minecraft:overworld
+      LodestonePosX: 1
+      LodestonePosY: 2
+      LodestonePosZ: 3
+      LodestoneTracked: false
+  stand:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: ARMOR_STAND
+    meta:
+      ==: ItemMeta
+      meta-type: ARMOR_STAND
+      entity-tag: H4sIAAAAAAAA/+NiYOBgYMpMYRDNzcxLTS5KTCuxSizKzS+KLy5JzEthZGANzk3MyWFkZOD0zCvLLM5MykllZAAAqCO3YTYAAAA=
+  egg:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: PIG_SPAWN_EGG
+    meta:
+      ==: ItemMeta
+      meta-type: SPAWN_EGG
+      internal: H4sIAAAAAAAA/+NiYOBi4ErNK8ksqdQtSUznYGDKTGHgzc3MS00uSkwrsSrIBIpxOZcWl+Tn+iXmpjIwKxUoMTAAAJQ7Mps4AAAA
+  frame:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: ITEM_FRAME
+    meta:
+      ==: ItemMeta
+      meta-type: ENTITY_TAG
+      internal: H4sIAAAAAAAA/+NiYOBi4HTNK8ksqQxJTOdgYMpMYRDJzcxLTS5KTCuxyixJzY1PK0rMTWVk4PTMK8sszkzKAbIZALOEud45AAAA
+  custom:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: PAPER
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      PublicBukkitValues: |-
+        {
+            "plugin:k": 1
+        }
+      custom: H4sIAAAAAAAA/+NiYOBiYE5KLOIAkVUMjBU8DCw5mcUlDAwMTAwQwAilmRiYGZjT8vPBQgAzFVuROQAAAA==
+  removed:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: DIAMOND_SWORD
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      removed:
+      - minecraft:attribute_modifiers
+      - minecraft:repair_cost
+  adventure:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: STONE
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      ItemFlags:
+      - HIDE_PLACED_ON
+      unhandled: H4sIAAAAAAAA/33MMQ7CMAxG4b9LRTPQAYnDcJnIdY2wGuwosdTrA1PF0v29LwEJt7eacKNnPJgsL01om5Bqk1WZQnoCMFwwLsV565iPvoeb/Iz7v1ELsWS3M+Z6LKu2wIC5v3zPajncS2j99h+Fz7EMoQAAAA==
+  state:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: OAK_SLAB
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      BlockStateTag:
+        type: top
+  bees:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: BEE_NEST
+    meta:
+      ==: ItemMeta
+      meta-type: TILE_ENTITY
+      internal: H4sIAAAAAAAA/+NiYOBiEE/KyU/O1k3NK8ksqdRNzs8tyM8Dcoo5GfhyM/NSk4sS00qsklJTi7kYGBgYmRkEgaLxJZnJ2cXxQEZGZlkqUJyJi4EbYkJ8SmJJIgcDU2YKAy+KfgZmBl50bYxADAD6XxtAhQAAAA==
+      blockMaterial: BEE_NEST
+  plain:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: STONE
+  native0:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: DIAMOND_SWORD
+    meta:
+      ==: ItemMeta
+      meta-type: UNSPECIFIC
+      display-name: '{"text":"","extra":[{"text":"Native","obfuscated":false,"italic":false,"underlined":false,"strikethrough":false,"color":"red","bold":false}]}'
+      lore:
+      - '{"text":"","extra":["first"]}'
+      - '{"text":"","extra":[{"text":"second","bold":true}]}'
+      custom-model-data: 9
+      enchants:
+        minecraft:sharpness: 7
+      ItemFlags:
+      - HIDE_ENCHANTS
+      - HIDE_UNBREAKABLE
+      Unbreakable: true
+      Damage: 11
+      PublicBukkitValues: |-
+        {
+            "savedmeta:bytes": [B; 1B, -2B],
+            "savedmeta:double": 2.5d,
+            "savedmeta:int": 5,
+            "savedmeta:ints": [I; 3],
+            "savedmeta:list": [
+                "x",
+                "y"
+            ],
+            "savedmeta:long": 5L,
+            "savedmeta:longs": [L; 4L],
+            "savedmeta:nested": {
+                "savedmeta:inner": 1b
+            },
+            "savedmeta:string": 'a "quoted" line
+        and another'
+        }
+  native1:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: LEATHER_BOOTS
+    meta:
+      ==: ItemMeta
+      meta-type: COLORABLE_ARMOR
+      color:
+        ==: Color
+        ALPHA: 255
+        RED: 10
+        BLUE: 30
+        GREEN: 20
+  native2:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: SPLASH_POTION
+    meta:
+      ==: ItemMeta
+      meta-type: POTION
+      potion-type: minecraft:healing
+      custom-color:
+        ==: Color
+        ALPHA: 255
+        RED: 1
+        BLUE: 3
+        GREEN: 2
+      custom-effects:
+      - ==: PotionEffect
+        effect: minecraft:speed
+        duration: 100
+        amplifier: 2
+        ambient: true
+        has-particles: false
+        has-icon: true
+  native3:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: WRITTEN_BOOK
+    meta:
+      ==: ItemMeta
+      meta-type: BOOK_SIGNED
+      title: Title
+      author: Author
+      pages:
+      - '{"text":"","extra":[{"text":"page one","obfuscated":false,"italic":false,"underlined":false,"strikethrough":false,"color":"green","bold":false}]}'
+      - '{"text":"","extra":["two"]}'
+  native4:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: ENCHANTED_BOOK
+    meta:
+      ==: ItemMeta
+      meta-type: ENCHANTED
+      stored-enchants:
+        minecraft:mending: 1
+  native5:
+    ==: org.bukkit.inventory.ItemStack
+    v: 3955
+    type: FIREWORK_ROCKET
+    amount: 3
+    meta:
+      ==: ItemMeta
+      meta-type: FIREWORK
+      firework-effects:
+      - ==: Firework
+        flicker: false
+        trail: true
+        colors:
+        - ==: Color
+          ALPHA: 255
+          RED: 255
+          BLUE: 0
+          GREEN: 0
+        - ==: Color
+          ALPHA: 255
+          RED: 0
+          BLUE: 255
+          GREEN: 0
+        fade-colors:
+        - ==: Color
+          ALPHA: 255
+          RED: 255
+          BLUE: 255
+          GREEN: 255
+        type: BURST
+      power: 2

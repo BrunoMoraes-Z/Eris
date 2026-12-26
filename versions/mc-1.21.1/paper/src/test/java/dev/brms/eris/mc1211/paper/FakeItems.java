@@ -432,6 +432,12 @@ final class FakeItems implements ItemBridge {
 
     @Override
     public Optional<ItemSnapshot> fromSnbt(String snbt) {
+        if (snbt.startsWith("{id:")) {
+            // The probe of PaperMetaFormat: the game refuses what names "absent:".
+            return snbt.contains("absent:")
+                    ? Optional.empty()
+                    : Optional.of(ItemSnapshot.of("minecraft:stone", 1));
+        }
         String[] parts = snbt.split("\\|", 4);
         if (parts.length != 4 || !items.containsKey(parts[0])) {
             return Optional.empty();

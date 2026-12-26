@@ -125,4 +125,19 @@ A plugin that does `YamlConfiguration.set(path, value)` gets Paper's type names,
 
 SnakeYAML writes a string with control characters as `!!binary` and loads it as bytes, and reads U+0085 as a line break. `ItemMeta` and `PlayerProfile` decode bytes as UTF-8, and `ItemMeta` both write a component or property value containing U+0085 as bytes. A file that an earlier build loaded and saved again holds `[B@...` instead of the component, and one it saved with a raw U+0085 has lost that character: neither can be recovered.
 
-Known difference: `ItemMeta` is written with Eris's own keys (`eris-type`, `eris-components`, `eris-removed`), not Paper's. A meta section written by Paper loads, but its name, lore, enchantments and other data are not read.
+## Note: Paper's item data
+
+`PaperMetaFormat` reads and writes the `ItemMeta` map of the pinned Paper (`CraftMetaItem` and its subclasses, verified in the build 133 bytecode and against files that build wrote; `test/resources/saved-items`).
+
+- **Reading.** Every key becomes its component, the `internal`, `unhandled`, `custom` and `entity-tag` blobs (base64 gzipped NBT) included. A key that cannot be read (unknown, unknown enchantment, wrong form) is never dropped: it is kept, as YAML, in the `ErisPaperData` string of the item's custom data, warned about once per key, and written back under its own name. Unknown enchantments are kept alone, the known ones apply. A component the game itself refuses (a data pack that is not loaded) is kept the same way when the file is read on the main thread. Components that hold items (`container`, `bundle_contents`, `charged_projectiles`, `food` with `using_converts_to`) are never set aside whole: with an unreadable item inside, using the stack fails loudly and the file keeps it. Kept data that is damaged or not Eris's stays in the custom data. Such an item carries that extra custom data, so it does not stack with an item without it.
+- **Writing.** A vanilla item with vanilla components is written in Paper's form: `meta-type: UNSPECIFIC` (`BOOK_SIGNED` with its keys for a written book, whose content Paper would otherwise overwrite), the keys of the generic meta, and every other component in `unhandled`. A name or lore line takes Paper's key only when the API reads it back unchanged; other component JSON (a mod's content type, a relative block position) goes into `unhandled`, and on reading a JSON object or array is never turned into text. `eris-type` names the item for Eris; Paper ignores it. A mod item or component, or a string Paper's YAML cannot carry, keeps Eris's own form (`eris-components`), which also still loads for every item. A build before this cannot read the Paper form.
+- **Bytes.** `serializeAsBytes` of a vanilla item is Paper's gzipped NBT with data version 3955; bytes of another data version are refused, not read partially, because upgrading needs the game's data fixers. A mod item keeps the SNBT text.
+- **Old material names.** `UnsafeValues#getMaterial(name, version)` applies the item renames since 1.13 (`OldItemNames`: what the pinned Paper answers for every item id its data fixer classes name; an id those classes do not spell out is not covered). A name saved by a newer data version is refused, so the item loads as `null`, as on Paper.
+
+Known differences from Paper:
+
+- `meta-type` is `UNSPECIFIC` except for written books: a plugin that loads a lone `ItemMeta` (not an item) that Eris wrote gets a generic meta on Paper.
+- Data of an older `v` inside a meta is not upgraded beyond the enchantment, attribute and material renames.
+- Objects that Bukkit itself cannot deserialise reach the meta as `null` and cannot be kept.
+- Text from the API's legacy string setters is another component tree than Paper's (`setLore`, `setPages`); a file moved between the servers keeps the tree it was saved with.
+- A lodestone saved as a `Location`, a map's scaling flag and display location name are kept, not applied.

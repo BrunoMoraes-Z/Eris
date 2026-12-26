@@ -316,6 +316,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.itemmeta");
     }
 
+    /** The {@code savedmeta} fixture plugin: item YAML moved between Paper and Eris. */
+    public static Path savedMetaPlugin() {
+        return required("eris.test.fixture.savedmeta");
+    }
+
     /** The {@code entitydata} fixture plugin (ADR-019: entity persistent data). */
     public static Path entityDataPlugin() {
         return required("eris.test.fixture.entitydata");

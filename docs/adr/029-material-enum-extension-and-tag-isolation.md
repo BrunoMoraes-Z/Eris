@@ -1,6 +1,6 @@
 # ADR-029: Material enum extension (stage 2, mandatory) and tag isolation
 
-- Status: accepted with Amendment A; tracks 1 (saved data) and 2 (constants) implemented
+- Status: accepted with Amendment A; tracks 1 (saved data), 2 (constants) and 5 (states on demand) implemented
 - Date: 2026-12-20
 - Relates to: ADR-015 (decision 2 is replaced by this ADR), ADR-007 (plugin class loading), ADR-020 (items, `MaterialMapping`), ADR-022 (blocks), ADR-024 (ASM in the plugin layer), ADR-011 (reuse policy), roadmap 4.3, M2, M3, guard-rail G6
 - **Read Amendment A first.** It replaces the run-time mechanism of decision 1 with the build-time one of ADR-057, adds the saved-data rules and has the current tracks.
@@ -181,7 +181,7 @@ ADR-015 and ADR-020 are accepted and amended here (ADR-015 decision 2, ADR-020 d
 
 ## Amendment A: classes changed at build time, saved data, and WorldEdit (2026-12-25)
 
-- Status: accepted by the owner; tracks 1 and 2 implemented. The owner decided on 2026-12-25 to bring this ADR forward so that WorldEdit handles mod blocks.
+- Status: accepted by the owner; tracks 1, 2 and 5 implemented. The owner decided on 2026-12-25 to bring this ADR forward so that WorldEdit handles mod blocks.
 - Relates to: ADR-057 (same mechanism for `EntityType` and `Biome`), ADR-059 (WorldEdit adapter; this is its track E), ADR-026 (replaced classes), ADR-020 (items).
 - **Replaces** decision 1 (run-time transformer, dry run, hash check, `LayerClassTransformer`), edit 2 of decision 3 (the deferred lock) and the part of decision 8 about them, with their tests. **Keeps** the names, the name table, the tag rule and `Registry.MATERIAL`.
 
@@ -262,7 +262,7 @@ Limits:
 - **It accepts mod entries.** It registers a block type for each constant with `isBlock()`, with no `minecraft` guard. The adapter reads the properties from the game's block and supports boolean, direction, enum and integer **[bytecode]**. The pack has no other kind (ADR-059).
 - **Schematics** store the block's key and properties. If the mod is gone, WorldEdit loads the block as air with a warning; the file is unchanged until someone saves over it. This is WorldEdit's behaviour everywhere.
 - **Without the adapter** (today's setting) block properties and block entity data are not carried. Mod blocks are therefore promised only after ADR-059 tracks A to D.
-- **[to verify]** A mod container may drop its items when an edit replaces it. `//undo` would then restore the contents as well and duplicate them.
+- Could a mod container drop its items when an edit replaces it, so that `//undo` duplicates them? Not for the four containers tried (Mekanism bin, Sophisticated Storage chest and barrel, Farmer's Delight cabinet): no drops and no duplication (ADR-059, "Mod blocks with states on demand"). Other containers are not tried.
 
 #### States on demand (owner requirement, 2026-12-25)
 
@@ -288,7 +288,7 @@ Limits:
 
 Reading a block whose id is not known yet needs no edit: the adapter already falls back to the block's text form, which builds that block.
 
-**Result.** Edits 1 to 3 were built with ASM and run with WorldEdit's classes and the pack's blocks **[measured]**. Edit 4 is **[to verify]**.
+**Result.** Edits 1 to 3 were built with ASM and run with WorldEdit's classes and the pack's blocks **[measured]**. Edit 4 is covered by `WorldEditLazyStatesTest`, and numeric ids and an MCEdit `.schematic` worked on the pack (ADR-059).
 
 | Used | States | Heap |
 |---|---|---|
@@ -303,6 +303,16 @@ For ATM10 the first row would be about 50 MB (**estimate**). States of a used bl
 **The unit is the block, not the single state.** Typing one state of the cable builds its 6,400 states, because WorldEdit finds a state through the others.
 
 **Large tags as a pattern.** `//set ##minecraft:mineable/pickaxe` means 3,349 blocks and 139,672 states in the pack, about 370 MB (**estimate**). Eris counts the states before it builds them, from the property sizes, and refuses the pattern above 50,000 with a message that asks for a smaller tag or a list of blocks. Nine of the 1,018 tags in the pack's files are above it, `minecraft:walls` (64,662) included. The same tags work as masks. This is a fifth edit, in `BlockCategoryPatternParser`.
+
+#### Track 5 as built
+
+`WorldEditLazyStates` in the Paper binding holds the edits. They follow the list above, with three points it did not cover, all read from the 7.3.9 bytecode:
+
+- **`unready` does nothing either.** As shipped it empties the table and `ready` refills it; `WorldEditPlugin#onDisable` posts the `PlatformUnreadyEvent` that calls it. With `ready` empty, the states built before a disable would be left without ids for good.
+- **Invented ids start at 2^23.** WorldEdit gives a state the game has no id for the lowest free number. With the table filled during use, a block built later could own that game id, so the numbers now start above any game id. This is one constant in `BlockStateIdAccess`, part of edit 3.
+- **Withholding the adapter** replaces each `PaperweightAdapter` class with an empty synthetic class, which WorldEdit's adapter loader passes over without a message. The NMS grant itself stands. "Listed in `nms-plugins`" means the grant came from that list, not from the database or the scan (`CompatDecisions#nmsForced`).
+
+The ids of one block are assigned at the end of `generateStateMap`, inside the block's own lock, so no other thread gets the map before every state has its id.
 
 **`//regen`** stays off (ADR-059 track F). That track must make it read blocks through the adapter's fallback.
 
