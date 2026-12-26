@@ -1,6 +1,6 @@
 # ADR-062: Vehicles and riding, with the lectern and egg events
 
-- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`; tracks V0 and V1 are implemented, V2 to V5 are not
+- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`; tracks V0 to V2 are implemented, V3 to V5 are not
 - Date: 2026-12-26
 - Relates to: ADR-016 (fake players), ADR-028 and ADR-031 (mod veto, final cancel), ADR-030 (movement), ADR-039 (decisions at the action site), ADR-045 (boats that break blocks), ADR-051 (passenger calls), ADR-057 sections 7 and 8 (kind by class, minecarts, horses)
 - Takes the vehicle part of the number ADR-047, which ADR-050 and ADR-051 reserved and nobody wrote
@@ -137,6 +137,11 @@ With a listener an egg uses two random numbers where the game uses one, as on Pa
 5. A mod vehicle that replaces `hurt` without calling the original fires nothing. None was found in the pack by reading the carpet and the cannon boat; the others were only scanned.
 6. WorldGuard knows boats and carts by `EntityType` as well. For a mod's type its `vehicle-destroy` and `vehicle-place` flags do not apply and its general build check does.
 7. A burning arrow at a TNT cart explodes it before `super.hurt`, on Paper too. The explosion event covers the blocks.
+
+### Notes from V2
+
+- A vehicle a handler removes, or sends to another dimension, is treated as refused: no damage and no destroy. The game would otherwise drop the vehicle item (and, for a copy left behind by a dimension change, the contents) a second time. **Difference from Paper**, where the game goes on.
+- An edited amount of NaN is treated as a refusal.
 
 ## Tracks
 

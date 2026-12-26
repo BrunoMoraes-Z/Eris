@@ -5,11 +5,18 @@ package dev.brms.eris.mc1211.paper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.plugin.loader.PluginClassTransformer;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -385,12 +392,18 @@ class NmsShimRewriterTest {
     private static final String SERVER = "()Lorg/bukkit/craftbukkit/CraftServer;";
 
     private static void rewritesAlone(String owner, String name, String descriptor) {
+        rewritesAlone(owner, name, descriptor, owner);
+    }
+
+    /** {@code parameter}: the receiver type the shim declares. */
+    private static void rewritesAlone(
+            String owner, String name, String descriptor, String parameter) {
         byte[] input = calling(new Call(Opcodes.INVOKEVIRTUAL, owner, name, descriptor));
 
         byte[] once = new NmsShimRewriter("WorldEdit", new Log()).transform("T", input);
 
         assertThat(calls(once))
-                .containsExactly(shim(name, "(L" + owner + ";" + descriptor.substring(1)));
+                .containsExactly(shim(name, "(L" + parameter + ";" + descriptor.substring(1)));
         assertThat(new NmsShimRewriter("WorldEdit", new Log()).transform("T", once)).isSameAs(once);
     }
 
@@ -416,12 +429,12 @@ class NmsShimRewriterTest {
 
     @Test
     void getWorldOfAServerLevelBecomesItsShim() {
-        rewritesAlone(SERVER_LEVEL, "getWorld", WORLD);
+        rewritesAlone(SERVER_LEVEL, "getWorld", WORLD, GAME_LEVEL);
     }
 
     @Test
     void getCraftServerBecomesItsShim() {
-        rewritesAlone(SERVER_LEVEL, "getCraftServer", SERVER);
+        rewritesAlone(SERVER_LEVEL, "getCraftServer", SERVER, GAME_LEVEL);
     }
 
     @Test
@@ -444,5 +457,120 @@ class NmsShimRewriterTest {
 
         assertThat(new NmsShimRewriter("WorldEdit", new Log()).transform("T", input))
                 .isSameAs(input);
+    }
+
+    // ---- the accessors through subclasses and covariant return types --------------------------
+
+    private static final String GAME_LEVEL = "net/minecraft/world/level/Level";
+    private static final String PLAYER = "net/minecraft/world/entity/player/Player";
+    private static final String SERVER_PLAYER = "net/minecraft/server/level/ServerPlayer";
+    private static final String ARMOR_STAND = "net/minecraft/world/entity/decoration/ArmorStand";
+    private static final String HUMAN = "()Lorg/bukkit/craftbukkit/entity/CraftHumanEntity;";
+    private static final String CRAFT_PLAYER = "()Lorg/bukkit/craftbukkit/entity/CraftPlayer;";
+
+    private static String accessor(String shimName, String parameter, String descriptor) {
+        return shim(shimName, "(L" + parameter + ";" + descriptor.substring(1));
+    }
+
+    private static List<String> rewritten(PluginClassTransformer rewriter, Call... made) {
+        return calls(rewriter.transform("T", calling(made)));
+    }
+
+    private static Call virtual(String owner, String name, String descriptor) {
+        return new Call(Opcodes.INVOKEVIRTUAL, owner, name, descriptor);
+    }
+
+    @Test
+    void aCovariantAccessorOfAGameSubclassBecomesTheShimOfTheDeclaringClass() {
+        NmsShimRewriter rewriter = new NmsShimRewriter("P", new Log());
+
+        assertThat(
+                        rewritten(
+                                rewriter,
+                                virtual(SERVER_PLAYER, "getBukkitEntity", CRAFT_PLAYER),
+                                virtual(PLAYER, "getBukkitEntity", HUMAN),
+                                virtual(ARMOR_STAND, "getBukkitEntity", WRAPPER),
+                                virtual(SERVER_PLAYER, "getBukkitEntity", HUMAN),
+                                virtual(GAME_LEVEL, "getWorld", WORLD),
+                                virtual(GAME_LEVEL, "getCraftServer", SERVER)))
+                .containsExactly(
+                        accessor("getBukkitPlayer", SERVER_PLAYER, CRAFT_PLAYER),
+                        accessor("getBukkitHumanEntity", PLAYER, HUMAN),
+                        accessor("getBukkitEntity", GAME_ENTITY, WRAPPER),
+                        accessor("getBukkitHumanEntity", PLAYER, HUMAN),
+                        accessor("getWorld", GAME_LEVEL, WORLD),
+                        accessor("getCraftServer", GAME_LEVEL, SERVER));
+    }
+
+    /** A class of the given superclass, declaring a method with each name and descriptor. */
+    private static byte[] pluginClass(String name, String superName, String... declared) {
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null, superName, null);
+        for (int i = 0; i < declared.length; i += 2) {
+            writer.visitMethod(
+                            Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
+                            declared[i],
+                            declared[i + 1],
+                            null,
+                            null)
+                    .visitEnd();
+        }
+        return writer.toByteArray();
+    }
+
+    private static Path jar(Path directory, Map<String, byte[]> classes) throws IOException {
+        Path jar = directory.resolve("plugin.jar");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
+            for (Map.Entry<String, byte[]> entry : classes.entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey() + ".class"));
+                zip.write(entry.getValue());
+            }
+        }
+        return jar;
+    }
+
+    @Test
+    void aPluginSubclassMatchesThroughItsSuperclassesInTheJar(@TempDir Path directory)
+            throws IOException {
+        Path jar =
+                jar(
+                        directory,
+                        Map.of(
+                                "p/Base", pluginClass("p/Base", ARMOR_STAND),
+                                "p/Seat", pluginClass("p/Seat", "p/Base"),
+                                "p/Own",
+                                        pluginClass(
+                                                "p/Own", ARMOR_STAND, "getBukkitEntity", WRAPPER),
+                                "p/UnderOwn", pluginClass("p/UnderOwn", "p/Own"),
+                                "p/Holder", pluginClass("p/Holder", "java/lang/Object"),
+                                "p/Broken", new byte[] {1, 2, 3}));
+        PluginClassTransformer rewriter =
+                PluginTransformers.forPlugin("P", false, false, true, jar, new Log());
+
+        assertThat(
+                        rewritten(
+                                rewriter,
+                                virtual("p/Seat", "getBukkitEntity", WRAPPER),
+                                new Call(
+                                        Opcodes.INVOKESPECIAL,
+                                        ARMOR_STAND,
+                                        "getBukkitEntity",
+                                        WRAPPER)))
+                .containsOnly(accessor("getBukkitEntity", GAME_ENTITY, WRAPPER))
+                .hasSize(2);
+        // A declared accessor, a class outside the game, one not in the jar, one unreadable.
+        for (String owner : List.of("p/Own", "p/UnderOwn", "p/Holder", "p/Absent", "p/Broken")) {
+            byte[] input = calling(virtual(owner, "getBukkitEntity", WRAPPER));
+            assertThat(rewriter.transform("T", input)).as(owner).isSameAs(input);
+        }
+        // The jar is not left open: Windows would refuse the delete.
+        Files.delete(jar);
+    }
+
+    @Test
+    void withoutAJarAPluginOwnerIsLeftAlone() {
+        byte[] input = calling(virtual("p/Seat", "getBukkitEntity", WRAPPER));
+
+        assertThat(new NmsShimRewriter("P", new Log()).transform("T", input)).isSameAs(input);
     }
 }

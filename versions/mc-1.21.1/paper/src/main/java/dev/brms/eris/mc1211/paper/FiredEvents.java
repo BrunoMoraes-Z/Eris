@@ -148,7 +148,10 @@ public final class FiredEvents {
                     org.bukkit.event.entity.EntityChangeBlockEvent.class,
                     org.bukkit.event.entity.EntityBreakDoorEvent.class,
                     org.bukkit.event.entity.EntityInteractEvent.class,
-                    org.bukkit.event.block.EntityBlockFormEvent.class);
+                    org.bukkit.event.block.EntityBlockFormEvent.class,
+                    // ADR-062: vehicles
+                    org.bukkit.event.vehicle.VehicleDamageEvent.class,
+                    org.bukkit.event.vehicle.VehicleDestroyEvent.class);
 
     private FiredEvents() {}
 

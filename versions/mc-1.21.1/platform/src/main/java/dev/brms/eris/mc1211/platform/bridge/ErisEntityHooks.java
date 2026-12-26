@@ -19,6 +19,7 @@ import dev.brms.eris.bridge.ObjectDamage;
 import dev.brms.eris.bridge.PlayerDeath;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.TeleportReason;
+import dev.brms.eris.bridge.VehicleHooks;
 import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
@@ -41,13 +42,14 @@ import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 
 /**
  * Entity hooks. Spawn, death and teleport come from NeoForge events, no Mixin (roadmap M2); the
- * hanging and object damage hooks of ADR-039 are {@link ErisHangingHooks}, the entity state hooks
- * of ADR-050 are {@link ErisEntityStateHooks} and the entities that change blocks of ADR-045 are
- * {@link ErisEntityWorldHooks}. Each listener checks {@code hasSubscribers()} first and builds no
- * payload otherwise. They run on the server thread; an event that arrives on another thread is
- * dropped when it is cancellable or carries an outcome (spawn, teleport), as ADR-009 decision 7
- * says (a death is a notification and is delivered later, see {@link ErisDeathHooks}); drops are
- * counted and warned about once per event class.
+ * hanging and object damage hooks of ADR-039 are {@link ErisHangingHooks}, the vehicle hooks of
+ * ADR-062 are {@link ErisVehicleHooks}, the entity state hooks of ADR-050 are {@link
+ * ErisEntityStateHooks} and the entities that change blocks of ADR-045 are {@link
+ * ErisEntityWorldHooks}. Each listener checks {@code hasSubscribers()} first and builds no payload
+ * otherwise. They run on the server thread; an event that arrives on another thread is dropped when
+ * it is cancellable or carries an outcome (spawn, teleport), as ADR-009 decision 7 says (a death is
+ * a notification and is delivered later, see {@link ErisDeathHooks}); drops are counted and warned
+ * about once per event class.
  *
  * <ul>
  *   <li>spawn: {@code EntityJoinLevelEvent} at {@code LOW} (after mods at NORMAL), not for players,
@@ -78,6 +80,7 @@ final class ErisEntityHooks implements EntityHooks {
     private final SimpleHookPoint<EntityTeleport> teleport;
     private final ActivatingHookPoint<EntityTeleport> teleportActive;
     private final ErisHangingHooks hanging;
+    private final ErisVehicleHooks vehicles;
     private final ErisEntityWorldHooks entityWorld;
     private final ErisEntityStateHooks entityState;
     private final ErisItemHooks items;
@@ -125,6 +128,7 @@ final class ErisEntityHooks implements EntityHooks {
                             PlatformHooks.TELEPORT.setActive(wanted);
                         });
         this.hanging = new ErisHangingHooks(bridge, logger);
+        this.vehicles = new ErisVehicleHooks(bridge, logger);
         this.entityWorld = new ErisEntityWorldHooks(bridge, logger);
         this.entityState = new ErisEntityStateHooks(bridge, logger);
         this.items = new ErisItemHooks(bridge, logger, spawn);
@@ -138,6 +142,7 @@ final class ErisEntityHooks implements EntityHooks {
 
     void close() {
         hanging.close();
+        vehicles.close();
         entityWorld.close();
         entityState.close();
         items.close();
@@ -267,6 +272,11 @@ final class ErisEntityHooks implements EntityHooks {
     @Override
     public EntityStateHooks entityState() {
         return entityState;
+    }
+
+    @Override
+    public VehicleHooks vehicles() {
+        return vehicles;
     }
 
     @Override

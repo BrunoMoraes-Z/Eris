@@ -314,6 +314,18 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.ObjectDamage(
                             frame, "minecraft:explosion", Optional.empty(), Optional.empty(), 1));
 
+            // ADR-062: vehicles.
+            var cart =
+                    new FakeWorlds.FakeEntity(
+                            bridge,
+                            "minecraft:minecart",
+                            new LocationRecord("minecraft:overworld", 0, 62, 0, 0, 0));
+            cart.kind = dev.brms.eris.bridge.EntityKind.MINECART;
+            bridge.vehicleDamage.fire(
+                    new dev.brms.eris.bridge.VehicleDamage(cart, Optional.empty(), 1));
+            bridge.vehicleDestroy.fire(
+                    new dev.brms.eris.bridge.VehicleDestroy(cart, Optional.of(player)));
+
             // ADR-045: entities changing blocks.
             var trampled = new dev.brms.eris.bridge.BlockCoord(0, 62, 0);
             var walker =

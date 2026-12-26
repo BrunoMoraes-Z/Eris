@@ -81,6 +81,9 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:chest_minecart".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftMinecartChest(craft, entity);
         }
+        if ("minecraft:tnt_minecart".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftMinecartTNT(craft, entity);
+        }
         if ("minecraft:item_frame".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftItemFrame(craft, entity);
         }
@@ -209,6 +212,7 @@ public final class CraftFacadeImpl implements CraftFacade {
             case "minecraft:chest_minecart" ->
                     org.bukkit.craftbukkit.entity.CraftMinecartChest.class;
             case "minecraft:fishing_bobber" -> org.bukkit.craftbukkit.entity.CraftFishHook.class;
+            case "minecraft:tnt_minecart" -> org.bukkit.craftbukkit.entity.CraftMinecartTNT.class;
             case "minecraft:end_crystal" -> org.bukkit.craftbukkit.entity.CraftEnderCrystal.class;
             case "minecraft:tnt" -> org.bukkit.craftbukkit.entity.CraftTNTPrimed.class;
             case "minecraft:egg" -> org.bukkit.craftbukkit.entity.CraftEgg.class;
