@@ -158,6 +158,15 @@ final class FakeBridge implements GameBridge {
             healthUpdates.add(new HealthUpdate(health, foodLevel, saturation));
         }
 
+        /** ADR-066: the particles sent to this player only. */
+        final List<dev.brms.eris.bridge.ParticleBurst> particles = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void spawnParticles(dev.brms.eris.bridge.ParticleBurst burst) {
+            game.requireMain("player particle spawn");
+            particles.add(burst);
+        }
+
         /** The books the binding opened for this player (ADR-022 Amendment H). */
         final List<ItemSnapshot> books = new CopyOnWriteArrayList<>();
 
