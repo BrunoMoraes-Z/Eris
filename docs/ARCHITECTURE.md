@@ -569,6 +569,10 @@ Still open (F1 spike):
 - Brand sent to clients and its effect on client mods.
 - 26.1: redo the boot investigation (Java 25, NeoForge 26.1.x boot mechanism, Paper API state) before the port.
 
+Known behaviour inherited from vanilla (2026-12-25, seen on a real server):
+
+- [Verified] Forced chunks can be lost after a restart ([MC-143952](https://mojira.dev/MC-143952)). In Minecraft 1.21.1 `ServerLevel#setChunkForced` sets the dirty flag of `chunks.dat` to the result of the last call, so a `forceload add` or `remove` that changes nothing discards the pending save of earlier marks. Official NeoForge 21.1.268 has the same code and Mojang fixed it in 25w02a. Eris does not touch this storage and does not patch it. Workaround: run `save-all flush` after a successful `forceload add`.
+
 ## 16. Phases and acceptance criteria
 
 ### Stage 1: stable mods and basic plugin injection (1.21.1)
