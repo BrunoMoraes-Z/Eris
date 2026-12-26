@@ -7,6 +7,7 @@ import dev.brms.eris.mc1211.platform.bridge.PermissionService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,12 +35,15 @@ final class CommandPermissions {
 
     /**
      * The decision for {@code node}: {@code 1} grants, {@code 0} denies, {@code -1} defers to the
-     * node's own requirement (non-player source, no opinion, or a failure).
+     * node's own requirement (non-player source, a fake player, no opinion, or a failure).
      */
     static int decide(String node, CommandSourceStack source) {
         ServerPlayer player = source.getPlayer();
         if (player == null) {
             return -1; // console, RCON, command block, function: stock requirement
+        }
+        if (player instanceof FakePlayer) {
+            return -1; // a mod machine has no rights of its UUID's owner (ADR-040)
         }
         try {
             Tri answer = PermissionService.commandAnswer(player.getUUID(), node);
