@@ -186,17 +186,36 @@ public final class BlockMultiPlaceGameTests {
         set(helper, centre.above(), Blocks.AIR.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         Consumer<BlockEvent.BlockToolModificationEvent> twice =
-                areaHoe(helper, player, centre, List.of(centre));
+                event -> {
+                    if (event.getPlayer() == player && !event.isSimulated()) {
+                        // Another state than the hoe's: writing the same one captures nothing.
+                        helper.getLevel()
+                                .setBlock(centre, Blocks.COARSE_DIRT.defaultBlockState(), 11);
+                    }
+                };
+        List<Integer> captured = new ArrayList<>();
+        Consumer<BlockEvent.EntityPlaceEvent> count =
+                event -> {
+                    if (event.getEntity() == player) {
+                        captured.add(
+                                event instanceof BlockEvent.EntityMultiPlaceEvent multi
+                                        ? multi.getReplacedBlockSnapshots().size()
+                                        : 1);
+                    }
+                };
         List<BlockPlace> seen = new ArrayList<>();
         NeoForge.EVENT_BUS.addListener(BlockEvent.BlockToolModificationEvent.class, twice);
+        NeoForge.EVENT_BUS.addListener(BlockEvent.EntityPlaceEvent.class, count);
         Subscription subscription = subscribe(seen, e -> false);
         try {
             useOn(player, new ItemStack(Items.IRON_HOE), centre);
         } finally {
             subscription.close();
             NeoForge.EVENT_BUS.unregister(twice);
+            NeoForge.EVENT_BUS.unregister(count);
             removePlayer(helper, player);
         }
+        require(helper, captured.equals(List.of(2)), "two snapshots captured: " + captured);
         require(helper, seen.size() == 1, "one payload: " + seen.size());
         require(helper, seen.get(0).replacedBlocks().isEmpty(), "a single placement");
         require(
