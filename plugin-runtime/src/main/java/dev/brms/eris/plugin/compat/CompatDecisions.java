@@ -85,6 +85,14 @@ public final class CompatDecisions {
         return settings.nmsPlugins().granted(pluginName) && !settings.nmsDeny().granted(pluginName);
     }
 
+    /** Whether the compatibility database decided that the plugin gets no NMS access. */
+    public boolean refusedByDatabase(String pluginName) {
+        PluginCompat decision = byName.get(pluginName);
+        return decision != null
+                && !decision.nms()
+                && decision.nmsSource() == PluginCompat.Source.DATABASE;
+    }
+
     /**
      * Whether the plugin holds the facade-only tier (ADR-036 item 5): it sees the CraftBukkit
      * facade classes but not Minecraft. False for a plugin that holds the full grant.

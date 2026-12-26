@@ -3,4 +3,6 @@ version: 1.0.0
 main: dev.brms.eris.fixture.wedrive.WeDrivePlugin
 api-version: '1.21'
 softdepend: [WorldEdit]
+# Before the worlds load, so that it sees every WorldInitEvent.
+load: STARTUP
 description: Eris fixture (M4) that drives WorldEdit commands as the test player and reports the outcome.

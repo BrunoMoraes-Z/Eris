@@ -31,7 +31,8 @@ final class FakePermissions implements PermissionsBridge {
     private final Map<ProviderKind, List<PermissionProvider>> providers = new ConcurrentHashMap<>();
     private final Set<UUID> ops = ConcurrentHashMap.newKeySet();
     final AtomicInteger invalidations = new AtomicInteger();
-    final List<UUID> invalidated = new CopyOnWriteArrayList<>();
+    // A queue: a test registers tens of thousands of nodes, each invalidating every player.
+    final java.util.Queue<UUID> invalidated = new java.util.concurrent.ConcurrentLinkedQueue<>();
 
     /** What a mod-side system (FTB Ranks style) says: explicit answers by node. */
     final Map<String, Tri> mod = new ConcurrentHashMap<>();

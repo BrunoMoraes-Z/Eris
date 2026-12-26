@@ -345,7 +345,7 @@ public final class ModdedEnums {
         return reserved ? "MOD_" + name : name;
     }
 
-    private static String hash(NamespacedKey key) throws NoSuchAlgorithmException {
+    static String hash(NamespacedKey key) throws NoSuchAlgorithmException {
         byte[] digest =
                 MessageDigest.getInstance("SHA-256")
                         .digest(key.toString().getBytes(StandardCharsets.UTF_8));
