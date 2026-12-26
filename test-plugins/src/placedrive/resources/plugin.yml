@@ -1,0 +1,4 @@
+name: PlaceDrive
+version: '1.0'
+main: dev.brms.eris.fixture.placedrive.PlaceDrivePlugin
+api-version: '1.21'

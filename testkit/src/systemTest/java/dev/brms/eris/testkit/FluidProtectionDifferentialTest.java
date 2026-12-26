@@ -173,14 +173,6 @@ class FluidProtectionDifferentialTest {
     }
 
     /**
-     * The platform looks for the block a player placed against among the neighbours by state,
-     * starting below, so on a floor of the same block as the pillar it names the floor (a known
-     * difference of the {@code BlockPlaceEvent} bridge, ADR-022).
-     */
-    private static final Known SAME_MATERIAL_AGAINST =
-            new Known("against=322,209,235 STONE", "against=321,208,235 STONE");
-
-    /**
      * The platform does not report the placement of a place-on-water item: the game places it in
      * {@code BlockItem#useOn} outside the method NeoForge posts its place event from.
      */
@@ -334,7 +326,7 @@ class FluidProtectionDifferentialTest {
     void theFluidEventsCarryTheSameFieldsOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(fields());
 
-        requireSame(result, SAME_MATERIAL_AGAINST, LILY_PAD_NOT_REPORTED);
+        requireSame(result, LILY_PAD_NOT_REPORTED);
         requireQuiet(result);
         requireOnBoth(
                 result,

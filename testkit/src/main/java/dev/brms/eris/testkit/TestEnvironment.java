@@ -311,6 +311,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.viewdrive");
     }
 
+    /** The {@code placedrive} fixture plugin: what a refused placement leaves behind. */
+    public static Path placeDrivePlugin() {
+        return required("eris.test.fixture.placedrive");
+    }
+
     /** The {@code helddrive} fixture plugin: stacks an event hands out, and stacks above 99. */
     public static Path heldDrivePlugin() {
         return required("eris.test.fixture.helddrive");
