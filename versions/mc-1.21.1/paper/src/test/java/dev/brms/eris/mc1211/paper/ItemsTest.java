@@ -160,22 +160,45 @@ class ItemsTest {
     }
 
     @Test
+    void setDataWithNoKnownLegacyTypeDropsTheDataInsteadOfThrowing() {
+        ItemStack wool = gameStack("minecraft:red_wool");
+
+        wool.setData(new Wool(DyeColor.RED));
+
+        assertThat(wool.getData().getItemType()).isEqualTo(Material.LEGACY_AIR);
+    }
+
+    @Test
     void theNamesThatChangedMeaningComeBackFromTheirLegacyForm() {
         for (Material material :
                 List.of(
                         Material.STONE,
                         Material.MELON,
+                        Material.MELON_SLICE,
                         Material.BRICK,
-                        Material.FLOWER_POT,
+                        Material.BRICKS,
+                        Material.NETHER_BRICK,
+                        Material.NETHER_BRICKS,
                         Material.CARROT,
+                        Material.CARROTS,
                         Material.POTATO,
+                        Material.POTATOES,
                         Material.MAP,
-                        Material.NETHER_BRICK)) {
+                        Material.FILLED_MAP,
+                        Material.FLOWER_POT,
+                        Material.POTTED_CACTUS,
+                        Material.CARVED_PUMPKIN,
+                        Material.SHULKER_BOX)) {
             Material legacy = Bukkit.getUnsafe().toLegacy(material);
             assertThat(legacy.isLegacy()).as(material.name()).isTrue();
             assertThat(Bukkit.getUnsafe().fromLegacy(legacy)).isEqualTo(material);
         }
         assertThat(Bukkit.getUnsafe().toLegacy(Material.PUMPKIN)).isEqualTo(Material.LEGACY_AIR);
+        assertThat(Bukkit.getUnsafe().toLegacy(Material.PURPLE_SHULKER_BOX))
+                .isEqualTo(Material.LEGACY_AIR);
+        // What an old saved slice is loaded through.
+        assertThat(Bukkit.getUnsafe().fromLegacy(new MaterialData(Material.LEGACY_MELON), true))
+                .isEqualTo(Material.MELON_SLICE);
     }
 
     private <T> T last(Class<T> type) {

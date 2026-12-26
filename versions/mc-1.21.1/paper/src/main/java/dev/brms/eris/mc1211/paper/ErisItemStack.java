@@ -261,7 +261,7 @@ public class ErisItemStack extends ItemStack {
 
     /**
      * As Paper's {@code CraftItemStack}: the data of the type, not what {@code setData} stored;
-     * only an empty stack answers that. {@code setData} is Bukkit's own.
+     * only an empty stack answers that.
      *
      * <p>Known differences from Paper: the data byte is 0, and see {@link
      * ErisUnsafeValues#toLegacy}.
@@ -272,6 +272,21 @@ public class ErisItemStack extends ItemStack {
             return super.getData();
         }
         return org.bukkit.Bukkit.getUnsafe().toLegacy(getType()).getNewData((byte) 0);
+    }
+
+    /**
+     * Bukkit's own, which checks the data class against the legacy material. Where {@link
+     * ErisUnsafeValues#toLegacy} knows none for a type, the class cannot be checked and the data is
+     * dropped, so that the call does not throw where Paper accepts it.
+     */
+    @Override
+    public void setData(MaterialData data) {
+        if (data != null
+                && getType() != Material.AIR
+                && org.bukkit.Bukkit.getUnsafe().toLegacy(getType()) == Material.LEGACY_AIR) {
+            return;
+        }
+        super.setData(data);
     }
 
     @Override

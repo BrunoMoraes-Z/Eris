@@ -133,6 +133,8 @@ final class FakeItems implements ItemBridge {
         add("minecraft:structure_void", 64, 0, "minecraft:structure_void");
         add("minecraft:debug_stick", 1, 0, null);
         add("minecraft:music_disc_13", 1, 0, null);
+        add("minecraft:melon", 64, 0, "minecraft:melon");
+        add("minecraft:netherite_ingot", 64, 0, null);
         add(MODDED, 16, 0, null);
     }
 

@@ -118,29 +118,48 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
     }
 
     /**
+     * Modern names whose legacy constant has another name, as the pinned Paper jar converts them in
+     * both directions.
+     */
+    private static final java.util.Map<String, String> RENAMED =
+            java.util.Map.ofEntries(
+                    java.util.Map.entry("MELON", "MELON_BLOCK"),
+                    java.util.Map.entry("MELON_SLICE", "MELON"),
+                    java.util.Map.entry("BRICK", "CLAY_BRICK"),
+                    java.util.Map.entry("BRICKS", "BRICK"),
+                    java.util.Map.entry("NETHER_BRICK", "NETHER_BRICK_ITEM"),
+                    java.util.Map.entry("NETHER_BRICKS", "NETHER_BRICK"),
+                    java.util.Map.entry("CARROT", "CARROT_ITEM"),
+                    java.util.Map.entry("CARROTS", "CARROT"),
+                    java.util.Map.entry("POTATO", "POTATO_ITEM"),
+                    java.util.Map.entry("POTATOES", "POTATO"),
+                    java.util.Map.entry("MAP", "EMPTY_MAP"),
+                    java.util.Map.entry("FILLED_MAP", "MAP"),
+                    java.util.Map.entry("FLOWER_POT", "FLOWER_POT_ITEM"),
+                    java.util.Map.entry("POTTED_CACTUS", "FLOWER_POT"),
+                    java.util.Map.entry("CARVED_PUMPKIN", "PUMPKIN"),
+                    java.util.Map.entry("SHULKER_BOX", "PURPLE_SHULKER_BOX"));
+
+    private static final java.util.Map<String, String> RENAMED_BACK =
+            RENAMED.entrySet().stream()
+                    .collect(
+                            java.util.stream.Collectors.toUnmodifiableMap(
+                                    java.util.Map.Entry::getValue, java.util.Map.Entry::getKey));
+
+    /**
      * Best effort for the legacy (pre-1.13) materials: {@code LEGACY_STONE} becomes {@code STONE}
-     * when a modern constant of that name exists, otherwise air. The legacy data value is ignored
-     * (no colour or wood-type mapping): a known difference, since the full tables are not part of
-     * Eris (ADR-011). The few names that mean something else today are listed, so that {@link
-     * #toLegacy} comes back.
+     * when a modern constant of that name exists, otherwise air; {@link #RENAMED} holds the names
+     * that mean something else today. The legacy data value is ignored (no colour or wood-type
+     * mapping): a known difference, see docs/PROGRESS.md.
      */
     @SuppressWarnings("deprecation")
     private static org.bukkit.Material modernOf(org.bukkit.Material legacy) {
         if (!legacy.isLegacy()) {
             return legacy;
         }
-        String name =
-                switch (legacy.name()) {
-                    case "LEGACY_MELON_BLOCK" -> "MELON";
-                    case "LEGACY_CLAY_BRICK" -> "BRICK";
-                    case "LEGACY_FLOWER_POT_ITEM" -> "FLOWER_POT";
-                    case "LEGACY_CARROT_ITEM" -> "CARROT";
-                    case "LEGACY_POTATO_ITEM" -> "POTATO";
-                    case "LEGACY_EMPTY_MAP" -> "MAP";
-                    case "LEGACY_NETHER_BRICK_ITEM" -> "NETHER_BRICK";
-                    default -> legacy.name().substring("LEGACY_".length());
-                };
-        org.bukkit.Material modern = org.bukkit.Material.getMaterial(name);
+        String name = legacy.name().substring("LEGACY_".length());
+        org.bukkit.Material modern =
+                org.bukkit.Material.getMaterial(RENAMED_BACK.getOrDefault(name, name));
         // A mod's constant named like the rest of a legacy name is not its modern form.
         return modern == null || ModdedMaterials.isAdded(modern) ? org.bukkit.Material.AIR : modern;
     }
@@ -165,15 +184,14 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
 
     /**
      * The legacy constant of a material, which {@code ItemStack#getData} and {@code setData} need:
-     * the data classes exist for legacy constants only. By name, air when there is none. Where the
-     * same name meant another thing, the answer is the one the pinned Paper jar gives.
+     * the data classes exist for legacy constants only. By name, with {@link #RENAMED}; air when
+     * there is none.
      *
-     * <p>Known difference from Paper: a material whose legacy name is different (wool and other
-     * colours, logs and planks, golden and wooden tools, among others) answers {@code LEGACY_AIR},
-     * since the full tables are not part of Eris (ADR-011).
+     * <p>Known difference from Paper: many materials whose legacy name is different answer {@code
+     * LEGACY_AIR}, see docs/PROGRESS.md.
      */
     @Override
-    @SuppressWarnings("deprecation")
+    @SuppressWarnings({"deprecation", "removal"})
     public org.bukkit.Material toLegacy(org.bukkit.Material material) {
         if (material == null || material.isLegacy()) {
             return material;
@@ -181,19 +199,14 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         if (ModdedMaterials.isAdded(material)) {
             return org.bukkit.Material.LEGACY_AIR;
         }
-        String name =
-                switch (material.name()) {
-                    case "MELON" -> "LEGACY_MELON_BLOCK";
-                    case "BRICK" -> "LEGACY_CLAY_BRICK";
-                    case "FLOWER_POT" -> "LEGACY_FLOWER_POT_ITEM";
-                    case "CARROT" -> "LEGACY_CARROT_ITEM";
-                    case "POTATO" -> "LEGACY_POTATO_ITEM";
-                    case "MAP" -> "LEGACY_EMPTY_MAP";
-                    case "NETHER_BRICK" -> "LEGACY_NETHER_BRICK_ITEM";
-                    case "PUMPKIN", "PURPLE_SHULKER_BOX" -> "LEGACY_AIR";
-                    default -> "LEGACY_" + material.name();
-                };
-        org.bukkit.Material legacy = org.bukkit.Material.getMaterial(name);
+        String name = material.name();
+        String renamed = RENAMED.get(name);
+        // A legacy name that today's material of the same name gave away is not its own.
+        if (renamed == null && RENAMED_BACK.containsKey(name)) {
+            return org.bukkit.Material.LEGACY_AIR;
+        }
+        org.bukkit.Material legacy =
+                org.bukkit.Material.getMaterial("LEGACY_" + (renamed == null ? name : renamed));
         return legacy != null ? legacy : org.bukkit.Material.LEGACY_AIR;
     }
 
