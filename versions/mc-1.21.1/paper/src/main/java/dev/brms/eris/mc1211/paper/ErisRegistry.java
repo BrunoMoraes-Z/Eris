@@ -55,13 +55,33 @@ final class ErisRegistry extends UnsupportedRegistry {
         return known;
     }
 
+    /**
+     * Not {@code computeIfAbsent}: the factory may initialise an API class ({@code Enchantment},
+     * {@code PotionEffectType}, an interface with constants and default methods) whose static
+     * initialiser looks its constants up in this same registry, which a {@code ConcurrentHashMap}
+     * refuses as a recursive update, leaving the class unusable until restart. The first instance
+     * stored wins, so the constant and every later lookup are the same object.
+     */
+    private Keyed entry(String id) {
+        Keyed known = entries.get(id);
+        if (known != null) {
+            return known;
+        }
+        Keyed built = factory.apply(id);
+        if (built == null) {
+            return null;
+        }
+        Keyed first = entries.putIfAbsent(id, built);
+        return first == null ? built : first;
+    }
+
     @Override
     public Keyed get(NamespacedKey key) {
         String id = key.asString();
         if (!keys().contains(id)) {
             return null;
         }
-        return entries.computeIfAbsent(id, factory);
+        return entry(id);
     }
 
     @Override
@@ -78,7 +98,7 @@ final class ErisRegistry extends UnsupportedRegistry {
     public Stream stream() {
         List<Keyed> all = new ArrayList<>(keys().size());
         for (String key : keys()) {
-            all.add(entries.computeIfAbsent(key, factory));
+            all.add(entry(key));
         }
         return all.stream();
     }
