@@ -678,7 +678,9 @@ public class ErisEntity extends UnsupportedEntity {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof Entity entity && bridge.uuid().equals(entity.getUniqueId());
+        return other instanceof Entity entity
+                && !(entity instanceof ErisMachinePlayer)
+                && bridge.uuid().equals(entity.getUniqueId());
     }
 
     @Override

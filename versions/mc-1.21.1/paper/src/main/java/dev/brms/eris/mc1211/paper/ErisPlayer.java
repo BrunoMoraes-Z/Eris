@@ -737,7 +737,9 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof OfflinePlayer player && bridge.uuid().equals(player.getUniqueId());
+        return other instanceof OfflinePlayer player
+                && !(player instanceof ErisMachinePlayer)
+                && bridge.uuid().equals(player.getUniqueId());
     }
 
     @Override
