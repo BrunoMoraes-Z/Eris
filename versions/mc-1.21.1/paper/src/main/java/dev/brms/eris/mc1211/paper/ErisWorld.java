@@ -612,11 +612,14 @@ public class ErisWorld extends UnsupportedWorld {
             throw new IllegalArgumentException("Entity class cannot be null");
         }
         org.bukkit.entity.EntityType type = null;
-        // Paper's CraftRegionAccessor#createEntity: Fireball stands for the large one.
-        Class<?> wanted =
-                clazz == org.bukkit.entity.Fireball.class
-                        ? org.bukkit.entity.LargeFireball.class
-                        : clazz;
+        // Paper's CraftRegionAccessor#createEntity: Fireball stands for the large one, Minecart for
+        // the rideable one.
+        Class<?> wanted = clazz;
+        if (clazz == org.bukkit.entity.Fireball.class) {
+            wanted = org.bukkit.entity.LargeFireball.class;
+        } else if (clazz == org.bukkit.entity.Minecart.class) {
+            wanted = org.bukkit.entity.minecart.RideableMinecart.class;
+        }
         for (org.bukkit.entity.EntityType candidate : org.bukkit.entity.EntityType.values()) {
             // A mod's constant has a placeholder class and never stands for a class (ADR-057).
             if (!ModdedEnums.isAdded(candidate) && candidate.getEntityClass() == wanted) {

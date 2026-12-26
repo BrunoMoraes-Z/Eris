@@ -99,6 +99,9 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:tnt".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftTNTPrimed(craft, entity);
         }
+        if (shape == EntityShape.MINECART) {
+            return new org.bukkit.craftbukkit.entity.CraftMinecart(craft, entity);
+        }
         return shape == EntityShape.PROJECTILE
                 ? new CraftProjectile(craft, entity)
                 : new CraftEntity(craft, entity);
@@ -192,7 +195,12 @@ public final class CraftFacadeImpl implements CraftFacade {
                     org.bukkit.craftbukkit.entity.CraftMinecartChest.class;
             case "minecraft:end_crystal" -> org.bukkit.craftbukkit.entity.CraftEnderCrystal.class;
             case "minecraft:tnt" -> org.bukkit.craftbukkit.entity.CraftTNTPrimed.class;
-            default -> shape == EntityShape.PROJECTILE ? CraftProjectile.class : CraftEntity.class;
+            default ->
+                    switch (shape) {
+                        case MINECART -> org.bukkit.craftbukkit.entity.CraftMinecart.class;
+                        case PROJECTILE -> CraftProjectile.class;
+                        default -> CraftEntity.class;
+                    };
         };
     }
 
