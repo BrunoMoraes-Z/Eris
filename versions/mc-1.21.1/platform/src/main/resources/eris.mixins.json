@@ -6,6 +6,10 @@
   "plugin": "dev.brms.eris.mc1211.platform.mixin.ErisMixinPlugin",
   "mixins": [
     "AbstractContainerMenuMixin",
+    "AbstractHorseFlagsAccess",
+    "AbstractHorseMixin",
+    "HorseInventoryMenuAccess",
+    "LlamaMixin",
     "AbstractMinecartMixin",
     "BaseContainerAccess",
     "BlockAttachedEntityMixin",
