@@ -339,8 +339,7 @@ class SkinsRestorerDifferentialTest {
                 contents = new String(packet.data(), StandardCharsets.ISO_8859_1);
             }
         }
-        return new Screen(
-                state < 0 ? -1 : window, state, open + " slots=" + slots, contents);
+        return new Screen(state < 0 ? -1 : window, state, open + " slots=" + slots, contents);
     }
 
     // ---- the scenario ---------------------------------------------------------------------
