@@ -131,6 +131,17 @@ switch of `HangingMixinSupport` is on only while a plugin listens.
 `push` is left as the game has it: nothing in the game calls it on a hanging entity, so only a
 mod's own call breaks one without an event.
 
+## Vehicles (ADR-062)
+
+| Mixin | Target | What it asks about |
+|---|---|---|
+| `VehicleEntityMixin` | `hurt` | damage to a boat, a minecart or a mod's vehicle (the amount can be edited), and its break by a hit |
+| `BoatMixin` | `checkFallDamage` | a boat breaking because it fell |
+
+A vehicle a handler removes, or sends to another dimension, is treated as refused: the game would
+otherwise drop it, and a container's contents, a second time. A mod vehicle that replaces `hurt`
+or `destroy` without calling the game's own fires nothing for what it does itself.
+
 ## Entities that change blocks (ADR-045)
 
 `EntityHooks#entityWorld()`: `changeBlock`, `useBlock` and `formBlock`, decided at the action site.
