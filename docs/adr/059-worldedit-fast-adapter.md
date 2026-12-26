@@ -118,7 +118,7 @@ After D the owner has WorldEdit as on Paper for vanilla blocks, without `//regen
 
 ## Still to verify
 
-The adapter with a real player (wand, brushes, `//paste` with block updates), the prototype against Paper side by side, edits without history over modded blocks, which granted plugins probe `WatchdogThread`, and the state count and start cost with ADR-029.
+The adapter with a real player (brushes, `//paste` with block updates; the wand and the item in hand were driven by a protocol bot, see "Item in hand with the verdict on"), the prototype against Paper side by side, edits without history over modded blocks, which granted plugins probe `WatchdogThread`, and the state count and start cost with ADR-029.
 
 ## Track D as measured
 
@@ -168,6 +168,17 @@ Run on 2026-12-25 and 2026-12-26 on commit `60bd3a2d` (ADR-029 Amendment A track
 **Cost.** No `BlockState` object existed after start, with 7,979 block types; after the whole run there were 9,683 (the 8,432 of the numeric id file among them), against 238,523 for the full table. Heap in use was about 527 MiB shortly after start and 563 MiB after the run.
 
 **Not covered:** a real client (the wand, brushes, a modded item in hand), a comparison with Paper (which has no mod blocks), machines with side or upgrade settings, Sophisticated Storage upgrades, shulker boxes, double chests and controllers, Sophisticated Backpacks, containers in chunks that are not loaded, a restart between an edit and its check, and `//regen`. The verdict was still `off` at that point.
+
+## Item in hand with the verdict on
+
+Run on 2026-12-26 with the verdict `on` (no `nms-plugins` entry), WorldEdit 7.3.9 and WorldGuard 7.0.12 on the 76-mod test pack on a superflat world, with a protocol bot and the console; not an automated test and not a real client.
+
+- The adapter loaded. With a wooden axe the bot's left and right clicks set the two positions, and `//set` of `stone`, `oak_stairs[facing=east,half=top]`, `mekanism:block_osmium` and `create:andesite_casing` and each `//undo` completed.
+- `PaperweightAdapter#adapt(ItemStack)` encodes the component patch eagerly with `getOrThrow()` **[bytecode]**. WorldEdit runs it from its own event bus, which catches and logs a failing handler ("Could not dispatch event") **[bytecode]**, so a failure there is not counted by `FailureBoundary`.
+- An operator and a non-operator clicked a block, left and right, 12 times each, with: a shulker box holding enchanted, written, bundled and modded items; a Sophisticated Storage shulker box and chest; a Mekanism basic bin, a filled fluid tank and an energy cube; a Create toolbox; a shulker box of swords with level 255 enchantments and custom data; a large `custom_data` stack; a bundle holding a box with a Sophisticated backpack. No error was logged and both plugins stayed enabled.
+- 9,943 items of the pack's mods, as default stacks, were each held for one left click on a block: no error.
+
+The encoding uses the game's component patch codec, the one that saves a player's inventory. **[to verify]** a real client, and components that only long play produces.
 
 ## Implementation notes (tracks B and C)
 
