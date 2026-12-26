@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import com.mojang.authlib.GameProfile;
+import dev.brms.eris.bridge.BlockPlace;
+import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.mc1211.platform.ErisPlatform;
+import dev.brms.eris.mc1211.platform.MixinAudit;
+import dev.brms.eris.mc1211.platform.PlacementFrames;
+import dev.brms.eris.mc1211.platform.PluginService;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/** A refused placement leaves no item behind or missing (ADR-022 Amendment J). */
+@GameTestHolder(ErisPlatform.MOD_ID)
+@PrefixGameTestTemplate(false)
+@SuppressWarnings("try") // the subscriptions only have to be open
+public final class PlaceCancelGameTests {
+
+    private PlaceCancelGameTests() {}
+
+    @GameTest(template = "empty")
+    public static void aRefusedHoeOnRootedDirtDropsNoRootsAndCostsNothing(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 1, Blocks.ROOTED_DIRT.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        try (Subscription ignored = refuse(e -> {})) {
+            useOn(player, new ItemStack(Items.IRON_HOE), pos);
+            require(helper, state(helper, pos).is(Blocks.ROOTED_DIRT), "the dirt is restored");
+            require(helper, drops(helper, pos).isEmpty(), "no roots: " + drops(helper, pos));
+            require(helper, held(player).getDamageValue() == 0, "no damage: " + held(player));
+            require(helper, MixinAudit.isApplied("PlacementContextMixin"), "mixin applied");
+        } finally {
+            removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void anAcceptedHoeOnRootedDirtDropsAndWears(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 4, Blocks.ROOTED_DIRT.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        int[] seen = {-1};
+        try (Subscription ignored = subscribe(e -> seen[0] = held(player).getDamageValue())) {
+            useOn(player, new ItemStack(Items.IRON_HOE), pos);
+            require(helper, seen[0] == 0, "plugins see the tool before the use: " + seen[0]);
+            require(helper, state(helper, pos).is(Blocks.DIRT), "tilled");
+            require(helper, drops(helper, pos).size() == 1, "roots: " + drops(helper, pos));
+            require(helper, held(player).getDamageValue() == 1, "worn: " + held(player));
+        } finally {
+            removePlayer(helper, player);
+            drops(helper, pos).forEach(ItemEntity::discard);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aRefusedLastUseOfAToolKeepsItWhole(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 7, Blocks.DIRT.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        ItemStack hoe = new ItemStack(Items.IRON_HOE);
+        int last = hoe.getMaxDamage() - 1;
+        hoe.setDamageValue(last);
+        try (Subscription ignored = refuse(e -> {})) {
+            useOn(player, hoe, pos);
+            require(helper, held(player) == hoe && hoe.getCount() == 1, "kept: " + held(player));
+            require(helper, hoe.getDamageValue() == last, "damage: " + hoe.getDamageValue());
+        } finally {
+            removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aRefusedFlintAndSteelIsNotWorn(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 10, Blocks.STONE.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        try {
+            try (Subscription ignored = refuse(e -> {})) {
+                useOn(player, new ItemStack(Items.FLINT_AND_STEEL), pos);
+                require(helper, state(helper, pos.above()).isAir(), "no fire");
+                require(helper, held(player).getDamageValue() == 0, "unworn: " + held(player));
+            }
+            try (Subscription ignored = subscribe(e -> {})) {
+                useOn(player, new ItemStack(Items.FLINT_AND_STEEL), pos);
+                require(helper, held(player).getDamageValue() == 1, "worn: " + held(player));
+            }
+        } finally {
+            set(helper, pos.above(), Blocks.AIR.defaultBlockState());
+            removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aRefusedFilledChestSpillsNothing(GameTestHelper helper) {
+        BlockPos floor = spot(helper, 13, Blocks.STONE.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        ItemStack chest = new ItemStack(Items.CHEST);
+        chest.set(
+                DataComponents.CONTAINER,
+                ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND, 5))));
+        try (Subscription ignored = refuse(e -> {})) {
+            useOn(player, chest, floor);
+            require(helper, state(helper, floor.above()).isAir(), "no chest");
+            require(helper, drops(helper, floor).isEmpty(), "spilled: " + drops(helper, floor));
+            require(
+                    helper,
+                    held(player).getCount() == 1
+                            && held(player).has(DataComponents.CONTAINER)
+                            && held(player).get(DataComponents.CONTAINER).stream()
+                                            .mapToInt(ItemStack::getCount)
+                                            .sum()
+                                    == 5,
+                    "the item keeps its contents: " + held(player));
+        } finally {
+            removePlayer(helper, player);
+            drops(helper, floor).forEach(ItemEntity::discard);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * An item as mods write them: while it is used it takes material from another slot, gives a
+     * leftover to a third, exchanges the used stack and throws something out.
+     */
+    @GameTest(template = "empty")
+    public static void aRefusedModdedUseLeavesTheInventoryAsItWas(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 16, Blocks.DIRT.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        ItemStack hoe = new ItemStack(Items.IRON_HOE);
+        ItemStack material = new ItemStack(Items.COBBLESTONE, 10);
+        player.getInventory().setItem(10, material);
+        ItemStack other = new ItemStack(Items.APPLE, 2);
+        player.getInventory().setItem(11, other);
+        Consumer<BlockEvent.BlockToolModificationEvent> modded =
+                moddedUse(
+                        player,
+                        () -> {
+                            material.shrink(4);
+                            player.getInventory().setItem(11, ItemStack.EMPTY);
+                            player.getInventory().setItem(12, new ItemStack(Items.BOWL));
+                            player.setItemInHand(
+                                    InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+                            player.drop(new ItemStack(Items.FLINT), false);
+                        });
+        NeoForge.EVENT_BUS.addListener(BlockEvent.BlockToolModificationEvent.class, modded);
+        try (Subscription ignored = refuse(e -> {})) {
+            useOn(player, hoe, pos);
+            var inventory = player.getInventory();
+            require(helper, held(player) == hoe, "the used item is back: " + held(player));
+            require(
+                    helper,
+                    inventory.getItem(10) == material && material.getCount() == 10,
+                    "material: " + inventory.getItem(10));
+            require(
+                    helper,
+                    inventory.getItem(11) == other && other.getCount() == 2,
+                    "slot 11: " + inventory.getItem(11));
+            require(helper, inventory.getItem(12).isEmpty(), "leftover: " + inventory.getItem(12));
+            require(helper, drops(helper, pos).isEmpty(), "thrown: " + drops(helper, pos));
+        } finally {
+            NeoForge.EVENT_BUS.unregister(modded);
+            removePlayer(helper, player);
+            drops(helper, pos).forEach(ItemEntity::discard);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void whatAPluginDoesToTheStackInTheEventStays(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 19, Blocks.DIRT.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        Consumer<BlockPlace> rename =
+                e -> held(player).set(DataComponents.CUSTOM_NAME, Component.literal("plugin"));
+        try {
+            try (Subscription ignored = refuse(rename)) {
+                useOn(player, new ItemStack(Items.IRON_HOE), pos);
+                require(helper, held(player).has(DataComponents.CUSTOM_NAME), "refused: kept");
+                require(helper, held(player).getDamageValue() == 0, "refused: unworn");
+            }
+            try (Subscription ignored = subscribe(rename)) {
+                useOn(player, new ItemStack(Items.IRON_HOE), pos);
+                require(helper, held(player).has(DataComponents.CUSTOM_NAME), "accepted: kept");
+                // Paper writes the result of the use only over a stack its listeners left alone.
+                require(helper, held(player).getDamageValue() == 0, "accepted: the plugin's");
+            }
+        } finally {
+            removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /** Without a listener the game is left alone: nothing is recorded and roots drop. */
+    @GameTest(template = "empty", batch = "eris_place_no_listener")
+    public static void withoutAListenerNothingIsRecorded(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 22, Blocks.ROOTED_DIRT.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        int[] depth = {-1};
+        Consumer<BlockEvent.EntityPlaceEvent> mod =
+                e -> {
+                    if (e.getEntity() == player) {
+                        depth[0] = PlacementFrames.depth();
+                        e.setCanceled(true);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(BlockEvent.EntityPlaceEvent.class, mod);
+        try {
+            require(helper, PlacementFrames.listener() == null, "no listener");
+            useOn(player, new ItemStack(Items.IRON_HOE), pos);
+            require(helper, depth[0] == 0, "no frame: " + depth[0]);
+            // NeoForge's own behaviour for a mod's refusal, left as it is.
+            require(helper, drops(helper, pos).size() == 1, "roots: " + drops(helper, pos));
+            require(helper, held(player).getDamageValue() == 1, "worn: " + held(player));
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mod);
+            removePlayer(helper, player);
+            drops(helper, pos).forEach(ItemEntity::discard);
+        }
+        helper.succeed();
+    }
+
+    private static Consumer<BlockEvent.BlockToolModificationEvent> moddedUse(
+            ServerPlayer player, Runnable action) {
+        return event -> {
+            if (event.getPlayer() == player && !event.isSimulated()) {
+                action.run();
+            }
+        };
+    }
+
+    private static Subscription refuse(Consumer<BlockPlace> first) {
+        return subscribe(e -> {
+            first.accept(e);
+            e.cancelled(true);
+        });
+    }
+
+    private static Subscription subscribe(Consumer<BlockPlace> listener) {
+        return PluginService.bridge().blocks().hooks().placeBlock().subscribe(listener::accept);
+    }
+
+    private static void useOn(ServerPlayer player, ItemStack stack, BlockPos clicked) {
+        // The context keeps the stack of the hand, so the stack is set first.
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        stack.useOn(
+                new UseOnContext(
+                        player,
+                        InteractionHand.MAIN_HAND,
+                        new BlockHitResult(
+                                Vec3.atCenterOf(clicked), Direction.UP, clicked, false)));
+    }
+
+    private static ItemStack held(ServerPlayer player) {
+        return player.getMainHandItem();
+    }
+
+    private static List<ItemEntity> drops(GameTestHelper helper, BlockPos pos) {
+        return helper.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(1.4));
+    }
+
+    private static BlockState state(GameTestHelper helper, BlockPos pos) {
+        return helper.getLevel().getBlockState(pos);
+    }
+
+    /** A block of its own with air above. */
+    private static BlockPos spot(GameTestHelper helper, int dx, BlockState state) {
+        BlockPos pos = helper.absolutePos(new BlockPos(dx, 16, 1));
+        set(helper, pos, state);
+        set(helper, pos.above(), Blocks.AIR.defaultBlockState());
+        return pos;
+    }
+
+    private static void set(GameTestHelper helper, BlockPos pos, BlockState state) {
+        helper.getLevel().setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+    }
+
+    private static void require(GameTestHelper helper, boolean condition, String message) {
+        if (!condition) {
+            helper.fail(message);
+        }
+    }
+
+    private static ServerPlayer mockPlayer(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(
+                        new GameProfile(id, "eris-c-" + id.toString().substring(0, 8)), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        helper.getLevel().getServer(),
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setGameMode(GameType.SURVIVAL);
+        return player;
+    }
+
+    private static void removePlayer(GameTestHelper helper, ServerPlayer player) {
+        helper.getLevel().getServer().getPlayerList().remove(player);
+    }
+}

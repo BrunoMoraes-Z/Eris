@@ -37,6 +37,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -78,6 +79,7 @@ final class ErisBlockHooks
     private final ActivatingHookPoint<BlockDropItems> dropActive;
     private final Consumer<BlockEvent.BreakEvent> breakListener = this::onBreak;
     private final Consumer<BlockEvent.EntityPlaceEvent> placeListener = this::onPlace;
+    private final Consumer<EntityJoinLevelEvent> placeDropListener = this::onPlaceDrop;
     private final Consumer<BlockDropsEvent> dropsListener = this::onDrops;
     private final ErisFireHooks fire;
     private final ErisFluidHooks fluids;
@@ -157,8 +159,12 @@ final class ErisBlockHooks
         if (wantPlace && !placeOn) {
             NeoForge.EVENT_BUS.addListener(
                     EventPriority.LOW, true, BlockEvent.EntityPlaceEvent.class, placeListener);
+            // Before the item spawn hook, which then sees what is refused here as refused.
+            NeoForge.EVENT_BUS.addListener(
+                    EventPriority.HIGHEST, EntityJoinLevelEvent.class, placeDropListener);
         } else if (!wantPlace && placeOn) {
             NeoForge.EVENT_BUS.unregister(placeListener);
+            NeoForge.EVENT_BUS.unregister(placeDropListener);
         }
         placeOn = wantPlace;
     }
@@ -179,6 +185,7 @@ final class ErisBlockHooks
         }
         if (placeOn) {
             NeoForge.EVENT_BUS.unregister(placeListener);
+            NeoForge.EVENT_BUS.unregister(placeDropListener);
         }
         breakOn = placeOn = false;
     }
@@ -627,6 +634,18 @@ final class ErisBlockHooks
         }
     }
 
+    private void onPlaceDrop(EntityJoinLevelEvent event) {
+        try {
+            if (event.getEntity() instanceof ItemEntity item
+                    && event.getLevel() instanceof ServerLevel level
+                    && PlacementFrames.joining(item, level)) {
+                event.setCanceled(true);
+            }
+        } catch (Throwable t) {
+            failed("onPlaceDrop", t);
+        }
+    }
+
     private void onPlace(BlockEvent.EntityPlaceEvent event) {
         boolean entered = false;
         try {
@@ -679,11 +698,14 @@ final class ErisBlockHooks
                             offHand,
                             mod);
             boolean refused = false;
-            boolean holding = placement != null && placement.holdFullBucket();
+            boolean holding = placement != null && placement.holdUsedStack();
             // Read before the listeners run, so that only their changes are seen as changes.
             int count = held.getCount();
             net.minecraft.core.component.DataComponentPatch patch = held.getComponentsPatch();
             try {
+                if (placement != null && !mod) {
+                    placement.asking();
+                }
                 placeHook.fire(payload);
                 refused = !mod && payload.cancelled();
                 if (placement != null && !mod) {
