@@ -171,9 +171,11 @@ public final class ConfigArmingGameTests {
         try {
             ConfigPongHold.publish(Runnable::run);
             NegotiationGuardState.set(true);
-            PluginService.onStopped(
-                    new net.neoforged.neoforge.event.server.ServerStoppedEvent(
-                            helper.getLevel().getServer()));
+            PluginService.withoutRunningService(
+                    () ->
+                            PluginService.onStopped(
+                                    new net.neoforged.neoforge.event.server.ServerStoppedEvent(
+                                            helper.getLevel().getServer())));
             flag = NegotiationGuardState.grantedPluginEnabled();
             port = ConfigPongHold.published();
         } finally {

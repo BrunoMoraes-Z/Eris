@@ -91,6 +91,20 @@ public final class PluginService {
         return running != null;
     }
 
+    /**
+     * Runs {@code action} as if no plugins had been started. For GameTests of the stop handlers: a
+     * stop closes the running bridge for good, which the tests that follow still use.
+     */
+    static void withoutRunningService(Runnable action) {
+        PluginService service = running;
+        running = null;
+        try {
+            action.run();
+        } finally {
+            running = service;
+        }
+    }
+
     /** The plugins in load order with their state; empty when none are running. */
     public static List<LoadedPlugin> plugins() {
         PluginService service = running;
