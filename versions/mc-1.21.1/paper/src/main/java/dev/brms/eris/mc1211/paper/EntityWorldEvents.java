@@ -50,6 +50,9 @@ final class EntityWorldEvents {
             return;
         }
         Entity entity = server.objects().entity(hook.entity());
+        if (entity instanceof FallingBlockData falling) {
+            falling.known(fallingData(hook, block));
+        }
         EntityChangeBlockEvent event =
                 hook.kind() == EntityBlockChange.Kind.BREAK_DOOR
                                 && entity instanceof LivingEntity living
@@ -117,6 +120,21 @@ final class EntityWorldEvents {
                 hook.newState(now);
             }
         }
+    }
+
+    /**
+     * The state a falling block carries, which the bridge does not tell: at the take-off (what is
+     * set is air or a fluid) the block still at the position, without water as the falling entity
+     * has it; at the landing what is about to be placed.
+     */
+    private BlockData fallingData(EntityBlockChange hook, Block block) {
+        BlockData to = data(hook);
+        Material left = to.getMaterial();
+        if (left != Material.AIR && left != Material.WATER && left != Material.LAVA) {
+            return to;
+        }
+        String at = ((ErisBlockData) block.getBlockData()).state();
+        return server.blocks().data(at.replace("waterlogged=true", "waterlogged=false"));
     }
 
     private Block block(String worldKey, BlockCoord at) {

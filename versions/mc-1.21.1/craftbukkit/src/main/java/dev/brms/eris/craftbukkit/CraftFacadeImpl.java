@@ -105,6 +105,9 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:egg".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftEgg(craft, entity);
         }
+        if ("minecraft:falling_block".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftFallingBlock(craft, entity);
+        }
         if (shape == EntityShape.MINECART) {
             return new org.bukkit.craftbukkit.entity.CraftMinecart(craft, entity);
         }
@@ -143,6 +146,11 @@ public final class CraftFacadeImpl implements CraftFacade {
             case MOB -> new CraftMob(craft, entity);
             default -> new CraftLivingEntity(craft, entity);
         };
+    }
+
+    @Override
+    public org.bukkit.entity.Egg newEgg(ErisServer server, EntityBridge entity) {
+        return new org.bukkit.craftbukkit.entity.CraftEgg((CraftServer) server, entity);
     }
 
     @Override
@@ -212,6 +220,7 @@ public final class CraftFacadeImpl implements CraftFacade {
             case "minecraft:end_crystal" -> org.bukkit.craftbukkit.entity.CraftEnderCrystal.class;
             case "minecraft:tnt" -> org.bukkit.craftbukkit.entity.CraftTNTPrimed.class;
             case "minecraft:egg" -> org.bukkit.craftbukkit.entity.CraftEgg.class;
+            case "minecraft:falling_block" -> org.bukkit.craftbukkit.entity.CraftFallingBlock.class;
             default ->
                     switch (shape) {
                         case MINECART -> org.bukkit.craftbukkit.entity.CraftMinecart.class;

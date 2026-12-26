@@ -326,6 +326,22 @@ class FiredEventsTest {
             bridge.vehicleDestroy.fire(
                     new dev.brms.eris.bridge.VehicleDestroy(cart, Optional.of(player)));
 
+            // Projectiles and eggs.
+            var arrow =
+                    new FakeWorlds.FakeEntity(
+                            bridge,
+                            "minecraft:arrow",
+                            new LocationRecord("minecraft:overworld", 0, 62, 0, 0, 0));
+            bridge.entitySpawn.fire(new EntitySpawn(arrow, false));
+            var thrownEgg =
+                    new FakeWorlds.FakeEntity(
+                            bridge,
+                            "minecraft:egg",
+                            new LocationRecord("minecraft:overworld", 0, 62, 0, 0, 0));
+            bridge.eggThrow.fire(
+                    new dev.brms.eris.bridge.EggThrow(
+                            player, thrownEgg, false, 0, "minecraft:chicken"));
+
             // ADR-045: entities changing blocks.
             var trampled = new dev.brms.eris.bridge.BlockCoord(0, 62, 0);
             var walker =

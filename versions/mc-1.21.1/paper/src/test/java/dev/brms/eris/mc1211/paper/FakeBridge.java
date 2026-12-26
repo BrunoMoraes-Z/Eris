@@ -821,6 +821,7 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.BedLeave> bedLeave = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityShear> shear = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.PlayerFish> fish = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EggThrow> eggThrow = new FakeHook<>();
     final FakeHook<EntityDeath> entityDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.PlayerDeath> playerDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ItemMerge> itemMerge = new FakeHook<>(); // ADR-044
@@ -1112,6 +1113,11 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.BedLeave> bedLeave() {
                 return bedLeave;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.EggThrow> eggThrow() {
+                return eggThrow;
             }
 
             @Override

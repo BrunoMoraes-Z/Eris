@@ -1,0 +1,5 @@
+name: ProjectileDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.projectiledrive.ProjectileDrivePlugin
+api-version: '1.21'
+description: Eris fixture that stages projectiles, eggs and falling blocks and reports the events.

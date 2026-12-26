@@ -94,6 +94,10 @@ public interface CraftFacade {
     }
 
     /** A dropped item entity (ADR-020); the facade's {@code CraftItem} overrides it. */
+    default org.bukkit.entity.Egg newEgg(ErisServer server, EntityBridge entity) {
+        return new ErisEgg(server, entity);
+    }
+
     default Entity newItemEntity(ErisServer server, EntityBridge entity) {
         return new ErisItemEntity(server, entity);
     }

@@ -283,6 +283,14 @@ final class ErisObjects {
         return result[0];
     }
 
+    /** The entity as an egg; a mod's own egg type gets a wrapper made for this event. */
+    org.bukkit.entity.Egg egg(EntityBridge entity) {
+        if (entity(entity) instanceof org.bukkit.entity.Egg egg) {
+            return egg;
+        }
+        return facade == null ? new ErisEgg(server, entity) : facade.newEgg(server, entity);
+    }
+
     /** The wrapper of a dropped item; a mod's own item entity type is one too. */
     org.bukkit.entity.Item itemEntity(EntityBridge entity) {
         if (entity(entity) instanceof org.bukkit.entity.Item item) {
@@ -398,6 +406,9 @@ final class ErisObjects {
                     ? new ErisItemEntity(server, entity)
                     : facade.newItemEntity(server, entity);
         }
+        if (facade == null && "minecraft:falling_block".equals(entity.typeKey())) {
+            return new ErisFallingBlock(server, entity);
+        }
         if (facade == null && "minecraft:hopper_minecart".equals(entity.typeKey())) {
             return new ErisHopperMinecart(server, entity);
         }
@@ -471,6 +482,9 @@ final class ErisObjects {
         }
         if ("minecraft:fishing_bobber".equals(typeKey)) {
             return ErisFishHook.class;
+        }
+        if ("minecraft:falling_block".equals(typeKey)) {
+            return ErisFallingBlock.class;
         }
         if ("minecraft:hopper_minecart".equals(typeKey)) {
             return ErisHopperMinecart.class;

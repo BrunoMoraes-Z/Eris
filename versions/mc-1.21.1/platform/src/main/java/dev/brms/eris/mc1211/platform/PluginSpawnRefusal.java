@@ -16,7 +16,18 @@ import net.neoforged.neoforge.common.util.FakePlayer;
  */
 public final class PluginSpawnRefusal {
 
+    private static volatile boolean armed;
+
     private PluginSpawnRefusal() {}
+
+    /** Whether a plugin listens for spawns, so that one can be refused at all. */
+    public static boolean armed() {
+        return armed;
+    }
+
+    public static void armed(boolean listening) {
+        armed = listening;
+    }
 
     /** Records that a plugin cancelled the join of {@code entity}. */
     public static void mark(Entity entity) {
