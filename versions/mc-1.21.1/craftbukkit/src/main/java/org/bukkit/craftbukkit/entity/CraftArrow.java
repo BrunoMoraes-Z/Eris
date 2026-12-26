@@ -23,7 +23,7 @@ public class CraftArrow extends CraftArrowBase {
     private final ErisArrow typed;
 
     @Override
-    protected final Arrow projectileDelegate() {
+    protected final Arrow typedDelegate() {
         return typed;
     }
 }

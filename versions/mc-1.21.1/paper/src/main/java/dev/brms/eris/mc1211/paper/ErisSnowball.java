@@ -7,8 +7,8 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedSnowball;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * A {@code Snowball}, so that the {@code instanceof} checks of plugins hold on the projectile events. What the interface adds beyond its item
- * throws until the bridge carries it.
+ * A {@code Snowball}, so that the {@code instanceof} checks of plugins hold on the projectile
+ * events. What the interface adds beyond its item throws until the bridge carries it.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public final class ErisSnowball extends UnsupportedSnowball {

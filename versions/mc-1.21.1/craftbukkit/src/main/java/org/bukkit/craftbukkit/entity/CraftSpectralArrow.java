@@ -15,7 +15,8 @@ public class CraftSpectralArrow extends CraftSpectralArrowBase {
         this(server, bridge, new ErisSpectralArrow(server, bridge));
     }
 
-    private CraftSpectralArrow(CraftServer server, EntityBridge bridge, ErisSpectralArrow delegate) {
+    private CraftSpectralArrow(
+            CraftServer server, EntityBridge bridge, ErisSpectralArrow delegate) {
         super(server, bridge, delegate);
         this.typed = delegate;
     }
@@ -23,7 +24,7 @@ public class CraftSpectralArrow extends CraftSpectralArrowBase {
     private final ErisSpectralArrow typed;
 
     @Override
-    protected final SpectralArrow projectileDelegate() {
+    protected final SpectralArrow typedDelegate() {
         return typed;
     }
 }

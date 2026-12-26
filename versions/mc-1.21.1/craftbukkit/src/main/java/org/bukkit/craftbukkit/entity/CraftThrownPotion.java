@@ -23,7 +23,7 @@ public class CraftThrownPotion extends CraftThrownPotionBase {
     private final ErisThrownPotion typed;
 
     @Override
-    protected final ThrownPotion projectileDelegate() {
+    protected final ThrownPotion typedDelegate() {
         return typed;
     }
 }

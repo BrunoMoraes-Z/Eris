@@ -23,7 +23,7 @@ public class CraftFirework extends CraftFireworkBase {
     private final ErisFirework typed;
 
     @Override
-    protected final Firework projectileDelegate() {
+    protected final Firework typedDelegate() {
         return typed;
     }
 }

@@ -16,7 +16,6 @@ final class ErisThrownItems {
         AsyncGuard.catchOp(server, "projectile item");
         var items = server.items();
         // Through the binding, as any other stack it hands out.
-        return items.stack(
-                items.bridge().thrownItem(entity).orElse(ItemSnapshot.of(fallback, 1)));
+        return items.stack(items.bridge().thrownItem(entity).orElse(ItemSnapshot.of(fallback, 1)));
     }
 }

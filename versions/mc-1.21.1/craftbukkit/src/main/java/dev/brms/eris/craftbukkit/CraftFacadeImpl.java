@@ -245,12 +245,14 @@ public final class CraftFacadeImpl implements CraftFacade {
             case "minecraft:tnt" -> org.bukkit.craftbukkit.entity.CraftTNTPrimed.class;
             case "minecraft:egg" -> org.bukkit.craftbukkit.entity.CraftEgg.class;
             case "minecraft:arrow" -> org.bukkit.craftbukkit.entity.CraftArrow.class;
-            case "minecraft:spectral_arrow" -> org.bukkit.craftbukkit.entity.CraftSpectralArrow.class;
+            case "minecraft:spectral_arrow" ->
+                    org.bukkit.craftbukkit.entity.CraftSpectralArrow.class;
             case "minecraft:trident" -> org.bukkit.craftbukkit.entity.CraftTrident.class;
             case "minecraft:snowball" -> org.bukkit.craftbukkit.entity.CraftSnowball.class;
             case "minecraft:ender_pearl" -> org.bukkit.craftbukkit.entity.CraftEnderPearl.class;
             case "minecraft:potion" -> org.bukkit.craftbukkit.entity.CraftThrownPotion.class;
-            case "minecraft:experience_bottle" -> org.bukkit.craftbukkit.entity.CraftThrownExpBottle.class;
+            case "minecraft:experience_bottle" ->
+                    org.bukkit.craftbukkit.entity.CraftThrownExpBottle.class;
             case "minecraft:firework_rocket" -> org.bukkit.craftbukkit.entity.CraftFirework.class;
             case "minecraft:falling_block" -> org.bukkit.craftbukkit.entity.CraftFallingBlock.class;
             default ->

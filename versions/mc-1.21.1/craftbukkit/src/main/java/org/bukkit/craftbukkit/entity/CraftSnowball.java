@@ -23,7 +23,7 @@ public class CraftSnowball extends CraftSnowballBase {
     private final ErisSnowball typed;
 
     @Override
-    protected final Snowball projectileDelegate() {
+    protected final Snowball typedDelegate() {
         return typed;
     }
 }

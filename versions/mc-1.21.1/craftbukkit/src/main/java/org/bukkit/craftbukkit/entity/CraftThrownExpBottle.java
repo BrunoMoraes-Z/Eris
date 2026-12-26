@@ -15,7 +15,8 @@ public class CraftThrownExpBottle extends CraftThrownExpBottleBase {
         this(server, bridge, new ErisThrownExpBottle(server, bridge));
     }
 
-    private CraftThrownExpBottle(CraftServer server, EntityBridge bridge, ErisThrownExpBottle delegate) {
+    private CraftThrownExpBottle(
+            CraftServer server, EntityBridge bridge, ErisThrownExpBottle delegate) {
         super(server, bridge, delegate);
         this.typed = delegate;
     }
@@ -23,7 +24,7 @@ public class CraftThrownExpBottle extends CraftThrownExpBottleBase {
     private final ErisThrownExpBottle typed;
 
     @Override
-    protected final ThrownExpBottle projectileDelegate() {
+    protected final ThrownExpBottle typedDelegate() {
         return typed;
     }
 }

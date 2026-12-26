@@ -221,9 +221,12 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
             return;
         }
         Entity launched = event.getEntity();
-        String kind = launched instanceof Arrow ? "Arrow"
-                : launched instanceof Snowball ? "Snowball"
-                : launched instanceof Egg ? "Egg" : "Projectile";
+        String kind =
+                launched instanceof Arrow
+                        ? "Arrow"
+                        : launched instanceof Snowball
+                                ? "Snowball"
+                                : launched instanceof Egg ? "Egg" : "Projectile";
         events.add("launch " + event.getEntityType().name() + " " + kind);
         if (refuseLaunch) {
             event.setCancelled(true);

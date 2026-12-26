@@ -6,8 +6,8 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedFirework;
 
 /**
- * A {@code Firework}, so that the {@code instanceof} checks of plugins hold on the projectile events. What the interface adds to {@code Projectile}
- * throws until the bridge carries it.
+ * A {@code Firework}, so that the {@code instanceof} checks of plugins hold on the projectile
+ * events. What the interface adds to {@code Projectile} throws until the bridge carries it.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public final class ErisFirework extends UnsupportedFirework {

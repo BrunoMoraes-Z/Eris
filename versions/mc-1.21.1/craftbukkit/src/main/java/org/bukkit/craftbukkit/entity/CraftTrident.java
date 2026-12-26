@@ -23,7 +23,7 @@ public class CraftTrident extends CraftTridentBase {
     private final ErisTrident typed;
 
     @Override
-    protected final Trident projectileDelegate() {
+    protected final Trident typedDelegate() {
         return typed;
     }
 }

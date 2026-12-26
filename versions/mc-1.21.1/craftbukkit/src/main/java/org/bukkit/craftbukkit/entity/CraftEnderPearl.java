@@ -23,7 +23,7 @@ public class CraftEnderPearl extends CraftEnderPearlBase {
     private final ErisEnderPearl typed;
 
     @Override
-    protected final EnderPearl projectileDelegate() {
+    protected final EnderPearl typedDelegate() {
         return typed;
     }
 }
