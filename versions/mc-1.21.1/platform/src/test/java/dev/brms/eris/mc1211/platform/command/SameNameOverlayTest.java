@@ -169,6 +169,19 @@ class SameNameOverlayTest {
     }
 
     @Test
+    void theAliasFollowsTheCommandOfItsTargetAsItIsNow() {
+        ErisCommandDispatcher dispatcher = vanilla();
+        ErisRootNode root = dispatcher.getRoot();
+        CommandNode<CommandSourceStack> alias =
+                root.alias("minecraft:list", root.rawChild("list"));
+        Command<CommandSourceStack> later = context -> 2;
+
+        dispatcher.register(literal("list").executes(later));
+
+        assertThat(alias.getCommand()).isSameAs(later);
+    }
+
+    @Test
     void permissionIdentities() {
         ErisCommandDispatcher dispatcher = vanilla();
         ErisRootNode root = dispatcher.getRoot();

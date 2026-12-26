@@ -21,6 +21,7 @@ import dev.brms.eris.mc1211.platform.command.ErisRootNode;
 import dev.brms.eris.meta.config.ErisConfigDefaults;
 import dev.brms.eris.meta.config.ErisConfigFile;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -50,6 +51,7 @@ import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -924,7 +926,9 @@ public final class SameNameCommandGameTests {
             for (String label : root.vanillaLabels()) {
                 require(
                         helper,
-                        hasMinecraftName(root, label),
+                        // A name the registered tree holds is left to its owner.
+                        root.rawChild("minecraft:" + label) != null
+                                || hasMinecraftName(root, label),
                         "no minecraft:" + label + " or it leads elsewhere");
                 require(
                         helper,
@@ -1008,7 +1012,9 @@ public final class SameNameCommandGameTests {
         CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
         ErisRootNode root = root(helper);
         CommandSourceStack op = opSource(player(helper));
-        // A test spanning ticks may hold a bridge: start from the plain tree.
+        // A test spanning ticks may hold a bridge: start from the plain tree and give its overlay
+        // back at the end.
+        Map<String, CommandNode<CommandSourceStack>> held = root.overlay();
         root.publishOverlay(Map.of());
         List<CommandNode<CommandSourceStack>> before = List.copyOf(root.getChildren());
         Set<String> sentBefore = childNames(clientTree(dispatcher, op));
@@ -1031,6 +1037,7 @@ public final class SameNameCommandGameTests {
                 childNames(clientTree(dispatcher, op)).equals(sentBefore)
                         && !usable(dispatcher, op, "minecraft:list"),
                 "the client tree differs from before the bridge");
+        root.publishOverlay(held);
         helper.succeed();
     }
 
@@ -1042,11 +1049,18 @@ public final class SameNameCommandGameTests {
     public static void aMinecraftNameReachesWhatAModAdded(GameTestHelper helper)
             throws CommandSyntaxException {
         CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        ErisRootNode root = root(helper);
+        List<String> runs = new ArrayList<>();
         ErisGameBridge bridge = bridge(helper);
         try {
             dispatcher.register(
                     Commands.literal("setidletimeout")
-                            .then(Commands.literal("erismodsub").executes(c -> 9)));
+                            .then(
+                                    Commands.literal("erismodsub")
+                                            .executes(c -> {
+                                                runs.add("run");
+                                                return 9;
+                                            })));
             require(
                     helper,
                     dispatcher.execute(
@@ -1060,6 +1074,21 @@ public final class SameNameCommandGameTests {
                             && bridge.commands().ownerOf("setidletimeout") == CommandOwner.MOD,
                     "the owner of minecraft:setidletimeout is "
                             + bridge.commands().ownerOf("minecraft:setidletimeout"));
+            // As during a /reload: the dispatcher has no minecraft: name yet.
+            Map<String, CommandNode<CommandSourceStack>> held = root.overlay();
+            root.publishOverlay(Map.of());
+            try {
+                require(
+                        helper,
+                        bridge.commands()
+                                        .dispatch(
+                                                bridge.console(),
+                                                "minecraft:setidletimeout erismodsub")
+                                && runs.size() == 2,
+                        "the mod-extended name did not dispatch without the overlay: " + runs);
+            } finally {
+                root.publishOverlay(held);
+            }
         } finally {
             bridge.close();
         }
@@ -1099,6 +1128,134 @@ public final class SameNameCommandGameTests {
         }
         require(helper, fresh.getRoot().overlay().isEmpty(), "close left the new tree overlaid");
         helper.succeed();
+    }
+
+    /** A provider's deny of the command gates its {@code minecraft:} name, shadowed or not. */
+    @GameTest(template = "empty")
+    public static void aDenyOfTheCommandGatesItsMinecraftName(GameTestHelper helper) {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        CommandSourceStack op = opSource(player(helper));
+        ErisGameBridge bridge = bridge(helper);
+        try {
+            require(
+                    helper,
+                    usable(dispatcher, op, "minecraft:gamemode creative"),
+                    "not usable without providers");
+            try (Subscription deny = provider("command.gamemode", Tri.FALSE)) {
+                require(
+                        helper,
+                        !usable(dispatcher, op, "minecraft:gamemode creative"),
+                        "minecraft:gamemode ignored the deny of command.gamemode");
+            }
+            require(
+                    helper,
+                    !usable(
+                            dispatcher,
+                            player(helper).createCommandSourceStack().withPermission(0),
+                            "minecraft:tp 0 0 0"),
+                    "a non-operator can use minecraft:tp");
+        } finally {
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A plugin that registers {@code minecraft:<label>} takes the name, and unregistering gives it
+     * back to vanilla. The plugin's node stays in the live tree (Brigadier cannot remove it);
+     * {@code banlist} is used by no other test.
+     */
+    @GameTest(template = "empty")
+    public static void aPluginGivesAMinecraftNameBack(GameTestHelper helper)
+            throws CommandSyntaxException {
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        CommandSourceStack console = server(helper).createCommandSourceStack();
+        List<String> seen = new ArrayList<>();
+        ErisGameBridge bridge = bridge(helper);
+        try {
+            for (int round = 1; round <= 2; round++) {
+                Subscription registration =
+                        registerRecording(bridge, "minecraft:banlist", "essentialsm", seen);
+                try {
+                    dispatcher.execute("minecraft:banlist", console.withSuppressedOutput());
+                    require(
+                            helper,
+                            seen.size() == round
+                                    && bridge.commands().ownerOf("minecraft:banlist")
+                                            == CommandOwner.PLUGIN,
+                            "the plugin does not have the name in round " + round + ": " + seen);
+                } finally {
+                    registration.close();
+                }
+                dispatcher.execute("minecraft:banlist", console.withSuppressedOutput());
+                require(
+                        helper,
+                        seen.size() == round
+                                && bridge.commands().ownerOf("minecraft:banlist")
+                                        == CommandOwner.VANILLA,
+                        "vanilla did not get the name back in round " + round + ": " + seen);
+            }
+        } finally {
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    /** A vanilla command a mod removed from the tree gets no name and breaks nothing. */
+    @GameTest(template = "empty")
+    public static void aRemovedVanillaCommandGetsNoMinecraftName(GameTestHelper helper) {
+        ErisCommandDispatcher fresh = new ErisCommandDispatcher();
+        fresh.register(Commands.literal("list").executes(c -> 1));
+        fresh.register(Commands.literal("seed").executes(c -> 1));
+        ErisCommandDispatcher.sealVanilla(fresh);
+        fresh.getRoot().getChildren().removeIf(node -> node.getName().equals("list"));
+        ErisGameBridge bridge = bridge(helper);
+        try {
+            bridge.applyCommandOverlays(fresh);
+            require(
+                    helper,
+                    fresh.getRoot().overlay().keySet().equals(Set.of("minecraft:seed")),
+                    "overlay: " + fresh.getRoot().overlay().keySet());
+        } finally {
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A replaced dispatcher is not kept after a reload, even with a command that captures it, as
+     * {@code /help} does, and a plugin node in its overlay.
+     */
+    @GameTest(template = "empty")
+    public static void aReplacedDispatcherIsNotKept(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Subscription registration =
+                registerRecording(bridge, "gamemode", "essentialsn", new ArrayList<>());
+        try {
+            WeakReference<ErisCommandDispatcher> old = replacedDispatcher(bridge);
+            NeoForge.EVENT_BUS.post(
+                    new OnDatapackSyncEvent(server(helper).getPlayerList(), null));
+            for (int attempt = 0; attempt < 50 && old.get() != null; attempt++) {
+                System.gc();
+            }
+            require(helper, old.get() == null, "the replaced dispatcher is still reachable");
+        } finally {
+            registration.close();
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    /** A method of its own, so no local of the test keeps the dispatcher alive. */
+    private static WeakReference<ErisCommandDispatcher> replacedDispatcher(ErisGameBridge bridge) {
+        ErisCommandDispatcher old = new ErisCommandDispatcher();
+        old.register(
+                Commands.literal("help")
+                        .executes(c -> old.getSmartUsage(old.getRoot(), c.getSource()).size()));
+        old.register(Commands.literal("gamemode").executes(c -> 1));
+        ErisCommandDispatcher.sealVanilla(old);
+        bridge.applyCommandOverlays(old);
+        return new WeakReference<>(old);
     }
 
     // ---- reload -----------------------------------------------------------------------------

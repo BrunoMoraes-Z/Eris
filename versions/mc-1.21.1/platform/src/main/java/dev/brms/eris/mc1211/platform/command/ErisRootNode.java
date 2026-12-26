@@ -196,7 +196,8 @@ public final class ErisRootNode extends RootCommandNode<CommandSourceStack> impl
                 permission,
                 literal == null ? null : literal.rootLabel(),
                 literal != null && literal.rootChild(),
-                literal != null && literal.bare());
+                literal != null && literal.bare(),
+                end);
     }
 
     /**
