@@ -23,13 +23,13 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.entity.animal.Pig;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.Containers;
 import net.minecraft.world.Container;
+import net.minecraft.world.Containers;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -265,8 +265,10 @@ public final class PlaceCancelGameTests {
         container(helper, pos).setItem(0, new ItemStack(Items.DIAMOND, 5));
         ServerPlayer player = mockPlayer(helper);
         Consumer<BlockEvent.BlockToolModificationEvent> upgrade =
-                moddedUse(
+                upgrade(
+                        helper,
                         player,
+                        pos,
                         () -> {
                             ItemStack taken = container(helper, pos).removeItem(0, 64);
                             helper.getLevel()
@@ -283,8 +285,10 @@ public final class PlaceCancelGameTests {
         container(helper, pos).setItem(0, new ItemStack(Items.RAW_IRON, 5));
         ServerPlayer player = mockPlayer(helper);
         Consumer<BlockEvent.BlockToolModificationEvent> upgrade =
-                moddedUse(
+                upgrade(
+                        helper,
                         player,
+                        pos,
                         () -> {
                             Containers.dropItemStack(
                                     helper.getLevel(),
@@ -306,8 +310,10 @@ public final class PlaceCancelGameTests {
         container(helper, pos).setItem(0, new ItemStack(Items.EMERALD, 5));
         ServerPlayer player = mockPlayer(helper);
         Consumer<BlockEvent.BlockToolModificationEvent> upgrade =
-                moddedUse(
+                upgrade(
+                        helper,
                         player,
+                        pos,
                         () -> {
                             player.getInventory()
                                     .setItem(12, container(helper, pos).removeItem(0, 64));
@@ -315,6 +321,20 @@ public final class PlaceCancelGameTests {
                                     .setBlockAndUpdate(pos, Blocks.BARREL.defaultBlockState());
                         });
         refusedUpgrade(helper, player, upgrade, pos, Blocks.CHEST, Items.EMERALD);
+    }
+
+    /**
+     * A mod's upgrade run while a hoe is used on the block: the state it leaves is what the hoe is
+     * told to write, so that the use counts and the game asks about the placement.
+     */
+    private static Consumer<BlockEvent.BlockToolModificationEvent> upgrade(
+            GameTestHelper helper, ServerPlayer player, BlockPos pos, Runnable action) {
+        return event -> {
+            if (event.getPlayer() == player && !event.isSimulated()) {
+                action.run();
+                event.setFinalState(helper.getLevel().getBlockState(pos));
+            }
+        };
     }
 
     /** Five items before the refused upgrade, five after it, wherever they are. */

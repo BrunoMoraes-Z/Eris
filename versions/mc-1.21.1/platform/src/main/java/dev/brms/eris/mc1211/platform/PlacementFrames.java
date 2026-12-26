@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.PatchedDataComponentMap;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
@@ -130,8 +131,8 @@ public final class PlacementFrames {
          * be placed: {@code SolidBucketItem#useOn} puts the empty bucket in the hand, and a mod
          * item may do the same. Puts the used one, whose count NeoForge has restored, back for the
          * time of the question, as Paper asks before it exchanges them. A stack the use moved to
-         * another slot stays where it is, and a used stack that was not in that slot before the
-         * use (a mod item placing from its own storage) is not put there.
+         * another slot stays where it is, and a used stack that was not in that slot before the use
+         * (a mod item placing from its own storage) is not put there.
          *
          * @return whether it did, and {@link #answered} must follow
          */
@@ -139,10 +140,7 @@ public final class PlacementFrames {
             Inventory inventory = player.getInventory();
             ItemStack now = inventory.getItem(slot);
             ItemStack held = context.getItemInHand();
-            if (now == held
-                    || held.isEmpty()
-                    || use == null
-                    || use.before[slot].stack() != held) {
+            if (now == held || held.isEmpty() || use == null || use.before[slot].stack() != held) {
                 return false;
             }
             for (int i = 0; i < inventory.getContainerSize(); i++) {
@@ -288,10 +286,12 @@ public final class PlacementFrames {
                             before.count()
                                     - (shown[i].stack() == before.stack() ? shown[i].count() : 0);
                     if (taken > 0 && !before.same(shown[i])) {
-                        Item item =
-                                ((ItemStackAccess) (Object) before.stack()).eris$item();
+                        Item item = ((ItemStackAccess) (Object) before.stack()).eris$item();
                         items.add(
-                                new ItemStack(item.builtInRegistryHolder(), taken, before.patch()));
+                                new ItemStack(
+                                        BuiltInRegistries.ITEM.wrapAsHolder(item),
+                                        taken,
+                                        before.patch()));
                     }
                 }
             }
@@ -325,8 +325,8 @@ public final class PlacementFrames {
         /**
          * The refusal took effect and the blocks are back. What the use took from or added to other
          * slots goes back too, and what it put into the world is removed. Neither happens when a
-         * block entity was there: the revert may bring it back without what the use moved out of it,
-         * and then what was given or dropped is the only copy. A slot the plugins changed
+         * block entity was there: the revert may bring it back without what the use moved out of
+         * it, and then what was given or dropped is the only copy. A slot the plugins changed
          * themselves is left to them.
          */
         private void undo() {
