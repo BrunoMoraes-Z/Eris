@@ -5,8 +5,6 @@ package dev.brms.eris.mc1211.platform.mixin;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
-import com.llamalad7.mixinextras.sugar.Share;
-import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import dev.brms.eris.mc1211.platform.EntityWorldMixinSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -23,6 +21,7 @@ import net.minecraft.world.level.material.Fluids;
 import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
@@ -33,6 +32,9 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class FallingBlockEntityMixin extends Entity {
 
     @Shadow private BlockState blockState;
+
+    // Set between the two writes of fall(): a plugin refused this take-off.
+    @Unique private boolean eris$refused;
 
     private FallingBlockEntityMixin(EntityType<?> type, Level level) {
         super(type, level);
@@ -55,12 +57,11 @@ abstract class FallingBlockEntityMixin extends Entity {
             BlockPos pos,
             BlockState left,
             int flags,
-            @Local FallingBlockEntity falling,
-            @Share("refused") LocalBooleanRef refused) {
+            @Local FallingBlockEntity falling) {
         EntityWorldMixinSupport.Handler handler = EntityWorldMixinSupport.change();
         if (handler != null
                 && EntityWorldMixinSupport.changeRefused(handler, level, falling, pos, left)) {
-            refused.set(true);
+            ((FallingBlockEntityMixin) (Object) falling).eris$refused = true;
             return false;
         }
         return true;
@@ -75,9 +76,8 @@ abstract class FallingBlockEntityMixin extends Entity {
                             target =
                                     "Lnet/minecraft/world/level/Level;addFreshEntity(Lnet/minecraft/world/entity/Entity;)Z"),
             require = 1)
-    private static boolean eris$enter(
-            Level level, Entity falling, @Share("refused") LocalBooleanRef refused) {
-        return !refused.get();
+    private static boolean eris$enter(Level level, Entity falling) {
+        return !((FallingBlockEntityMixin) (Object) falling).eris$refused;
     }
 
     /**

@@ -27,6 +27,9 @@ public final class PluginSpawnRefusal {
 
     public static void armed(boolean listening) {
         armed = listening;
+        if (!listening) {
+            AmmoRefund.forget();
+        }
     }
 
     /** Records that a plugin cancelled the join of {@code entity}. */

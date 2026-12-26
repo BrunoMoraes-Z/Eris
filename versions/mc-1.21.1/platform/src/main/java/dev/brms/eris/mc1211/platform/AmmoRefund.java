@@ -24,6 +24,12 @@ public final class AmmoRefund {
 
     private AmmoRefund() {}
 
+    /** Forgets the last draw: no plugin can refuse a shot any more. */
+    static void forget() {
+        source = null;
+        drawer = null;
+    }
+
     /** A real or fake player is about to draw from {@code stack}. */
     public static void drawn(ItemStack stack, LivingEntity shooter) {
         if (!(shooter instanceof Player player) || player.level().isClientSide()) {
@@ -42,9 +48,9 @@ public final class AmmoRefund {
 
     /**
      * The projectile made of {@code ammo}, one of {@code shot}, did not join the world. A crossbow
-     * of which nothing flew yet ({@code launched} false) stays charged. Otherwise ammunition that was really taken
-     * goes back where it came from; an intangible copy (creative, Infinity, the extra arrows of
-     * Multishot) never cost anything.
+     * of which nothing flew yet ({@code launched} false) stays charged. Otherwise ammunition that
+     * was really taken goes back where it came from; an intangible copy (creative, Infinity, the
+     * extra arrows of Multishot) never cost anything.
      */
     public static void refused(
             LivingEntity shooter,
@@ -73,7 +79,9 @@ public final class AmmoRefund {
 
     private static void giveBack(Player player, ItemStack ammo, ItemStack from, int at) {
         int count = ammo.getCount();
-        if (from != null) {
+        // Only the stack still in its slot, or the one the shot emptied: never a stale one.
+        if (from != null
+                && (from.isEmpty() || at < 0 || player.getInventory().getItem(at) == from)) {
             boolean emptied = from.isEmpty();
             from.grow(count);
             if (ItemStack.isSameItemSameComponents(from, ammo)) {

@@ -3,8 +3,6 @@
 package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.sugar.Share;
-import com.llamalad7.mixinextras.sugar.ref.LocalIntRef;
 import dev.brms.eris.mc1211.platform.EggMixinSupport;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
@@ -12,6 +10,7 @@ import net.minecraft.world.entity.projectile.ThrowableItemProjectile;
 import net.minecraft.world.entity.projectile.ThrownEgg;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
@@ -21,6 +20,9 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(value = ThrownEgg.class, priority = ProtectionMixinPriority.VALUE)
 abstract class ThrownEggMixin extends ThrowableItemProjectile {
+
+    // The second roll made for the event, plus one; 0 means "not rolled here".
+    @Unique private int eris$rolled;
 
     private ThrownEggMixin(Level level) {
         super(null, level);
@@ -35,7 +37,8 @@ abstract class ThrownEggMixin extends ThrowableItemProjectile {
                             ordinal = 0),
             require = 1,
             order = ProtectionMixinPriority.VALUE_ORDER)
-    private int eris$firstRoll(int first, @Share("second") LocalIntRef second) {
+    private int eris$firstRoll(int first) {
+        eris$rolled = 0;
         EggMixinSupport.Handler handler = EggMixinSupport.egg();
         if (handler == null) {
             return first;
@@ -51,7 +54,7 @@ abstract class ThrownEggMixin extends ThrowableItemProjectile {
         if (handler.hatched(egg, owner, first, roll)) {
             return 1; // nothing hatches: the handler did it
         }
-        second.set(roll + 1); // 0 means "not rolled here"
+        eris$rolled = roll + 1;
         return first;
     }
 
@@ -64,7 +67,7 @@ abstract class ThrownEggMixin extends ThrowableItemProjectile {
                             ordinal = 1),
             require = 1,
             order = ProtectionMixinPriority.VALUE_ORDER)
-    private int eris$secondRoll(int second, @Share("second") LocalIntRef rolled) {
-        return rolled.get() == 0 ? second : rolled.get() - 1;
+    private int eris$secondRoll(int second) {
+        return eris$rolled == 0 ? second : eris$rolled - 1;
     }
 }

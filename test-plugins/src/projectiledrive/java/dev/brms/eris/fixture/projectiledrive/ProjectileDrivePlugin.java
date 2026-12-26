@@ -12,7 +12,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.block.Container;
 import org.bukkit.entity.Egg;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -33,7 +32,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  */
 public final class ProjectileDrivePlugin extends JavaPlugin implements Listener {
 
-    private static final int Y = 120;
+    private static final int Y = 200;
     private static final int STEP = 80;
 
     private final List<String> events = new ArrayList<>();
@@ -41,6 +40,7 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
     private boolean refuseLaunch;
     private boolean refuseTakeOff;
     private boolean refuseLanding;
+    private boolean catchLanding;
     private String eggPlan = "game";
     private boolean started;
     private World world;
@@ -96,6 +96,10 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
         cases.add(() -> falling("sand falls", false, false));
         cases.add(() -> falling("refused take-off", true, false));
         cases.add(() -> falling("refused landing", false, true));
+        cases.add(() -> {
+            falling("landing caught", false, true);
+            catchLanding = true;
+        });
         for (String plan : new String[] {"pigs", "none", "stopped"}) {
             cases.add(() -> egg("egg " + plan, plan));
         }
@@ -113,6 +117,7 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
         refuseLaunch = false;
         refuseTakeOff = false;
         refuseLanding = false;
+        catchLanding = false;
         eggPlan = "game";
         for (Entity entity : world.getEntities()) {
             if (!(entity instanceof Player)) {
@@ -140,12 +145,19 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
     private void report(String state) {
         Map<String, Integer> left = new TreeMap<>();
         for (Entity entity : world.getEntities()) {
-            if (!(entity instanceof Player)) {
+            if (!(entity instanceof Player) && onStage(entity.getLocation())) {
                 left.merge(entity.getType().name(), 1, Integer::sum);
             }
         }
         getLogger()
                 .info("proj: " + label + ": " + state + " entities=" + left + " events=" + events);
+    }
+
+    /** The world's own animals, drops and falling gravel are left out. */
+    private boolean onStage(Location at) {
+        return Math.abs(at.getX() - base.getX()) < 16
+                && Math.abs(at.getZ() - base.getZ()) < 16
+                && at.getY() > Y - 8;
     }
 
     private void dispenser(String name, String item, boolean refuse) {
@@ -159,17 +171,18 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
                         + item
                         + "\",count:1}]}");
         later(5, () -> command("setblock " + at(-1, 2, 0) + " redstone_block"));
-        // Read before anything lands: eggs break and snowballs vanish.
+        // The dispenser fires four ticks after the power; read right after, before anything lands.
+        // Whether it kept the item is asked of the game, with a gold block as the answer.
         later(
-                8,
-                () -> {
-                    Container dispenser = (Container) block(0, 2, 0).getState();
-                    int count = 0;
-                    for (ItemStack stack : dispenser.getSnapshotInventory().getContents()) {
-                        count += stack == null ? 0 : stack.getAmount();
-                    }
-                    report("in-dispenser=" + count);
-                });
+                10,
+                () ->
+                        command(
+                                "execute if data block "
+                                        + at(0, 2, 0)
+                                        + " Items[0] run setblock "
+                                        + at(0, 1, 2)
+                                        + " gold_block"));
+        later(11, () -> report("kept=" + (block(0, 1, 2).getType() == Material.GOLD_BLOCK)));
     }
 
     private void falling(String name, boolean takeOff, boolean landing) {
@@ -202,6 +215,9 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
 
     @EventHandler
     public void onLaunch(ProjectileLaunchEvent event) {
+        if (base == null || !onStage(event.getEntity().getLocation())) {
+            return;
+        }
         events.add("launch " + event.getEntityType().name());
         if (refuseLaunch) {
             event.setCancelled(true);
@@ -210,7 +226,9 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
 
     @EventHandler
     public void onChange(EntityChangeBlockEvent event) {
-        if (!(event.getEntity() instanceof FallingBlock falling)) {
+        if (base == null
+                || !onStage(event.getBlock().getLocation())
+                || !(event.getEntity() instanceof FallingBlock falling)) {
             return;
         }
         boolean takeOff = event.getTo() == Material.AIR;
@@ -223,6 +241,12 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
                         + falling.getBlockData().getMaterial());
         if (takeOff ? refuseTakeOff : refuseLanding) {
             event.setCancelled(true);
+            if (!takeOff && catchLanding) {
+                // As a protection plugin does: take the entity and drop the block itself.
+                ItemStack caught = new ItemStack(falling.getBlockData().getMaterial());
+                falling.remove();
+                world.dropItem(event.getBlock().getLocation().add(0.5, 0.5, 0.5), caught);
+            }
         }
     }
 

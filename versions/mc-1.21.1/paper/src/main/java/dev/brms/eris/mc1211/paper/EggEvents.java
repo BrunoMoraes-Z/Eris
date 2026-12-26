@@ -42,7 +42,11 @@ final class EggEvents {
         manager.callEvent(thrown);
         ThrownEggHatchEvent hatch =
                 new ThrownEggHatchEvent(
-                        egg, thrown.isHatching(), thrown.getNumHatches(), thrown.getHatchingType());
+                        egg,
+                        thrown.isHatching(),
+                        // As Paper: a throw switched off passes no count on.
+                        thrown.isHatching() ? thrown.getNumHatches() : (byte) 0,
+                        thrown.getHatchingType());
         manager.callEvent(hatch);
         EntityType chosen = hatch.getHatchingType();
         hook.outcome(

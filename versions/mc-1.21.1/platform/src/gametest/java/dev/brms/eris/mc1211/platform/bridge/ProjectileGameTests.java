@@ -231,6 +231,31 @@ public final class ProjectileGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
+    public static void aLaterRefusedMultishotArrowGivesNothingBack(GameTestHelper helper) {
+        clear(helper);
+        ItemStack weapon = enchanted(helper, new ItemStack(Items.CROSSBOW), Enchantments.MULTISHOT);
+        Player player = archer(helper, weapon, new ItemStack(Items.ARROW, 2));
+        weapon.releaseUsing(helper.getLevel(), player, 0);
+        int[] asked = {0};
+        Consumer<EntitySpawn> second =
+                spawn -> {
+                    var where = spawn.entity().location();
+                    if (near(helper, where.x(), where.z()) && ++asked[0] == 2) {
+                        spawn.cancelled(true);
+                    }
+                };
+        try (Subscription plugin = bridge(helper).entityHooks().spawn().subscribe(second)) {
+            weapon.use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+        }
+        ChargedProjectiles after = weapon.get(DataComponents.CHARGED_PROJECTILES);
+        require(helper, after == null || after.isEmpty(), "still charged");
+        require(helper, arrows(player) == 1, "arrows " + arrows(player));
+        require(helper, around(helper, AbstractArrow.class).size() == 1, "one arrow flew");
+        clear(helper);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
     public static void aRefusedBobberLeavesNobodyFishing(GameTestHelper helper) {
         ItemStack rod = new ItemStack(Items.FISHING_ROD);
         try (Subscription plugin = refuse(helper)) {

@@ -7,12 +7,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import java.time.Duration;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
  * {@code ProjectileLaunchEvent}, the egg events and {@code EntityChangeBlockEvent} of falling
  * blocks on Paper build 133 and on Eris, each allowed and refused: dispensers, eggs of a real
  * player and falling sand, all done by the game.
+ *
+ * <p>One deliberate difference: a dispenser whose projectile a plugin refused is emptied on Paper
+ * and keeps the item on Eris, which never loses one to a refusal.
  */
 class ProjectileEventDifferentialTest {
 
@@ -26,22 +30,26 @@ class ProjectileEventDifferentialTest {
         "sand falls",
         "refused take-off",
         "refused landing",
+        "landing caught",
         "egg pigs",
         "egg none",
         "egg stopped"
     };
 
     private static final String[] EXPECTED = {
-        "refused dispense arrow: in-dispenser=1 entities=\\{\\}",
-        "refused dispense egg: in-dispenser=1",
-        "dispense arrow: in-dispenser=0 entities=\\{ARROW=1\\}",
+        "dispense arrow: kept=false entities=\\{ARROW=1\\} events=\\[launch ARROW\\]",
+        "refused dispense arrow: kept=\\S+ entities=\\{\\} events=\\[launch ARROW\\]",
         "sand falls: top=AIR bottom=SAND",
         "refused take-off: top=SAND bottom=AIR entities=\\{\\}",
         "refused landing: top=AIR bottom=AIR entities=\\{\\}",
+        "landing caught: top=AIR bottom=AIR entities=\\{[A-Z_]*ITEM=1\\}",
         "egg pigs: hit=true entities=\\{PIG=2\\}",
         "egg none: hit=true entities=\\{\\}",
         "egg stopped: hit=true entities=\\{\\}",
     };
+
+    private static final Pattern REFUSED_DISPENSE =
+            Pattern.compile("(proj: refused dispense \\w+: kept=)(true|false)");
 
     @Test
     void projectilesAndFallingBlocksFireAlikeOnPaperAndOnEris() throws Exception {
@@ -61,8 +69,18 @@ class ProjectileEventDifferentialTest {
         Result result = DifferentialRun.both(script.stop().build());
 
         System.out.println(result.markdown());
-        assertThat(result.failures()).isEmpty();
-        assertThat(rows(result.eris())).containsExactlyElementsOf(rows(result.reference()));
+        // Paper loses the item, Eris keeps it; everything else is the same.
+        assertThat(rows(result.eris()).stream().map(ProjectileEventDifferentialTest::unkept))
+                .containsExactlyElementsOf(
+                        rows(result.reference()).stream()
+                                .map(ProjectileEventDifferentialTest::unkept)
+                                .toList());
+        for (String item : new String[] {"arrow", "snowball", "egg"}) {
+            assertThat(rows(result.reference()))
+                    .anyMatch(row -> row.contains("refused dispense " + item + ": kept=false"));
+            assertThat(rows(result.eris()))
+                    .anyMatch(row -> row.contains("refused dispense " + item + ": kept=true"));
+        }
         for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
             for (String pattern : EXPECTED) {
                 assertThat(rows(side))
@@ -73,6 +91,10 @@ class ProjectileEventDifferentialTest {
         assertThat(QuietLog.ofErisRun(result.script().name(), List.of()))
                 .as("quiet Eris log")
                 .isEmpty();
+    }
+
+    private static String unkept(String row) {
+        return REFUSED_DISPENSE.matcher(row).replaceAll("$1*");
     }
 
     private static List<String> rows(DifferentialRun.Observed side) {
