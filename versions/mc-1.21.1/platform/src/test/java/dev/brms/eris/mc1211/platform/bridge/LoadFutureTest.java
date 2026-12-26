@@ -15,7 +15,8 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(30)
 class LoadFutureTest {
 
-    private static final String STOPPING = "Asynchronous block read aborted: the server is stopping";
+    private static final String STOPPING =
+            "Asynchronous block read aborted: the server is stopping";
 
     /** Longer than several wait slices, so that the waiter looks at the server while it waits. */
     private static final long SLOW_MILLIS = 800;
@@ -43,7 +44,9 @@ class LoadFutureTest {
         CompletableFuture<Boolean> derived = load.thenApply(Optional::isPresent);
         ended.set(true);
 
-        assertThatThrownBy(load::join).isInstanceOf(IllegalStateException.class).hasMessage(STOPPING);
+        assertThatThrownBy(load::join)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(STOPPING);
         assertThatThrownBy(() -> derived.get(20, TimeUnit.SECONDS))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage(STOPPING);
@@ -69,7 +72,8 @@ class LoadFutureTest {
         CompletableFuture<String> completed = load.thenApply(chunk -> "loaded");
         completed.complete("given up");
         CompletableFuture<String> timedOut =
-                load.thenApply(chunk -> "loaded").completeOnTimeout("late", 1, TimeUnit.MILLISECONDS);
+                load.thenApply(chunk -> "loaded")
+                        .completeOnTimeout("late", 1, TimeUnit.MILLISECONDS);
         assertThat(timedOut.join()).isEqualTo("late");
 
         load.abandon(Optional.empty());

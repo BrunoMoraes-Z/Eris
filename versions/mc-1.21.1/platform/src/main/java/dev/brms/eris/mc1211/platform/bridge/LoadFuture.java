@@ -11,8 +11,8 @@ import java.util.function.BooleanSupplier;
 
 /**
  * The future of a chunk load, and of every stage derived from it, whose blocking waiters are never
- * left to a server thread that will run no more of the load (ADR-022 Amendment F). While the load is
- * pending, {@code join} and {@code get} on any of them wait in slices and throw once the server
+ * left to a server thread that will run no more of the load (ADR-022 Amendment F). While the load
+ * is pending, {@code join} and {@code get} on any of them wait in slices and throw once the server
  * ended. After the load completed they wait like a plain {@code CompletableFuture}, so a slow stage
  * behind it (a plugin's save) is waited for; if the stop abandoned the load they throw once the
  * stage is done. Nothing is completed from the waiting thread, and callbacks are not affected: they
@@ -98,7 +98,9 @@ final class LoadFuture<T> extends CompletableFuture<T> {
         return super.get(0, TimeUnit.NANOSECONDS);
     }
 
-    /** Returns once done or after {@code nanos}; throws when the stop leaves nothing to wait for. */
+    /**
+     * Returns once done or after {@code nanos}; throws when the stop leaves nothing to wait for.
+     */
     private void await(long nanos) throws InterruptedException {
         long start = System.nanoTime();
         while (!isDone()) {
