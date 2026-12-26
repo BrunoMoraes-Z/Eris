@@ -62,6 +62,8 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [059](059-worldedit-fast-adapter.md) | WorldEdit 7.3.9 with its v1_21 adapter: call-site shims, `WorldInitEvent`, `Server#getTags`, watchdog class, then the database grant; `//regen` last, modded blocks through ADR-029 | Proposed; tracks A, B, C and G implemented |
 | [061](061-essentials-createkit-nbt.md) | EssentialsX `/createkit` stores items as NBT by default, through its public item resolver API | Accepted; implemented |
 | [062](062-vehicles-and-riding.md) | Vehicle damage, destroy, enter, exit and move events, riding, `Boat` and mod vehicles by class; the lectern and egg events | Accepted; contracts only |
+| [064](064-portal-and-growth-events.md) | Portal travel and creation, growing, fading, leaf decay, trees and bone meal | Accepted; contracts only |
+| [065](065-projectile-events.md) | Projectile hit, bow, splash and lingering potion events; the area effect cloud | Accepted; contracts only |
 
 ## Template
 

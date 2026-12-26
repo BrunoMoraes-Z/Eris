@@ -490,4 +490,15 @@ public interface EntityBridge {
     default Optional<InventoryBridge> containerInventory() {
         throw new UnsupportedOperationException("EntityBridge#containerInventory");
     }
+
+    // --- ADR-065: the default throws until the platform implements it -------------------------
+
+    /**
+     * What an area effect cloud has beyond an entity; empty for any other entity. Like {@link
+     * #minecart()} it is fixed per game class and may be kept.
+     */
+    @AnyThread
+    default Optional<AreaEffectCloudBridge> areaEffectCloud() {
+        throw new UnsupportedOperationException("EntityBridge#areaEffectCloud");
+    }
 }

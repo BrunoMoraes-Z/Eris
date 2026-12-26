@@ -80,4 +80,10 @@ public interface EntityHooks {
     default EntityStateHooks entityState() {
         return EntityStateHooks.none();
     }
+
+    /** Shooting and what projectiles do where they land (ADR-065). Default: never fires. */
+    @AnyThread
+    default ProjectileHooks projectiles() {
+        return ProjectileHooks.none();
+    }
 }
