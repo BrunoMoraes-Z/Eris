@@ -111,6 +111,7 @@ public final class PluginService {
 
     static void onAboutToStart(ServerAboutToStartEvent event) {
         PlatformHooks.STOP_LOOP.setActive(false);
+        PlatformHooks.DOMESTICATION.setActive(false);
         ran = false; // per server instance: a flag left by an earlier server never leaks into
         // this one
         NegotiationGuard.disarm(); // nor the armed flag (ADR-018 E.3)
@@ -129,6 +130,10 @@ public final class PluginService {
             PlatformHooks.STOP_LOOP.setActive(true);
             return null;
         });
+        // On while the plugins were enabling; off again if the start failed.
+        if (running == null) {
+            PlatformHooks.DOMESTICATION.setActive(false);
+        }
     }
 
     /** A failed start leaves nothing armed, whatever it had armed before it failed. */
@@ -240,6 +245,7 @@ public final class PluginService {
      */
     static void onStopped(ServerStoppedEvent event) {
         PlatformHooks.STOP_LOOP.setActive(false);
+        PlatformHooks.DOMESTICATION.setActive(false);
         NegotiationGuard.disarm(); // a crash skips ServerStoppingEvent
         PluginService service = running;
         if (service != null) {
@@ -501,6 +507,7 @@ public final class PluginService {
             VetoSettings.load(root.resolve(ErisConfigFile.FILE_NAME), LOGGER);
             System.Logger logger = new Slf4jSystemLogger("eris");
             bridge = new ErisGameBridge(server, logger);
+            PlatformHooks.DOMESTICATION.setActive(true);
             if (nms == null && builtIns.isEmpty()) {
                 binding.start(bridge, layer, plugins, logger);
             } else {

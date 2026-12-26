@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.HeldSlotChange;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.HorseBridge;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.InventoryClick;
 import dev.brms.eris.bridge.InventoryClose;
@@ -16,6 +17,7 @@ import dev.brms.eris.bridge.InventoryPickup;
 import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.mc1211.platform.mixin.HorseInventoryMenuAccess;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,6 +29,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.HorseInventoryMenu;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.TriState;
@@ -241,6 +244,10 @@ final class ErisInventoryHooks
         if (menu == player.inventoryMenu) {
             return null;
         }
+        InventoryBridge horse = horseView(bridge, menu);
+        if (horse != null) {
+            return horse;
+        }
         for (var slot : menu.slots) {
             Container container = slot.container;
             if (!(container instanceof Inventory)) {
@@ -248,6 +255,20 @@ final class ErisInventoryHooks
             }
         }
         return null;
+    }
+
+    /**
+     * The inventory view of the horse whose screen this menu is, or null for any other menu
+     * (ADR-057 section 8). The exact class: a mod's own horse menu has its own slots.
+     */
+    static InventoryBridge horseView(ErisGameBridge bridge, AbstractContainerMenu menu) {
+        if (menu.getClass() != HorseInventoryMenu.class) {
+            return null;
+        }
+        return bridge.entity(((HorseInventoryMenuAccess) menu).eris$horse())
+                .horse()
+                .map(HorseBridge::inventory)
+                .orElse(null);
     }
 
     static String menuKey(AbstractContainerMenu menu) {

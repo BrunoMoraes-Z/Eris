@@ -483,17 +483,16 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         } catch (UnsupportedOperationException unnamed) {
             // A menu without a registered type (some mod menus): no type key.
         }
-        net.minecraft.world.Container top = null;
-        for (var slot : menu.slots) {
-            if (!(slot.container instanceof net.minecraft.world.entity.player.Inventory)) {
-                top = slot.container;
-                break;
+        InventoryBridge view = ErisInventoryHooks.horseView(bridge, menu);
+        if (view == null) {
+            for (var slot : menu.slots) {
+                if (!(slot.container instanceof net.minecraft.world.entity.player.Inventory)) {
+                    view = McInventory.wrap(bridge, slot.container, type);
+                    break;
+                }
             }
         }
-        return new OpenView(
-                top == null ? Optional.empty() : Optional.of(McInventory.wrap(bridge, top, type)),
-                openTitle,
-                type);
+        return new OpenView(Optional.ofNullable(view), openTitle, type);
     }
 
     @Override
@@ -501,6 +500,10 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         bridge.requireMainThread("player open inventory");
         ServerPlayer player = current();
         if (player == null || !player.isAlive() || !(container instanceof McInventory inventory)) {
+            return false;
+        }
+        // A plain menu over a horse's slots would outlive a replaced container (ADR-057).
+        if (inventory.isHorseInventory()) {
             return false;
         }
         net.minecraft.world.Container game = inventory.container();
