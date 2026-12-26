@@ -24,8 +24,10 @@ import java.util.Optional;
  * ItemBridge#createContainer}, and the {@link LiveStack} writes into it, may be called from any
  * thread, as on Paper, which guards none of them. {@link #nativeHandle} is not part of the
  * exception. While a player has such a container open, an off-thread write races with the player's
- * clicks, as on Paper; it cannot reach game state. A plugin that hands the container to the server
- * thread through the scheduler gets the usual visibility of what it wrote.
+ * clicks and with the server thread reading the stacks, as on Paper. A click can also move a stack
+ * object out of the container (a hotbar swap), and a {@link LiveStack} taken before still writes to
+ * it, wherever it is now. A plugin that hands the container to the server thread through the
+ * scheduler gets the usual visibility of what it wrote.
  */
 public interface InventoryBridge {
 

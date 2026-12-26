@@ -18,7 +18,8 @@ package dev.brms.eris.bridge;
  * the server thread and throw {@link IllegalStateException} ({@code Asynchronous item write!})
  * elsewhere, also for a stack that is in no slot any more, because the platform cannot know who
  * else holds the object. Only a detached stack is private and may be written on any thread. A stack
- * of a plugin-made container may be written on any thread too (ADR-009 Amendment E).
+ * of a plugin-made container may be written on any thread too (ADR-009 Amendment E), also after the
+ * game moved the object out of that container; this is Paper's race, left to the plugin.
  */
 public interface LiveStack {
 
