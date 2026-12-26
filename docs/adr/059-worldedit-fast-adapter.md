@@ -1,6 +1,6 @@
 # ADR-059: WorldEdit 7.3.9 with its v1_21 Paperweight adapter
 
-- Status: **Proposed** (design by `eris-architect`); tracks A, B, C and G (decision 8) implemented; track D measured, **verdict not yet on** (see "Track D as measured")
+- Status: **Proposed** (design by `eris-architect`); tracks A, B, C and G (decision 8) implemented; track D measured; **the database verdict is `nms = "on"`**; the ADR-029 Amendment A prerequisites are in; track F (`//regen`) not started (see "Track D as measured", "Mod blocks with states on demand" and "Item in hand with the verdict on")
 - Date: 2026-12-25
 - Relates to: ADR-012 (facade, M5 row table), ADR-013 (class visibility), ADR-017 (remapper, joint acceptance with N2), ADR-020 (items), ADR-029 (Material extension, proposed), ADR-035 Amendment E (`SpigotConfig` marker), ADR-036 (compatibility database), ADR-055 (biome writes)
 - Amends when accepted: ADR-012 M5 item 5 (new rows) and its wrapper lifetime, ADR-013 (one more overlay name), ADR-036 item 9 (the WorldEdit verdict)
@@ -68,7 +68,7 @@ Not needed. **[bytecode]** `PaperLib.isPaper()` only selects the asynchronous ta
 4. **`org.spigotmc.WatchdogThread` in the facade**, with Paper's `instance`, `lastTick` and `tick()`. `tick()` moves the server's `nextTickTimeNanos` to now, which is what the vanilla watchdog compares. Served by exact name to full grants only. The architecture rule on class locations (profile `CB_BINDING`) exempts this one class by exact name, because plugins look it up under that name; every other rule of the profile still applies to it, and another class of `org.spigotmc` needs its own ADR. Before building it, check which other granted plugins probe that name.
 5. **The database entry becomes `nms = "on"`, `identity = "off"`, `spigot-config` absent, in the last step only**, in the change whose differential passes (ADR-036 item 3a). Consequences: the mapping download on first start and the server-wide facade, as for ProtocolLib. If the mapping file is unavailable the jar loads unremapped and WorldEdit falls back to its generic path, as today.
 6. **`//regen` is a separate, last track.** It builds a second `ServerLevel` with the key of a live dimension; mods that keep state per dimension or hook that constructor may mix the two. Mod stability comes first, so it stays unsupported (today: an error, no block changed) until a run on the pack shows it is safe. The constructor would need a new row kind that drops the three trailing Bukkit arguments.
-7. **Modded blocks wait for ADR-029**, which moves ahead of the rest of N2. Until then the README says that WorldEdit edits vanilla blocks only and stops at modded ones.
+7. **Modded blocks wait for ADR-029**, which moves ahead of the rest of N2. Until then the README says that WorldEdit edits vanilla blocks only and stops at modded ones. (ADR-029 Amendment A tracks 1, 2 and 5 are in; see "Mod blocks with states on demand".)
 8. **The game entity holds its wrapper**, as on Paper, for the facade and the plain binding alike.
    - *Slot.* One volatile `Object` field added to `Entity` by the existing `EntityPluginDataMixin`, reached through its duck interface. The type is `Object`, so mods that reflect on `Entity` meet no Bukkit or Eris type; it is never saved or synced.
    - *Contract.* New `bridge-api` method `EntityBridge#retainWrapper(Object wrapper)`, `@AnyThread`, a no-op when the entity is gone. Approved here. `ErisObjects#entity` calls it on every lookup of a non-player, for a new wrapper and a known one; the platform writes only if the slot differs. Players stay in their own map.
@@ -107,7 +107,7 @@ Size: S up to about 200 changed lines, M up to about 600, tests included. A, B, 
 | F regen | `neoforge-platform-engineer` | decision 6 | M | pack run: no mod error, the live dimension unchanged |
 | G wrapper lifetime (before D) | `neoforge-platform-engineer` (slot, hook), `paper-plugin-engineer` (`ErisObjects`) | decision 8 | S | GameTests with a forced collection, facade and plain: the same wrapper after the collection and after a dimension change; wrapper and entity both collected once the entity is gone; slot null without plugins; `MixinAuditTest`. In D: paste a filled chest minecart, force a collection, `//undo`, `//redo`, `//undo`: none left, no items dropped |
 
-After D the owner has WorldEdit as on Paper for vanilla blocks, without `//regen`. After E, for modded blocks.
+After D the owner has WorldEdit as on Paper for vanilla blocks, without `//regen`. Modded blocks came with ADR-029 Amendment A tracks 1, 2 and 5, before D was switched on.
 
 ## Consequences
 
@@ -118,7 +118,7 @@ After D the owner has WorldEdit as on Paper for vanilla blocks, without `//regen
 
 ## Still to verify
 
-The adapter with a real player (wand, brushes, `//paste` with block updates), the prototype against Paper side by side, edits without history over modded blocks, which granted plugins probe `WatchdogThread`, and the state count and start cost with ADR-029.
+The adapter with a real player (brushes, `//paste` with block updates; the wand and the item in hand were driven by a protocol bot, see "Item in hand with the verdict on"), the prototype against Paper side by side, edits without history over modded blocks, which granted plugins probe `WatchdogThread`, and the state count and start cost with ADR-029.
 
 ## Track D as measured
 
@@ -143,7 +143,7 @@ Run on 2026-12-25 on commit `64138a61` plus the track D changes, WorldEdit 7.3.9
 
 The commands, for the rerun, as typed in the console after `//world world` and `//toggleplace`, on a row of blocks `0..5,100,0` with filled vanilla chests at 0 and 4, stone at 1, 3 and 5 and the filled mod container at 2: `//pos1 0,100,0`, `//pos2 5,100,0`, then each of `//set glass`, `//set air`, `//replace stone dirt`, `//replace glass`, `//walls glass`, `//cut`, `//move 10 east`, `//move 2 east`, each followed by `//undo`. With the row vanilla and the container at the target: `//move 10 east`, `//stack 1 east`, and `//copy`, `//pos1 10,100,0`, `//paste`. With the container placed after the edit: `//set glass`, place, `//undo`; and `//set glass`, `//undo`, place, `//redo`, `//undo`, `//redo`, `//undo`. Across chunks: chests at `10..25,100,0..3`, the container at 60, `//move 40 east`, `//stack 3 east`, and `//copy`, `//pos1 50,100,0`, `//paste`, counting the filled chests before, after and after `//undo`.
 
-**Recommendation.** Keep the verdict `off` until that rerun shows that mod container contents survive, not merely until track 5 is in.
+**Recommendation** (at the time; met by the rerun below). Keep the verdict `off` until that rerun shows that mod container contents survive, not merely until track 5 is in.
 
 **Watchdog** (`WorldEditWatchdogTest`, dedicated server, `max-tick-time` 15000; this is the acceptance run of track C). A `//set` of 6.5 million blocks held one tick for 46 s and its `//undo` for 33 s; the server survived both and a main-thread hang afterwards still stopped it. **The acceptance does not hold for a very short limit:** WorldEdit tells the watchdog only while it places blocks, and the side effects it applies when the edit is flushed (lighting, neighbours) run without a tick. With `max-tick-time` 3000 the server was stopped in that phase. This is WorldEdit's code, not Eris's; Paper's own watchdog defaults to 60 s. A large enough edit can stop an Eris server whose `max-tick-time` is shorter than that phase; its length at the default 60000 was not measured.
 
@@ -167,7 +167,21 @@ Run on 2026-12-25 and 2026-12-26 on commit `60bd3a2d` (ADR-029 Amendment A track
 
 **Cost.** No `BlockState` object existed after start, with 7,979 block types; after the whole run there were 9,683 (the 8,432 of the numeric id file among them), against 238,523 for the full table. Heap in use was about 527 MiB shortly after start and 563 MiB after the run.
 
-**Not covered:** a real client (the wand, brushes, a modded item in hand), a comparison with Paper (which has no mod blocks), machines with side or upgrade settings, Sophisticated Storage upgrades, shulker boxes, double chests and controllers, Sophisticated Backpacks, containers in chunks that are not loaded, a restart between an edit and its check, and `//regen`. The verdict is still `off`; track D's real client acceptance is still open.
+**Not covered:** a real client (the wand, brushes, a modded item in hand), a comparison with Paper (which has no mod blocks), machines with side or upgrade settings, Sophisticated Storage upgrades, shulker boxes, double chests and controllers, Sophisticated Backpacks, containers in chunks that are not loaded, a restart between an edit and its check, and `//regen`. The verdict was still `off` at that point.
+
+## Item in hand with the verdict on
+
+Run on 2026-12-26 with the verdict `on` (no `nms-plugins` entry), WorldEdit 7.3.9 and WorldGuard 7.0.12 on the 76-mod test pack on a superflat world, with a protocol bot and the console; not an automated test and not a real client.
+
+- The adapter loaded. With a wooden axe the bot's left and right clicks set the two positions, and `//set` of `stone`, `oak_stairs[facing=east,half=top]`, `mekanism:block_osmium` and `create:andesite_casing` and each `//undo` completed.
+- `PaperweightAdapter#adapt(ItemStack)` encodes the component patch eagerly with `getOrThrow()` **[bytecode]**. WorldEdit runs it from its own event bus, which catches and logs a failing handler ("Could not dispatch event") **[bytecode]**, so a failure there is not counted by `FailureBoundary`.
+- An operator and a non-operator clicked a block, left and right, 12 times each. Held with contents in the item: a shulker box with diamonds, an enchanted sword, a written book and empty modded items; a Mekanism basic bin with 150 and 168 diamonds; a filled Mekanism fluid tank; a Create toolbox with 128 items; a shulker box of swords with level 255 enchantments and custom data; a large `custom_data` stack; a bundle holding a shulker box with an empty Sophisticated backpack. A Sophisticated Storage shulker box filled by hoppers holds only a storage id in the item. Held empty: a Sophisticated Backpack, a Sophisticated Storage chest (it drops its contents) and an energy cube. No error was logged, the items did not change and both plugins stayed enabled. A shulker box was placed by the right click, as vanilla does, where the next cell was free.
+- **A Sophisticated Backpack with contents was not tried**: hoppers did not fill the placed one. Its contents are kept by the mod under a storage id, as for the Sophisticated Storage shulker box.
+- 9,943 items of the pack's mods, as default stacks, were each held for one left click on a block: no error.
+
+The encoding uses the game's component patch codec, the one that saves a player's inventory. **[to verify]** a real client, and components that only long play produces.
+
+**Side effect of the verdict.** A server with WorldEdit now has the CraftBukkit facade, so every plugin on it sees facade entities. The run of `EntityStateDifferentialTest` found one member that failed under it: `Mob#setTarget` silently ignored a facade wrapper, because a facade living entity is not an `ErisLivingEntity`. Fixed in the binding (`FacadeTargetTest`).
 
 ## Implementation notes (tracks B and C)
 

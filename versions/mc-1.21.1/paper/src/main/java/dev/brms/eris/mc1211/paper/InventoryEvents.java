@@ -289,10 +289,7 @@ final class InventoryEvents {
         }
         InventoryPickupItemEvent event =
                 new InventoryPickupItemEvent(
-                        Containers.endpoint(
-                                server,
-                                pickup.inventory(),
-                                Containers.entityId(pickup.inventory())),
+                        Containers.endpoint(server, pickup.inventory()),
                         server.objects().itemEntity(pickup.item()));
         manager.callEvent(event);
         if (event.isCancelled()) {
@@ -343,8 +340,6 @@ final class InventoryEvents {
     private final class LazyMoveEvent extends InventoryMoveItemEvent {
 
         private final InventoryMove move;
-        private final int sourceEntityId;
-        private final int destinationEntityId;
         private Inventory source;
         private Inventory destination;
         private ItemStack item;
@@ -352,14 +347,12 @@ final class InventoryEvents {
         LazyMoveEvent(ItemStack stand, InventoryMove move) {
             super(null, stand, null, move.sourceInitiated());
             this.move = move;
-            this.sourceEntityId = Containers.entityId(move.source());
-            this.destinationEntityId = Containers.entityId(move.destination());
         }
 
         @Override
         public Inventory getSource() {
             if (source == null) {
-                source = Containers.endpoint(server, move.source(), sourceEntityId);
+                source = Containers.endpoint(server, move.source());
             }
             return source;
         }
@@ -367,7 +360,7 @@ final class InventoryEvents {
         @Override
         public Inventory getDestination() {
             if (destination == null) {
-                destination = Containers.endpoint(server, move.destination(), destinationEntityId);
+                destination = Containers.endpoint(server, move.destination());
             }
             return destination;
         }

@@ -1,6 +1,6 @@
 # ADR-043: Player action events (game mode, food, health, consume, beds, shearing, fishing)
 
-- Status: Proposed; design by `eris-architect`. The contracts landed with this ADR; game mode, food and health are implemented on both sides (tracks P1a and P1b); no other event yet. Owner questions at the end carry defaults
+- Status: Proposed; design by `eris-architect`. The contracts landed with this ADR; game mode, food and health (tracks P1a and P1b) and consume, beds, shearing and fishing (P2 and P3) are implemented on both sides. Owner questions at the end carry defaults
 - Date: 2026-12-24
 - Relates to: ADR-008 (hybrid events), ADR-009 (threading), ADR-016 (fake players), ADR-027 (dispenser), ADR-028 and ADR-031 (mod veto, plugin cancel), ADR-030 (deciding at the action site), ADR-039 (hook form, order rule, differential method), roadmap M4
 - ADR-040 and ADR-042 belong to other branches.
@@ -119,7 +119,7 @@ NeoForge's `LivingEntityUseItemEvent.Finish` is posted *after* `finishUsingItem`
 
 The answer travels from 1 to 3 in one main-thread record bound to the player and the game time.
 
-- **Known differences:** a refused use plays no final particles or sound. The effects a client predicts from a refused suspicious stew are taken back by a special call on Paper; whether Eris needs it is **[to verify]**.
+- **Known differences:** a refused use plays no final particles or sound. The effects a client predicts from a refused suspicious stew are taken back by a special call on Paper; Eris sends the same packets (implemented from that call; not observed with a real client). Paper also resends the inventory after every completed use, and so does Eris while a plugin listens.
 - Potions, milk, honey and mod items that finish a use come through here, as on Paper. The Supplementaries lunch basket is reported as the basket **[inferred]**.
 
 ### 5. Beds

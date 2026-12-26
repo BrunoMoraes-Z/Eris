@@ -919,6 +919,40 @@ final class FakeWorlds implements WorldDirectory {
         }
     }
 
+    /** The boat members over plain fields, with the platform's thread rule. */
+    static final class FakeBoat implements dev.brms.eris.bridge.BoatBridge {
+        private final FakeEntity entity;
+        volatile String variant = "oak";
+        volatile Status status = Status.IN_AIR;
+        volatile String itemKey = "minecraft:oak_boat";
+
+        FakeBoat(FakeEntity entity) {
+            this.entity = entity;
+        }
+
+        @Override
+        public String variant() {
+            return variant;
+        }
+
+        @Override
+        public void setVariant(String name) {
+            entity.game.requireMain("boat variant");
+            variant = name;
+        }
+
+        @Override
+        public Status status() {
+            entity.game.requireMain("boat status");
+            return status;
+        }
+
+        @Override
+        public String itemKey() {
+            return itemKey;
+        }
+    }
+
     /** The minecart members over plain fields, with the platform's refusals and thread rule. */
     static final class FakeMinecart implements dev.brms.eris.bridge.MinecartBridge {
         private final FakeEntity entity;
@@ -1042,6 +1076,27 @@ final class FakeWorlds implements WorldDirectory {
             return Optional.of(
                     new dev.brms.eris.bridge.LightningInfo(
                             effect, Optional.ofNullable(causingPlayer)));
+        }
+    }
+
+    /** A fishing bobber of the fake game. */
+    static final class FakeBobber extends FakeEntity
+            implements dev.brms.eris.bridge.FishingHookBridge {
+        boolean openWater;
+        EntityBridge hooked;
+
+        FakeBobber(FakeBridge game, LocationRecord at) {
+            super(game, "minecraft:fishing_bobber", at);
+        }
+
+        @Override
+        public boolean inOpenWater() {
+            return openWater;
+        }
+
+        @Override
+        public Optional<EntityBridge> hookedEntity() {
+            return Optional.ofNullable(hooked);
         }
     }
 
@@ -1176,6 +1231,38 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public dev.brms.eris.bridge.EntityKind entityKind() {
             return kind;
+        }
+
+        /** ADR-062: present for a boat, told by its kind or a vanilla boat key. */
+        final FakeBoat boat = new FakeBoat(this);
+
+        /** The container of a container entity; a vanilla one gets its own when first asked. */
+        volatile dev.brms.eris.bridge.InventoryBridge container;
+
+        /** The stack a thrown item stands for. */
+        volatile dev.brms.eris.bridge.ItemSnapshot thrown;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.BoatBridge> boat() {
+            return kind == dev.brms.eris.bridge.EntityKind.BOAT
+                            || kind == dev.brms.eris.bridge.EntityKind.CHEST_BOAT
+                            || type.endsWith("boat")
+                    ? Optional.of(boat)
+                    : Optional.empty();
+        }
+
+        @Override
+        public synchronized Optional<dev.brms.eris.bridge.InventoryBridge> containerInventory() {
+            if (container == null) {
+                boolean hopper = "minecraft:hopper_minecart".equals(type);
+                if (hopper
+                        || "minecraft:chest_minecart".equals(type)
+                        || kind == dev.brms.eris.bridge.EntityKind.CHEST_BOAT
+                        || "minecraft:chest_boat".equals(type)) {
+                    container = new FakeItems.FakeInventory(game, hopper ? 5 : 27, null);
+                }
+            }
+            return Optional.ofNullable(container);
         }
 
         @Override
@@ -1383,6 +1470,8 @@ final class FakeWorlds implements WorldDirectory {
         /** A mod's EntityMountEvent refusing every mount of this rider. */
         volatile boolean refusesMounts;
 
+        volatile boolean refusesDismounts;
+
         @Override
         public boolean startRiding(EntityBridge target, boolean force) {
             game.requireMain("entity ride");
@@ -1405,7 +1494,9 @@ final class FakeWorlds implements WorldDirectory {
         public void stopRiding() {
             game.requireMain("entity dismount");
             game.worlds.rides.add("stop " + type);
-            leave();
+            if (!refusesDismounts) {
+                leave();
+            }
         }
 
         private void leave() {

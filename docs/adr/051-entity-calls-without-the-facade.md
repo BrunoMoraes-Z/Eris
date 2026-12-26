@@ -2,7 +2,7 @@
 
 - Status: Accepted; the contracts are in `bridge-api`, and the platform (P1) and binding (B1) tracks are implemented. The bridge methods are not abstract yet and the differential rows (S1) are not written
 - Date: 2026-12-24
-- Relates to: ADR-009 (threads), ADR-012 (facade), ADR-019 (entity data storage), ADR-022 Amendment E (`BlockLoot`), ADR-028 (mod veto), ADR-044 (spawn hook), ADR-047 (vehicle events, not written)
+- Relates to: ADR-009 (threads), ADR-012 (facade), ADR-019 (entity data storage), ADR-022 Amendment E (`BlockLoot`), ADR-028 (mod veto), ADR-044 (spawn hook), ADR-062 (vehicle events)
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133, game facts in the NeoForge 21.1.268 patched sources. Nothing was run. **[to verify]** marks what the implementer checks
 
 ## Context
@@ -111,7 +111,7 @@ They can be written in parallel. **P1 merges first**: the binding would otherwis
 
 - No new idle cost: nothing here is a hook, except the origin, which is one check when tracking starts.
 - `CraftFacade` loses its section of game calls and only makes wrappers again.
-- Still unsupported: the age lock, `LootTable#populateLoot` and `#fillInventory`, spawning hangings and items by class, and `VehicleEnterEvent` and `EntityMountEvent` (ADR-047), which on Paper fire for the passenger calls too.
+- Still unsupported: the age lock, `LootTable#populateLoot` and `#fillInventory`, spawning hangings and items by class, and `VehicleEnterEvent` and `EntityMountEvent` (ADR-062), which on Paper fire for the passenger calls too.
 - `Entity#getNearbyEntities` needs the entity's own bounding box and is not part of this ADR.
 
 ## Compared with the reference projects

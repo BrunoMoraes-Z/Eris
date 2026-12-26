@@ -4,8 +4,10 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LiveStack;
+import dev.brms.eris.mc1211.platform.mixin.ItemStackAccess;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
@@ -42,7 +44,8 @@ final class McLiveStack implements LiveStack {
     private final ErisGameBridge bridge;
     private final McInventory home;
     private final int slot;
-    // Written by the server thread (by any thread once detached), read by any thread.
+    // Written by the server thread, or by any thread once detached or in a plugin's container; read
+    // by any thread.
     private volatile ItemStack stack;
     private volatile Item item;
     private volatile Mode mode;
@@ -120,6 +123,12 @@ final class McLiveStack implements LiveStack {
             letGoIfEmptied();
             return;
         }
+        if (home.pluginMade()) {
+            // Only the object, as Paper: putting it back would undo what another thread did to the
+            // slot since it was read, and so copy or destroy an item (ADR-009 Amendment E).
+            held.setCount(Math.min(wanted, limit(home.container(), held.getCount())));
+            return;
+        }
         Container container = homeHolding(held);
         wanted = Math.min(wanted, limit(container, held.getCount()));
         if (container == null) {
@@ -164,12 +173,14 @@ final class McLiveStack implements LiveStack {
         if (nextItem == item) {
             int oldCount = held.getCount();
             ItemCodec.writeInPlace(held, next);
-            if (container != null) {
+            if (container != null && !home.pluginMade()) {
                 tell(container, held, oldCount, before);
             }
             return;
         }
-        // The item of a game object cannot change: from here on this stands for another one.
+        // The item of a game object cannot change: from here on this stands for another one. In a
+        // plugin's container the check above and this store are two steps: a click in between
+        // leaves the old object where the click put it and the new one in the slot.
         if (container != null) {
             try {
                 McInventory.store(container, slot, next);
@@ -307,7 +318,9 @@ final class McLiveStack implements LiveStack {
         if (mode == Mode.DETACHED) {
             return;
         }
-        bridge.requireMainThread("item write");
+        if (!home.pluginMade()) {
+            bridge.requireMainThread("item write");
+        }
         if (mode == Mode.IN_PLACE) {
             stack = copyOf(stack, stack.getCount());
         }
@@ -316,7 +329,7 @@ final class McLiveStack implements LiveStack {
     }
 
     private void requireWrite() {
-        if (mode != Mode.DETACHED) {
+        if (mode != Mode.DETACHED && !home.pluginMade()) {
             bridge.requireMainThread("item write");
         }
     }
@@ -344,24 +357,15 @@ final class McLiveStack implements LiveStack {
     /**
      * A new object with the item and components of {@code held} and the given count, also while
      * {@code held} is empty, which {@link ItemStack#copy} would answer with {@code
-     * ItemStack.EMPTY}.
+     * ItemStack.EMPTY}. {@code held} is not touched: other threads may be reading it.
      */
     private static ItemStack copyOf(ItemStack held, int count) {
-        // Only an emptied object is touched, so that other threads never read a count it never had
-        // while it holds items.
-        boolean emptied = held.isEmpty();
-        if (emptied) {
-            held.setCount(1);
+        ItemStackAccess parts = (ItemStackAccess) (Object) held;
+        Item item = parts.eris$item();
+        if (item == null) {
+            return ItemStack.EMPTY;
         }
-        try {
-            ItemStack copy = held.copy();
-            copy.setCount(count);
-            return copy;
-        } finally {
-            if (emptied) {
-                held.setCount(0);
-            }
-        }
+        return new ItemStack(Holder.direct(item), count, parts.eris$components().asPatch());
     }
 
     @Override

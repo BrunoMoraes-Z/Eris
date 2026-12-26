@@ -177,7 +177,7 @@ class CompatDatabaseTest {
                                         "75df26f120ff424e62cba3a6e41b3b4e496251d5613b3c55c5f35b96bd8fd57c"))
                         .orElseThrow()
                         .verdict();
-        assertThat(worldEdit.nms()).isEqualTo(Verdict.Nms.OFF);
+        assertThat(worldEdit.nms()).isEqualTo(Verdict.Nms.ON);
         assertThat(worldEdit.identity()).isFalse();
         // ADR-035 Amendment E: only ProtocolLib is told it runs on Spigot.
         assertThat(db.entries().stream().filter(Entry::spigotConfig).map(Entry::name).toList())

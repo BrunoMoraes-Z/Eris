@@ -26,8 +26,10 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.vehicle.ChestBoat;
 import net.minecraft.world.entity.vehicle.MinecartHopper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -914,6 +916,70 @@ public final class HopperGameTests {
                     helper,
                     diamond.isAlive() && diamond.getItem().getCount() == 1,
                     "the item went into a removed hopper");
+        } finally {
+            wipe(level, base, 6, 5);
+        }
+        helper.succeed();
+    }
+
+    private static ChestBoat chestBoat(ServerLevel level, BlockPos at) {
+        Vec3 spot = Vec3.atBottomCenterOf(at).add(0, 0.2, 0);
+        ChestBoat boat = new ChestBoat(level, spot.x, spot.y, spot.z);
+        boat.setNoGravity(true);
+        level.addFreshEntity(boat);
+        return boat;
+    }
+
+    /**
+     * A plugin removes the chest boat it is asked about, destroying or unloading it, on a push into
+     * it and on a pull from it: the items stay counted once, and the removed boat's view gives and
+     * takes nothing.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aChestBoatRemovedDuringAMoveCopiesAndLosesNothing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        try {
+            for (boolean push : new boolean[] {true, false}) {
+                for (Entity.RemovalReason reason :
+                        List.of(
+                                Entity.RemovalReason.DISCARDED,
+                                Entity.RemovalReason.UNLOADED_TO_CHUNK)) {
+                    wipe(level, base, 6, 5);
+                    // A pulling hopper keeps what it takes.
+                    put(level, base.below(2), Blocks.STONE.defaultBlockState());
+                    HopperBlockEntity hopper = hopper(level, base, Direction.DOWN);
+                    ChestBoat boat = chestBoat(level, push ? base.below() : base.above());
+                    if (push) {
+                        hopper.setItem(0, new ItemStack(Items.DIRT, 5));
+                    } else {
+                        boat.setItem(0, new ItemStack(Items.DIRT, 5));
+                    }
+                    List<String> problems = new ArrayList<>();
+                    int[] asked = new int[1];
+                    allowingAfter(
+                            helper,
+                            e -> {
+                                asked[0]++;
+                                boat.remove(reason);
+                                VehicleGameTests.probe(
+                                        McInventory.ofContainer(PluginService.bridge(), boat, null),
+                                        27,
+                                        problems);
+                            },
+                            () -> tick(level, hopper));
+                    String what = (push ? "push, " : "pull, ") + reason;
+                    int inHopper = count(hopper, Items.DIRT);
+                    int inBoat = boat.countItem(Items.DIRT);
+                    int floor = lying(level, base, Items.DIRT);
+                    require(helper, asked[0] == 1, what + ": asked " + asked[0]);
+                    require(helper, problems.isEmpty(), what + ": " + problems);
+                    require(
+                            helper,
+                            inHopper + inBoat + floor == 5,
+                            what + ": " + inHopper + " + " + inBoat + " + " + floor);
+                }
+            }
         } finally {
             wipe(level, base, 6, 5);
         }

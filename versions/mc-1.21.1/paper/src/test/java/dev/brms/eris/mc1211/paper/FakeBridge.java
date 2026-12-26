@@ -806,6 +806,8 @@ final class FakeBridge implements GameBridge {
     final FakeHook<EntitySpawn> entitySpawn = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingPlace> hangingPlace = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingBreak> hangingBreak = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.VehicleDamage> vehicleDamage = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.VehicleDestroy> vehicleDestroy = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ObjectDamage> objectDamage = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityBlockChange> changeBlock = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityBlockUse> useBlock = new FakeHook<>();
@@ -814,6 +816,11 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.GameModeChange> gameModeChange = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.FoodChange> foodChange = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HealthRegain> regainHealth = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.ItemConsume> consume = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.BedEnter> bedEnter = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.BedLeave> bedLeave = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityShear> shear = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.PlayerFish> fish = new FakeHook<>();
     final FakeHook<EntityDeath> entityDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.PlayerDeath> playerDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ItemMerge> itemMerge = new FakeHook<>(); // ADR-044
@@ -1093,6 +1100,26 @@ final class FakeBridge implements GameBridge {
             }
 
             @Override
+            public HookPoint<dev.brms.eris.bridge.ItemConsume> consume() {
+                return consume;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BedEnter> bedEnter() {
+                return bedEnter;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BedLeave> bedLeave() {
+                return bedLeave;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.PlayerFish> fish() {
+                return fish;
+            }
+
+            @Override
             public HookPoint<dev.brms.eris.bridge.PlayerCommand> command() {
                 return command;
             }
@@ -1153,6 +1180,21 @@ final class FakeBridge implements GameBridge {
             }
 
             @Override
+            public dev.brms.eris.bridge.VehicleHooks vehicles() {
+                return new dev.brms.eris.bridge.VehicleHooks() {
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.VehicleDamage> damage() {
+                        return vehicleDamage;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.VehicleDestroy> destroy() {
+                        return vehicleDestroy;
+                    }
+                };
+            }
+
+            @Override
             public HookPoint<dev.brms.eris.bridge.HangingPlace> hangingPlace() {
                 return hangingPlace;
             }
@@ -1165,6 +1207,11 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.HealthRegain> regainHealth() {
                 return regainHealth;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.EntityShear> shear() {
+                return shear;
             }
 
             @Override

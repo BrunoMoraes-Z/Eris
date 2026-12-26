@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
@@ -30,9 +31,9 @@ import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 /**
  * A container behind the bridge. The game object is resolved on each call through a supplier: a
  * player's inventory is a new object after respawn, so the wrapper keys on the player UUID and
- * kind, and a horse's inventory on the horse's UUID; a plugin-made container is kept strongly by
- * the wrapper and keyed by the container's identity. {@link #equals} follows the contract of {@link
- * InventoryBridge}.
+ * kind, and a horse's or a container entity's inventory on the entity's UUID; any other container,
+ * a plugin-made one included, is kept strongly by the wrapper and keyed by its identity. {@link
+ * #equals} follows the contract of {@link InventoryBridge}.
  */
 final class McInventory implements InventoryBridge {
 
@@ -41,6 +42,7 @@ final class McInventory implements InventoryBridge {
         PLAYER,
         ENDER_CHEST,
         HORSE,
+        ENTITY,
         CUSTOM
     }
 
@@ -56,7 +58,7 @@ final class McInventory implements InventoryBridge {
     private final Container fixed;
     private final String menuTypeKey;
     private LocationRecord blockAt;
-    private McEntity horse;
+    private McEntity holder;
 
     private McInventory(
             ErisGameBridge bridge,
@@ -115,7 +117,25 @@ final class McInventory implements InventoryBridge {
                                         : null,
                         null,
                         null);
-        made.horse = horse;
+        made.holder = horse;
+        return made;
+    }
+
+    /**
+     * The inventory of an entity that is itself a container, a chest boat or a chest minecart
+     * (ADR-062), keyed by its UUID. The entity is looked up on every operation: after a dimension
+     * change or a reload it is a new container, and this view follows it.
+     */
+    static McInventory ofEntity(ErisGameBridge bridge, McEntity entity, String menuKey) {
+        McInventory made =
+                new McInventory(
+                        bridge,
+                        Kind.ENTITY,
+                        entity.uuid(),
+                        () -> entity.live() instanceof ContainerEntity live ? live : null,
+                        null,
+                        menuKey);
+        made.holder = entity;
         return made;
     }
 
@@ -128,6 +148,17 @@ final class McInventory implements InventoryBridge {
     }
 
     static McInventory ofContainer(ErisGameBridge bridge, Container container, String menuKey) {
+        // A menu or a hopper reaching a container entity answers the entity's own view, so that it
+        // equals the holder's inventory (ADR-062). A menu still open over a removed entity (the
+        // close event) is keyed by the old object instead and keeps its slot count, as raw slots
+        // would otherwise shift into the player's; it reads empty and takes no item.
+        if (container instanceof ContainerEntity && container instanceof Entity entity) {
+            if (!entity.isRemoved()) {
+                return ofEntity(bridge, (McEntity) bridge.entity(entity), menuKey);
+            }
+            Container gone = new RemovedContainer(container);
+            return new McInventory(bridge, Kind.CUSTOM, null, () -> gone, container, menuKey);
+        }
         return new McInventory(bridge, Kind.CUSTOM, null, () -> container, container, menuKey);
     }
 
@@ -142,6 +173,23 @@ final class McInventory implements InventoryBridge {
         return source.get();
     }
 
+    /**
+     * Whether a plugin made this container, so that its slots may be used from any thread (ADR-009
+     * Amendment E).
+     */
+    boolean pluginMade() {
+        return fixed instanceof PluginContainer;
+    }
+
+    /**
+     * The guard of every slot operation: only a plugin's own container is open to other threads.
+     */
+    private void requireAccess(String operation) {
+        if (!pluginMade()) {
+            bridge.requireMainThread(operation);
+        }
+    }
+
     private Container require() {
         Container container = source.get();
         if (container == null) {
@@ -152,14 +200,14 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public int size() {
-        bridge.requireMainThread("inventory size");
+        requireAccess("inventory size");
         Container container = source.get();
         return container == null ? 0 : container.getContainerSize();
     }
 
     @Override
     public ItemSnapshot get(int slot) {
-        bridge.requireMainThread("inventory get");
+        requireAccess("inventory get");
         Container container = source.get();
         if (container == null) {
             return ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
@@ -169,7 +217,7 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public ItemSnapshot peek(int slot) {
-        bridge.requireMainThread("inventory peek");
+        requireAccess("inventory peek");
         List<net.minecraft.world.item.ItemStack> stored = pendingLoot(source.get());
         if (stored == null || slot < 0 || slot >= stored.size()) {
             return get(slot);
@@ -194,14 +242,14 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public LiveStack live(int slot) {
-        bridge.requireMainThread("inventory get");
+        requireAccess("inventory get");
         Container container = source.get();
         return container == null ? null : view(container, slot, container.getItem(slot));
     }
 
     @Override
     public LiveStack peekLive(int slot) {
-        bridge.requireMainThread("inventory peek");
+        requireAccess("inventory peek");
         Container container = source.get();
         List<net.minecraft.world.item.ItemStack> stored = pendingLoot(container);
         if (stored == null || slot < 0 || slot >= stored.size()) {
@@ -217,11 +265,15 @@ final class McInventory implements InventoryBridge {
      */
     private LiveStack view(
             Container container, int slot, net.minecraft.world.item.ItemStack stack) {
-        if (stack.isEmpty()) {
+        // The item first: another thread may empty a plugin's stack between the two reads.
+        net.minecraft.world.item.Item item = stack.getItem();
+        if (stack.isEmpty() || item == net.minecraft.world.item.Items.AIR) {
             return null;
         }
-        return keepsOwnStacks(container) && stored(container, slot) == stack
-                ? McLiveStack.inPlace(bridge, this, slot, stack, stack.getItem())
+        // A plugin's container is always a view of the object, never an adapter, whose writes
+        // store into the slot: the slot may change between two reads off the server thread.
+        return pluginMade() || keepsOwnStacks(container) && stored(container, slot) == stack
+                ? McLiveStack.inPlace(bridge, this, slot, stack, item)
                 : McLiveStack.adapter(bridge, this, slot, stack);
     }
 
@@ -268,7 +320,7 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public void set(int slot, ItemSnapshot stack) {
-        bridge.requireMainThread("inventory set");
+        requireAccess("inventory set");
         Container container = require();
         if (!stack.isEmpty()) {
             refuseIfDead(container);
@@ -304,9 +356,13 @@ final class McInventory implements InventoryBridge {
 
     /**
      * Refuses to put an item into a dead horse: the game has dropped its contents already and
-     * nothing drops what is added later (ADR-057 section 8).
+     * nothing drops what is added later (ADR-057 section 8). A removed container entity takes no
+     * item either (ADR-062).
      */
     static void refuseIfDead(Container container) {
+        if (container instanceof RemovedContainer) {
+            throw RemovedContainer.refusal();
+        }
         if (container instanceof HorseContainer slots && slots.dead()) {
             throw new IllegalStateException("The horse is dead: the item would be lost");
         }
@@ -314,7 +370,7 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public int maxStackSize() {
-        bridge.requireMainThread("inventory max stack size");
+        requireAccess("inventory max stack size");
         Container container = source.get();
         return container == null ? 64 : container.getMaxStackSize();
     }
@@ -326,8 +382,8 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public Optional<EntityBridge> holderEntity() {
-        if (kind == Kind.HORSE) {
-            return Optional.of(horse);
+        if (kind == Kind.HORSE || kind == Kind.ENTITY) {
+            return Optional.of(holder);
         }
         if (owner == null) {
             return Optional.empty();
@@ -342,15 +398,22 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public List<PlayerBridge> viewers() {
-        bridge.requireMainThread("inventory viewers");
+        requireAccess("inventory viewers");
         Container container = gameContainer();
-        List<PlayerBridge> viewers = new ArrayList<>();
         if (container == null) {
-            return viewers;
+            return new ArrayList<>();
         }
+        // Off the server thread (a plugin's container only) the player list and the menus may
+        // change under the walk: it is retried, never thrown, as other racy reads (ADR-009).
+        return McBossBars.read(() -> openBy(container), new ArrayList<>());
+    }
+
+    private List<PlayerBridge> openBy(Container container) {
+        List<PlayerBridge> viewers = new ArrayList<>();
         for (ServerPlayer player : bridge.server().getPlayerList().getPlayers()) {
             if (isOpenBy(player, container)) {
-                viewers.add(bridge.wrap(player));
+                // Never stores a wrapper: off the server thread the player may have left.
+                viewers.add(bridge.ownerPlayer(player));
             }
         }
         return viewers;
@@ -370,7 +433,7 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public void clear() {
-        bridge.requireMainThread("inventory clear");
+        requireAccess("inventory clear");
         Container container = source.get();
         if (container != null) {
             container.clearContent();
@@ -386,6 +449,9 @@ final class McInventory implements InventoryBridge {
     /** The game object a menu's slots point at; for a horse, without the armour slot. */
     private Container gameContainer() {
         Container container = source.get();
+        if (container instanceof RemovedContainer gone) {
+            return gone.game();
+        }
         return container instanceof HorseContainer slots ? slots.game() : container;
     }
 

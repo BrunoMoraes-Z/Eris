@@ -69,6 +69,12 @@ public interface EntityHooks {
         return HookPoint.none();
     }
 
+    /** Vehicles and riding (ADR-062). Default: hooks that never fire. */
+    @AnyThread
+    default VehicleHooks vehicles() {
+        return VehicleHooks.none();
+    }
+
     /** Changes of an entity's state that plugins may refuse (ADR-050). */
     @AnyThread
     default EntityStateHooks entityState() {

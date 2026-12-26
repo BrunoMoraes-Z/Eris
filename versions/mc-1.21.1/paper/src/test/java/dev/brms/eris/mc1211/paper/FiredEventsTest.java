@@ -314,6 +314,18 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.ObjectDamage(
                             frame, "minecraft:explosion", Optional.empty(), Optional.empty(), 1));
 
+            // ADR-062: vehicles.
+            var cart =
+                    new FakeWorlds.FakeEntity(
+                            bridge,
+                            "minecraft:minecart",
+                            new LocationRecord("minecraft:overworld", 0, 62, 0, 0, 0));
+            cart.kind = dev.brms.eris.bridge.EntityKind.MINECART;
+            bridge.vehicleDamage.fire(
+                    new dev.brms.eris.bridge.VehicleDamage(cart, Optional.empty(), 1));
+            bridge.vehicleDestroy.fire(
+                    new dev.brms.eris.bridge.VehicleDestroy(cart, Optional.of(player)));
+
             // ADR-045: entities changing blocks.
             var trampled = new dev.brms.eris.bridge.BlockCoord(0, 62, 0);
             var walker =
@@ -417,6 +429,40 @@ class FiredEventsTest {
             bridge.regainHealth.fire(
                     new dev.brms.eris.bridge.HealthRegain(
                             zombie, 1, dev.brms.eris.bridge.HealthRegain.Cause.MAGIC, false));
+
+            bridge.consume.fire(
+                    new dev.brms.eris.bridge.ItemConsume(
+                            player,
+                            false,
+                            () -> dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bread", 1)));
+            var bedAt =
+                    new dev.brms.eris.bridge.BlockRef(
+                            "minecraft:overworld", new dev.brms.eris.bridge.BlockCoord(0, 62, 0));
+            bridge.bedEnter.fire(
+                    new dev.brms.eris.bridge.BedEnter(
+                            player, bedAt, dev.brms.eris.bridge.BedEnter.Result.OK));
+            bridge.bedLeave.fire(new dev.brms.eris.bridge.BedLeave(player, bedAt));
+            bridge.shear.fire(
+                    dev.brms.eris.bridge.EntityShear.byPlayer(
+                            player,
+                            zombie,
+                            false,
+                            () -> dev.brms.eris.bridge.ItemSnapshot.of("minecraft:shears", 1),
+                            java.util.List::of));
+            bridge.shear.fire(
+                    dev.brms.eris.bridge.EntityShear.byDispenser(
+                            bedAt,
+                            zombie,
+                            () -> dev.brms.eris.bridge.ItemSnapshot.of("minecraft:shears", 1),
+                            java.util.List::of));
+            bridge.fish.fire(
+                    new dev.brms.eris.bridge.PlayerFish(
+                            player,
+                            dev.brms.eris.bridge.PlayerFish.State.FISHING,
+                            new FakeWorlds.FakeBobber(bridge, at),
+                            java.util.Optional.empty(),
+                            java.util.Optional.of(dev.brms.eris.bridge.EquipmentSlotKind.MAIN_HAND),
+                            0));
 
             // ADR-050: entity state.
             var mob = new FakeWorlds.FakeLiving(bridge, "minecraft:cow", at);

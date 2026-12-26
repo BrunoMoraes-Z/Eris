@@ -46,9 +46,6 @@ class CompatOutOfRangeTest {
 
     @ParameterizedTest
     @CsvSource({
-        "WorldEdit, 7.3.6+6892-3d660b8",
-        "WorldEdit, 8.0.0",
-        "WorldEdit, unknown",
         "FastAsyncWorldEdit, 2.12.2",
         "FastAsyncWorldEdit, 3.0",
     })
@@ -89,7 +86,7 @@ class CompatOutOfRangeTest {
     void laterVersionsInsideTheRangeKeepTheVerdict() throws IOException {
         PluginCompat decision = decide("WorldEdit", WORLDEDIT, "7.4.0");
 
-        assertThat(decision.nms()).isFalse();
+        assertThat(decision.nms()).isTrue();
         assertThat(decision.match().assumed()).isTrue();
     }
 }

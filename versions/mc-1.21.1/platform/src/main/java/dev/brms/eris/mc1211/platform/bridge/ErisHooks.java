@@ -275,6 +275,26 @@ final class ErisHooks implements PlayerHooks {
         return bridge.playerStates().foodChange();
     }
 
+    @Override
+    public HookPoint<dev.brms.eris.bridge.ItemConsume> consume() {
+        return bridge.playerActions().consume();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BedEnter> bedEnter() {
+        return bridge.playerActions().bedEnter();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BedLeave> bedLeave() {
+        return bridge.playerActions().bedLeave();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.PlayerFish> fish() {
+        return bridge.shearFish().fish();
+    }
+
     /** The plain hook point the move gate fires (ADR-030). */
     SimpleHookPoint<PlayerMove> moveHook() {
         return move;
@@ -347,6 +367,8 @@ final class ErisHooks implements PlayerHooks {
             return;
         }
         try {
+            // Before the quit hook and the save, as on Paper.
+            bridge.inventoryHooksImpl().closeBeforeLogout(player);
             Component held = PlatformHooks.QUIT.active() ? ErisJoinState.takeQuit(player) : null;
             Component message = held;
             if (quit.hasSubscribers()) {
@@ -359,6 +381,8 @@ final class ErisHooks implements PlayerHooks {
                 ErisJoinState.broadcastExcept(bridge.server().getPlayerList(), message, player);
             }
         } finally {
+            // A quit handler may have opened a menu: its close must not come after the save.
+            bridge.inventoryHooksImpl().closeBeforeLogout(player);
             ErisJoinState.forget(player);
             bridge.mcWorlds().refreshPlayers(player);
             bridge.forget(player);

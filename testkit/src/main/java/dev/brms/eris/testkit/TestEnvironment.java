@@ -261,6 +261,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.fluidprobe");
     }
 
+    /** The {@code vehicledrive} fixture plugin: boats and minecarts broken or kept (ADR-062). */
+    public static Path vehicleDrivePlugin() {
+        return required("eris.test.fixture.vehicledrive");
+    }
+
     /** The {@code hangingdrive} fixture plugin: stages hangings, stands and crystals (ADR-039). */
     public static Path hangingDrivePlugin() {
         return required("eris.test.fixture.hangingdrive");
@@ -274,6 +279,11 @@ public final class TestEnvironment {
     /** The {@code playerdrive} fixture plugin: stages the player state events (ADR-043). */
     public static Path playerDrivePlugin() {
         return required("eris.test.fixture.playerdrive");
+    }
+
+    /** The {@code actiondrive} fixture plugin: consume, beds, shearing and fishing (ADR-043). */
+    public static Path actionDrivePlugin() {
+        return required("eris.test.fixture.actiondrive");
     }
 
     /** The {@code healload} fixture plugin: the heal load of ADR-043 section 10. */

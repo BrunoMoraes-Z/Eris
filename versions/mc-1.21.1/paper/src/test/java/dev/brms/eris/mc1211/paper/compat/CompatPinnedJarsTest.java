@@ -67,7 +67,6 @@ class CompatPinnedJarsTest {
     /** The pinned classes with another version in plugin.yml: an older build of the plugin. */
     @ParameterizedTest
     @CsvSource({
-        "WorldEdit-7.3.9.jar, WorldEdit, 7.3.6",
         "FastAsyncWorldEdit-Paper-2.16.3.jar, FastAsyncWorldEdit, 2.12.2",
     })
     void anOlderBuildOfAnOffPluginIsNotGranted(String file, String name, String version)

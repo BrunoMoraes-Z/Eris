@@ -22,6 +22,10 @@ import net.minecraft.world.entity.animal.horse.ZombieHorse;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.ChestBoat;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
+import net.minecraft.world.entity.vehicle.VehicleEntity;
 
 /**
  * The per-class answers of {@code EntityBridge#category}, {@code #tameable} (ADR-025 decision 3),
@@ -33,14 +37,22 @@ final class EntityTraits {
 
     /** The answers for one game class. */
     record Traits(
-            EntityCategory category, boolean tameable, EntityKind kind, HorseBridge.Breed breed) {}
+            EntityCategory category,
+            boolean tameable,
+            EntityKind kind,
+            HorseBridge.Breed breed,
+            boolean container) {}
 
     private static final ClassValue<Traits> TRAITS =
             new ClassValue<>() {
                 @Override
                 protected Traits computeValue(Class<?> type) {
                     return new Traits(
-                            categoryOf(type), tameableOf(type), kindOf(type), breedOf(type));
+                            categoryOf(type),
+                            tameableOf(type),
+                            kindOf(type),
+                            breedOf(type),
+                            ContainerEntity.class.isAssignableFrom(type));
                 }
             };
 
@@ -85,8 +97,18 @@ final class EntityTraits {
                     ? EntityKind.HORSE_RELATIVE
                     : EntityKind.HORSE;
         }
+        // Carts and boats are VehicleEntity too: the last test takes what is left (ADR-062).
         if (AbstractMinecart.class.isAssignableFrom(type)) {
             return EntityKind.MINECART;
+        }
+        if (ChestBoat.class.isAssignableFrom(type)) {
+            return EntityKind.CHEST_BOAT;
+        }
+        if (Boat.class.isAssignableFrom(type)) {
+            return EntityKind.BOAT;
+        }
+        if (VehicleEntity.class.isAssignableFrom(type)) {
+            return EntityKind.VEHICLE;
         }
         return EntityKind.OTHER;
     }

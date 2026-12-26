@@ -95,4 +95,16 @@ public interface PlayerHooks {
     default HookPoint<PlayerFish> fish() {
         return HookPoint.none();
     }
+
+    /** A real player is about to take the book from a lectern (ADR-062). */
+    @AnyThread
+    default HookPoint<LecternTake> lecternTake() {
+        return HookPoint.none();
+    }
+
+    /** An egg a real player threw hit something (ADR-062). */
+    @AnyThread
+    default HookPoint<EggThrow> eggThrow() {
+        return HookPoint.none();
+    }
 }

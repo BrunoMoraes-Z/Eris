@@ -512,6 +512,13 @@ final class FakeItems implements ItemBridge {
     }
 
     @Override
+    public Optional<ItemSnapshot> thrownItem(EntityBridge projectile) {
+        return projectile instanceof FakeWorlds.FakeEntity entity
+                ? Optional.ofNullable(entity.thrown)
+                : Optional.empty();
+    }
+
+    @Override
     public void setEntityItem(EntityBridge itemEntity, ItemSnapshot stack) {
         if (itemEntity instanceof FakeItemEntity item) {
             item.stack = stack;

@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * WorldEdit 7.3.9 with its {@code v1_21} Paperweight adapter (ADR-059), used as a black box, on
- * Paper 1.21.1 and on Eris. Eris grants it Minecraft access through {@code nms-plugins}; no
- * WorldEdit option is set, and every scenario but {@code move} must report the same on both
- * servers.
+ * Paper 1.21.1 and on Eris. Eris grants it Minecraft access from the compatibility database, with
+ * no admin list and no WorldEdit option, and every scenario but {@code move} must report the same
+ * on both servers.
  */
 class WorldEditDifferentialTest {
 
@@ -32,22 +32,9 @@ class WorldEditDifferentialTest {
     private static final String REPORTS =
             "^we: (?!welcome|scenario done)|has the following entity data";
 
-    /**
-     * The admin grant, on Eris only. It stands in for the database verdict, which stays off until
-     * ADR-029 Amendment A track 5 is in (ADR-059, track D); the change that turns the verdict on
-     * removes it.
-     */
-    private static final FixtureScript.Prepare GRANT =
-            (target, directory) -> {
-                if (target == DifferentialRun.Target.ERIS) {
-                    ErisTomlFixture.grantNms(directory, "WorldEdit");
-                }
-            };
-
     static final FixtureScript ENABLE =
             FixtureScript.named("worldedit-enable")
                     .plugin(TestEnvironment.worldEditPlugin())
-                    .prepare(GRANT)
                     .awaitConsole("adapter", ADAPTER_LINE)
                     .join("ErisBot")
                     .stop()
@@ -58,7 +45,6 @@ class WorldEditDifferentialTest {
                 .plugin(TestEnvironment.worldEditPlugin())
                 .plugin(TestEnvironment.wedrivePlugin())
                 .file("plugins/WeDrive/mode", mode)
-                .prepare(GRANT)
                 .awaitConsole("adapter", ADAPTER_LINE)
                 .joinAndStay(
                         "ErisBot",

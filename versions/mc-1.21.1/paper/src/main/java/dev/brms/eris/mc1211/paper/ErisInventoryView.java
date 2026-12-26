@@ -24,6 +24,12 @@ final class ErisInventoryView implements InventoryView {
     private final boolean craftingOnly;
     private final String title;
 
+    /**
+     * Fixed when the view is made, as the slots of a menu are: a container entity removed by a
+     * handler answers size 0 (ADR-062), and raw slots must not shift into the bottom inventory.
+     */
+    private final int topSize;
+
     ErisInventoryView(
             ErisServer server,
             HumanEntity player,
@@ -37,6 +43,7 @@ final class ErisInventoryView implements InventoryView {
         this.bottom = bottom;
         this.craftingOnly = craftingOnly;
         this.title = title;
+        this.topSize = craftingOnly ? 0 : top.getSize();
     }
 
     @Override
@@ -60,7 +67,7 @@ final class ErisInventoryView implements InventoryView {
     }
 
     private int topSize() {
-        return craftingOnly ? 0 : top.getSize();
+        return topSize;
     }
 
     /** The slot of the bottom inventory a raw slot stands for. */

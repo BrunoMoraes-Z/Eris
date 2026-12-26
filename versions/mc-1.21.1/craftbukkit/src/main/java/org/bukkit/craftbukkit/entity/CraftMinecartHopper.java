@@ -3,15 +3,13 @@
 package org.bukkit.craftbukkit.entity;
 
 import dev.brms.eris.bridge.EntityBridge;
-import dev.brms.eris.bridge.InventoryBridge;
-import dev.brms.eris.mc1211.paper.ErisContainerCart;
 import dev.brms.eris.mc1211.paper.ErisHopperMinecart;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.entity.minecart.HopperMinecart;
 
 /** The facade wrapper of a container minecart (ADR-039). */
 @SuppressWarnings({"unchecked", "deprecation", "removal"}) // erased stubs inherited
-public class CraftMinecartHopper extends CraftMinecartHopperBase implements ErisContainerCart {
+public class CraftMinecartHopper extends CraftMinecartHopperBase {
 
     private final ErisHopperMinecart cart;
 
@@ -25,10 +23,5 @@ public class CraftMinecartHopper extends CraftMinecartHopperBase implements Eris
     @Override
     protected final HopperMinecart cartDelegate() {
         return cart;
-    }
-
-    @Override
-    public void container(InventoryBridge container, int entityId) {
-        cart.container(container, entityId);
     }
 }

@@ -1177,6 +1177,26 @@ public final class MinimalClient implements AutoCloseable {
     public record Payload(String channel, byte[] data) {}
 
     /**
+     * After {@link #join}: left clicks one slot of an open container (play packet {@code
+     * container_click}, protocol 767: mode 0, no predicted slots, empty cursor).
+     *
+     * @param window the id of the open screen
+     * @param state the state id of the last content the server sent for it
+     */
+    public void clickContainer(int window, int state, int slot) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        data.writeByte(window);
+        writeVarInt(data, state);
+        data.writeShort(slot);
+        data.writeByte(0); // left button
+        writeVarInt(data, 0); // mode: pickup
+        writeVarInt(data, 0); // changed slots
+        writeVarInt(data, 0); // carried: empty
+        send(PLAY_CONTAINER_CLICK, bytes.toByteArray());
+    }
+
+    /**
      * After {@link #join}: sends a serverbound custom payload of the play phase, as a proxy would
      * (ADR-037 D1).
      */

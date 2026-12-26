@@ -22,5 +22,10 @@ public enum EntityShape {
     TAMEABLE,
     PROJECTILE,
     /** A minecart, a mod's known by its game class (ADR-057 section 7). Never living. */
-    MINECART
+    MINECART,
+    /** A boat without a chest, a mod's included (ADR-062). Never living, like the two below. */
+    BOAT,
+    CHEST_BOAT,
+    /** A mod's vehicle that is neither a boat nor a cart. */
+    VEHICLE
 }

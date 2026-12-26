@@ -138,7 +138,7 @@ class CompatLogLinesTest {
 
     @Test
     void noScanIsClaimedWhenNoneRan() throws IOException {
-        assertThat(info("WorldEdit", WORLDEDIT, "7.3.6", auto()))
+        assertThat(info("FastAsyncWorldEdit", WORLDEDIT, "2.12.2", auto()))
                 .anyMatch(l -> l.contains("unknown build") && l.contains("no scan ran"))
                 .noneMatch(l -> l.contains("the scan decided"));
         assertThat(info("WorldEdit", "fork.Main", "7.3.6", auto()))

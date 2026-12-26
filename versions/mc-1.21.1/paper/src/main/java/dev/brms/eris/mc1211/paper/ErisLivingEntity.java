@@ -85,8 +85,9 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
     protected final void setTargetImpl(org.bukkit.entity.LivingEntity target) {
         if (target == null) {
             AsyncGuard.run(erisServer(), "Mob#setTarget", () -> living.setTarget(null));
-        } else if (target instanceof ErisLivingEntity other) {
-            LivingEntityBridge handle = other.living;
+        } else if (target instanceof ErisEntity other
+                && other.entityBridge() instanceof LivingEntityBridge handle) {
+            // ErisEntity, not ErisLivingEntity: a facade wrapper extends ErisEntity only.
             AsyncGuard.run(erisServer(), "Mob#setTarget", () -> living.setTarget(handle));
         }
     }

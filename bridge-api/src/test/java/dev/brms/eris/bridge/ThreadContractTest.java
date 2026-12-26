@@ -417,7 +417,9 @@ class ThreadContractTest {
                         "consume",
                         "bedEnter",
                         "bedLeave",
-                        "fish");
+                        "fish",
+                        "lecternTake",
+                        "eggThrow");
         assertThat(names).containsAll(OFF_MAIN_THREAD_HOOKS);
         assertThat(OFF_MAIN_THREAD_HOOKS).containsExactly("preLogin");
     }
