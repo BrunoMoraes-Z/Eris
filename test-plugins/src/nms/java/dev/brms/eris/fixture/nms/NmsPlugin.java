@@ -71,6 +71,11 @@ public final class NmsPlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        // The permission probe below replaces the permissible: a GameTest that needs the server's
+        // own permissions joins under this name.
+        if (player.getName().startsWith("Guest")) {
+            return;
+        }
         // Read before the probe below, which replaces the permissible once more.
         String lp =
                 player.getName().startsWith("Lp")

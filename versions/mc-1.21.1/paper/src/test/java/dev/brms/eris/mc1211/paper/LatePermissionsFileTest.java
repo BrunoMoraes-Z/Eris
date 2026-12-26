@@ -10,7 +10,9 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** A {@code permissions.yml} loaded after the plugins cannot redefine Bukkit's nodes, as on Paper. */
+/**
+ * A {@code permissions.yml} loaded after the plugins cannot redefine Bukkit's nodes, as on Paper.
+ */
 class LatePermissionsFileTest {
 
     @Test

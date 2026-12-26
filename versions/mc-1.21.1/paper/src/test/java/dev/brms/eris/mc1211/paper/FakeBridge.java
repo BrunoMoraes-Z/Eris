@@ -776,6 +776,7 @@ final class FakeBridge implements GameBridge {
     private final List<Runnable> nextTick = new CopyOnWriteArrayList<>();
     final List<FakePlayer> online = new ArrayList<>();
     final Map<String, CommandHandler> commands = new ConcurrentHashMap<>();
+
     /** The labels of every command registration, as each call named them. */
     final List<List<String>> commandRegistrations = new CopyOnWriteArrayList<>();
 

@@ -97,11 +97,7 @@ class BuiltInCommandDeclarationTest {
         BukkitCommandPermissions.register(server);
 
         assertThat(server.getPluginManager().getPermission("bukkit.command.version")).isSameAs(own);
-        assertThat(
-                        bridge.permissions()
-                                .node("bukkit.command.version")
-                                .orElseThrow()
-                                .defaultValue())
+        assertThat(bridge.permissions().node("bukkit.command.version").orElseThrow().defaultValue())
                 .isEqualTo(PermissionDefault.OP);
         assertThat(server.getPluginManager().getPermission("craftbukkit").getChildren())
                 .containsEntry("bukkit.command", true);
@@ -158,8 +154,7 @@ class BuiltInCommandDeclarationTest {
         aliases("plugins = [\"version\"]\npl = [\"version\"]\nabout = []\n");
 
         for (String label : List.of("plugins", "pl")) {
-            assertThat(map.getKnownCommands().get(label))
-                    .isInstanceOf(FormattedCommandAlias.class);
+            assertThat(map.getKnownCommands().get(label)).isInstanceOf(FormattedCommandAlias.class);
             assertThat(bridge.commands.get(label)).isNotNull().isNotSameAs(builtIn);
         }
         assertThat(map.getKnownCommands()).doesNotContainKey("about");
@@ -193,8 +188,7 @@ class BuiltInCommandDeclarationTest {
         assertThat(bridge.commandRegistrations)
                 .isNotEmpty()
                 .allSatisfy(labels ->
-                        assertThat(labels)
-                                .noneMatch(label -> labels.contains("bukkit:" + label)));
+                        assertThat(labels).noneMatch(label -> labels.contains("bukkit:" + label)));
     }
 
     @Test

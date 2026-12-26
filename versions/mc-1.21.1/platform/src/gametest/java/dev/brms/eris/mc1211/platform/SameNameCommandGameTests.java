@@ -11,7 +11,6 @@ import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.RootCommandNode;
 import dev.brms.eris.api.permission.ErisPermissions;
-import dev.brms.eris.bridge.CommandHandler;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
@@ -20,6 +19,7 @@ import dev.brms.eris.mc1211.platform.command.ErisNode;
 import dev.brms.eris.mc1211.platform.command.ErisRootNode;
 import dev.brms.eris.meta.config.ErisConfigDefaults;
 import dev.brms.eris.meta.config.ErisConfigFile;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -36,9 +36,13 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
@@ -868,63 +872,67 @@ public final class SameNameCommandGameTests {
     // ---- built-in commands of the Paper binding ----------------------------------------------
 
     /**
-     * The registration the Paper binding makes for {@code /version}: the bare names and the {@code
-     * bukkit:} ones apart, so none carries a plugin namespace. A player who is no operator sees and
-     * runs them, vanilla {@code /reload} is untouched, a mod keeps its name even with {@code
-     * plugin-overrides-mod}, a label let go is free for a plugin, and a new dispatcher ({@code
-     * /reload}) has them again.
+     * The real {@code /version} and {@code /plugins} of the binding, which this server has because
+     * it runs the fixture plugins: a player who is no operator (named so that the NMS fixture
+     * leaves its permissible alone) sees and runs them, {@code /reload} stays vanilla's, and a new
+     * dispatcher ({@code /reload}) has them again.
      */
     @GameTest(template = "empty")
-    public static void namespaceFreeRegistrationsLikeTheBuiltInVersion(GameTestHelper helper)
-            throws IOException, CommandSyntaxException {
-        Path file = policyFile(helper);
-        require(
-                helper,
-                ErisConfigFile.set(
-                        file,
-                        ErisConfigDefaults.COMMANDS,
-                        "plugin-overrides-mod",
-                        ErisConfigFile.Value.ofBoolean(true)),
-                "eris.toml could not be written");
+    public static void versionAndPluginsServeAPlayerWhoIsNoOperator(GameTestHelper helper)
+            throws CommandSyntaxException {
+        require(helper, PluginService.active(), "the GameTest server runs fixture plugins");
         MinecraftServer server = server(helper);
         CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
         ErisRootNode root = root(helper);
-        CommandSourceStack guest = player(helper).createCommandSourceStack().withPermission(0);
-        CommandNode<CommandSourceStack> reload = root.rawChild("reload");
-        CommandNode<CommandSourceStack> modNode = root.rawChild("eristestmod");
-        List<String> seen = new ArrayList<>();
-        ErisGameBridge bridge = bridge(helper);
-        List<Subscription> registrations = new ArrayList<>();
-        CommandHandler builtIn =
-                (sender, label, args) -> {
-                    seen.add(label);
-                    return true;
-                };
+        UUID id = UUID.randomUUID();
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(new GameProfile(id, "GuestNoOp"), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        server,
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        EmbeddedChannel channel = new EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, player, cookie);
         try {
-            Subscription bare =
-                    bridge.commands().register("version", List.of("about", "eristestmod"), builtIn);
-            registrations.add(bare);
-            registrations.add(
-                    bridge.commands().register("bukkit:version", List.of("bukkit:about"), builtIn));
+            CommandSourceStack guest = player.createCommandSourceStack();
+            require(helper, !guest.hasPermission(1), "the player is an operator");
+            List<String> labels =
+                    List.of(
+                            "version",
+                            "ver",
+                            "about",
+                            "plugins",
+                            "pl",
+                            "bukkit:version",
+                            "bukkit:plugins");
+            RootCommandNode<SharedSuggestionProvider> tree = clientTree(dispatcher, guest);
+            for (String label : labels) {
+                require(helper, tree.getChild(label) != null, "a guest does not see /" + label);
+            }
+            channel.outboundMessages().clear();
+            dispatcher.execute("version", guest);
+            dispatcher.execute("plugins", guest);
+            List<String> replies = new ArrayList<>();
+            for (Object packet : channel.outboundMessages()) {
+                if (packet instanceof ClientboundSystemChatPacket chat) {
+                    replies.add(chat.content().getString());
+                }
+            }
+            require(
+                    helper,
+                    replies.stream().anyMatch(r -> r.contains("This server is running"))
+                            && replies.stream().anyMatch(r -> r.startsWith("Plugins (")),
+                    "no answer from /version or /plugins: " + replies);
 
             require(
                     helper,
-                    root.getChild("eristestmod") == modNode && root.overlay().isEmpty(),
-                    "a built-in took a mod's name");
-            for (String label : List.of("version", "about", "bukkit:version", "bukkit:about")) {
-                require(
-                        helper,
-                        clientTree(dispatcher, guest).getChild(label) != null,
-                        "a player who is no operator does not see /" + label);
-                dispatcher.execute(label, guest);
-            }
-            require(helper, seen.size() == 4, "not every label ran: " + seen);
-            require(
-                    helper,
-                    reload != null
-                            && dispatcher.getRoot().getChild("reload") == reload
-                            && root.ownerOf("reload") == ErisRootNode.Owner.VANILLA
-                            && clientTree(dispatcher, guest).getChild("reload") == null,
+                    root.ownerOf("reload") == ErisRootNode.Owner.VANILLA
+                            && dispatcher.getRoot().getChild("reload") == root.rawChild("reload")
+                            && root.getChild("bukkit:reload") == null
+                            && tree.getChild("reload") == null,
                     "/reload is not vanilla's");
 
             ErisCommandDispatcher fresh = new ErisCommandDispatcher();
@@ -937,24 +945,54 @@ public final class SameNameCommandGameTests {
                             CommandBuildContext.simple(
                                     server.registryAccess(),
                                     server.getWorldData().enabledFeatures())));
+            for (String label : labels) {
+                require(
+                        helper,
+                        fresh.getRoot().getChild(label) != null,
+                        "/" + label + " is missing in a new dispatcher");
+            }
             require(
                     helper,
-                    fresh.getRoot().getChild("version") != null
-                            && fresh.getRoot().getChild("bukkit:about") != null
-                            && fresh.getRoot().ownerOf("reload") == ErisRootNode.Owner.VANILLA,
-                    "the labels did not survive a new dispatcher");
-
-            bare.close();
-            seen.clear();
-            List<String> plugin = new ArrayList<>();
-            registrations.add(registerRecording(bridge, "about", "essentialsh", plugin));
-            dispatcher.execute("about", guest);
-            require(
-                    helper,
-                    seen.isEmpty() && plugin.equals(List.of("about|")),
-                    "a label let go did not go to the plugin: " + seen + plugin);
+                    fresh.getRoot().ownerOf("reload") == ErisRootNode.Owner.VANILLA,
+                    "/reload is not vanilla's in a new dispatcher");
         } finally {
-            registrations.forEach(Subscription::close);
+            server.getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The built-ins register bare names without a {@code plugin:label} twin, so {@code
+     * plugin-overrides-mod} does not give such a registration a mod's name.
+     */
+    @GameTest(template = "empty")
+    public static void aRegistrationWithoutANamespaceNeverTakesAModsName(GameTestHelper helper)
+            throws IOException {
+        Path file = policyFile(helper);
+        require(
+                helper,
+                ErisConfigFile.set(
+                        file,
+                        ErisConfigDefaults.COMMANDS,
+                        "plugin-overrides-mod",
+                        ErisConfigFile.Value.ofBoolean(true)),
+                "eris.toml could not be written");
+        ErisRootNode root = root(helper);
+        CommandNode<CommandSourceStack> modNode = root.rawChild("eristestmod");
+        ErisGameBridge bridge = bridge(helper);
+        Subscription registration = null;
+        try {
+            registration =
+                    bridge.commands()
+                            .register("eristestmod", List.of(), (sender, label, args) -> true);
+            require(
+                    helper,
+                    root.getChild("eristestmod") == modNode && root.overlay().isEmpty(),
+                    "the registration took the mod's name");
+        } finally {
+            if (registration != null) {
+                registration.close();
+            }
             bridge.close();
             ErisConfigFile.set(
                     file,
