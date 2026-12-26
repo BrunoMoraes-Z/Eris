@@ -20,6 +20,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
@@ -29,8 +30,9 @@ import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 /**
  * A container behind the bridge. The game object is resolved on each call through a supplier: a
  * player's inventory is a new object after respawn, so the wrapper keys on the player UUID and
- * kind; a plugin-made container is kept strongly by the wrapper and keyed by the container's
- * identity. {@link #equals} follows the contract of {@link InventoryBridge}.
+ * kind, and a horse's inventory on the horse's UUID; a plugin-made container is kept strongly by
+ * the wrapper and keyed by the container's identity. {@link #equals} follows the contract of {@link
+ * InventoryBridge}.
  */
 final class McInventory implements InventoryBridge {
 
@@ -38,6 +40,7 @@ final class McInventory implements InventoryBridge {
     enum Kind {
         PLAYER,
         ENDER_CHEST,
+        HORSE,
         CUSTOM
     }
 
@@ -53,6 +56,7 @@ final class McInventory implements InventoryBridge {
     private final Container fixed;
     private final String menuTypeKey;
     private LocationRecord blockAt;
+    private McEntity horse;
 
     private McInventory(
             ErisGameBridge bridge,
@@ -93,6 +97,26 @@ final class McInventory implements InventoryBridge {
                 },
                 null,
                 "minecraft:generic_9x3");
+    }
+
+    /**
+     * A horse's inventory (ADR-057 section 8), keyed by its UUID. The horse, its container and its
+     * armour slot are asked for on every operation: the game replaces the container.
+     */
+    static McInventory ofHorse(ErisGameBridge bridge, McEntity horse) {
+        McInventory made =
+                new McInventory(
+                        bridge,
+                        Kind.HORSE,
+                        horse.uuid(),
+                        () ->
+                                horse.live() instanceof AbstractHorse live
+                                        ? new HorseContainer(live)
+                                        : null,
+                        null,
+                        null);
+        made.horse = horse;
+        return made;
     }
 
     /** A container block's inventory; {@code at} is its holder position. */
@@ -202,6 +226,10 @@ final class McInventory implements InventoryBridge {
     }
 
     private static boolean keepsOwnStacks(Container container) {
+        if (container instanceof HorseContainer slots) {
+            // The armour slot answers the horse's own object.
+            return keepsOwnStacks(slots.game());
+        }
         if (container instanceof CompoundContainer) {
             CompoundContainerAccess halves = (CompoundContainerAccess) container;
             return keepsOwnStacks(halves.eris$first()) && keepsOwnStacks(halves.eris$second());
@@ -242,6 +270,9 @@ final class McInventory implements InventoryBridge {
     public void set(int slot, ItemSnapshot stack) {
         bridge.requireMainThread("inventory set");
         Container container = require();
+        if (!stack.isEmpty()) {
+            refuseIfDead(container);
+        }
         if (DEBUG_ORIGINLESS && stack.origin() == null && !stack.isEmpty()) {
             net.minecraft.world.item.ItemStack old = container.getItem(slot);
             if (!old.isEmpty()
@@ -262,11 +293,23 @@ final class McInventory implements InventoryBridge {
         // The game cannot save a count above 99, a player with one such stack is not saved at all,
         // and a player's inventory, unlike other containers, takes any count in setItem. The limit
         // is a view's (ADR-049), so that a mod's larger stacks are not cut.
-        if (container instanceof Inventory) {
+        // The same for a horse's armour slot, whose setter takes any count.
+        if (container instanceof Inventory
+                || container instanceof HorseContainer && slot == HorseContainer.ARMOR_SLOT) {
             made.limitSize(McLiveStack.limit(container, stored(container, slot).getCount()));
         }
         container.setItem(slot, made);
         container.setChanged();
+    }
+
+    /**
+     * Refuses to put an item into a dead horse: the game has dropped its contents already and
+     * nothing drops what is added later (ADR-057 section 8).
+     */
+    static void refuseIfDead(Container container) {
+        if (container instanceof HorseContainer slots && slots.dead()) {
+            throw new IllegalStateException("The horse is dead: the item would be lost");
+        }
     }
 
     @Override
@@ -283,6 +326,9 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public Optional<EntityBridge> holderEntity() {
+        if (kind == Kind.HORSE) {
+            return Optional.of(horse);
+        }
         if (owner == null) {
             return Optional.empty();
         }
@@ -297,7 +343,7 @@ final class McInventory implements InventoryBridge {
     @Override
     public List<PlayerBridge> viewers() {
         bridge.requireMainThread("inventory viewers");
-        Container container = source.get();
+        Container container = gameContainer();
         List<PlayerBridge> viewers = new ArrayList<>();
         if (container == null) {
             return viewers;
@@ -334,7 +380,17 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public Object nativeHandle() {
-        return source.get();
+        return gameContainer();
+    }
+
+    /** The game object a menu's slots point at; for a horse, without the armour slot. */
+    private Container gameContainer() {
+        Container container = source.get();
+        return container instanceof HorseContainer slots ? slots.game() : container;
+    }
+
+    boolean isHorseInventory() {
+        return kind == Kind.HORSE;
     }
 
     boolean isPlayerInventory() {

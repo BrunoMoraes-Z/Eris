@@ -151,6 +151,24 @@ The commands, for the rerun, as typed in the console after `//world world` and `
 
 **Not verified:** a real client on the test pack clicking with a component-heavy modded item in hand (part of this track's acceptance, so track D is not accepted), the wand and brushes, and the joint acceptance of ADR-017.
 
+## Mod blocks with states on demand (rerun)
+
+Run on 2026-12-25 and 2026-12-26 on commit `60bd3a2d` (ADR-029 Amendment A tracks 1, 2 and 5), WorldEdit 7.3.9 granted through `nms-plugins`, on the 76-mod test pack on a superflat world, driven from the console; not an automated test.
+
+**Containers:** Mekanism basic bin, Sophisticated Storage chest and barrel, Farmer's Delight oak cabinet, each with 7 diamonds, in the row of "Track D as measured" next to filled vanilla chests. After each step the check read the block (or the block entity id and item counts) of the row and its targets, and every item entity.
+
+- `//set glass`, `//set air`, `//replace stone dirt`, `//replace glass`, `//walls glass`, `//cut`, `//move 10 east`, `//move 2 east`, `//stack 1 east` and `//copy` with `//paste`: every command completed, `//undo` gave back the row as it was, and no item entity appeared. No command stopped half-way.
+- `//move` carries the container and its contents and leaves nothing behind. `//copy` and `//stack` copy the contents, as they do for a vanilla chest.
+- An edit that writes over a container (the container at the target of `//move` or `//stack`, or placed after an edit and hit by `//undo` or `//redo`) removes it with its contents and drops nothing, as for a vanilla chest. `//undo` of the edit that removed it brings it back. A container placed after the edit is in no history and is gone.
+- Full block entity NBT and the block state (a non-default `facing`) were compared after `//set glass` and `//undo`, after `//move` and after `//copy` with `//paste`: identical for the bin and the cabinet. The two Sophisticated Storage blocks gain `woodType: "acacia"`; vanilla `/clone` adds the same, so it is the mod's own load code. Items were unchanged.
+- Sixteen by four filled chests over several chunks, one of them a Sophisticated Storage chest, kept all 64 through `//move 40 east`, `//stack 3 east`, `//copy` with `//paste` and each `//undo`.
+- Mod blocks are now named in commands (`//set`, `//replace`, `//count`). `//set 1`, `//set 35:14` and an MCEdit `.schematic` work.
+- `//set ##minecraft:mineable/pickaxe` is refused ("This tag has 139672 block states"), and the same tag works as a mask.
+
+**Cost.** No `BlockState` object existed after start, with 7,979 block types; after the whole run there were 9,683 (the 8,432 of the numeric id file among them), against 238,523 for the full table. Heap in use was about 527 MiB shortly after start and 563 MiB after the run.
+
+**Not covered:** a real client (the wand, brushes, a modded item in hand), a comparison with Paper (which has no mod blocks), machines with side or upgrade settings, Sophisticated Storage upgrades, shulker boxes, double chests and controllers, Sophisticated Backpacks, containers in chunks that are not loaded, a restart between an edit and its check, and `//regen`. The verdict is still `off`; track D's real client acceptance is still open.
+
 ## Implementation notes (tracks B and C)
 
 **Track B.** `WorldInitEvent` is fired by the binding from the world-load hook, before `WorldLoadEvent`; the hook is subscribed when a plugin listens to either. NeoForge posts `LevelEvent.Load` for the overworld before `setInitialSpawn`, so the event precedes the spawn search and `prepareLevels`, as on Paper. `ItemBridge#tagKeys` is `@AnyThread` (decision 3 first said `@MainThread` by mistake). The platform read is safe on any thread: `MappedRegistry.tags` is a volatile map that a running server replaces and never changes in place. NeoForge clears it in place only when a failed mod registration rolls the registries back, before a server exists. `Server#getTags` reads the ids and then each tag's members, so a call during a data pack reload may mix old and new tags.

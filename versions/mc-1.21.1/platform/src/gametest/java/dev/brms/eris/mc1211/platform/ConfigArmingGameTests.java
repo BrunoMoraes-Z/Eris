@@ -165,6 +165,7 @@ public final class ConfigArmingGameTests {
                 "the handler would go on to the exit watchdog");
         Saved saved = Saved.take();
         boolean stopLoop = PlatformHooks.STOP_LOOP.active();
+        boolean domestication = PlatformHooks.DOMESTICATION.active();
         boolean flag;
         ConfigurationOrderPort port;
         try {
@@ -178,6 +179,7 @@ public final class ConfigArmingGameTests {
         } finally {
             saved.restore();
             PlatformHooks.STOP_LOOP.setActive(stopLoop);
+            PlatformHooks.DOMESTICATION.setActive(domestication);
         }
         require(helper, !flag, "still armed");
         require(helper, port == null, "the pong port stayed");
