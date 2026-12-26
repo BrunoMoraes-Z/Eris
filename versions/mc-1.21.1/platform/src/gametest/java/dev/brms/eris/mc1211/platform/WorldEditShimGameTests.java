@@ -16,14 +16,19 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.ChestBoat;
 import net.minecraft.world.entity.vehicle.MinecartChest;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Block;
@@ -222,7 +227,7 @@ public final class WorldEditShimGameTests {
     public static void levelAnswersItsWorldAndServer(GameTestHelper helper)
             throws ReflectiveOperationException {
         ServerLevel level = helper.getLevel();
-        Class<?>[] types = {ServerLevel.class};
+        Class<?>[] types = {Level.class};
         Object world = shim("getWorld", types, level);
         require(helper, world != null, "no world");
         require(
@@ -305,7 +310,7 @@ public final class WorldEditShimGameTests {
                     helper,
                     wrapper.getClass().getMethod("getHandle").invoke(wrapper) == vehicle,
                     "the wrapper of another entity");
-            Object world = shim("getWorld", new Class<?>[] {ServerLevel.class}, level);
+            Object world = shim("getWorld", new Class<?>[] {Level.class}, level);
             require(
                     helper,
                     world.getClass()
@@ -328,6 +333,72 @@ public final class WorldEditShimGameTests {
         } finally {
             made.forEach(Entity::discard);
             NmsGameTests.removeHandlers(server, plugin);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The covariant accessors of an online player, in its level and out of it, and the wrappers of
+     * an armor stand and a marker, the entity types popular plugins call the accessor on.
+     */
+    @SuppressWarnings("removal") // GameTestHelper#makeMockServerPlayerInLevel
+    @GameTest(template = "empty")
+    public static void accessorsOfPlayersAndSubclasses(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = helper.absolutePos(new BlockPos(1, 2, 1));
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        ArmorStand stand = EntityType.ARMOR_STAND.create(level);
+        Marker marker = EntityType.MARKER.create(level);
+        try {
+            Object wrapper = shim("getBukkitPlayer", new Class<?>[] {ServerPlayer.class}, player);
+            require(helper, wrapper != null, "no player");
+            require(
+                    helper,
+                    wrapper.getClass().getMethod("getHandle").invoke(wrapper) == player,
+                    "the wrapper of another player");
+            Object human = shim("getBukkitHumanEntity", new Class<?>[] {Player.class}, player);
+            require(helper, human == wrapper, "a second wrapper as Player");
+            Class<?>[] wrap = {Entity.class};
+            require(helper, shim("getBukkitEntity", wrap, player) == wrapper, "as Entity");
+            // A fake player with the profile of an online one, never added to a level.
+            ServerPlayer fake =
+                    new ServerPlayer(
+                            level.getServer(),
+                            level,
+                            player.getGameProfile(),
+                            player.clientInformation());
+            require(
+                    helper,
+                    shim("getBukkitPlayer", new Class<?>[] {ServerPlayer.class}, fake) == null,
+                    "a wrapper for the fake player");
+            require(
+                    helper,
+                    shim("getBukkitPlayer", new Class<?>[] {ServerPlayer.class}, player) == wrapper,
+                    "the fake player replaced the wrapper");
+            player.setRemoved(Entity.RemovalReason.CHANGED_DIMENSION);
+            try {
+                require(
+                        helper,
+                        shim("getBukkitEntity", wrap, player) == wrapper,
+                        "no wrapper out of the level");
+            } finally {
+                player.revive();
+            }
+            for (Entity entity : List.of(stand, marker)) {
+                entity.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+                require(helper, level.addFreshEntity(entity), "not added " + entity);
+                Object found = shim("getBukkitEntity", wrap, entity);
+                require(helper, found != null, "no wrapper " + entity);
+                require(
+                        helper,
+                        found.getClass().getMethod("getHandle").invoke(found) == entity,
+                        "the wrapper of another entity " + entity);
+            }
+        } finally {
+            stand.discard();
+            marker.discard();
+            level.getServer().getPlayerList().remove(player);
         }
         helper.succeed();
     }

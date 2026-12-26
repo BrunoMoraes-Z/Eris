@@ -146,7 +146,7 @@ final class PaperPluginHost implements PluginHost {
     /** The transformers of one loader, with the edits of a granted WorldEdit (ADR-029 A6) last. */
     PluginClassTransformer transformers(
             String name, String descriptionName, java.nio.file.Path jar) {
-        PluginClassTransformer base = transformers(name, descriptionName);
+        PluginClassTransformer base = shimmed(name, descriptionName, jar);
         if (!name.equals(WorldEditLazyStates.PLUGIN) || !nmsGranted.test(name)) {
             return base;
         }
@@ -156,8 +156,13 @@ final class PaperPluginHost implements PluginHost {
 
     /** The class transformers of one plugin's loader. */
     PluginClassTransformer transformers(String name, String descriptionName) {
+        return shimmed(name, descriptionName, null);
+    }
+
+    private PluginClassTransformer shimmed(
+            String name, String descriptionName, java.nio.file.Path jar) {
         return PluginTransformers.forPlugin(
-                descriptionName, legacyRewrite, reflectionRemap, nmsGranted.test(name), log);
+                descriptionName, legacyRewrite, reflectionRemap, nmsGranted.test(name), jar, log);
     }
 
     /** Whether a remap stage exists. */

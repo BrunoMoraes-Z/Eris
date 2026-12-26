@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.plugin.loader.PluginClassTransformer;
+import java.nio.file.Path;
 
 /**
  * Composes the class transformers of a plugin's loader through the seam of ADR-007: the legacy API
@@ -31,10 +32,30 @@ final class PluginTransformers {
             boolean reflection,
             boolean nmsShims,
             System.Logger log) {
+        return forPlugin(plugin, legacy, reflection, nmsShims, null, log);
+    }
+
+    /**
+     * @param jar the jar the plugin's classes load from, so the shims also reach calls through the
+     *     plugin's own subclasses of game classes; null when there is none
+     */
+    static PluginClassTransformer forPlugin(
+            String plugin,
+            boolean legacy,
+            boolean reflection,
+            boolean nmsShims,
+            Path jar,
+            System.Logger log) {
         PluginClassTransformer first = legacy ? LegacyApiRewriter.forPlugin(plugin, log) : null;
         PluginClassTransformer second =
                 reflection ? ReflectionRedirects.forPlugin(plugin, log) : null;
-        PluginClassTransformer third = nmsShims ? new NmsShimRewriter(plugin, log) : null;
+        PluginClassTransformer third = null;
+        if (nmsShims) {
+            third =
+                    jar == null
+                            ? new NmsShimRewriter(plugin, log)
+                            : new NmsShimRewriter(plugin, new PluginClassShapes(jar), log);
+        }
         PluginClassTransformer composed = null;
         for (PluginClassTransformer next : new PluginClassTransformer[] {first, second, third}) {
             if (next == null) {
