@@ -13,9 +13,10 @@ import org.bukkit.util.Vector;
 
 /**
  * A minecart, a mod's included (ADR-057 sections 7 and 8): the members of Bukkit's {@code Minecart}
- * over {@link MinecartBridge}, as Paper's {@code CraftMinecart} answers them. The chest and hopper
- * carts extend it. A plain cart is not a {@code RideableMinecart} and the other carts are not their
- * exact subtypes. Writes off the server thread are queued to the next tick.
+ * over {@link MinecartBridge}, as Paper's {@code CraftMinecart} answers them. The chest, hopper and
+ * TNT carts extend it. A plain cart is not a {@code RideableMinecart}, and the furnace, spawner and
+ * command block carts are not their exact subtypes. Writes off the server thread are queued to the
+ * next tick.
  *
  * <p>Known differences from Paper: {@link #getDisplayBlock} names the modern material, not the
  * legacy one; {@link #setDisplayBlock} ignores the legacy data byte, and a {@code LEGACY_} material

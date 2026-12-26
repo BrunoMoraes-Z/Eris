@@ -77,6 +77,17 @@ class FacadeAgeableTest {
     }
 
     @Test
+    void theFacadeWrapperOfATntCartIsAnExplosiveMinecart() throws Exception {
+        EntityBridge entity = answering(EntityBridge.class, "typeKey", "minecraft:tnt_minecart");
+        var wrapper =
+                new CraftFacadeImpl().newEntity(offThreadServer(), entity, EntityShape.MINECART);
+
+        assertThat(wrapper).isInstanceOf(org.bukkit.entity.minecart.ExplosiveMinecart.class);
+        assertThat(((org.bukkit.entity.Minecart) wrapper).getMinecartMaterial())
+                .isEqualTo(org.bukkit.Material.TNT_MINECART);
+    }
+
+    @Test
     void theFacadeWrapperOfEveryCartIsAMinecart() throws Exception {
         var facade = new CraftFacadeImpl();
         for (String key :
@@ -148,6 +159,7 @@ class FacadeAgeableTest {
                     "minecraft:fireball",
                     "minecraft:hopper_minecart",
                     "minecraft:chest_minecart",
+                    "minecraft:tnt_minecart",
                     "minecraft:end_crystal",
                     "minecraft:tnt",
                     "minecraft:arrow",
