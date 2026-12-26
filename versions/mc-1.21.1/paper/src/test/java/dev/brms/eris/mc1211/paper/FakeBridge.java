@@ -776,6 +776,9 @@ final class FakeBridge implements GameBridge {
     private final List<Runnable> nextTick = new CopyOnWriteArrayList<>();
     final List<FakePlayer> online = new ArrayList<>();
     final Map<String, CommandHandler> commands = new ConcurrentHashMap<>();
+    /** The labels of every command registration, as each call named them. */
+    final List<List<String>> commandRegistrations = new CopyOnWriteArrayList<>();
+
     final FakePluginMessaging pluginMessaging = new FakePluginMessaging();
     final FakeHook<PlayerJoin> join = new FakeHook<>();
     final FakeHook<PlayerQuit> quit = new FakeHook<>();
@@ -937,6 +940,9 @@ final class FakeBridge implements GameBridge {
             @Override
             public Subscription register(
                     String name, List<String> aliases, CommandHandler handler) {
+                List<String> labels = new ArrayList<>(List.of(name));
+                labels.addAll(aliases);
+                commandRegistrations.add(labels);
                 commands.putIfAbsent(name, handler);
                 aliases.forEach(alias -> commands.putIfAbsent(alias, handler));
                 return () -> {

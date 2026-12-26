@@ -11,6 +11,7 @@ import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.RootCommandNode;
 import dev.brms.eris.api.permission.ErisPermissions;
+import dev.brms.eris.bridge.CommandHandler;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
@@ -855,6 +856,106 @@ public final class SameNameCommandGameTests {
                     ErisConfigDefaults.COMMANDS,
                     "plugin-overrides-vanilla",
                     ErisConfigFile.Value.ofBoolean(ErisConfigDefaults.PLUGIN_OVERRIDES_VANILLA));
+            ErisConfigFile.set(
+                    file,
+                    ErisConfigDefaults.COMMANDS,
+                    "plugin-overrides-mod",
+                    ErisConfigFile.Value.ofBoolean(ErisConfigDefaults.PLUGIN_OVERRIDES_MOD));
+        }
+        helper.succeed();
+    }
+
+    // ---- built-in commands of the Paper binding ----------------------------------------------
+
+    /**
+     * The registration the Paper binding makes for {@code /version}: the bare names and the {@code
+     * bukkit:} ones apart, so none carries a plugin namespace. A player who is no operator sees and
+     * runs them, vanilla {@code /reload} is untouched, a mod keeps its name even with {@code
+     * plugin-overrides-mod}, a label let go is free for a plugin, and a new dispatcher ({@code
+     * /reload}) has them again.
+     */
+    @GameTest(template = "empty")
+    public static void namespaceFreeRegistrationsLikeTheBuiltInVersion(GameTestHelper helper)
+            throws IOException, CommandSyntaxException {
+        Path file = policyFile(helper);
+        require(
+                helper,
+                ErisConfigFile.set(
+                        file,
+                        ErisConfigDefaults.COMMANDS,
+                        "plugin-overrides-mod",
+                        ErisConfigFile.Value.ofBoolean(true)),
+                "eris.toml could not be written");
+        MinecraftServer server = server(helper);
+        CommandDispatcher<CommandSourceStack> dispatcher = dispatcher(helper);
+        ErisRootNode root = root(helper);
+        CommandSourceStack guest = player(helper).createCommandSourceStack().withPermission(0);
+        CommandNode<CommandSourceStack> reload = root.rawChild("reload");
+        CommandNode<CommandSourceStack> modNode = root.rawChild("eristestmod");
+        List<String> seen = new ArrayList<>();
+        ErisGameBridge bridge = bridge(helper);
+        List<Subscription> registrations = new ArrayList<>();
+        CommandHandler builtIn =
+                (sender, label, args) -> {
+                    seen.add(label);
+                    return true;
+                };
+        try {
+            Subscription bare =
+                    bridge.commands().register("version", List.of("about", "eristestmod"), builtIn);
+            registrations.add(bare);
+            registrations.add(
+                    bridge.commands().register("bukkit:version", List.of("bukkit:about"), builtIn));
+
+            require(
+                    helper,
+                    root.getChild("eristestmod") == modNode && root.overlay().isEmpty(),
+                    "a built-in took a mod's name");
+            for (String label : List.of("version", "about", "bukkit:version", "bukkit:about")) {
+                require(
+                        helper,
+                        clientTree(dispatcher, guest).getChild(label) != null,
+                        "a player who is no operator does not see /" + label);
+                dispatcher.execute(label, guest);
+            }
+            require(helper, seen.size() == 4, "not every label ran: " + seen);
+            require(
+                    helper,
+                    reload != null
+                            && dispatcher.getRoot().getChild("reload") == reload
+                            && root.ownerOf("reload") == ErisRootNode.Owner.VANILLA
+                            && clientTree(dispatcher, guest).getChild("reload") == null,
+                    "/reload is not vanilla's");
+
+            ErisCommandDispatcher fresh = new ErisCommandDispatcher();
+            fresh.register(Commands.literal("reload").executes(c -> 1));
+            ErisCommandDispatcher.sealVanilla(fresh);
+            NeoForge.EVENT_BUS.post(
+                    new RegisterCommandsEvent(
+                            fresh,
+                            Commands.CommandSelection.DEDICATED,
+                            CommandBuildContext.simple(
+                                    server.registryAccess(),
+                                    server.getWorldData().enabledFeatures())));
+            require(
+                    helper,
+                    fresh.getRoot().getChild("version") != null
+                            && fresh.getRoot().getChild("bukkit:about") != null
+                            && fresh.getRoot().ownerOf("reload") == ErisRootNode.Owner.VANILLA,
+                    "the labels did not survive a new dispatcher");
+
+            bare.close();
+            seen.clear();
+            List<String> plugin = new ArrayList<>();
+            registrations.add(registerRecording(bridge, "about", "essentialsh", plugin));
+            dispatcher.execute("about", guest);
+            require(
+                    helper,
+                    seen.isEmpty() && plugin.equals(List.of("about|")),
+                    "a label let go did not go to the plugin: " + seen + plugin);
+        } finally {
+            registrations.forEach(Subscription::close);
+            bridge.close();
             ErisConfigFile.set(
                     file,
                     ErisConfigDefaults.COMMANDS,

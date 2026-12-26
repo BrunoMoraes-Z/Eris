@@ -14,7 +14,7 @@ import org.bukkit.permissions.PermissionDefault;
  */
 final class BukkitCommandPermissions {
 
-    private static final String TOP = "bukkit";
+    private static final String TOP = "craftbukkit"; // Paper's DefaultPermissions.ROOT
     private static final String ROOT = "bukkit.command";
     private static final String PREFIX = ROOT + ".";
 
@@ -42,7 +42,7 @@ final class BukkitCommandPermissions {
                         .toList();
         server.erisPluginManager()
                 .addCorePermissions(
-                        new Permission(TOP, "Bukkit commands and utilities"),
+                        new Permission(TOP, "All CraftBukkit utilities and commands"),
                         new Permission(ROOT, "All Bukkit commands"),
                         leaves);
     }

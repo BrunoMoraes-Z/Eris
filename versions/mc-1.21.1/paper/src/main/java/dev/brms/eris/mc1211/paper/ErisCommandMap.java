@@ -45,9 +45,10 @@ import org.bukkit.plugin.Plugin;
  * true}); the wrapper is what remains when it is gone. Only the main thread asks the game who owns
  * a label; any other thread sees the wrappers a main-thread call created earlier.
  *
- * <p>Of the commands Bukkit's own map holds, only {@code /version} and {@code /plugins} (with their
- * aliases) reach the dispatcher, through {@link #bridgeBuiltIns}. {@code reload} never does, so the
- * vanilla {@code /reload} stays.
+ * <p>Of the commands Bukkit's own map holds, only {@code /version} and {@code /plugins} reach the
+ * dispatcher, through {@link #bridgeBuiltIns}; {@code reload} never does, also after {@link
+ * #clearCommands}, so the vanilla {@code /reload} stays. A built-in holds in the dispatcher exactly
+ * the labels the map gives it: it lets go of one as soon as another command or an alias takes it.
  *
  * <p>Known differences from Paper: the nodes are the same shape as those of {@code plugin.yml}
  * commands (a root literal with a greedy argument; not one node per Brigadier-native command); a
@@ -73,10 +74,19 @@ final class ErisCommandMap extends SimpleCommandMap {
     }
 
     private final ErisServer server;
+
+    /** What the dispatcher was given for one built-in; changed on the main thread only. */
+    private static final class BuiltIn {
+        Set<String> labels = Set.of();
+        final List<Subscription> subscriptions = new ArrayList<>();
+    }
+
     // Null while the superclass constructor registers Bukkit's own commands: those stay out of the
     // dispatcher until bridgeBuiltIns picks the ones that go in.
     private final Map<Command, Registration> bridged;
-    private final List<Command> builtIns = new ArrayList<>();
+    private final Map<Command, BuiltIn> builtIns = new LinkedHashMap<>();
+    // Set while clearCommands puts Bukkit's own commands back, which must stay out like at boot.
+    private boolean restoringDefaults;
 
     // Paper replaced PluginsCommand with its own command; the API class is the one Eris uses.
     @SuppressWarnings("removal")
@@ -85,26 +95,86 @@ final class ErisCommandMap extends SimpleCommandMap {
         this.server = server;
         // Bukkit's map has no /plugins of its own; Paper's server adds it. Registered while
         // bridged is still null, so it waits for bridgeBuiltIns like /version.
-        register("bukkit", new PluginsCommand("plugins"));
+        registerPlugins();
         this.bridged = new IdentityHashMap<>();
+    }
+
+    @SuppressWarnings("removal")
+    private void registerPlugins() {
+        register("bukkit", new PluginsCommand("plugins"));
+    }
+
+    /** Whether {@code command} is one of the two built-ins that reach the dispatcher. */
+    @SuppressWarnings("removal")
+    boolean isBuiltIn(Command command) {
+        return command != null
+                && (command.getClass() == ErisVersionCommand.class
+                        || command.getClass() == PluginsCommand.class);
     }
 
     /**
      * Gives the dispatcher {@code /version} and {@code /plugins}, by this explicit list. A name a
-     * mod owns stays the mod's (the platform's ADR-023 rule). Main thread.
+     * mod or vanilla owns stays theirs, whatever {@code [commands]} says. Main thread.
      */
-    @SuppressWarnings("removal")
     void bridgeBuiltIns() {
-        bridgeBuiltIn("version", ErisVersionCommand.class);
-        bridgeBuiltIn("plugins", PluginsCommand.class);
+        synchronized (this) {
+            for (String name : List.of("version", "plugins")) {
+                Command command = knownCommands.get("bukkit:" + name);
+                // A plugin that put its own command there had it bridged when it registered it.
+                if (isBuiltIn(command)) {
+                    builtIns.putIfAbsent(command, new BuiltIn());
+                }
+            }
+        }
+        syncBuiltIns();
     }
 
-    private void bridgeBuiltIn(String name, Class<? extends Command> type) {
-        Command command = knownCommands.get("bukkit:" + name);
-        // A plugin that put its own command there had it bridged when it registered it.
-        if (command != null && command.getClass() == type) {
-            builtIns.add(command);
-            bridge(name, "bukkit", command);
+    /** Call after the map changed: the dispatcher follows the labels of the built-ins. */
+    void syncBuiltIns() {
+        synchronized (this) {
+            if (builtIns.isEmpty()) {
+                return;
+            }
+        }
+        server.mainQueue().execute(this::applyBuiltIns);
+    }
+
+    private void applyBuiltIns() {
+        Map<Command, BuiltIn> current;
+        synchronized (this) {
+            current = new LinkedHashMap<>(builtIns);
+        }
+        current.forEach((command, builtIn) -> {
+            Set<String> labels = new java.util.TreeSet<>();
+            synchronized (this) {
+                knownCommands.forEach((label, known) -> {
+                    if (known == command) {
+                        labels.add(label);
+                    }
+                });
+            }
+            if (labels.equals(builtIn.labels)) {
+                return;
+            }
+            builtIn.subscriptions.forEach(Subscription::close);
+            builtIn.subscriptions.clear();
+            builtIn.labels = labels;
+            // Two registrations: a bare name next to its "bukkit:" twin reads to the platform as
+            // a plugin command, which [commands] plugin-overrides-mod would let take a mod's name.
+            give(command, builtIn, labels.stream().filter(l -> l.indexOf(':') < 0).toList());
+            give(command, builtIn, labels.stream().filter(l -> l.indexOf(':') >= 0).toList());
+        });
+    }
+
+    private void give(Command command, BuiltIn builtIn, List<String> labels) {
+        if (!labels.isEmpty()) {
+            builtIn.subscriptions.add(
+                    server.bridge()
+                            .commands()
+                            .register(
+                                    labels.get(0),
+                                    labels.subList(1, labels.size()),
+                                    handler(command)));
         }
     }
 
@@ -112,15 +182,30 @@ final class ErisCommandMap extends SimpleCommandMap {
     void releaseBuiltIns() {
         List<Subscription> closing = new ArrayList<>();
         synchronized (this) {
-            for (Command command : builtIns) {
-                Registration registration = bridged.remove(command);
-                if (registration != null && registration.subscription != null) {
-                    closing.add(registration.subscription);
-                }
-            }
+            builtIns.values().forEach(builtIn -> closing.addAll(builtIn.subscriptions));
             builtIns.clear();
         }
         closing.forEach(Subscription::close);
+    }
+
+    /**
+     * As Bukkit's, the map is left with its own commands, the built-ins in the dispatcher if they
+     * were there; {@code reload} and {@code timings} stay out.
+     */
+    @Override
+    public synchronized void clearCommands() {
+        boolean wereBridged = !builtIns.isEmpty();
+        releaseBuiltIns();
+        restoringDefaults = true;
+        try {
+            super.clearCommands();
+            registerPlugins();
+        } finally {
+            restoringDefaults = false;
+        }
+        if (wereBridged) {
+            bridgeBuiltIns();
+        }
     }
 
     private final Map<String, ErisBrigadierCommand> wrappers = new ConcurrentHashMap<>();
@@ -203,7 +288,9 @@ final class ErisCommandMap extends SimpleCommandMap {
                         wrapper.refuse("register");
                         return null;
                     }
-                    return knownCommands.put(key, value);
+                    Command old = knownCommands.put(key, value);
+                    syncBuiltIns();
+                    return old;
                 }
 
                 @Override
@@ -215,6 +302,7 @@ final class ErisCommandMap extends SimpleCommandMap {
                             wrapper.refuse("unregister");
                         }
                     }
+                    syncBuiltIns();
                     return own;
                 }
 
@@ -224,12 +312,15 @@ final class ErisCommandMap extends SimpleCommandMap {
                         wrapper.refuse("unregister");
                         return false;
                     }
-                    return knownCommands.remove(key, value);
+                    boolean removed = knownCommands.remove(key, value);
+                    syncBuiltIns();
+                    return removed;
                 }
 
                 @Override
                 public void clear() {
                     knownCommands.clear();
+                    syncBuiltIns();
                 }
 
                 @Override
@@ -293,13 +384,18 @@ final class ErisCommandMap extends SimpleCommandMap {
             wrapper.refuse("register");
             return false;
         }
-        // Only the superclass constructor registers Bukkit's VersionCommand (see the class).
-        if (bridged == null && command.getClass() == VersionCommand.class) {
+        // Only Bukkit's setDefaultCommands registers its VersionCommand (see the class).
+        boolean bukkitsOwn = bridged == null || restoringDefaults;
+        if (bukkitsOwn && command.getClass() == VersionCommand.class) {
             command = new ErisVersionCommand();
         }
         boolean registered = super.register(label, fallbackPrefix, command);
-        if (bridged != null && BRIDGED_ELSEWHERE.get() == null) {
-            bridge(label, fallbackPrefix, command);
+        if (!bukkitsOwn) {
+            // First: a label this command took from a built-in must be free for it.
+            syncBuiltIns();
+            if (BRIDGED_ELSEWHERE.get() == null && !builtIns.containsKey(command)) {
+                bridge(label, fallbackPrefix, command);
+            }
         }
         return registered;
     }

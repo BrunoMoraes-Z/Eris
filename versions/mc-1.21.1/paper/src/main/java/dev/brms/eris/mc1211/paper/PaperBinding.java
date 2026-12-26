@@ -354,11 +354,10 @@ public final class PaperBinding implements AutoCloseable {
             // Where Paper declares the vanilla commands: after the plugins, so theirs win, and
             // before a late permissions.yml (ADR-014, Amendment F).
             VanillaCommandPermissions.register(server);
+            BukkitCommandPermissions.register(server);
             if (!permissionsFirst()) {
                 ServerPermissions.register(server, server.settings().config(), log);
             }
-            // After both permissions.yml times, so a plugin's definition or the file's wins.
-            BukkitCommandPermissions.register(server);
             server.aliases().register();
         }
     }
