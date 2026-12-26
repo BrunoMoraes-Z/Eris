@@ -13,6 +13,8 @@
     "AbstractMinecartMixin",
     "BaseContainerAccess",
     "BlockAttachedEntityMixin",
+    "VehicleEntityMixin",
+    "BoatMixin",
     "BiomeAccess",
     "BoatAccess",
     "BlockEntityDataPacketMixin",
