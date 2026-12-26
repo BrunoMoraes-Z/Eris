@@ -129,6 +129,9 @@ public record FixtureScript(
     public static final Pattern WALK_CUE =
             Pattern.compile("^wg: walk (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?) (.+?)\\s*$");
 
+    /** {@code wg: fall <y>}: falls straight down and lands at that height. */
+    public static final Pattern FALL_CUE = Pattern.compile("^wg: fall (-?\\d+(?:\\.\\d+)?)\\s*$");
+
     /** {@code wg: respawn}: a dead client presses the respawn button. */
     public static final Pattern RESPAWN_CUE = Pattern.compile("^wg: respawn\\s*$");
 

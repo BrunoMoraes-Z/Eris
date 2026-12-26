@@ -187,6 +187,80 @@ class FacadeShapeTest {
                 .isEqualTo(net.minecraft.world.entity.Entity.class);
     }
 
+    /** ADR-045: the mobs protection plugins test with instanceof. */
+    @Test
+    void theNamedMobsKeepTheirBukkitInterfacesAndTheCraftChain() throws Exception {
+        String pkg = "org.bukkit.craftbukkit.entity.";
+        assertThat(load(pkg + "CraftMonster"))
+                .isAssignableFrom(load(pkg + "CraftEnderman"))
+                .isAssignableFrom(load(pkg + "CraftWither"));
+        assertThat(load(pkg + "CraftCreature")).isAssignableFrom(load(pkg + "CraftSnowman"));
+        assertThat(org.bukkit.entity.Enderman.class).isAssignableFrom(load(pkg + "CraftEnderman"));
+        assertThat(org.bukkit.entity.Snowman.class).isAssignableFrom(load(pkg + "CraftSnowman"));
+        assertThat(org.bukkit.entity.Wither.class).isAssignableFrom(load(pkg + "CraftWither"));
+    }
+
+    /** ADR-045: the factory picks those classes by the type key, whatever the shape says. */
+    @Test
+    void theFactoryBuildsTheNamedMobsByTheirTypeKey() {
+        assertThat(mob("minecraft:enderman")).isInstanceOf(org.bukkit.entity.Enderman.class);
+        assertThat(mob("minecraft:snow_golem")).isInstanceOf(org.bukkit.entity.Snowman.class);
+        assertThat(mob("minecraft:wither")).isInstanceOf(org.bukkit.entity.Wither.class);
+        assertThat(mob("minecraft:zombie"))
+                .isNotInstanceOfAny(
+                        org.bukkit.entity.Enderman.class,
+                        org.bukkit.entity.Snowman.class,
+                        org.bukkit.entity.Wither.class);
+    }
+
+    private org.bukkit.entity.LivingEntity mob(String typeKey) {
+        var bridge =
+                (dev.brms.eris.bridge.LivingEntityBridge)
+                        stub(dev.brms.eris.bridge.LivingEntityBridge.class, typeKey);
+        try {
+            return new CraftFacadeImpl()
+                    .newLivingEntity(
+                            server(), bridge, dev.brms.eris.mc1211.paper.EntityShape.MONSTER);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /**
+     * A server that is never constructed: building a wrapper only asks it whether this is the main
+     * thread, which its game bridge answers with no.
+     */
+    private dev.brms.eris.mc1211.paper.ErisServer server() throws ReflectiveOperationException {
+        Object server =
+                sun.reflect.ReflectionFactory.getReflectionFactory()
+                        .newConstructorForSerialization(
+                                load("org.bukkit.craftbukkit.CraftServer"),
+                                Object.class.getDeclaredConstructor())
+                        .newInstance();
+        Field bridge = dev.brms.eris.mc1211.paper.ErisServer.class.getDeclaredField("bridge");
+        bridge.setAccessible(true);
+        bridge.set(server, stub(dev.brms.eris.bridge.GameBridge.class, ""));
+        return (dev.brms.eris.mc1211.paper.ErisServer) server;
+    }
+
+    /** Answers the type key, false, and another stub for every interface. */
+    private Object stub(Class<?> type, String typeKey) {
+        return java.lang.reflect.Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {type},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("typeKey")) {
+                        return typeKey;
+                    }
+                    if (method.getReturnType() == boolean.class) {
+                        return false;
+                    }
+                    return method.getReturnType().isInterface()
+                            ? stub(method.getReturnType(), typeKey)
+                            : null;
+                });
+    }
+
     /** ADR-039: the holders protection plugins branch on, under Paper's chains. */
     @Test
     void theHopperHoldersKeepTheirBukkitInterfacesAndTheCraftChain() throws Exception {

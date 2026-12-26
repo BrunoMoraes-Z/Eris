@@ -294,7 +294,10 @@ final class ErisObjects {
                         : facade.newItemEntity(server, entity));
     }
 
-    /** The Eris wrapper of a type the API's events demand (ADR-050), or null for any other. */
+    /**
+     * The Eris wrapper of a type the API's events or protection plugins demand (ADR-045, ADR-050),
+     * or null for any other.
+     */
     static org.bukkit.entity.LivingEntity typed(
             ErisServer server, LivingEntityBridge entity, String typeKey) {
         // An if chain, not a switch, as everywhere in this class.
@@ -306,6 +309,15 @@ final class ErisObjects {
         }
         if ("minecraft:zombified_piglin".equals(typeKey)) {
             return new ErisPigZombie(server, entity);
+        }
+        if ("minecraft:enderman".equals(typeKey)) {
+            return new ErisEnderman(server, entity);
+        }
+        if ("minecraft:snow_golem".equals(typeKey)) {
+            return new ErisSnowman(server, entity);
+        }
+        if ("minecraft:wither".equals(typeKey)) {
+            return new ErisWither(server, entity);
         }
         return null;
     }
@@ -441,6 +453,15 @@ final class ErisObjects {
         }
         if ("minecraft:zombified_piglin".equals(typeKey)) {
             return ErisPigZombie.class;
+        }
+        if ("minecraft:enderman".equals(typeKey)) {
+            return ErisEnderman.class;
+        }
+        if ("minecraft:snow_golem".equals(typeKey)) {
+            return ErisSnowman.class;
+        }
+        if ("minecraft:wither".equals(typeKey)) {
+            return ErisWither.class;
         }
         if (living) {
             if (shape == EntityShape.TAMEABLE) {

@@ -113,6 +113,26 @@ switch of `HangingMixinSupport` is on only while a plugin listens.
 `push` is left as the game has it: nothing in the game calls it on a hanging entity, so only a
 mod's own call breaks one without an event.
 
+## Entities that change blocks (ADR-045)
+
+`EntityHooks#entityWorld()`: `changeBlock`, `useBlock` and `formBlock`, decided at the action site.
+Each switch of `EntityWorldMixinSupport` is on only while a plugin listens; a `FakePlayer` never
+reaches one. Mobs, farmland and turtle eggs only so far; projectiles, falling blocks and boats are
+ADR-045 M2.
+
+| Mixin | Target | What it asks about |
+|---|---|---|
+| `EntityDestroyBlockMixin` | return of `EventHooks#onEntityDestroyBlock` | the wither and mod mobs that ask NeoForge |
+| `EndermanTakeBlockMixin`, `EndermanLeaveBlockMixin` | the two goals of `EnderMan` | taking and putting down |
+| `BreakDoorGoalMixin` | `tick` | a door about to break |
+| `FarmlandTrampleMixin` | return of `CommonHooks#onFarmlandTrample` | the use, then the change |
+| `RavagerMixin`, `RavagerCropMixin` | `Ravager#aiStep`, `CropBlock#entityInside` | leaves and crops |
+| `SilverfishWakeUpMixin`, `SilverfishMergeMixin` | the two goals of `Silverfish` | waking friends and hiding |
+| `RabbitRaidGardenMixin`, `EatBlockGoalMixin`, `FoxEatBerriesMixin` | their goals | carrots, grass, berries |
+| `HarvestFarmlandMixin` | `tick` | a villager harvesting and planting |
+| `TurtleEggMixin`, `RemoveBlockGoalMixin` | `destroyEgg`, `tick` | eggs trampled or stamped away (a use) |
+| `SnowGolemMixin`, `WitherRoseMixin` | `aiStep`, `createWitherRose` | snow trail, wither rose |
+| `ReplaceDiskMixin`, `ReplaceBlockMixin` | `apply` | frost walker and other enchantment blocks |
 ## Game mode, food and health (ADR-043)
 
 `PlayerHooks#gameModeChange`, `#foodChange` and `EntityHooks#regainHealth`, decided after every mod
