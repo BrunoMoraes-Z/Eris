@@ -241,7 +241,7 @@ Known differences from Paper for fluids and buckets:
 
 **Block entity persistent data (ADR-019 Amendment A, 2026-12-25).** `Sign`, `Chest` and `Hopper` states have a `PersistentDataContainer` (a detached copy, or live for `getState(false)`); EssentialsX sign ownership needs it. Unit and platform GameTests; differentials with Paper (`BlockEntityDataDifferentialTest`, `EssentialsSignDifferentialTest`) and world moves (`BlockEntityDataWorldMoveTest`). Paper API coverage 957 / 4696 (20.4%).
 
-**Vehicles (ADR-062, 2026-12-26).** Designed, contracts in `bridge-api`, nothing implemented. Tracks V0 to V5. WorldGuard's region entry on animals also needs slice 2 of ADR-030 (`handleMoveVehicle`).
+**Vehicles (ADR-062, 2026-12-26).** Tracks V0 (`leaveVehicle`), V1 (types) and V2 (`VehicleDamageEvent`, `VehicleDestroyEvent`, compared with WorldGuard and GriefPrevention) are implemented; V3 (riding), V4 (movement) and V5 (lectern, egg) are not. WorldGuard's region entry on animals also needs slice 2 of ADR-030 (`handleMoveVehicle`).
 
 **Books (ADR-022 Amendment H, 2026-12-25).** `Player#openBook` in both forms and `BookMeta#spigot()`; unit and platform GameTests, no differential with Paper yet. Paper API coverage 916 / 4696 before, 917 / 4696 (19.5%) after.
 

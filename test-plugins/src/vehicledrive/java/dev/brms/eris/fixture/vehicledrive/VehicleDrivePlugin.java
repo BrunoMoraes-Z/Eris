@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -54,6 +56,12 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
 
     private final Deque<Consumer<Runnable>> steps = new ArrayDeque<>();
     private final List<String> events = new ArrayList<>();
+
+    /** Where the bot goes as soon as the vehicle of the case is hit; null otherwise. */
+    private Location retreat;
+
+    /** Whether the damage of the case is the same on every run: a sword's is, a blast's is not. */
+    private boolean steadyAmount;
     private Player bot;
     private World world;
 
@@ -80,10 +88,18 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
                 "damage",
                 event.getVehicle(),
                 event.getAttacker(),
-                " amount="
-                        + String.format(Locale.ROOT, "%.1f", event.getDamage())
+                (steadyAmount
+                                ? " amount="
+                                        + String.format(Locale.ROOT, "%.1f", event.getDamage())
+                                : "")
                         + " cancelled="
                         + event.isCancelled());
+        // Before what drops can reach the bot.
+        Location to = retreat;
+        if (to != null) {
+            retreat = null;
+            later(1, () -> bot.teleport(to));
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -93,6 +109,16 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
                 event.getVehicle(),
                 event.getAttacker(),
                 " cancelled=" + event.isCancelled());
+        // What a refused hit leaves: just below the point where the vehicle breaks.
+        if (event.getVehicle() instanceof Minecart cart) {
+            later(
+                    1,
+                    () -> {
+                        if (cart.isValid()) {
+                            events.add("a tick later damage=" + cart.getDamage());
+                        }
+                    });
+        }
     }
 
     private void record(String what, Vehicle vehicle, Entity attacker, String rest) {
@@ -243,8 +269,8 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
 
     private void stranger() {
         String[] names = {
-            "oak_boat", "chest_boat", "minecart", "chest_minecart", "hopper_minecart",
-            "tnt_minecart", "ridden oak_boat"
+            "boat", "chest_boat", "minecart", "chest_minecart", "hopper_minecart",
+            "tnt_minecart", "ridden boat"
         };
         int z = 194;
         for (String name : names) {
@@ -272,7 +298,7 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
                 });
         then(80, () -> bot.setOp(false));
         int z = 194;
-        for (String name : new String[] {"oak_boat", "chest_boat", "chest_minecart"}) {
+        for (String name : new String[] {"boat", "chest_boat", "chest_minecart"}) {
             vehicle("inside member " + name, name, INSIDE, z, Kind.HIT);
             z += 10;
         }
@@ -281,8 +307,17 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
     private void vehicle(String label, String name, int x, int z, Kind kind) {
         boolean ridden = name.startsWith("ridden ");
         String type = ridden ? name.substring("ridden ".length()) : name;
-        park(z);
-        then(5, () -> near(x, z).forEach(Entity::remove));
+        then(
+                5,
+                () -> {
+                    for (Entity old : near(x, z)) {
+                        // A removed container would drop what an earlier case left in it.
+                        if (old instanceof InventoryHolder holder) {
+                            holder.getInventory().clear();
+                        }
+                        old.remove();
+                    }
+                });
         then(
                 10,
                 () -> {
@@ -296,12 +331,12 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
                     }
                 });
         then(
-                30,
+                10,
                 () -> {
                     bot.getInventory().clear();
                     bot.setGameMode(kind == Kind.CREATIVE ? GameMode.CREATIVE : GameMode.SURVIVAL);
                     float pitch = 30f;
-                    double away = 2;
+                    double away = 2.5;
                     if (kind == Kind.SHOOT) {
                         bot.getInventory().setItemInMainHand(new ItemStack(Material.BOW));
                         bot.getInventory().setItem(9, new ItemStack(Material.ARROW, 4));
@@ -314,6 +349,8 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
                     bot.teleport(
                             new Location(world, x + 0.5 - away, Y + 1, z + 0.5, -90f, pitch));
                     events.clear();
+                    steadyAmount = kind == Kind.HIT || kind == Kind.CREATIVE;
+                    retreat = new Location(world, 236.5, Y + 1, z + 0.5);
                 });
         then(
                 30,
@@ -326,17 +363,21 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
                     } else if (kind == Kind.BLAST) {
                         world.spawnEntity(
                                 new Location(world, x + 2.0, Y + 1, z + 0.5), EntityType.TNT);
+                        // Out of the blast before it goes off.
+                        bot.teleport(retreat);
+                        retreat = null;
                     } else {
                         bot.sendMessage("wg: attack " + target.getEntityId() + " 1");
                     }
                 });
         // Longer than the fuse of primed TNT.
-        then(kind == Kind.BLAST ? 110 : 60, () -> {});
+        then(kind == Kind.BLAST ? 150 : 60, () -> {});
         park(z);
         then(
                 2,
                 () -> {
                     bot.setGameMode(GameMode.SURVIVAL);
+                    retreat = null;
                     report(label, x, z);
                 });
     }
@@ -364,7 +405,10 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
                 continue;
             }
             Location at = entity.getLocation();
-            if (Math.abs(at.getX() - x - 0.5) < 6 && Math.abs(at.getZ() - z - 0.5) < 4.5) {
+            // The height too: chests of a mineshaft far below drop their own loot.
+            if (Math.abs(at.getX() - x - 0.5) < 6
+                    && Math.abs(at.getY() - Y) < 8
+                    && Math.abs(at.getZ() - z - 0.5) < 4.5) {
                 found.add(entity);
             }
         }
@@ -382,11 +426,21 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
 
     private void report(String label, int x, int z) {
         List<String> left = new ArrayList<>();
-        List<String> drops = new ArrayList<>();
+        // What fell, whether still on the ground or already picked up by the bot.
+        Map<Material, Integer> drops = new TreeMap<>();
+        for (ItemStack stack : bot.getInventory().getContents()) {
+            if (stack != null
+                    && stack.getType() != Material.AIR
+                    && stack.getType() != Material.DIAMOND_SWORD
+                    && stack.getType() != Material.BOW
+                    && stack.getType() != Material.ARROW) {
+                drops.merge(stack.getType(), stack.getAmount(), Integer::sum);
+            }
+        }
         for (Entity entity : near(x, z)) {
             if (entity instanceof Item item) {
                 ItemStack stack = item.getItemStack();
-                drops.add(name(stack));
+                drops.merge(stack.getType(), stack.getAmount(), Integer::sum);
             } else if (entity instanceof Vehicle vehicle
                     && entity.getType() != EntityType.ARMOR_STAND) {
                 StringBuilder text =
@@ -404,7 +458,6 @@ public final class VehicleDrivePlugin extends JavaPlugin implements Listener {
             }
         }
         left.sort(null);
-        drops.sort(null);
         say(label + ": left=" + left + " drops=" + drops + " events=" + events);
     }
 

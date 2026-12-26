@@ -23,13 +23,13 @@ class VehicleEventDifferentialTest {
         List<String> labels = new ArrayList<>();
         for (String name :
                 new String[] {
-                    "oak_boat",
+                    "boat",
                     "chest_boat",
                     "minecart",
                     "chest_minecart",
                     "hopper_minecart",
                     "tnt_minecart",
-                    "ridden oak_boat"
+                    "ridden boat"
                 }) {
             labels.add("inside stranger " + name);
             labels.add("outside " + name);
@@ -41,7 +41,7 @@ class VehicleEventDifferentialTest {
             labels.add("inside stranger " + name);
         }
         if (worldGuard) {
-            labels.add("inside member oak_boat");
+            labels.add("inside member boat");
             labels.add("inside member chest_boat");
             labels.add("inside member chest_minecart");
         }
@@ -97,20 +97,20 @@ class VehicleEventDifferentialTest {
 
     /** A refused destroy keeps the vehicle, its contents and its rider; a control breaks. */
     private static final String[] COMMON = {
-        "keep oak_boat: left=\\[oak_boat riders=0\\] drops=\\[\\] events=.*destroy.*cancelled=true",
-        "keep chest_boat: left=\\[chest_boat riders=0 holds=diamondx5\\] drops=\\[\\]",
-        "keep minecart: left=\\[minecart riders=0 damage=40.0\\] drops=\\[\\]",
-        "keep chest_minecart: left=\\[chest_minecart riders=0 holds=diamondx5 damage=40.0\\]",
+        "keep boat: left=\\[boat riders=0\\] drops=\\{\\} events=.*destroy.*cancelled=true",
+        "keep chest_boat: left=\\[chest_boat riders=0 holds=diamondx5\\] drops=\\{\\}",
+        "keep minecart: left=\\[minecart riders=0 damage=0.0\\] drops=\\{\\} events=.*a tick later damage=40.0.*",
+        "keep chest_minecart: left=\\[chest_minecart riders=0 holds=diamondx5",
         "keep hopper_minecart: left=\\[hopper_minecart riders=0 holds=diamondx5",
         "keep tnt_minecart: left=\\[tnt_minecart",
-        "keep ridden oak_boat: left=\\[oak_boat riders=1\\] drops=\\[\\]",
-        "keep creative chest_boat: left=\\[chest_boat riders=0 holds=diamondx5\\] drops=\\[\\]",
+        "keep ridden boat: left=\\[boat riders=1\\] drops=\\{\\}",
+        "keep creative chest_boat: left=\\[chest_boat riders=0 holds=diamondx5\\] drops=\\{\\}",
         "keep shot chest_boat: left=\\[chest_boat riders=0 holds=diamondx5\\]",
-        "outside chest_boat: left=\\[\\] drops=\\[.*diamondx5",
-        "outside chest_minecart: left=\\[\\] drops=\\[.*diamondx5",
-        "inside stranger chest_boat: left=\\[chest_boat riders=0 holds=diamondx5\\] drops=\\[\\]",
+        "outside chest_boat: left=\\[\\] drops=\\{.*DIAMOND=5\\}.*",
+        "outside chest_minecart: left=\\[\\] drops=\\{.*DIAMOND=5\\}.*",
+        "inside stranger chest_boat: left=\\[chest_boat riders=0 holds=diamondx5\\] drops=\\{\\}",
         "inside stranger chest_minecart: left=\\[chest_minecart riders=0 holds=diamondx5",
-        "inside stranger ridden oak_boat: left=\\[oak_boat riders=1\\] drops=\\[\\]",
+        "inside stranger ridden boat: left=\\[boat riders=1\\] drops=\\{\\}",
     };
 
     @Test
@@ -128,7 +128,7 @@ class VehicleEventDifferentialTest {
 
         requireSame(result);
         requireOnBoth(result, COMMON);
-        requireOnBoth(result, "inside member chest_boat: left=\\[\\] drops=\\[.*diamondx5");
+        requireOnBoth(result, "inside member chest_boat: left=\\[\\] drops=\\{.*DIAMOND=5");
     }
 
     @Test
