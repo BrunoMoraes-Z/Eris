@@ -539,11 +539,32 @@ public final class MinimalClient implements AutoCloseable {
             float[] look,
             int[] attack,
             float[] shoot,
+            Double fallTo,
             boolean respawn,
             Integer shiftClickSlot,
             SignLines sign) {
         public Walk(double x, double z, String doneCommand) {
-            this(x, z, doneCommand, null, null, null, null, null, false, null, null);
+            this(x, z, doneCommand, null, null, null, null, null, null, false, null, null);
+        }
+
+        /**
+         * A client that falls straight down to the height {@code y}, landing there: movement
+         * packets in the air, the last one on the ground, as a vanilla client sends a fall.
+         */
+        public static Walk fall(double y) {
+            return new Walk(
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    y,
+                    false,
+                    null,
+                    null);
         }
 
         /**
@@ -561,6 +582,7 @@ public final class MinimalClient implements AutoCloseable {
                     null,
                     target,
                     null,
+                    null,
                     false,
                     null,
                     null);
@@ -577,6 +599,7 @@ public final class MinimalClient implements AutoCloseable {
                     null,
                     null,
                     null,
+                    null,
                     false,
                     null,
                     new SignLines(new int[] {x, y, z}, java.util.List.of(lines)));
@@ -585,20 +608,53 @@ public final class MinimalClient implements AutoCloseable {
         /** A client that shift clicks one slot of its own inventory menu. */
         public static Walk shiftClick(int slot) {
             return new Walk(
-                    Double.NaN, Double.NaN, null, null, null, null, null, null, false, slot, null);
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    slot,
+                    null);
         }
 
         /** A dead client that presses the respawn button. */
         public static Walk pressRespawn() {
             return new Walk(
-                    Double.NaN, Double.NaN, null, null, null, null, null, null, true, null, null);
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    true,
+                    null,
+                    null);
         }
 
         /** A client that draws the bow in its main hand fully and releases it. */
         public static Walk shoot(float yaw, float pitch) {
             float[] aim = {yaw, pitch};
             return new Walk(
-                    Double.NaN, Double.NaN, null, null, null, null, null, aim, false, null, null);
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    aim,
+                    null,
+                    false,
+                    null,
+                    null);
         }
 
         /**
@@ -621,6 +677,7 @@ public final class MinimalClient implements AutoCloseable {
                     null,
                     null,
                     null,
+                    null,
                     false,
                     null,
                     null);
@@ -636,7 +693,18 @@ public final class MinimalClient implements AutoCloseable {
             int[] target = {x, y, z, face, offHand ? 1 : 0};
             float[] aim = {yaw, pitch};
             return new Walk(
-                    Double.NaN, Double.NaN, null, null, target, aim, null, null, false, null, null);
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    target,
+                    aim,
+                    null,
+                    null,
+                    null,
+                    false,
+                    null,
+                    null);
         }
 
         /**
@@ -647,7 +715,18 @@ public final class MinimalClient implements AutoCloseable {
         public static Walk dig(int x, int y, int z) {
             int[] block = {x, y, z};
             return new Walk(
-                    Double.NaN, Double.NaN, null, block, null, null, null, null, false, null, null);
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    block,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    null,
+                    null);
         }
     }
 
@@ -824,6 +903,10 @@ public final class MinimalClient implements AutoCloseable {
             dig(walk.dig()[0], walk.dig()[1], walk.dig()[2], chat);
             return;
         }
+        if (walk.fallTo() != null) {
+            fall(walk.fallTo(), chat);
+            return;
+        }
         if (walk.use() != null) {
             useOn(walk.use(), chat);
             if (walk.look() != null) {
@@ -869,6 +952,28 @@ public final class MinimalClient implements AutoCloseable {
         if (walk.doneCommand() != null) {
             sendChatCommand(walk.doneCommand());
         }
+    }
+
+    /** See {@link Walk#fall}. */
+    private void fall(double target, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        // The teleport that lifted the player is confirmed first.
+        drain(chat);
+        int before = positionPackets;
+        double y = posY;
+        while (y > target && positionPackets == before) {
+            y = Math.max(target, y - 0.5);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(bytes);
+            data.writeDouble(posX);
+            data.writeDouble(y);
+            data.writeDouble(posZ);
+            data.writeByte(y == target ? 1 : 0);
+            send(PLAY_POSITION_SERVERBOUND, bytes.toByteArray());
+            posY = y;
+            Thread.sleep(50);
+        }
+        drain(chat);
     }
 
     /**

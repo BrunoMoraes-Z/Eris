@@ -284,6 +284,19 @@ class EntityCallsTest {
                 .isEqualTo("minecraft:chests/igloo_chest");
     }
 
+    @Test
+    void theContainerCartsNameTheirMinecartMaterial() {
+        assertThat(
+                        ((StorageMinecart) wrap(entity("minecraft:chest_minecart")))
+                                .getMinecartMaterial())
+                .isEqualTo(org.bukkit.Material.CHEST_MINECART);
+        assertThat(
+                        ((org.bukkit.entity.minecart.HopperMinecart)
+                                        wrap(entity("minecraft:hopper_minecart")))
+                                .getMinecartMaterial())
+                .isEqualTo(org.bukkit.Material.HOPPER_MINECART);
+    }
+
     private FakeWorlds.FakeEntity entity(String type) {
         return new FakeWorlds.FakeEntity(
                 bridge, type, new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0));

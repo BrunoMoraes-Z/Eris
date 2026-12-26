@@ -77,11 +77,12 @@ public final class ErisRootNode extends RootCommandNode<CommandSourceStack> impl
     /** Records the current labels as vanilla's. Called once, before the registration event. */
     public void seal() {
         if (sealed == null) {
-            Set<String> names = new java.util.HashSet<>();
+            // In registration order, so what is derived from it (ADR-023) lists the same way.
+            Set<String> names = new java.util.LinkedHashSet<>();
             for (CommandNode<CommandSourceStack> child : super.getChildren()) {
                 names.add(child.getName());
             }
-            sealed = Set.copyOf(names);
+            sealed = Collections.unmodifiableSet(names);
         }
     }
 
@@ -133,7 +134,7 @@ public final class ErisRootNode extends RootCommandNode<CommandSourceStack> impl
         return Owner.MOD;
     }
 
-    /** The labels sealed as vanilla's (empty before {@link #seal}). */
+    /** The labels sealed as vanilla's, in registration order (empty before {@link #seal}). */
     public Set<String> vanillaLabels() {
         Set<String> vanilla = sealed;
         return vanilla == null ? Set.of() : vanilla;
@@ -195,7 +196,8 @@ public final class ErisRootNode extends RootCommandNode<CommandSourceStack> impl
                 permission,
                 literal == null ? null : literal.rootLabel(),
                 literal != null && literal.rootChild(),
-                literal != null && literal.bare());
+                literal != null && literal.bare(),
+                end);
     }
 
     /**

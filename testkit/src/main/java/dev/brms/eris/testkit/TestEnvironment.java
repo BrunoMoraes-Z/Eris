@@ -261,6 +261,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.hangingdrive");
     }
 
+    /** The {@code mobgriefdrive} fixture plugin: mobs and a player changing blocks (ADR-045). */
+    public static Path mobGriefDrivePlugin() {
+        return required("eris.test.fixture.mobgriefdrive");
+    }
+
     /** The {@code playerdrive} fixture plugin: stages the player state events (ADR-043). */
     public static Path playerDrivePlugin() {
         return required("eris.test.fixture.playerdrive");

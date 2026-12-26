@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.mc1211.platform.CommandMixinSupport;
+import dev.brms.eris.mc1211.platform.EntityWorldMixinSupport;
 import dev.brms.eris.mc1211.platform.FireMixinSupport;
 import dev.brms.eris.mc1211.platform.FluidMixinSupport;
 import dev.brms.eris.mc1211.platform.PlacementFrames;
@@ -241,6 +242,10 @@ public final class NoPluginAllocationGameTests {
         dev.brms.eris.mc1211.platform.HopperMixinSupport.set(null, null);
         var typed = CommandMixinSupport.typed();
         CommandMixinSupport.set(null);
+        var worldChange = EntityWorldMixinSupport.change();
+        var worldUse = EntityWorldMixinSupport.use();
+        var worldForm = EntityWorldMixinSupport.form();
+        EntityWorldMixinSupport.set(null, null, null);
         var hangPlace = dev.brms.eris.mc1211.platform.HangingMixinSupport.place();
         var hangBreak = dev.brms.eris.mc1211.platform.HangingMixinSupport.breaking();
         var hangDamage = dev.brms.eris.mc1211.platform.HangingMixinSupport.damage();
@@ -275,6 +280,7 @@ public final class NoPluginAllocationGameTests {
             FluidMixinSupport.set(place, flow, bucket);
             dev.brms.eris.mc1211.platform.HopperMixinSupport.set(moves, pickups);
             dev.brms.eris.mc1211.platform.HangingMixinSupport.set(hangPlace, hangBreak, hangDamage);
+            EntityWorldMixinSupport.set(worldChange, worldUse, worldForm);
             dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.set(modes, food, heals);
             dev.brms.eris.mc1211.platform.ItemMixinSupport.set(merge, despawn, travel);
             dev.brms.eris.mc1211.platform.DeathMixinSupport.set(drops);
@@ -2489,6 +2495,238 @@ public final class NoPluginAllocationGameTests {
             restore.run();
         }
         helper.succeed();
+    }
+
+    /**
+     * ADR-045 section 4: the entity world hooks on hot paths (the wither and mod bosses, farmland,
+     * the snow golem, the ravager and frost walker), measured on the merged method alone (ADR-031
+     * B.5), with no plugin allocate 0 B. The control installs a handler that allocates one 16 B
+     * object, which must be seen through every hook. Run also with C1 only.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void entityWorldHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        try {
+            var level = helper.getLevel();
+            var pos = helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+            var dirt = net.minecraft.world.level.block.Blocks.DIRT.defaultBlockState();
+            var ice = net.minecraft.world.level.block.Blocks.FROSTED_ICE.defaultBlockState();
+            var leaves = net.minecraft.world.level.block.Blocks.OAK_LEAVES.defaultBlockState();
+            var leavesBlock = leaves.getBlock();
+            var cow = net.minecraft.world.entity.EntityType.COW.create(level);
+            var golem = net.minecraft.world.entity.EntityType.SNOW_GOLEM.create(level);
+            var ravager = net.minecraft.world.entity.EntityType.RAVAGER.create(level);
+            var crop =
+                    (net.minecraft.world.level.block.CropBlock)
+                            net.minecraft.world.level.block.Blocks.WHEAT;
+            var disk =
+                    new net.minecraft.world.item.enchantment.effects.ReplaceDisk(
+                            net.minecraft.world.item.enchantment.LevelBasedValue.constant(1),
+                            net.minecraft.world.item.enchantment.LevelBasedValue.constant(1),
+                            net.minecraft.core.Vec3i.ZERO,
+                            java.util.Optional.empty(),
+                            net.minecraft.world.level.levelgen.feature.stateproviders
+                                    .BlockStateProvider.simple(ice.getBlock()),
+                            java.util.Optional.empty());
+
+            var destroy = destroyHook(cow, pos, dirt);
+            var trample = merged(net.neoforged.neoforge.common.CommonHooks.class, "eris$trample");
+            var snow = merged(net.minecraft.world.entity.animal.SnowGolem.class, "eris$snowTrail");
+            var eat = merged(net.minecraft.world.level.block.CropBlock.class, "eris$ravagerCrop");
+            var break_ =
+                    merged(net.minecraft.world.entity.monster.Ravager.class, "eris$ravagerLeaves");
+            var form =
+                    merged(
+                            net.minecraft.world.item.enchantment.effects.ReplaceDisk.class,
+                            "eris$form");
+
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "destroy",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                destroy.invokeExact(
+                                                        true,
+                                                        (net.minecraft.world.entity.LivingEntity)
+                                                                cow,
+                                                        pos,
+                                                        dirt)
+                                        ? 1
+                                        : 0;
+                    });
+            calls.put(
+                    "trample",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                trample.invokeExact(
+                                                        true,
+                                                        (net.minecraft.world.level.Level) level,
+                                                        pos,
+                                                        dirt,
+                                                        2.0f,
+                                                        (net.minecraft.world.entity.Entity) cow)
+                                        ? 1
+                                        : 0;
+                    });
+            calls.put(
+                    "snow",
+                    () -> {
+                        intSink = (boolean) snow.invokeExact(golem, true, pos, dirt) ? 1 : 0;
+                    });
+            calls.put(
+                    "crop",
+                    () -> {
+                        intSink =
+                                (boolean)
+                                                eat.invokeExact(
+                                                        crop,
+                                                        true,
+                                                        (net.minecraft.world.level.Level) level,
+                                                        pos,
+                                                        (net.minecraft.world.entity.Entity) ravager)
+                                        ? 1
+                                        : 0;
+                    });
+            calls.put(
+                    "leaves",
+                    () -> {
+                        net.minecraft.world.level.block.Block answer =
+                                (net.minecraft.world.level.block.Block)
+                                        break_.invokeExact(ravager, leavesBlock, pos, leaves);
+                        intSink = answer == leavesBlock ? 1 : 0;
+                    });
+            calls.put(
+                    "frost",
+                    () -> {
+                        net.minecraft.world.level.block.state.BlockState answer =
+                                (net.minecraft.world.level.block.state.BlockState)
+                                        form.invokeExact(
+                                                disk,
+                                                ice,
+                                                level,
+                                                (net.minecraft.world.entity.Entity) cow,
+                                                pos);
+                        intSink = answer == ice ? 1 : 0;
+                    });
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC entity-world "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            var control = new AllocatingEntityWorldHandler();
+            EntityWorldMixinSupport.set(control, control, control);
+            for (var entry : calls.entrySet()) {
+                long read = smallestRound(entry.getValue()) / PER_CALL_SAMPLES;
+                System.out.println(
+                        "ERIS-ALLOC entity-world "
+                                + entry.getKey()
+                                + " control bytes/call="
+                                + read);
+                if (read < 16) {
+                    failures.add(entry.getKey() + " control reads " + read + " B/call");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            EntityWorldMixinSupport.set(null, null, null);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The merged destroy-block hook. {@code EventHooks} cannot be reflected over on a dedicated
+     * server (see {@code placeHook}), so the hook's name is read from the stack while it asks.
+     */
+    private static java.lang.invoke.MethodHandle destroyHook(
+            net.minecraft.world.entity.LivingEntity entity,
+            net.minecraft.core.BlockPos pos,
+            net.minecraft.world.level.block.state.BlockState state)
+            throws ReflectiveOperationException {
+        String[] name = new String[1];
+        var probe =
+                new AllocatingEntityWorldHandler() {
+                    @Override
+                    public boolean changeRefused(
+                            net.minecraft.server.level.ServerLevel level,
+                            net.minecraft.world.entity.Entity actor,
+                            net.minecraft.core.BlockPos at,
+                            net.minecraft.world.level.block.state.BlockState newState,
+                            dev.brms.eris.bridge.EntityBlockChange.Kind kind) {
+                        StackWalker.getInstance()
+                                .walk(frames ->
+                                        frames.map(StackWalker.StackFrame::getMethodName)
+                                                .filter(n -> n.endsWith("eris$entityDestroy"))
+                                                .findFirst())
+                                .ifPresent(found -> name[0] = found);
+                        return false;
+                    }
+                };
+        EntityWorldMixinSupport.set(probe, null, null);
+        net.neoforged.neoforge.event.EventHooks.onEntityDestroyBlock(entity, pos, state);
+        EntityWorldMixinSupport.set(null, null, null);
+        if (name[0] == null) {
+            throw new IllegalStateException("The destroy hook never asked");
+        }
+        var type =
+                java.lang.invoke.MethodType.methodType(
+                        boolean.class,
+                        boolean.class,
+                        net.minecraft.world.entity.LivingEntity.class,
+                        net.minecraft.core.BlockPos.class,
+                        net.minecraft.world.level.block.state.BlockState.class);
+        return java.lang.invoke.MethodHandles.privateLookupIn(
+                        net.neoforged.neoforge.event.EventHooks.class,
+                        java.lang.invoke.MethodHandles.lookup())
+                .findStatic(net.neoforged.neoforge.event.EventHooks.class, name[0], type);
+    }
+
+    /** The control of the entity world measurement: one 16 B object per question, no refusal. */
+    private static class AllocatingEntityWorldHandler implements EntityWorldMixinSupport.Handler {
+        @Override
+        public boolean changeRefused(
+                net.minecraft.server.level.ServerLevel level,
+                net.minecraft.world.entity.Entity entity,
+                net.minecraft.core.BlockPos pos,
+                net.minecraft.world.level.block.state.BlockState newState,
+                dev.brms.eris.bridge.EntityBlockChange.Kind kind) {
+            sink = new Object();
+            return false;
+        }
+
+        @Override
+        public boolean useRefused(
+                net.minecraft.server.level.ServerLevel level,
+                net.minecraft.world.entity.Entity entity,
+                net.minecraft.core.BlockPos pos) {
+            sink = new Object();
+            return false;
+        }
+
+        @Override
+        public net.minecraft.world.level.block.state.BlockState formed(
+                net.minecraft.server.level.ServerLevel level,
+                net.minecraft.world.entity.Entity entity,
+                net.minecraft.core.BlockPos pos,
+                net.minecraft.world.level.block.state.BlockState proposed) {
+            sink = new Object();
+            return proposed;
+        }
     }
 
     /** The control of the fire measurement: one 16 B object per question, and no refusal. */

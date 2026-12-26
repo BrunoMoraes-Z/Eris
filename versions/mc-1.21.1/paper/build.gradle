@@ -141,6 +141,10 @@ def stubTypes = [
         UnsupportedCreature            : ['org.bukkit.entity.Creature', 'ErisCreature', ';extends=dev.brms.eris.mc1211.paper.ErisLivingEntity;minus=org.bukkit.entity.LivingEntity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         UnsupportedAnimals             : ['org.bukkit.entity.Animals', 'ErisAnimals', ';extends=dev.brms.eris.mc1211.paper.ErisAgeable;minus=org.bukkit.entity.Ageable;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         UnsupportedMonster             : ['org.bukkit.entity.Monster', 'ErisMonster', ';extends=dev.brms.eris.mc1211.paper.ErisLivingEntity;minus=org.bukkit.entity.LivingEntity;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
+        // ADR-045: the mobs protection plugins test with instanceof.
+        UnsupportedEnderman            : ['org.bukkit.entity.Enderman', 'ErisEnderman', ';extends=dev.brms.eris.mc1211.paper.ErisMonster;minus=org.bukkit.entity.Monster;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
+        UnsupportedSnowman             : ['org.bukkit.entity.Snowman', 'ErisSnowman', ';extends=dev.brms.eris.mc1211.paper.ErisCreature;minus=org.bukkit.entity.Creature;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
+        UnsupportedWither              : ['org.bukkit.entity.Wither', 'ErisWither', ';extends=dev.brms.eris.mc1211.paper.ErisMonster;minus=org.bukkit.entity.Monster;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         // ADR-050: the entities the zap and creeper events demand by type.
         UnsupportedPig                   : ['org.bukkit.entity.Pig', 'ErisPig', ';extends=dev.brms.eris.mc1211.paper.ErisAnimals;minus=org.bukkit.entity.Animals;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
         UnsupportedCreeper               : ['org.bukkit.entity.Creeper', 'ErisCreeper', ';extends=dev.brms.eris.mc1211.paper.ErisMonster;minus=org.bukkit.entity.Monster;ctor=dev.brms.eris.mc1211.paper.ErisServer,dev.brms.eris.bridge.LivingEntityBridge'],
@@ -220,12 +224,13 @@ def generateStubs = tasks.register('generateStubs', JavaExec) {
 
 sourceSets.main.java.srcDir(generateStubs.map { generatedDir })
 
-// ADR-057: EntityType, Biome and EntityTags of paper-api, rewritten for the constants of ModdedEnums. Like
+// ADR-057 and ADR-029 Amendment A: EntityType, Biome, EntityTags, Material and MaterialSetTag of
+// paper-api, rewritten for the constants of ModdedEnums and ModdedMaterials. Like
 // the shadow classes they go to the root of the binding jar, ahead of paper-api on the layer class
 // path. They are not a source set output: nothing compiles against them.
 def enumsDir = layout.buildDirectory.dir('generated/enum-classes')
 def rewriteEnums = tasks.register('rewriteEnums', JavaExec) {
-    description = 'Writes the EntityType, Biome and EntityTags classes for modded constants.'
+    description = 'Writes the paper-api classes changed for modded constants.'
     javaLauncher = javaToolchains.launcherFor(java.toolchain)
     classpath = sourceSets.generator.runtimeClasspath
     mainClass = 'dev.brms.eris.mc1211.paper.generator.EnumRewriter'

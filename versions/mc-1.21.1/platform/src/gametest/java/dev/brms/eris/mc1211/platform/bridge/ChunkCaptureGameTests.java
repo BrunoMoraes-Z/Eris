@@ -25,6 +25,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.visitors.CollectFields;
@@ -141,6 +142,52 @@ public final class ChunkCaptureGameTests {
             helper.fail("The call waited for the server thread or failed: " + e);
             return null;
         }
+    }
+
+    /**
+     * {@code succeedWhen} for a check that may throw. Inside a sequence the game only catches its
+     * own assertion, so anything else, such as the {@code CompletionException} of a call that
+     * failed on another thread, takes the whole server down. Such a failure is kept and fails every
+     * later tick, so that a retry cannot pass over it.
+     */
+    private static void eventually(GameTestHelper helper, Runnable check) {
+        AtomicReference<String> broken = new AtomicReference<>();
+        helper.succeedWhen(() -> {
+            if (broken.get() == null) {
+                try {
+                    check.run();
+                    return;
+                } catch (GameTestAssertException e) {
+                    throw e;
+                } catch (RuntimeException e) {
+                    System.getLogger("eris-test")
+                            .log(System.Logger.Level.ERROR, "A GameTest check threw", e);
+                    broken.set("The check threw " + e);
+                }
+            }
+            helper.fail(broken.get());
+        });
+    }
+
+    /**
+     * Forgets a call that a stalled server thread could not answer in time, so that a later tick
+     * makes it again. Any other failure stays, for the check to throw.
+     */
+    private static <T> void askAgainAfterAStall(
+            GameTestHelper helper, AtomicReference<CompletableFuture<T>> call, int askedAtTick) {
+        CompletableFuture<T> answered = call.get();
+        if (answered.isCompletedExceptionally()
+                && ServerStalls.excuse(
+                        answered.handle((value, failure) -> failure).join(),
+                        helper.getLevel().getServer(),
+                        askedAtTick)) {
+            call.set(null);
+            helper.fail("asking again after a stall");
+        }
+    }
+
+    private static int tick(GameTestHelper helper) {
+        return helper.getLevel().getServer().getTickCount();
     }
 
     private static void awaitWallClock(CompletableFuture<?> future) {
@@ -390,61 +437,68 @@ public final class ChunkCaptureGameTests {
         set(helper, lamp, Blocks.GLOWSTONE.defaultBlockState());
         BlockPos shaded = at(pos, 8, 199, 8);
         AtomicInteger settled = new AtomicInteger();
-        helper.succeedWhen(() -> {
-            java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
-            require(
-                    helper,
-                    level.getBrightness(LightLayer.SKY, shaded) < 15
-                            && level.getBrightness(LightLayer.BLOCK, lamp.above()) == 14,
-                    "light pending");
-            require(helper, settled.incrementAndGet() > 40, "settling");
-            ChunkCapture capture = view(helper, pos).capture(false, false, true).orElseThrow();
-            var listeners =
-                    List.of(
-                            level.getLightEngine().getLayerListener(LightLayer.SKY),
-                            level.getLightEngine().getLayerListener(LightLayer.BLOCK));
-            int missing = 0;
-            var chunk = level.getChunk(pos.x, pos.z);
-            for (int i = 0; i < chunk.getSectionsCount(); i++) {
-                var section =
-                        net.minecraft.core.SectionPos.of(pos, chunk.getSectionYFromSectionIndex(i));
-                for (int kind = 0; kind < 2; kind++) {
-                    boolean sky = kind == 0;
-                    boolean present = listeners.get(kind).getDataLayerData(section) != null;
-                    missing += present ? 0 : 1;
-                    for (int cell = 0; cell < 4096; cell++) {
-                        int x = cell & 15;
-                        int z = cell >> 4 & 15;
-                        int y = section.minBlockY() + (cell >> 8);
-                        int got = sky ? capture.skyLight(x, y, z) : capture.blockLight(x, y, z);
-                        int expected =
-                                present
-                                        ? level.getBrightness(
-                                                sky ? LightLayer.SKY : LightLayer.BLOCK,
-                                                at(pos, x, y, z))
-                                        : sky ? 15 : 0;
-                        require(
-                                helper,
-                                got == expected,
-                                (sky ? "sky " : "block ")
-                                        + at(pos, x, y, z)
-                                        + " "
-                                        + got
-                                        + " expected "
-                                        + expected);
+        eventually(
+                helper,
+                () -> {
+                    java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
+                    require(
+                            helper,
+                            level.getBrightness(LightLayer.SKY, shaded) < 15
+                                    && level.getBrightness(LightLayer.BLOCK, lamp.above()) == 14,
+                            "light pending");
+                    require(helper, settled.incrementAndGet() > 40, "settling");
+                    ChunkCapture capture =
+                            view(helper, pos).capture(false, false, true).orElseThrow();
+                    var listeners =
+                            List.of(
+                                    level.getLightEngine().getLayerListener(LightLayer.SKY),
+                                    level.getLightEngine().getLayerListener(LightLayer.BLOCK));
+                    int missing = 0;
+                    var chunk = level.getChunk(pos.x, pos.z);
+                    for (int i = 0; i < chunk.getSectionsCount(); i++) {
+                        var section =
+                                net.minecraft.core.SectionPos.of(
+                                        pos, chunk.getSectionYFromSectionIndex(i));
+                        for (int kind = 0; kind < 2; kind++) {
+                            boolean sky = kind == 0;
+                            boolean present = listeners.get(kind).getDataLayerData(section) != null;
+                            missing += present ? 0 : 1;
+                            for (int cell = 0; cell < 4096; cell++) {
+                                int x = cell & 15;
+                                int z = cell >> 4 & 15;
+                                int y = section.minBlockY() + (cell >> 8);
+                                int got =
+                                        sky
+                                                ? capture.skyLight(x, y, z)
+                                                : capture.blockLight(x, y, z);
+                                int expected =
+                                        present
+                                                ? level.getBrightness(
+                                                        sky ? LightLayer.SKY : LightLayer.BLOCK,
+                                                        at(pos, x, y, z))
+                                                : sky ? 15 : 0;
+                                require(
+                                        helper,
+                                        got == expected,
+                                        (sky ? "sky " : "block ")
+                                                + at(pos, x, y, z)
+                                                + " "
+                                                + got
+                                                + " expected "
+                                                + expected);
+                            }
+                        }
                     }
-                }
-            }
-            require(helper, missing > 0, "premise: some section has no light layer");
-            require(helper, capture.blockLight(8, 202, 8) == 14, "beside the lamp");
-            require(helper, capture.skyLight(8, 199, 8) < 15, "shaded by the platform");
+                    require(helper, missing > 0, "premise: some section has no light layer");
+                    require(helper, capture.blockLight(8, 202, 8) == 14, "beside the lamp");
+                    require(helper, capture.skyLight(8, 199, 8) < 15, "shaded by the platform");
 
-            // The copy does not follow the live layers.
-            int before = capture.blockLight(8, 202, 8);
-            set(helper, lamp, Blocks.AIR.defaultBlockState());
-            require(helper, capture.blockLight(8, 202, 8) == before, "light is a copy");
-            release(helper, pos);
-        });
+                    // The copy does not follow the live layers.
+                    int before = capture.blockLight(8, 202, 8);
+                    set(helper, lamp, Blocks.AIR.defaultBlockState());
+                    require(helper, capture.blockLight(8, 202, 8) == before, "light is a copy");
+                    release(helper, pos);
+                });
     }
 
     @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
@@ -454,33 +508,44 @@ public final class ChunkCaptureGameTests {
         ChunkBridge chunk = view(helper, pos);
         AtomicReference<CompletableFuture<Optional<ChunkCapture>>> call = new AtomicReference<>();
         AtomicBoolean doneWithoutTheServerThread = new AtomicBoolean();
-        helper.succeedWhen(() -> {
-            if (call.get() == null) {
-                // Once published, another thread could read the chunk by itself.
-                java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
-                require(helper, published(helper, pos), "publishing");
-                call.set(offThread(() -> chunk.capture(true, true, true)));
-                // The server thread is busy here, so it cannot have made a copy yet.
-                java.util.concurrent.locks.LockSupport.parkNanos(200_000_000L);
-                doneWithoutTheServerThread.set(call.get().isDone());
-                // Written before the server thread serves the request: it is in the copy.
-                set(helper, at(pos, 5, 70, 4), Blocks.DIRT.defaultBlockState());
-            }
-            awaitWallClock(call.get());
-            require(helper, call.get().isDone(), "pending");
-            require(
-                    helper,
-                    !doneWithoutTheServerThread.get(),
-                    "the capture did not wait for the server thread");
-            ChunkCapture capture = call.get().join().orElseThrow();
-            require(helper, capture.blockState(4, 70, 4).equals("minecraft:stone"), "stone");
-            require(helper, capture.blockState(5, 70, 4).equals("minecraft:dirt"), "dirt");
-            require(
-                    helper,
-                    offThread(() -> capture.blockState(4, 70, 4)).join().equals("minecraft:stone"),
-                    "readable from any thread");
-            release(helper, pos);
-        });
+        AtomicInteger asked = new AtomicInteger();
+        eventually(
+                helper,
+                () -> {
+                    if (call.get() == null) {
+                        // Once published, another thread could read the chunk by itself.
+                        java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
+                        require(helper, published(helper, pos), "publishing");
+                        set(helper, at(pos, 5, 70, 4), Blocks.AIR.defaultBlockState());
+                        asked.set(tick(helper));
+                        call.set(offThread(() -> chunk.capture(true, true, true)));
+                        // The server thread is busy here, so it cannot have made a copy yet.
+                        java.util.concurrent.locks.LockSupport.parkNanos(200_000_000L);
+                        doneWithoutTheServerThread.set(call.get().isDone());
+                        // Written before the server thread serves the request: it is in the copy.
+                        set(helper, at(pos, 5, 70, 4), Blocks.DIRT.defaultBlockState());
+                    }
+                    awaitWallClock(call.get());
+                    require(helper, call.get().isDone(), "pending");
+                    askAgainAfterAStall(helper, call, asked.get());
+                    require(
+                            helper,
+                            !doneWithoutTheServerThread.get(),
+                            "the capture did not wait for the server thread");
+                    ChunkCapture capture = call.get().join().orElseThrow();
+                    require(
+                            helper,
+                            capture.blockState(4, 70, 4).equals("minecraft:stone"),
+                            "stone");
+                    require(helper, capture.blockState(5, 70, 4).equals("minecraft:dirt"), "dirt");
+                    require(
+                            helper,
+                            offThread(() -> capture.blockState(4, 70, 4))
+                                    .join()
+                                    .equals("minecraft:stone"),
+                            "readable from any thread");
+                    release(helper, pos);
+                });
     }
 
     /** A chunk saved as fully generated is loaded, from the server thread and from another. */
@@ -496,33 +561,42 @@ public final class ChunkCaptureGameTests {
         level.getChunkSource().save(true);
         require(helper, savedAsFull(level, onServer) && savedAsFull(level, off), "saved");
         AtomicReference<CompletableFuture<Optional<ChunkCapture>>> call = new AtomicReference<>();
-        helper.succeedWhen(() -> {
-            if (call.get() == null) {
-                require(
-                        helper,
-                        !level.getChunkSource().hasChunk(onServer.x, onServer.z)
-                                && !level.getChunkSource().hasChunk(off.x, off.z),
-                        "waiting for unload");
-                ChunkCapture capture =
-                        view(helper, onServer).capture(false, false, false).orElseThrow();
-                require(
-                        helper,
-                        capture.blockState(1, 80, 1).equals("minecraft:gold_block"),
-                        "server thread load");
-                ChunkBridge chunk = view(helper, off);
-                call.set(offThread(() -> chunk.capture(false, false, false)));
-            }
-            awaitWallClock(call.get());
-            require(helper, call.get().isDone(), "off-thread load pending");
-            require(
-                    helper,
-                    call.get()
-                            .join()
-                            .orElseThrow()
-                            .blockState(1, 80, 1)
-                            .equals("minecraft:gold_block"),
-                    "off-thread load");
-        });
+        AtomicInteger asked = new AtomicInteger();
+        eventually(
+                helper,
+                () -> {
+                    if (call.get() == null) {
+                        // Out of memory, not only without a ticket: hasChunk says no while
+                        // the chunk waits to unload, and a capture then copies it without
+                        // loading anything.
+                        McWorld world = overworld(helper);
+                        require(
+                                helper,
+                                !world.isChunkLoaded(onServer.x, onServer.z)
+                                        && !world.isChunkLoaded(off.x, off.z),
+                                "waiting for unload");
+                        ChunkCapture capture =
+                                view(helper, onServer).capture(false, false, false).orElseThrow();
+                        require(
+                                helper,
+                                capture.blockState(1, 80, 1).equals("minecraft:gold_block"),
+                                "server thread load");
+                        ChunkBridge chunk = view(helper, off);
+                        asked.set(tick(helper));
+                        call.set(offThread(() -> chunk.capture(false, false, false)));
+                    }
+                    awaitWallClock(call.get());
+                    require(helper, call.get().isDone(), "off-thread load pending");
+                    askAgainAfterAStall(helper, call, asked.get());
+                    require(
+                            helper,
+                            call.get()
+                                    .join()
+                                    .orElseThrow()
+                                    .blockState(1, 80, 1)
+                                    .equals("minecraft:gold_block"),
+                            "off-thread load");
+                });
     }
 
     @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
@@ -543,20 +617,30 @@ public final class ChunkCaptureGameTests {
                 view(helper, partial).capture(true, true, true).isEmpty(),
                 "partly generated: empty");
         ChunkBridge chunk = view(helper, off);
-        CompletableFuture<Optional<ChunkCapture>> call =
-                offThread(() -> chunk.capture(true, true, true));
+        AtomicReference<CompletableFuture<Optional<ChunkCapture>>> call = new AtomicReference<>();
+        AtomicInteger asked = new AtomicInteger();
         AtomicInteger ticks = new AtomicInteger();
-        helper.succeedWhen(() -> {
-            awaitWallClock(call);
-            require(helper, call.isDone(), "pending");
-            require(helper, call.join().isEmpty(), "off-thread: empty");
-            require(helper, ticks.incrementAndGet() > 40, "give a generation time to show");
-            level.getChunkSource().save(true);
-            for (ChunkPos pos : List.of(onServer, off, partial)) {
-                require(helper, !level.getChunkSource().hasChunk(pos.x, pos.z), "loaded " + pos);
-                require(helper, !savedAsFull(level, pos), "generated " + pos);
-            }
-        });
+        eventually(
+                helper,
+                () -> {
+                    if (call.get() == null) {
+                        asked.set(tick(helper));
+                        call.set(offThread(() -> chunk.capture(true, true, true)));
+                    }
+                    awaitWallClock(call.get());
+                    require(helper, call.get().isDone(), "pending");
+                    askAgainAfterAStall(helper, call, asked.get());
+                    require(helper, call.get().join().isEmpty(), "off-thread: empty");
+                    require(helper, ticks.incrementAndGet() > 40, "give a generation time to show");
+                    level.getChunkSource().save(true);
+                    for (ChunkPos pos : List.of(onServer, off, partial)) {
+                        require(
+                                helper,
+                                !level.getChunkSource().hasChunk(pos.x, pos.z),
+                                "loaded " + pos);
+                        require(helper, !savedAsFull(level, pos), "generated " + pos);
+                    }
+                });
     }
 
     @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_capture")
@@ -589,16 +673,19 @@ public final class ChunkCaptureGameTests {
                 world.biome(cell.getX(), cell.getY(), cell.getZ()).equals("erismod:glow"),
                 "server thread reads the stored cell");
         AtomicInteger ticks = new AtomicInteger();
-        helper.succeedWhen(() -> {
-            // A chunk is published to other threads at the next tick.
-            require(helper, ticks.incrementAndGet() > 5, "publishing");
-            String off =
-                    withoutTheServerThread(
-                            helper,
-                            offThread(() -> world.biome(cell.getX(), cell.getY(), cell.getZ())));
-            require(helper, off.equals("erismod:glow"), "off-thread: " + off);
-            release(helper, pos);
-        });
+        eventually(
+                helper,
+                () -> {
+                    // A chunk is published to other threads at the next tick.
+                    require(helper, ticks.incrementAndGet() > 5, "publishing");
+                    String off =
+                            withoutTheServerThread(
+                                    helper,
+                                    offThread(() ->
+                                            world.biome(cell.getX(), cell.getY(), cell.getZ())));
+                    require(helper, off.equals("erismod:glow"), "off-thread: " + off);
+                    release(helper, pos);
+                });
     }
 
     @GameTest(template = "empty", timeoutTicks = 20000, batch = "eris_capture")
@@ -639,29 +726,31 @@ public final class ChunkCaptureGameTests {
         AtomicReference<CompletableFuture<List<Optional<BlockLoot>>>> call =
                 new AtomicReference<>();
         AtomicInteger ticks = new AtomicInteger();
-        helper.succeedWhen(() -> {
-            require(helper, ticks.incrementAndGet() > 5, "publishing");
-            if (call.get() == null) {
-                call.set(offThread(read));
-            }
-            awaitWallClock(call.get());
-            require(helper, call.get().isDone(), "pending");
-            require(
-                    helper,
-                    call.get().join().equals(expected),
-                    "other thread " + call.get().join());
-            // The fields themselves: any inventory method would roll the loot.
-            require(
-                    helper,
-                    dungeon.getLootTable() == BuiltInLootTables.SIMPLE_DUNGEON
-                            && dungeon.getLootTableSeed() == 42L,
-                    "the chest loot is still pending");
-            require(
-                    helper,
-                    modded.getLootTable() == BuiltInLootTables.ABANDONED_MINESHAFT,
-                    "the modded loot is still pending");
-            release(helper, pos);
-        });
+        eventually(
+                helper,
+                () -> {
+                    require(helper, ticks.incrementAndGet() > 5, "publishing");
+                    if (call.get() == null) {
+                        call.set(offThread(read));
+                    }
+                    awaitWallClock(call.get());
+                    require(helper, call.get().isDone(), "pending");
+                    require(
+                            helper,
+                            call.get().join().equals(expected),
+                            "other thread " + call.get().join());
+                    // The fields themselves: any inventory method would roll the loot.
+                    require(
+                            helper,
+                            dungeon.getLootTable() == BuiltInLootTables.SIMPLE_DUNGEON
+                                    && dungeon.getLootTableSeed() == 42L,
+                            "the chest loot is still pending");
+                    require(
+                            helper,
+                            modded.getLootTable() == BuiltInLootTables.ABANDONED_MINESHAFT,
+                            "the modded loot is still pending");
+                    release(helper, pos);
+                });
     }
 
     /**
@@ -760,23 +849,25 @@ public final class ChunkCaptureGameTests {
                 };
         NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, listener);
         AtomicInteger after = new AtomicInteger();
-        helper.succeedWhen(() -> {
-            java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
-            require(helper, seen.size() == 2, "waiting for both unloads");
-            require(helper, after.incrementAndGet() > 40, "give a stale load time to show");
-            NeoForge.EVENT_BUS.unregister(listener);
-            require(
-                    helper,
-                    seen.get(captured).equals("minecraft:diamond_block"),
-                    "the capture saw " + seen.get(captured));
-            require(helper, seen.get(loaded).equals("yes"), "the unloading chunk exists");
-            for (ChunkPos pos : List.of(captured, loaded)) {
-                require(
-                        helper,
-                        level.getBlockState(at(pos, 1, 80, 1)).is(Blocks.DIAMOND_BLOCK),
-                        "the last change was lost at " + pos);
-            }
-        });
+        eventually(
+                helper,
+                () -> {
+                    java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
+                    require(helper, seen.size() == 2, "waiting for both unloads");
+                    require(helper, after.incrementAndGet() > 40, "give a stale load time to show");
+                    NeoForge.EVENT_BUS.unregister(listener);
+                    require(
+                            helper,
+                            seen.get(captured).equals("minecraft:diamond_block"),
+                            "the capture saw " + seen.get(captured));
+                    require(helper, seen.get(loaded).equals("yes"), "the unloading chunk exists");
+                    for (ChunkPos pos : List.of(captured, loaded)) {
+                        require(
+                                helper,
+                                level.getBlockState(at(pos, 1, 80, 1)).is(Blocks.DIAMOND_BLOCK),
+                                "the last change was lost at " + pos);
+                    }
+                });
     }
 
     /** Inside the event a chunk that was not changed is used as it is: nothing loads it again. */
@@ -827,17 +918,22 @@ public final class ChunkCaptureGameTests {
                 };
         NeoForge.EVENT_BUS.addListener(ChunkEvent.Load.class, load);
         NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, unload);
-        helper.succeedWhen(() -> {
-            java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
-            require(helper, seen.get() != null, "waiting for the unload");
-            NeoForge.EVENT_BUS.unregister(load);
-            NeoForge.EVENT_BUS.unregister(unload);
-            require(
-                    helper,
-                    seen.get().equals("minecraft:diamond_block true erismod:glow"),
-                    seen.get());
-            require(helper, loads.get() == 0, "the chunk was loaded again inside its unload");
-        });
+        eventually(
+                helper,
+                () -> {
+                    java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
+                    require(helper, seen.get() != null, "waiting for the unload");
+                    NeoForge.EVENT_BUS.unregister(load);
+                    NeoForge.EVENT_BUS.unregister(unload);
+                    require(
+                            helper,
+                            seen.get().equals("minecraft:diamond_block true erismod:glow"),
+                            seen.get());
+                    require(
+                            helper,
+                            loads.get() == 0,
+                            "the chunk was loaded again inside its unload");
+                });
     }
 
     /**
@@ -885,22 +981,26 @@ public final class ChunkCaptureGameTests {
                 };
         NeoForge.EVENT_BUS.addListener(ChunkEvent.Unload.class, unload);
         NeoForge.EVENT_BUS.addListener(LevelTickEvent.Post.class, afterwards);
-        helper.succeedWhen(() -> {
-            java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
-            if (!released.get()) {
-                require(helper, level.getBrightness(LightLayer.BLOCK, lamp) == 15, "light");
-                level.getChunkSource().save(true);
-                released.set(true);
-                release(helper, pos);
-            }
-            require(helper, seen.get() != null, "waiting for the unload");
-            NeoForge.EVENT_BUS.unregister(unload);
-            NeoForge.EVENT_BUS.unregister(afterwards);
-            require(
-                    helper,
-                    seen.get().equals("minecraft:diamond_block light=15 loaded=true handle=true"),
-                    seen.get());
-        });
+        eventually(
+                helper,
+                () -> {
+                    java.util.concurrent.locks.LockSupport.parkNanos(500_000L);
+                    if (!released.get()) {
+                        require(helper, level.getBrightness(LightLayer.BLOCK, lamp) == 15, "light");
+                        level.getChunkSource().save(true);
+                        released.set(true);
+                        release(helper, pos);
+                    }
+                    require(helper, seen.get() != null, "waiting for the unload");
+                    NeoForge.EVENT_BUS.unregister(unload);
+                    NeoForge.EVENT_BUS.unregister(afterwards);
+                    require(
+                            helper,
+                            seen.get()
+                                    .equals(
+                                            "minecraft:diamond_block light=15 loaded=true handle=true"),
+                            seen.get());
+                });
     }
 
     /** A copy of a light layer does not follow writes to the live array. */
@@ -990,17 +1090,22 @@ public final class ChunkCaptureGameTests {
                                     () -> "closed")));
         }
         AtomicReference<CompletableFuture<String>> next = new AtomicReference<>();
-        helper.succeedWhen(() -> {
-            java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
-            require(helper, served.get() == 64, "serving: " + served.get());
-            if (next.get() == null) {
-                next.set(offThread(() -> reads.hop(() -> "read")));
-            }
-            require(helper, next.get().isDone(), "pending");
-            require(helper, next.get().join().equals("read"), "served");
-            require(helper, slow.stream().noneMatch(CompletableFuture::isDone), "still loading");
-            reads.close();
-        });
+        eventually(
+                helper,
+                () -> {
+                    java.util.concurrent.locks.LockSupport.parkNanos(1_000_000L);
+                    require(helper, served.get() == 64, "serving: " + served.get());
+                    if (next.get() == null) {
+                        next.set(offThread(() -> reads.hop(() -> "read")));
+                    }
+                    require(helper, next.get().isDone(), "pending");
+                    require(helper, next.get().join().equals("read"), "served");
+                    require(
+                            helper,
+                            slow.stream().noneMatch(CompletableFuture::isDone),
+                            "still loading");
+                    reads.close();
+                });
     }
 
     private static AsyncReads reads(GameTestHelper helper) {

@@ -45,6 +45,12 @@ import org.objectweb.asm.tree.VarInsnNode;
  * Those two sets are then locked by {@code ModdedEnums}, which adds the mods' horses and minecarts
  * by their game class (section 7).
  *
+ * <p>{@code org.bukkit.Material} and {@code com.destroystokyo.paper.MaterialSetTag} are changed in
+ * the same way for mods' items and blocks (ADR-029 Amendment A, A2): {@code Material} asks {@code
+ * ModdedMaterials} for the added constants, and {@code MaterialSetTag#getAllPossibleValues()}
+ * answers Paper's own constants only, so every name pattern of {@code MaterialTags} sees the list
+ * Paper has.
+ *
  * <p>A class that does not have the expected shape (another Paper pin) fails the build.
  */
 public final class EnumRewriter {
@@ -52,6 +58,8 @@ public final class EnumRewriter {
     public static final String ENTITY_TYPE = "org/bukkit/entity/EntityType";
     public static final String BIOME = "org/bukkit/block/Biome";
     public static final String ENTITY_TAGS = "io/papermc/paper/tag/EntityTags";
+    public static final String MATERIAL = "org/bukkit/Material";
+    public static final String MATERIAL_SET_TAG = "com/destroystokyo/paper/MaterialSetTag";
 
     private static final String ENTITY_SET_TAG = "io/papermc/paper/tag/EntitySetTag";
     private static final String BASE_TAG = "io/papermc/paper/tag/BaseTag";
@@ -67,6 +75,9 @@ public final class EnumRewriter {
 
     private static final String HOOK = "dev/brms/eris/mc1211/paper/ModdedEnums";
     private static final String ENTRY = HOOK + "$Entry";
+    private static final String MATERIAL_HOOK = "dev/brms/eris/mc1211/paper/ModdedMaterials";
+    private static final String MATERIAL_ENTRY = MATERIAL_HOOK + "$Entry";
+    private static final String MATERIAL_DATA = "org/bukkit/material/MaterialData";
     private static final String KEY = "org/bukkit/NamespacedKey";
     private static final String KEY_DESCRIPTOR = "L" + KEY + ";";
 
@@ -76,6 +87,13 @@ public final class EnumRewriter {
     /** That of {@code EntityType} also takes living and summonable. */
     private static final String ENTITY_CONSTRUCTOR =
             "(Ljava/lang/String;I" + KEY_DESCRIPTOR + "ZZ)V";
+
+    /** The added constructor of {@code Material}: name, ordinal, key, stack size, damage. */
+    private static final String MATERIAL_CONSTRUCTOR =
+            "(Ljava/lang/String;I" + KEY_DESCRIPTOR + "II)V";
+
+    /** Paper's widest one: name, ordinal, id, stack size, durability, data class. */
+    private static final String MATERIAL_MASTER = "(Ljava/lang/String;IIIILjava/lang/Class;)V";
 
     private static final String BUKKIT_ENTITY = "org/bukkit/entity/Entity";
     private static final String VANILLA_VALUES = "$vanillaValues";
@@ -93,7 +111,7 @@ public final class EnumRewriter {
                 }
             }
         }
-        for (String name : List.of(ENTITY_TYPE, BIOME, ENTITY_TAGS)) {
+        for (String name : List.of(ENTITY_TYPE, BIOME, ENTITY_TAGS, MATERIAL, MATERIAL_SET_TAG)) {
             byte[] original;
             try (InputStream in =
                     EnumRewriter.class.getClassLoader().getResourceAsStream(name + ".class")) {
@@ -109,7 +127,8 @@ public final class EnumRewriter {
     }
 
     /**
-     * The changed class of {@link #ENTITY_TYPE}, {@link #BIOME} or {@link #ENTITY_TAGS}.
+     * The changed class of {@link #ENTITY_TYPE}, {@link #BIOME}, {@link #ENTITY_TAGS}, {@link
+     * #MATERIAL} or {@link #MATERIAL_SET_TAG}.
      *
      * @throws IllegalStateException when the class does not have the expected shape
      */
@@ -120,12 +139,16 @@ public final class EnumRewriter {
         require(name.equals(node.name), name, "is " + node.name);
         if (name.equals(ENTITY_TAGS)) {
             entityTags(node);
-        } else if (name.equals(ENTITY_TYPE) || name.equals(BIOME)) {
+        } else if (name.equals(MATERIAL_SET_TAG)) {
+            materialSetTag(node);
+        } else if (name.equals(ENTITY_TYPE) || name.equals(BIOME) || name.equals(MATERIAL)) {
             require("java/lang/Enum".equals(node.superName), name, "is not an enum");
             if (name.equals(ENTITY_TYPE)) {
                 entityType(node);
-            } else {
+            } else if (name.equals(BIOME)) {
                 biome(node);
+            } else {
+                material(node);
             }
             values(node);
         } else {
@@ -303,6 +326,67 @@ public final class EnumRewriter {
         translationKey(node);
     }
 
+    /** The added constructor is Paper's widest one followed by the real key. */
+    private static void material(ClassNode node) {
+        requireFields(
+                node,
+                Set.of(
+                        "id:I",
+                        "ctor:Ljava/lang/reflect/Constructor;",
+                        "maxStack:I",
+                        "durability:S",
+                        "data:Ljava/lang/Class;",
+                        "legacy:Z",
+                        "key:" + KEY_DESCRIPTOR,
+                        "itemType:Ljava/util/function/Supplier;",
+                        "blockType:Ljava/util/function/Supplier;"));
+        requireConstructors(
+                node,
+                Set.of(
+                        "(Ljava/lang/String;II)V",
+                        "(Ljava/lang/String;III)V",
+                        "(Ljava/lang/String;IIII)V",
+                        "(Ljava/lang/String;IILjava/lang/Class;)V",
+                        "(Ljava/lang/String;IIILjava/lang/Class;)V",
+                        MATERIAL_MASTER));
+        MethodNode constructor = constructor(MATERIAL_CONSTRUCTOR);
+        InsnList code = constructor.instructions;
+        code.add(new VarInsnNode(Opcodes.ALOAD, 0));
+        code.add(new VarInsnNode(Opcodes.ALOAD, 1));
+        code.add(new VarInsnNode(Opcodes.ILOAD, 2));
+        code.add(new InsnNode(Opcodes.ICONST_M1));
+        code.add(new VarInsnNode(Opcodes.ILOAD, 4));
+        code.add(new VarInsnNode(Opcodes.ILOAD, 5));
+        code.add(new LdcInsnNode(Type.getObjectType(MATERIAL_DATA)));
+        code.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, node.name, "<init>", MATERIAL_MASTER));
+        // Paper derives the key from the name; asItemType and asBlockType read the field later.
+        put(code, node, "key", KEY_DESCRIPTOR, new VarInsnNode(Opcodes.ALOAD, 3));
+        code.add(new InsnNode(Opcodes.RETURN));
+        node.methods.add(constructor);
+    }
+
+    /** {@code getAllPossibleValues()} becomes {@code return ModdedMaterials.vanillaValues()}. */
+    private static void materialSetTag(ClassNode node) {
+        MethodNode method = method(node, "getAllPossibleValues", "()Ljava/util/Set;");
+        List<String> calls = new ArrayList<>();
+        for (AbstractInsnNode insn : method.instructions) {
+            if (insn instanceof MethodInsnNode call) {
+                calls.add(call.name);
+            }
+        }
+        require(
+                calls.equals(List.of("values", "of", "toSet", "collect")),
+                node.name,
+                "has another getAllPossibleValues(), which calls " + calls);
+        method.instructions.clear();
+        method.tryCatchBlocks.clear();
+        method.localVariables = null;
+        method.instructions.add(
+                new MethodInsnNode(
+                        Opcodes.INVOKESTATIC, MATERIAL_HOOK, "vanillaValues", "()Ljava/util/Set;"));
+        method.instructions.add(new InsnNode(Opcodes.ARETURN));
+    }
+
     /** {@code "biome." + namespace + "." + path.replace('/', '.')}. */
     private static void translationKey(ClassNode node) {
         MethodNode method = method(node, "translationKey", "()Ljava/lang/String;");
@@ -364,7 +448,8 @@ public final class EnumRewriter {
 
     /**
      * Renames the compiler's {@code $values()} and puts one in its place that appends a constant
-     * per entry of {@code ModdedEnums}, after the vanilla ones: no vanilla ordinal changes.
+     * per entry of {@code ModdedEnums} or {@code ModdedMaterials}, after the vanilla ones: no
+     * vanilla ordinal changes.
      */
     private static void values(ClassNode node) {
         String array = "[L" + node.name + ";";
@@ -386,14 +471,21 @@ public final class EnumRewriter {
 
         MethodNode replacement = new MethodNode(vanilla.access, "$values", descriptor, null, null);
         InsnList code = replacement.instructions;
-        String hook = node.name.equals(ENTITY_TYPE) ? "entityTypes" : "biomes";
+        boolean material = node.name.equals(MATERIAL);
+        String owner = material ? MATERIAL_HOOK : HOOK;
+        String entryType = material ? MATERIAL_ENTRY : ENTRY;
+        String hook =
+                material ? "materials" : node.name.equals(ENTITY_TYPE) ? "entityTypes" : "biomes";
         // locals: 0 vanilla, 1 entries, 2 all, 3 index
         code.add(new MethodInsnNode(Opcodes.INVOKESTATIC, node.name, VANILLA_VALUES, descriptor));
         code.add(new VarInsnNode(Opcodes.ASTORE, 0));
         code.add(new VarInsnNode(Opcodes.ALOAD, 0));
         code.add(
                 new MethodInsnNode(
-                        Opcodes.INVOKESTATIC, HOOK, hook, "([Ljava/lang/Enum;)[L" + ENTRY + ";"));
+                        Opcodes.INVOKESTATIC,
+                        owner,
+                        hook,
+                        "([Ljava/lang/Enum;)[L" + entryType + ";"));
         code.add(new VarInsnNode(Opcodes.ASTORE, 1));
         code.add(new VarInsnNode(Opcodes.ALOAD, 0));
         length(code, 0);
@@ -409,7 +501,7 @@ public final class EnumRewriter {
         code.add(new VarInsnNode(Opcodes.ASTORE, 2));
         code.add(new InsnNode(Opcodes.ICONST_0));
         code.add(new VarInsnNode(Opcodes.ISTORE, 3));
-        Object[] locals = {array, "[L" + ENTRY + ";", array, Opcodes.INTEGER};
+        Object[] locals = {array, "[L" + entryType + ";", array, Opcodes.INTEGER};
         LabelNode loop = new LabelNode();
         LabelNode end = new LabelNode();
         code.add(loop);
@@ -421,14 +513,18 @@ public final class EnumRewriter {
         ordinal(code);
         code.add(new TypeInsnNode(Opcodes.NEW, node.name));
         code.add(new InsnNode(Opcodes.DUP));
-        entry(code, "name", "()Ljava/lang/String;");
+        entry(code, entryType, "name", "()Ljava/lang/String;");
         ordinal(code);
-        entry(code, "key", "()" + KEY_DESCRIPTOR);
+        entry(code, entryType, "key", "()" + KEY_DESCRIPTOR);
         String constructor = BIOME_CONSTRUCTOR;
         if (node.name.equals(ENTITY_TYPE)) {
-            entry(code, "living", "()Z");
-            entry(code, "summonable", "()Z");
+            entry(code, entryType, "living", "()Z");
+            entry(code, entryType, "summonable", "()Z");
             constructor = ENTITY_CONSTRUCTOR;
+        } else if (material) {
+            entry(code, entryType, "maxStack", "()I");
+            entry(code, entryType, "maxDamage", "()I");
+            constructor = MATERIAL_CONSTRUCTOR;
         }
         code.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, node.name, "<init>", constructor));
         code.add(new InsnNode(Opcodes.AASTORE));
@@ -453,11 +549,11 @@ public final class EnumRewriter {
         code.add(new InsnNode(Opcodes.IADD));
     }
 
-    private static void entry(InsnList code, String accessor, String descriptor) {
+    private static void entry(InsnList code, String type, String accessor, String descriptor) {
         code.add(new VarInsnNode(Opcodes.ALOAD, 1));
         code.add(new VarInsnNode(Opcodes.ILOAD, 3));
         code.add(new InsnNode(Opcodes.AALOAD));
-        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, ENTRY, accessor, descriptor));
+        code.add(new MethodInsnNode(Opcodes.INVOKEVIRTUAL, type, accessor, descriptor));
     }
 
     private static MethodNode constructor(String descriptor) {

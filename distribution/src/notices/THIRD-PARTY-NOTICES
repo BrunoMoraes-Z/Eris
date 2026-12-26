@@ -1437,6 +1437,19 @@ Source:  modified from the published classes of PaperMC/Paper paper-api
          (EnumRewriter) in the Eris repository.
 
 
+Paper code in the Eris plugin layer (Material and MaterialSetTag)
+----------------------------------------------------------------
+Class: org/bukkit/Material.class
+Class: com/destroystokyo/paper/MaterialSetTag.class
+
+Licence: GNU General Public License, version 3 (full text in LICENSE)
+Source:  modified from the published classes of PaperMC/Paper paper-api
+         1.21.1-R0.1-SNAPSHOT (build 128) so that they take the items and
+         blocks of mods (ADR-029 Amendment A). The modification is applied
+         when Eris is built, by versions/mc-1.21.1/paper/src/generator/java
+         (EnumRewriter) in the Eris repository.
+
+
 Protocol Buffers (protobuf-java) 3.25.1
 ---------------------------------------
 File: protobuf-java-3.25.1.jar

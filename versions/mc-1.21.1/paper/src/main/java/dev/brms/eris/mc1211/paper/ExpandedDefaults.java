@@ -44,6 +44,11 @@ record ExpandedDefaults(long version, Map<String, Integer> others, Map<String, I
         return bits != null && (bits & (value ? CAN_BE_TRUE : CAN_BE_FALSE)) != 0;
     }
 
+    /** Whether some default permission path leads to {@code name} (lower case). */
+    boolean reaches(String name) {
+        return others.containsKey(name) || operators.containsKey(name);
+    }
+
     /** Adds the names whose final value differs from {@code other}'s. */
     void differences(ExpandedDefaults other, Set<String> out) {
         for (boolean op : new boolean[] {false, true}) {

@@ -98,6 +98,24 @@ on that read, or on a type test for the encode, and add no allocation
 Eris holds and copies no item: a refusal takes the game's branch for a target that does not take
 it. `HopperGameTests` checks conservation every tick over 10 000 questions with random refusals.
 
+## Minecarts (ADR-057 section 8)
+
+`EntityBridge#minecart()` (`McMinecart`) is present for every `AbstractMinecart`. Paper's four
+movement settings live in a holder on the cart that only a plugin creates, so without plugins each
+hook of `AbstractMinecartMixin` is one null check. NeoForge's rail cap, air speeds and air drag are
+never written: mods own them.
+
+| Injection on `AbstractMinecart` | What the setting does |
+|---|---|
+| `getMaxSpeedWithRail`, `getRailMaxSpeed` | `maxSpeed` scales the rail's limit; the cart's cap still applies |
+| `getMaxSpeed` return | `maxSpeed` scales the ground and air limit |
+| `applyNaturalSlowdown`, `isVehicle` | `slowWhenEmpty(false)` |
+| `comeOffTrack`, first and second `Vec3#scale` | derailed and flying vectors; a mod's air drag wins |
+
+Both vectors, and `EntityBridge#setVelocity`, hold the Y movement within the height of the level:
+the block collision scan covers the whole movement. The furnace cart ignores `maxSpeed`. `MinecartGameTests` covers the speeds, both vectors and a cart
+that replaces the movement methods.
+
 ## Hangings and object damage (ADR-039)
 
 `EntityHooks#hangingPlace`, `#hangingBreak` and `#objectDamage`, decided at the action site. Each
@@ -113,6 +131,26 @@ switch of `HangingMixinSupport` is on only while a plugin listens.
 `push` is left as the game has it: nothing in the game calls it on a hanging entity, so only a
 mod's own call breaks one without an event.
 
+## Entities that change blocks (ADR-045)
+
+`EntityHooks#entityWorld()`: `changeBlock`, `useBlock` and `formBlock`, decided at the action site.
+Each switch of `EntityWorldMixinSupport` is on only while a plugin listens; a `FakePlayer` never
+reaches one. Mobs, farmland and turtle eggs only so far; projectiles, falling blocks and boats are
+ADR-045 M2.
+
+| Mixin | Target | What it asks about |
+|---|---|---|
+| `EntityDestroyBlockMixin` | return of `EventHooks#onEntityDestroyBlock` | the wither and mod mobs that ask NeoForge |
+| `EndermanTakeBlockMixin`, `EndermanLeaveBlockMixin` | the two goals of `EnderMan` | taking and putting down |
+| `BreakDoorGoalMixin` | `tick` | a door about to break |
+| `FarmlandTrampleMixin` | return of `CommonHooks#onFarmlandTrample` | the use, then the change |
+| `RavagerMixin`, `RavagerCropMixin` | `Ravager#aiStep`, `CropBlock#entityInside` | leaves and crops |
+| `SilverfishWakeUpMixin`, `SilverfishMergeMixin` | the two goals of `Silverfish` | waking friends and hiding |
+| `RabbitRaidGardenMixin`, `EatBlockGoalMixin`, `FoxEatBerriesMixin` | their goals | carrots, grass, berries |
+| `HarvestFarmlandMixin` | `tick` | a villager harvesting and planting |
+| `TurtleEggMixin`, `RemoveBlockGoalMixin` | `destroyEgg`, `tick` | eggs trampled or stamped away (a use) |
+| `SnowGolemMixin`, `WitherRoseMixin` | `aiStep`, `createWitherRose` | snow trail, wither rose |
+| `ReplaceDiskMixin`, `ReplaceBlockMixin` | `apply` | frost walker and other enchantment blocks |
 ## Game mode, food and health (ADR-043)
 
 `PlayerHooks#gameModeChange`, `#foodChange` and `EntityHooks#regainHealth`, decided after every mod

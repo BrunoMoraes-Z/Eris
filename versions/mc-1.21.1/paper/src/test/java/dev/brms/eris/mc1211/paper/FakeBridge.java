@@ -803,6 +803,9 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.HangingPlace> hangingPlace = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.HangingBreak> hangingBreak = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ObjectDamage> objectDamage = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityBlockChange> changeBlock = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityBlockUse> useBlock = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityBlockForm> formBlock = new FakeHook<>();
     // ADR-043
     final FakeHook<dev.brms.eris.bridge.GameModeChange> gameModeChange = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.FoodChange> foodChange = new FakeHook<>();
@@ -1160,6 +1163,26 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.ObjectDamage> objectDamage() {
                 return objectDamage;
+            }
+
+            @Override
+            public dev.brms.eris.bridge.EntityWorldHooks entityWorld() {
+                return new dev.brms.eris.bridge.EntityWorldHooks() {
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityBlockChange> changeBlock() {
+                        return changeBlock;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityBlockUse> useBlock() {
+                        return useBlock;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityBlockForm> formBlock() {
+                        return formBlock;
+                    }
+                };
             }
 
             @Override

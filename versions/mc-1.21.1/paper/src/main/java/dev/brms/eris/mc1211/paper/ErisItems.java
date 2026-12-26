@@ -16,14 +16,15 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 /**
  * Items for the binding (ADR-020): the single place that maps snapshots to Bukkit stacks and a
- * stack's {@code Material} to a key. Modded items are addressed by key; {@link #materialOf} gives
- * them the placeholder {@link #PLACEHOLDER}, and {@link #keyOf(ItemStack)} (also published to
- * plugins through {@code ErisItems.keyOf}) tells the real identity.
+ * stack's {@code Material} to a key. A modded item has its own constant ({@code ModdedMaterials});
+ * without one {@link #materialOf} gives it the placeholder {@link #PLACEHOLDER}, and {@link
+ * #keyOf(ItemStack)} (also published to plugins through {@code ErisItems.keyOf}) tells the real
+ * identity.
  */
 @SuppressWarnings({"deprecation", "removal", "cast"})
 public final class ErisItems {
 
-    /** The material a modded item reports (ADR-020 decision 3); changed only here. */
+    /** The material a mod's item without a constant reports; changed only here. */
     static final Material PLACEHOLDER = Material.STRUCTURE_VOID;
 
     private final ErisServer server;

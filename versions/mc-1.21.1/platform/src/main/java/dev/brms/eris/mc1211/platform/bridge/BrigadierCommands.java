@@ -65,6 +65,10 @@ import org.slf4j.LoggerFactory;
  * node's {@code requires} is false (hidden from the client tree and not executable). A label that
  * the dispatcher already holds for another command (vanilla or a mod) is never replaced: Brigadier
  * would overwrite its executor. The plugin command stays reachable as {@code plugin:label}.
+ *
+ * <p>This class exists only with plugins, and while it does the overlay also holds {@code
+ * minecraft:<label>} for every label Minecraft registered, as Paper's tree does (ADR-023, amendment
+ * A).
  */
 final class BrigadierCommands implements CommandBridge {
 
@@ -75,16 +79,20 @@ final class BrigadierCommands implements CommandBridge {
      */
     private record Registration(CommandHandler handler, String namespace) {}
 
-    /** A plugin node shown in place of a command that is still registered underneath. */
+    /**
+     * A plugin node shown in place of a command that is still registered underneath. {@code
+     * modAlias} is the {@code mod:<label>} way in when a mod's command was replaced, else null.
+     */
     private record Overlaid(
             CommandNode<CommandSourceStack> node,
-            String aliasName,
-            CommandNode<CommandSourceStack> alias) {}
+            String modAliasName,
+            CommandNode<CommandSourceStack> modAlias) {}
 
     /** What this class installed in one dispatcher. */
     private static final class Installed {
         // Labels handled: added as real children or shown through the overlay.
         final Set<String> labels = new HashSet<>();
+        // Holds nodes, which reach their dispatcher through its commands: see onReloaded.
         final Map<String, Overlaid> overlaid = new LinkedHashMap<>();
     }
 
@@ -99,6 +107,8 @@ final class BrigadierCommands implements CommandBridge {
     private final Map<CommandDispatcher<CommandSourceStack>, Installed> installed =
             new WeakHashMap<>();
     private final Object lock = new Object();
+    // Set by close(): nothing is published after the overlay was withdrawn.
+    private volatile boolean closed;
     private final CommandPolicy policy;
     // One INFO line per label and run, not one per /reload.
     private final Set<String> reported = ConcurrentHashMap.newKeySet();
@@ -125,6 +135,22 @@ final class BrigadierCommands implements CommandBridge {
         NeoForge.EVENT_BUS.addListener(reloadListener);
     }
 
+    /**
+     * Shows the {@code minecraft:<label>} names in the current dispatcher. Called once the bridge
+     * is complete; a {@code /reload} shows them again through {@link #applyOverlays}, never from
+     * the registration event, so the functions of the data packs compile against the plain tree.
+     */
+    void publishMinecraftNames() {
+        onServerThread(() -> {
+            // The bridge is already complete here: a failure must not leave its hooks behind.
+            try {
+                publish(server.getCommands().getDispatcher());
+            } catch (RuntimeException | LinkageError e) {
+                LOGGER.error("Eris could not add the minecraft: command names", e);
+            }
+        });
+    }
+
     @Override
     public Subscription register(String name, List<String> aliases, CommandHandler handler) {
         String lowerName = name.toLowerCase(Locale.ROOT);
@@ -144,6 +170,7 @@ final class BrigadierCommands implements CommandBridge {
             for (String label : labels) {
                 install(label, server.getCommands().getDispatcher(), false);
             }
+            publish(server.getCommands().getDispatcher());
             resend();
         });
         return () -> {
@@ -183,11 +210,11 @@ final class BrigadierCommands implements CommandBridge {
         }
         CommandSourceStack source = SenderSources.stackOf(sender);
         String line = label + (space < 0 ? "" : commandLine.substring(space));
-        if (owner == CommandOwner.VANILLA
+        if (owner != CommandOwner.PLUGIN
                 && label.startsWith(MINECRAFT_PREFIX)
                 && server.getCommands().getDispatcher().getRoot().getChild(label) == null) {
-            // minecraft:<label> is a node of the tree only while a plugin shadows <label>; the
-            // vanilla command itself is the bare label then.
+            // Between the registration event and the end of a /reload the new dispatcher has no
+            // minecraft:<label> node yet; the command itself is the bare label then.
             line = label.substring(MINECRAFT_PREFIX.length()) + line.substring(label.length());
         }
         try {
@@ -260,13 +287,18 @@ final class BrigadierCommands implements CommandBridge {
             Installed state = installed.get(dispatcher);
             if (state != null && state.labels.contains(name)) {
                 // Ours: a plugin node (raw child or overlay). Once unregistered the node stays in
-                // the tree with a false requirement, and the label belongs to nobody.
-                return live.containsKey(name) ? CommandOwner.PLUGIN : CommandOwner.NONE;
+                // the tree with a false requirement, and the label belongs to nobody, unless it is
+                // a minecraft: name, which goes back to the command it stands for.
+                if (live.containsKey(name)) {
+                    return CommandOwner.PLUGIN;
+                }
+                String bare = vanillaBareName(root, name);
+                return bare == null ? CommandOwner.NONE : fromRoot(root.ownerOf(bare));
             }
             if (state != null) {
                 for (Overlaid overlaid : state.overlaid.values()) {
-                    if (name.equals(overlaid.aliasName()) && overlaid.alias() != null) {
-                        // minecraft:<label> and mod:<label> stand for the command they shadow.
+                    if (name.equals(overlaid.modAliasName()) && overlaid.modAlias() != null) {
+                        // mod:<label> stands for the command it shadows.
                         return fromRoot(root.ownerOf(overlaid.node().getName()));
                     }
                 }
@@ -276,14 +308,18 @@ final class BrigadierCommands implements CommandBridge {
         if (direct != CommandOwner.NONE) {
             return direct;
         }
-        if (name.startsWith(MINECRAFT_PREFIX)) {
-            String bare = name.substring(MINECRAFT_PREFIX.length());
-            if (root.vanillaLabels().contains(bare)
-                    && root.ownerOf(bare) == ErisRootNode.Owner.VANILLA) {
-                return CommandOwner.VANILLA;
-            }
+        // minecraft:<label> leads to <label>: a mod's when a mod extended it.
+        String bare = vanillaBareName(root, name);
+        return bare == null ? CommandOwner.NONE : fromRoot(root.ownerOf(bare));
+    }
+
+    /** {@code x} when {@code name} is {@code minecraft:x} and Minecraft registered x, else null. */
+    private static String vanillaBareName(ErisRootNode root, String name) {
+        if (!name.startsWith(MINECRAFT_PREFIX)) {
+            return null;
         }
-        return CommandOwner.NONE;
+        String bare = name.substring(MINECRAFT_PREFIX.length());
+        return root.vanillaLabels().contains(bare) ? bare : null;
     }
 
     private static CommandOwner fromRoot(ErisRootNode.Owner owner) {
@@ -308,9 +344,11 @@ final class BrigadierCommands implements CommandBridge {
             }
         }
         if (dispatcher.getRoot() instanceof ErisRootNode root) {
+            // Also without the overlay (a /reload in progress): the names still dispatch.
             for (String vanilla : root.vanillaLabels()) {
-                if (root.ownerOf(vanilla) == ErisRootNode.Owner.VANILLA) {
-                    labels.add(MINECRAFT_PREFIX + vanilla);
+                String name = MINECRAFT_PREFIX + vanilla;
+                if (ownerOf(name) != CommandOwner.NONE) {
+                    labels.add(name);
                 }
             }
         }
@@ -328,7 +366,24 @@ final class BrigadierCommands implements CommandBridge {
         NeoForge.EVENT_BUS.unregister(listener);
         NeoForge.EVENT_BUS.unregister(reloadListener);
         live.clear();
-        onServerThread(this::refreshAndResend);
+        closed = true;
+        onServerThread(() -> {
+            withdraw();
+            resend();
+        });
+    }
+
+    /** Every tree this class published into is the stock one again. */
+    private void withdraw() {
+        synchronized (lock) {
+            installed.forEach((dispatcher, state) -> {
+                if (dispatcher.getRoot() instanceof ErisRootNode root) {
+                    root.publishOverlay(Map.of());
+                }
+                state.labels.removeAll(state.overlaid.keySet());
+                state.overlaid.clear();
+            });
+        }
     }
 
     /** The plugin's name from its {@code plugin:label} alias, which PaperPluginInstance adds. */
@@ -352,36 +407,55 @@ final class BrigadierCommands implements CommandBridge {
     private void dropStale(CommandDispatcher<CommandSourceStack> dispatcher) {
         synchronized (lock) {
             Installed state = installed.get(dispatcher);
-            if (state == null || state.overlaid.isEmpty()) {
+            if (state == null) {
                 return;
             }
-            boolean changed = false;
             for (Iterator<Map.Entry<String, Overlaid>> it = state.overlaid.entrySet().iterator();
                     it.hasNext(); ) {
                 Map.Entry<String, Overlaid> entry = it.next();
                 if (!live.containsKey(entry.getKey())) {
                     it.remove();
                     state.labels.remove(entry.getKey());
-                    changed = true;
                 }
             }
-            if (changed) {
-                publish(dispatcher, state);
+            publish(dispatcher);
+        }
+    }
+
+    /**
+     * The overlay of {@code dispatcher}: the plugin nodes that shadow a command, and {@code
+     * minecraft:<label>} for every label sealed as vanilla's (shadowed, extended by a mod or
+     * neither) that the registered tree does not hold for someone else.
+     */
+    private void publish(CommandDispatcher<CommandSourceStack> dispatcher) {
+        synchronized (lock) {
+            if (!closed && dispatcher.getRoot() instanceof ErisRootNode root) {
+                root.publishOverlay(
+                        view(root, installed.computeIfAbsent(dispatcher, key -> new Installed())));
             }
         }
     }
 
-    private static void publish(CommandDispatcher<CommandSourceStack> dispatcher, Installed state) {
-        if (dispatcher.getRoot() instanceof ErisRootNode root) {
-            Map<String, CommandNode<CommandSourceStack>> view = new LinkedHashMap<>();
-            for (Map.Entry<String, Overlaid> entry : state.overlaid.entrySet()) {
-                view.put(entry.getKey(), entry.getValue().node());
-                if (entry.getValue().alias() != null) {
-                    view.put(entry.getValue().aliasName(), entry.getValue().alias());
-                }
+    private Map<String, CommandNode<CommandSourceStack>> view(ErisRootNode root, Installed state) {
+        Map<String, CommandNode<CommandSourceStack>> view = new LinkedHashMap<>();
+        for (Map.Entry<String, Overlaid> entry : state.overlaid.entrySet()) {
+            view.put(entry.getKey(), entry.getValue().node());
+            if (entry.getValue().modAlias() != null) {
+                view.put(entry.getValue().modAliasName(), entry.getValue().modAlias());
             }
-            root.publishOverlay(view);
         }
+        for (String label : root.vanillaLabels()) {
+            String name = MINECRAFT_PREFIX + label;
+            // A mod can remove a command through the root's children: nothing to lead to then.
+            CommandNode<CommandSourceStack> target = root.rawChild(label);
+            // A plugin's own node of that name keeps it only while the plugin has it registered.
+            if (target != null
+                    && (root.rawChild(name) == null
+                            || state.labels.contains(name) && !live.containsKey(name))) {
+                view.put(name, root.alias(name, target));
+            }
+        }
+        return view;
     }
 
     /**
@@ -413,25 +487,34 @@ final class BrigadierCommands implements CommandBridge {
     }
 
     private void onReloaded(OnDatapackSyncEvent event) {
-        if (event.getPlayer() == null) {
-            applyOverlays(server.getCommands().getDispatcher());
+        if (event.getPlayer() != null) {
+            return;
         }
+        CommandDispatcher<CommandSourceStack> current = server.getCommands().getDispatcher();
+        synchronized (lock) {
+            // A replaced dispatcher is reachable from its own overlay nodes, so the weak key would
+            // never clear. Only states with such nodes: a newer reload may be filling its own.
+            installed
+                    .entrySet()
+                    .removeIf(entry ->
+                            entry.getKey() != current && !entry.getValue().overlaid.isEmpty());
+        }
+        applyOverlays(current);
     }
 
-    /** The end of a reload: the labels that shadow a command are shown now, on the main thread. */
+    /**
+     * The end of a reload, on the main thread: the labels that shadow a command and the {@code
+     * minecraft:} names are shown now. Vanilla does not resend the tree after a reload, so this
+     * does.
+     */
     void applyOverlays(CommandDispatcher<CommandSourceStack> dispatcher) {
-        boolean changed = false;
         synchronized (lock) {
-            Installed state = installed.computeIfAbsent(dispatcher, key -> new Installed());
-            int before = state.overlaid.size();
             for (String label : List.copyOf(live.keySet())) {
                 install(label, dispatcher, false);
             }
-            changed = state.overlaid.size() != before;
+            publish(dispatcher);
         }
-        if (changed) {
-            resend();
-        }
+        resend();
     }
 
     private void install(
@@ -456,8 +539,7 @@ final class BrigadierCommands implements CommandBridge {
                     return; // shown by applyOverlays
                 }
                 if (overlay(label, eris, state)) {
-                    publish(dispatcher, state);
-                    return;
+                    return; // the caller publishes
                 }
             }
             reportCollision(label, dispatcher);
@@ -488,9 +570,12 @@ final class BrigadierCommands implements CommandBridge {
         CommandNode<CommandSourceStack> shadowed = root.rawChild(label);
         CommandNode<CommandSourceStack> node =
                 root.pluginNode(literal(label).build(), registration.namespace());
-        String aliasName = (vanilla ? "minecraft:" : "mod:") + label;
+        // A vanilla label has its minecraft: name from publish().
+        String aliasName = "mod:" + label;
         CommandNode<CommandSourceStack> alias =
-                root.rawChild(aliasName) == null ? root.alias(aliasName, shadowed) : null;
+                !vanilla && root.rawChild(aliasName) == null
+                        ? root.alias(aliasName, shadowed)
+                        : null;
         state.overlaid.put(label, new Overlaid(node, aliasName, alias));
         state.labels.add(label);
         if (!vanilla && reported.add(label)) {

@@ -358,8 +358,14 @@ final class FakeItems implements ItemBridge {
         return List.of();
     }
 
+    /** Data tags a test sets, by tag key; they come before the fixed ones. */
+    final java.util.Map<String, List<String>> tags = new java.util.HashMap<>();
+
     @Override
     public Optional<List<String>> tagValues(String registryId, String tagKey) {
+        if (tags.containsKey(tagKey)) {
+            return Optional.of(tags.get(tagKey));
+        }
         if ("minecraft:music_discs".equals(tagKey)) {
             return Optional.of(List.of("minecraft:music_disc_13"));
         }
