@@ -134,10 +134,10 @@ final class ErisCommandMap extends SimpleCommandMap {
     }
 
     /**
-     * Whether {@link PaperPluginInstance} may give the dispatcher {@code label} for {@code command}.
-     * A name of a built-in only when the map gave it to this command: {@code plugin.yml} commands
-     * are bridged before the built-ins and would otherwise hold it first. Every other name goes to
-     * whoever registers it first, as before.
+     * Whether {@link PaperPluginInstance} may give the dispatcher {@code label} for {@code
+     * command}. A name of a built-in only when the map gave it to this command: {@code plugin.yml}
+     * commands are bridged before the built-ins and would otherwise hold it first. Every other name
+     * goes to whoever registers it first, as before.
      */
     synchronized boolean mayBridge(String label, Command command) {
         String key = label.toLowerCase(Locale.ROOT).trim();
