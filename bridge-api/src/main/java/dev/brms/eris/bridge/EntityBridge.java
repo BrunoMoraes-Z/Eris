@@ -439,4 +439,26 @@ public interface EntityBridge {
     default Optional<EntityOrigin> origin() {
         throw new UnsupportedOperationException("EntityBridge#origin");
     }
+
+    // --- ADR-057 section 8: the defaults throw until the platform implements them -------------
+
+    /**
+     * What a minecart has beyond an entity; present exactly when {@link #entityKind()} is {@link
+     * EntityKind#MINECART}. That is fixed per game class, so it is present for a cart that is gone
+     * too, and the result may be kept: it resolves the live cart on each call.
+     */
+    @AnyThread
+    default Optional<MinecartBridge> minecart() {
+        throw new UnsupportedOperationException("EntityBridge#minecart");
+    }
+
+    /**
+     * What a horse has beyond a living entity; present exactly when {@link #entityKind()} is {@link
+     * EntityKind#HORSE} or {@link EntityKind#HORSE_RELATIVE}. Like {@link #minecart()} it is fixed
+     * per game class and may be kept.
+     */
+    @AnyThread
+    default Optional<HorseBridge> horse() {
+        throw new UnsupportedOperationException("EntityBridge#horse");
+    }
 }
