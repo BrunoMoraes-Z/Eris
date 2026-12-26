@@ -121,15 +121,26 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
      * Best effort for the legacy (pre-1.13) materials: {@code LEGACY_STONE} becomes {@code STONE}
      * when a modern constant of that name exists, otherwise air. The legacy data value is ignored
      * (no colour or wood-type mapping): a known difference, since the full tables are not part of
-     * Eris (ADR-011).
+     * Eris (ADR-011). The few names that mean something else today are listed, so that {@link
+     * #toLegacy} comes back.
      */
     @SuppressWarnings("deprecation")
     private static org.bukkit.Material modernOf(org.bukkit.Material legacy) {
         if (!legacy.isLegacy()) {
             return legacy;
         }
-        org.bukkit.Material modern =
-                org.bukkit.Material.getMaterial(legacy.name().substring("LEGACY_".length()));
+        String name =
+                switch (legacy.name()) {
+                    case "LEGACY_MELON_BLOCK" -> "MELON";
+                    case "LEGACY_CLAY_BRICK" -> "BRICK";
+                    case "LEGACY_FLOWER_POT_ITEM" -> "FLOWER_POT";
+                    case "LEGACY_CARROT_ITEM" -> "CARROT";
+                    case "LEGACY_POTATO_ITEM" -> "POTATO";
+                    case "LEGACY_EMPTY_MAP" -> "MAP";
+                    case "LEGACY_NETHER_BRICK_ITEM" -> "NETHER_BRICK";
+                    default -> legacy.name().substring("LEGACY_".length());
+                };
+        org.bukkit.Material modern = org.bukkit.Material.getMaterial(name);
         // A mod's constant named like the rest of a legacy name is not its modern form.
         return modern == null || ModdedMaterials.isAdded(modern) ? org.bukkit.Material.AIR : modern;
     }
@@ -152,9 +163,38 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         return modernOf(data.getItemType());
     }
 
+    /**
+     * The legacy constant of a material, which {@code ItemStack#getData} and {@code setData} need:
+     * the data classes exist for legacy constants only. By name, air when there is none. Where the
+     * same name meant another thing, the answer is the one the pinned Paper jar gives.
+     *
+     * <p>Known difference from Paper: a material whose legacy name is different (wool and other
+     * colours, logs and planks, golden and wooden tools, among others) answers {@code LEGACY_AIR},
+     * since the full tables are not part of Eris (ADR-011).
+     */
     @Override
+    @SuppressWarnings("deprecation")
     public org.bukkit.Material toLegacy(org.bukkit.Material material) {
-        return material;
+        if (material == null || material.isLegacy()) {
+            return material;
+        }
+        if (ModdedMaterials.isAdded(material)) {
+            return org.bukkit.Material.LEGACY_AIR;
+        }
+        String name =
+                switch (material.name()) {
+                    case "MELON" -> "LEGACY_MELON_BLOCK";
+                    case "BRICK" -> "LEGACY_CLAY_BRICK";
+                    case "FLOWER_POT" -> "LEGACY_FLOWER_POT_ITEM";
+                    case "CARROT" -> "LEGACY_CARROT_ITEM";
+                    case "POTATO" -> "LEGACY_POTATO_ITEM";
+                    case "MAP" -> "LEGACY_EMPTY_MAP";
+                    case "NETHER_BRICK" -> "LEGACY_NETHER_BRICK_ITEM";
+                    case "PUMPKIN", "PURPLE_SHULKER_BOX" -> "LEGACY_AIR";
+                    default -> "LEGACY_" + material.name();
+                };
+        org.bukkit.Material legacy = org.bukkit.Material.getMaterial(name);
+        return legacy != null ? legacy : org.bukkit.Material.LEGACY_AIR;
     }
 
     /**

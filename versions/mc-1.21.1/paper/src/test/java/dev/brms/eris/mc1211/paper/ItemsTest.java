@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.bukkit.Bukkit;
+import org.bukkit.DyeColor;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
@@ -31,6 +32,8 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.material.MaterialData;
+import org.bukkit.material.Wool;
 import org.bukkit.plugin.Plugin;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -44,7 +47,7 @@ import org.junit.jupiter.api.io.TempDir;
  * component the binding cannot read.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@SuppressWarnings("deprecation")
+@SuppressWarnings({"deprecation", "removal"})
 class ItemsTest {
 
     private final FakeBridge bridge = new FakeBridge();
@@ -114,6 +117,65 @@ class ItemsTest {
     @AfterAll
     void stop() {
         binding.close();
+    }
+
+    private ItemStack gameStack(String key) {
+        return ((ErisServer) Bukkit.getServer()).items().stack(ItemSnapshot.of(key, 1));
+    }
+
+    @Test
+    void getDataOfAModernStackAnswersWithItsLegacyData() {
+        for (ItemStack stack :
+                List.of(new ItemStack(Material.STONE), gameStack("minecraft:stone"))) {
+            assertThat(stack.getData().getItemType()).isEqualTo(Material.LEGACY_STONE);
+        }
+        assertThat(new ItemStack(Material.MELON).getData().getItemType())
+                .isEqualTo(Material.LEGACY_MELON_BLOCK);
+        assertThat(gameStack("minecraft:carrot").getData().getItemType())
+                .isEqualTo(Material.LEGACY_CARROT_ITEM);
+        for (ItemStack none :
+                List.of(
+                        new ItemStack(Material.NETHERITE_INGOT),
+                        gameStack("minecraft:netherite_ingot"),
+                        new ItemStack(Material.AIR),
+                        gameStack("minecraft:air"))) {
+            assertThat(none.getData().getItemType()).isEqualTo(Material.LEGACY_AIR);
+        }
+    }
+
+    @Test
+    void setDataChecksTheDataClassAndAGameStackKeepsAnsweringItsType() {
+        ItemStack plain = new ItemStack(Material.STONE);
+        ItemStack game = gameStack("minecraft:stone");
+        for (ItemStack stack : List.of(plain, game)) {
+            stack.setData(null);
+            stack.setData(new MaterialData(stack.getType()));
+            assertThatThrownBy(() -> stack.setData(new Wool(DyeColor.RED)))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(game.getData().getItemType()).isEqualTo(Material.LEGACY_STONE);
+
+        game.setType(Material.AIR);
+        assertThat(game.getData().getItemType()).isEqualTo(Material.LEGACY_AIR);
+    }
+
+    @Test
+    void theNamesThatChangedMeaningComeBackFromTheirLegacyForm() {
+        for (Material material :
+                List.of(
+                        Material.STONE,
+                        Material.MELON,
+                        Material.BRICK,
+                        Material.FLOWER_POT,
+                        Material.CARROT,
+                        Material.POTATO,
+                        Material.MAP,
+                        Material.NETHER_BRICK)) {
+            Material legacy = Bukkit.getUnsafe().toLegacy(material);
+            assertThat(legacy.isLegacy()).as(material.name()).isTrue();
+            assertThat(Bukkit.getUnsafe().fromLegacy(legacy)).isEqualTo(material);
+        }
+        assertThat(Bukkit.getUnsafe().toLegacy(Material.PUMPKIN)).isEqualTo(Material.LEGACY_AIR);
     }
 
     private <T> T last(Class<T> type) {

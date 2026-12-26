@@ -215,6 +215,9 @@ public class ErisItemStack extends ItemStack {
         if (type.isLegacy()) {
             type = Bukkit_fromLegacy(type);
         }
+        if (type != getType()) {
+            setData(null); // as Paper: data set by a plugin does not follow another type
+        }
         if (type == Material.AIR) {
             cell = cell.toAir();
             return;
@@ -256,14 +259,19 @@ public class ErisItemStack extends ItemStack {
         cell.setCount(amount);
     }
 
+    /**
+     * As Paper's {@code CraftItemStack}: the data of the type, not what {@code setData} stored;
+     * only an empty stack answers that. {@code setData} is Bukkit's own.
+     *
+     * <p>Known differences from Paper: the data byte is 0, and see {@link
+     * ErisUnsafeValues#toLegacy}.
+     */
     @Override
     public MaterialData getData() {
-        return getType().getNewData((byte) 0);
-    }
-
-    @Override
-    public void setData(MaterialData data) {
-        // Legacy data has no meaning for 1.21 stacks; Paper keeps it only on a plain ItemStack.
+        if (snapshot().isEmpty()) {
+            return super.getData();
+        }
+        return org.bukkit.Bukkit.getUnsafe().toLegacy(getType()).getNewData((byte) 0);
     }
 
     @Override
