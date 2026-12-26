@@ -941,7 +941,7 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
 
     @Override
     public boolean canSee(PlayerBridge other) {
-        return bridge.visibility().canSee(uuid(), other.uuid());
+        return other.machine().isPresent() || bridge.visibility().canSee(uuid(), other.uuid());
     }
 
     @Override

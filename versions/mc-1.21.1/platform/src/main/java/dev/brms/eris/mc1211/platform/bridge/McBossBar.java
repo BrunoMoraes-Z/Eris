@@ -131,6 +131,9 @@ final class McBossBar implements BossBarBridge {
     @Override
     public void addViewer(PlayerBridge player) {
         beforeWrite("boss bar viewer");
+        if (player.machine().isPresent()) {
+            return; // by UUID this would be the owner of the machine
+        }
         ServerPlayer current = bridge.server().getPlayerList().getPlayer(player.uuid());
         if (current == null || current.connection == null) {
             return;
@@ -147,6 +150,9 @@ final class McBossBar implements BossBarBridge {
     @Override
     public void removeViewer(PlayerBridge player) {
         beforeWrite("boss bar viewer");
+        if (player.machine().isPresent()) {
+            return;
+        }
         UUID uuid = player.uuid();
         boolean found = false;
         for (ServerPlayer entry : entries()) {

@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import com.google.common.collect.MapMaker;
 import dev.brms.eris.bridge.BlockBridge;
 import dev.brms.eris.bridge.CommandBridge;
 import dev.brms.eris.bridge.CommandSenderBridge;
@@ -29,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.function.Consumer;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSourceStack;
@@ -40,6 +42,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.biome.Biome;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.UsernameCache;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -58,6 +62,9 @@ public final class ErisGameBridge implements GameBridge {
     private final MinecraftServer server;
     private final System.Logger logger;
     private final Map<UUID, McPlayer> players = new ConcurrentHashMap<>();
+    // Mod machines by game object, never by UUID (ADR-040). The value holds the object weakly.
+    private final ConcurrentMap<FakePlayer, McMachine> machines =
+            new MapMaker().weakKeys().makeMap();
     private final McConsole console;
     private final BrigadierCommands commands;
     private final ServerTicks ticks;
@@ -172,9 +179,14 @@ public final class ErisGameBridge implements GameBridge {
         // The permission service outlives the plugins; only the op refresh stops.
         permissions.setAsyncOps(false);
         players.clear();
+        machines.clear();
     }
 
-    McPlayer wrap(ServerPlayer player) {
+    /** The wrapper of a player, or the machine object of a mod's fake player (ADR-040). */
+    PlayerBridge wrap(ServerPlayer player) {
+        if (player instanceof FakePlayer fake) {
+            return machine(fake);
+        }
         // get first: the movement gate calls this per hook firing and a capturing lambda allocates.
         McPlayer known = players.get(player.getUUID());
         if (known != null) {
@@ -189,7 +201,11 @@ public final class ErisGameBridge implements GameBridge {
      * respawned or left since. Unlike {@link #wrap} it never stores: asking about a departed player
      * must not list them as online again.
      */
-    McPlayer ownerPlayer(ServerPlayer owner) {
+    PlayerBridge ownerPlayer(ServerPlayer owner) {
+        // Before the player list, which would answer the owner of the machine.
+        if (owner instanceof FakePlayer fake) {
+            return machine(fake);
+        }
         if (server.isSameThread()) {
             // The player list is a plain map: only the server thread may search it.
             ServerPlayer current = server.getPlayerList().getPlayer(owner.getUUID());
@@ -201,6 +217,24 @@ public final class ErisGameBridge implements GameBridge {
         return known != null ? known : new McPlayer(this, owner, permissions);
     }
 
+    /**
+     * The object of a machine, reused while its identity is unchanged. A mod may give one game
+     * object another owner between two actions, and then it gets a new one: {@code machine()} is
+     * fixed when an object is made.
+     */
+    private McMachine machine(FakePlayer fake) {
+        UUID uuid = fake.getUUID();
+        String profileName = fake.getGameProfile().getName();
+        String ownerName = UsernameCache.getLastKnownUsername(uuid);
+        McMachine known = machines.get(fake);
+        if (known != null && known.isStill(uuid, profileName, ownerName)) {
+            return known;
+        }
+        McMachine made = new McMachine(this, fake, uuid, profileName, ownerName);
+        machines.put(fake, made);
+        return made;
+    }
+
     /** Whether the wrapper of this player is stored (tests). */
     boolean hasPlayerWrapper(UUID uuid) {
         return players.containsKey(uuid);
@@ -208,6 +242,9 @@ public final class ErisGameBridge implements GameBridge {
 
     /** Points the wrapper of a player at the new game object after a respawn. */
     void refreshPlayer(ServerPlayer player) {
+        if (player instanceof FakePlayer) {
+            return; // its UUID may be the one of a player
+        }
         McPlayer existing = players.get(player.getUUID());
         if (existing != null) {
             existing.refresh(player);
@@ -359,6 +396,9 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     void forget(ServerPlayer player) {
+        if (player instanceof FakePlayer) {
+            return;
+        }
         clientStates.forget(player.getUUID());
         visibility.forgetViewer(player.getUUID());
         players.remove(player.getUUID());

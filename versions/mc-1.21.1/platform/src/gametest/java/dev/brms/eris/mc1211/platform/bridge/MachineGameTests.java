@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import com.mojang.authlib.GameProfile;
+import dev.brms.eris.bridge.CommandSenderBridge;
+import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.GameModeKind;
+import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.MachineIdentity;
+import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.mc1211.platform.ErisPlatform;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/** A mod's fake player in the bridge: never the player whose UUID it carries (ADR-040, M1b). */
+@GameTestHolder(ErisPlatform.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class MachineGameTests {
+
+    private MachineGameTests() {}
+
+    private static MinecraftServer server(GameTestHelper helper) {
+        return helper.getLevel().getServer();
+    }
+
+    private static ErisGameBridge bridge(GameTestHelper helper) {
+        return new ErisGameBridge(server(helper), System.getLogger("eris-test"));
+    }
+
+    private static void require(GameTestHelper helper, boolean condition, String message) {
+        if (!condition) {
+            helper.fail(message);
+        }
+    }
+
+    private static ServerPlayer player(GameTestHelper helper, UUID id) {
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(
+                        new GameProfile(id, "eris-m-" + id.toString().substring(0, 8)), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        server(helper),
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        server(helper).getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setGameMode(GameType.SURVIVAL);
+        return player;
+    }
+
+    private static void leave(GameTestHelper helper, ServerPlayer player) {
+        server(helper).getPlayerList().remove(player);
+    }
+
+    private static FakePlayer fake(GameTestHelper helper, UUID id, String name) {
+        return FakePlayerFactory.get(helper.getLevel(), new GameProfile(id, name));
+    }
+
+    private static MachineIdentity identity(PlayerBridge player) {
+        return player.machine().orElseThrow();
+    }
+
+    /** What a change through a machine must not touch. */
+    private static String state(ServerPlayer player) {
+        return player.gameMode.getGameModeForPlayer()
+                + " "
+                + player.position()
+                + " "
+                + player.getDeltaMovement()
+                + " health="
+                + player.getHealth()
+                + " food="
+                + player.getFoodData().getFoodLevel()
+                + " level="
+                + player.experienceLevel
+                + "/"
+                + player.totalExperience
+                + " fly="
+                + player.getAbilities().mayfly
+                + " speed="
+                + player.getAbilities().getWalkingSpeed()
+                + " slot="
+                + player.getInventory().selected
+                + " fire="
+                + player.getRemainingFireTicks()
+                + " name="
+                + player.getCustomName()
+                + " effects="
+                + player.getActiveEffects().size()
+                + " data="
+                + player.getPersistentData()
+                + " items="
+                + player.getInventory().save(new net.minecraft.nbt.ListTag())
+                + " ender="
+                + player.getEnderChestInventory().createTag(player.registryAccess());
+    }
+
+    @GameTest(template = "empty")
+    public static void aMachineIsNeverItsOnlineOwner(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        UUID id = UUID.randomUUID();
+        ServerPlayer owner = player(helper, id);
+        try {
+            server(helper).getPlayerList().op(owner.getGameProfile());
+            PlayerBridge real = bridge.wrap(owner);
+            FakePlayer fake = fake(helper, id, "[AE2]");
+            PlayerBridge machine = bridge.wrap(fake);
+            require(helper, !(machine instanceof McPlayer), "not a player wrapper");
+            require(helper, identity(machine).kind() == MachineIdentity.Kind.OWNED, "owned");
+            require(helper, machine.uuid().equals(id), "the owner's UUID, for claims");
+            require(
+                    helper,
+                    machine.name().equals(owner.getGameProfile().getName()),
+                    "the owner's name, not the mod's: " + machine.name());
+            require(helper, !machine.equals(real) && !real.equals(machine), "not equal");
+            require(helper, !machine.hasPermission("minecraft.command.op"), "no permission");
+            require(helper, bridge.wrap(fake) == machine, "reused while the identity stays");
+            require(helper, bridge.player(id).orElseThrow() == real, "the lookup is the player");
+            require(helper, bridge.entity(fake) == machine, "as an attacker or killer");
+            require(helper, bridge.ownerPlayer(fake) == machine, "as an owner");
+            CommandSenderBridge sender = bridge.sender(fake.createCommandSourceStack());
+            require(helper, sender == machine, "as a command sender");
+            require(
+                    helper,
+                    bridge.commands().senderOf((EntityBridge) machine) == machine,
+                    "as senderOf");
+        } finally {
+            server(helper).getPlayerList().deop(owner.getGameProfile());
+            leave(helper, owner);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void primedTntAndProjectilesDoNotNameTheOwner(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        UUID id = UUID.randomUUID();
+        ServerPlayer owner = player(helper, id);
+        FakePlayer fake = fake(helper, id, "Deployer");
+        Vec3 at = helper.absoluteVec(new Vec3(1.5, 3, 1.5));
+        PrimedTnt tnt = new PrimedTnt(helper.getLevel(), at.x, at.y, at.z, fake);
+        Arrow arrow = EntityType.ARROW.create(helper.getLevel());
+        arrow.setOwner(fake);
+        try {
+            EntityBridge primer = bridge.entity(tnt).primedBy().orElseThrow();
+            require(helper, primer == bridge.wrap(fake), "the machine primed it: " + primer);
+            require(helper, bridge.entity(arrow).shooterUuid().isEmpty(), "no shooter by UUID");
+        } finally {
+            tnt.discard();
+            arrow.discard();
+            leave(helper, owner);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void noCallOnAMachineChangesItsOwner(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        UUID id = UUID.randomUUID();
+        ServerPlayer owner = player(helper, id);
+        owner.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 3));
+        try {
+            FakePlayer fake = fake(helper, id, "[IF]");
+            fake.getInventory().setItem(0, new ItemStack(Items.STICK, 2));
+            PlayerBridge machine = bridge.wrap(fake);
+            String before = state(owner);
+            for (Method method : PlayerBridge.class.getMethods()) {
+                if (java.lang.reflect.Modifier.isStatic(method.getModifiers())) {
+                    continue;
+                }
+                Class<?>[] types = method.getParameterTypes();
+                Object[] arguments = new Object[types.length];
+                for (int i = 0; i < types.length; i++) {
+                    arguments[i] = argument(types[i], machine);
+                }
+                try {
+                    method.invoke(machine, arguments);
+                } catch (InvocationTargetException refused) {
+                    // A refused argument is as good as an ignored call.
+                } catch (IllegalAccessException e) {
+                    throw new AssertionError(e);
+                }
+                require(
+                        helper,
+                        state(owner).equals(before),
+                        method.getName() + " changed the owner: " + state(owner));
+            }
+            machine.inventory().set(0, ItemSnapshot.of("minecraft:stone", 1));
+            machine.inventory().clear();
+            machine.enderChest().set(0, ItemSnapshot.of("minecraft:stone", 1));
+            require(helper, fake.getInventory().getItem(0).is(Items.STICK), "nothing written");
+            require(
+                    helper,
+                    machine.inventory().peek(0).typeKey().equals("minecraft:stick"),
+                    "the machine's own items are read");
+            require(helper, machine.inventory().nativeHandle() == null, "no game object");
+            require(helper, state(owner).equals(before), "the inventories are the machine's");
+        } finally {
+            leave(helper, owner);
+        }
+        helper.succeed();
+    }
+
+    /** A value that would change something if the call had an effect. */
+    private static Object argument(Class<?> type, PlayerBridge machine) {
+        if (type == boolean.class) {
+            return true;
+        }
+        if (type == int.class) {
+            return 5;
+        }
+        if (type == long.class) {
+            return 5L;
+        }
+        if (type == float.class) {
+            return 0.5f;
+        }
+        if (type == double.class) {
+            return 1.0;
+        }
+        if (type == String.class) {
+            return "minecraft:stone";
+        }
+        if (type == UUID.class) {
+            return UUID.randomUUID();
+        }
+        if (type == byte[].class) {
+            return new CompoundTag().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+        if (type == GameModeKind.class) {
+            return GameModeKind.CREATIVE;
+        }
+        if (type == ItemSnapshot.class) {
+            return ItemSnapshot.of("minecraft:stone", 1);
+        }
+        if (type == LocationRecord.class) {
+            return new LocationRecord("minecraft:overworld", 0, 200, 0, 0, 0);
+        }
+        if (type == PlayerBridge.class || type == EntityBridge.class) {
+            return machine;
+        }
+        return null;
+    }
+
+    @GameTest(template = "empty")
+    public static void anOwnerWhoJoinsAfterHisMachineGetsHisOwnObject(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        UUID id = UUID.randomUUID();
+        PlayerBridge machine = bridge.wrap(fake(helper, id, "[IF]"));
+        require(helper, identity(machine).kind() == MachineIdentity.Kind.SHARED, "unknown UUID");
+        require(helper, machine.name().equals("#IF"), "plain name: " + machine.name());
+        require(helper, !bridge.hasPlayerWrapper(id), "nothing stored under the UUID");
+        ServerPlayer owner = player(helper, id);
+        try {
+            require(helper, bridge.player(id).orElseThrow() instanceof McPlayer, "a player");
+        } finally {
+            leave(helper, owner);
+        }
+        PlayerBridge later = bridge.wrap(fake(helper, id, "[IF]"));
+        require(helper, identity(later).kind() == MachineIdentity.Kind.OWNED, "now owned");
+        require(helper, later != machine, "a new object for a new identity");
+        require(helper, identity(machine).name().equals("#IF"), "the old one is unchanged");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void oneGameObjectWithTwoIdentitiesGivesTwoObjects(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        AtomicReference<UUID> current = new AtomicReference<>(first);
+        // Mekanism's form: one fake player whose identity changes per action.
+        FakePlayer reused =
+                new FakePlayer(
+                        helper.getLevel(), new GameProfile(UUID.randomUUID(), "[Mekanism]")) {
+                    @Override
+                    public UUID getUUID() {
+                        UUID owner = current == null ? null : current.get();
+                        return owner == null ? super.getUUID() : owner;
+                    }
+                };
+        PlayerBridge one = bridge.wrap(reused);
+        current.set(second);
+        PlayerBridge two = bridge.wrap(reused);
+        require(helper, one.uuid().equals(first), "fixed when made: " + one.uuid());
+        require(helper, identity(one).uuid().equals(first), "fixed identity");
+        require(helper, two.uuid().equals(second), "the identity of now");
+        require(helper, one != two && !one.equals(two), "two objects");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void namesThatPluginsWouldMisreadAreReplaced(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        PlayerBridge empty = bridge.wrap(fake(helper, UUID.randomUUID(), ""));
+        require(helper, empty.name().equals("#machine"), "empty name: " + empty.name());
+        PlayerBridge neoForge = bridge.wrap(FakePlayerFactory.getMinecraft(helper.getLevel()));
+        require(
+                helper,
+                neoForge.uuid().equals(MachineIdentity.NEOFORGE_PLUGIN_UUID),
+                "[Minecraft] is shown under another UUID: " + neoForge.uuid());
+        require(helper, neoForge.name().equals("#Minecraft"), "name: " + neoForge.name());
+        helper.succeed();
+    }
+}
