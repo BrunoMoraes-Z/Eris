@@ -60,8 +60,7 @@ public final class TestModBows {
                             QUIVER_BOW);
                     PAIR_BOW = new PairBow();
                     helper.register(
-                            ResourceLocation.fromNamespaceAndPath("erismod", "pair_bow"),
-                            PAIR_BOW);
+                            ResourceLocation.fromNamespaceAndPath("erismod", "pair_bow"), PAIR_BOW);
                 });
     }
 

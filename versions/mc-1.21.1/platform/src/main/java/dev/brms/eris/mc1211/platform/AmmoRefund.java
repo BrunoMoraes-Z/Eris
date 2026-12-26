@@ -92,8 +92,7 @@ public final class AmmoRefund {
             boolean free) {
         if (weapon.getItem() instanceof CrossbowItem
                 && !launched
-                && weapon.getOrDefault(
-                                DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY)
+                && weapon.getOrDefault(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.EMPTY)
                         .isEmpty()) {
             weapon.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(shot));
         } else if (shooter instanceof Player player) {

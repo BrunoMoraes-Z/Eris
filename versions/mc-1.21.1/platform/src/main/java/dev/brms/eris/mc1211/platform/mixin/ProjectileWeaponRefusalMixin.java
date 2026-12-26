@@ -27,9 +27,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Target: {@code ProjectileWeaponItem}, the shot of bows and crossbows and of the mod weapons that
- * use its {@code shoot} (one that overrides {@code shoot} is not covered). Reason: a
- * refused projectile ({@code ProjectileLaunchEvent}) must not cost the ammunition, which the game
- * takes before, nor the durability, which it takes after. Like Paper the shot ends there.
+ * use its {@code shoot} (one that overrides {@code shoot} is not covered). Reason: a refused
+ * projectile ({@code ProjectileLaunchEvent}) must not cost the ammunition, which the game takes
+ * before, nor the durability, which it takes after. Like Paper the shot ends there.
  */
 @Mixin(value = ProjectileWeaponItem.class, priority = ProtectionMixinPriority.VALUE)
 abstract class ProjectileWeaponRefusalMixin {
@@ -87,9 +87,7 @@ abstract class ProjectileWeaponRefusalMixin {
      */
     @ModifyReturnValue(method = "useAmmo", at = @At("RETURN"), require = 1)
     private static ItemStack eris$took(
-            ItemStack drawn,
-            @Local int taken,
-            @Local(argsOnly = true) LivingEntity shooter) {
+            ItemStack drawn, @Local int taken, @Local(argsOnly = true) LivingEntity shooter) {
         if (PluginSpawnRefusal.armed()) {
             AmmoRefund.took(drawn, taken, shooter);
         }
