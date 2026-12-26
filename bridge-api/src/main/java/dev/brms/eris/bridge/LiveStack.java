@@ -17,7 +17,13 @@ package dev.brms.eris.bridge;
  * <p>Threads: the three reads work on any thread and may race with the tick. The writes belong to
  * the server thread and throw {@link IllegalStateException} ({@code Asynchronous item write!})
  * elsewhere, also for a stack that is in no slot any more, because the platform cannot know who
- * else holds the object. Only a detached stack is private and may be written on any thread.
+ * else holds the object. Only a detached stack is private and may be written on any thread. A stack
+ * of a plugin-made container may be written on any thread too (ADR-009 Amendment E), also after the
+ * game moved the object out of that container; this is Paper's race, left to the plugin. For such a
+ * stack, a change of count and a {@link #set} with the same item type change the object only: the
+ * container is not told and the slot is not written. A {@code set} with another item type has to
+ * replace the object in the slot; it checks that the slot still holds it and then writes, so a
+ * click between the two can duplicate or lose the item.
  */
 public interface LiveStack {
 

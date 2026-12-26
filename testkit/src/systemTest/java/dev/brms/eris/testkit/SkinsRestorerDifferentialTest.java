@@ -236,6 +236,112 @@ class SkinsRestorerDifferentialTest {
                 .toList();
     }
 
+    static final FixtureScript GUI =
+            base("skinsrestorer-gui")
+                    .awaitConsole("refresher", "Using \\w+SkinRefresher")
+                    .client("gui", SkinsRestorerDifferentialTest::gui)
+                    .awaitConsole(
+                            "profile after the click",
+                            "skindrive: changed SkinA textures=" + hash(VALUE_2))
+                    .stop()
+                    .build();
+
+    /**
+     * {@code /skins} builds its inventory and heads on a common-pool thread and opens it on the
+     * server thread; so does the page a click on the menu leads to. The player clicks the second
+     * stored skin there and gets it, on both servers.
+     */
+    @Test
+    void theSkinsGuiOpensAndAppliesTheClickedSkin() throws Exception {
+        Result result = DifferentialRun.both(GUI);
+        System.out.println(result.markdown());
+        result.requireMatch();
+        for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
+            String all =
+                    side.observations().stream()
+                            .map(DifferentialRun.Observation::text)
+                            .reduce("", (x, y) -> x + "\n" + y);
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    all.contains("lists fixture1=true fixture2=true"),
+                    side.target() + ": the GUI did not list the skins\n" + all);
+        }
+        assertThat(QuietLog.ofErisRun(result.script().name(), List.of(noNetwork(0))))
+                .as("Eris log")
+                .isEmpty();
+        org.junit.jupiter.api.Assertions.assertEquals(
+                List.of(), errorLines("diff-skinsrestorer-gui-eris"), "Eris logged errors");
+    }
+
+    /** Container packets, protocol 767. */
+    private static final int OPEN_SCREEN = 0x33;
+
+    private static final int CONTAINER_CONTENT = 0x13;
+
+    /** The "skins" button of the main menu, which opens the page of stored skins. */
+    private static final int SKINS_BUTTON_SLOT = 20;
+
+    /** The stored skins come first on that page, by name: fixture2 is the second head. */
+    private static final int FIXTURE_2_SLOT = 1;
+
+    /** A screen the server opened: its window, state id, and contents as bytes. */
+    private record Screen(int window, int state, String line, String contents) {}
+
+    static List<String> gui(int port) throws Exception {
+        List<String> out = new ArrayList<>();
+        try (MinimalClient a = connect(port, "SkinA")) {
+            a.collectPackets(Duration.ofSeconds(3));
+            a.sendChatCommand("skins");
+            Screen menu = screen(a.collectPackets(Duration.ofSeconds(6)));
+            out.add("menu: " + menu.line());
+            if (menu.window() < 0) {
+                return out;
+            }
+            a.clickContainer(menu.window(), menu.state(), SKINS_BUTTON_SLOT);
+            Screen page = screen(a.collectPackets(Duration.ofSeconds(6)));
+            out.add(
+                    "page: "
+                            + page.line()
+                            + " lists fixture1="
+                            + page.contents().contains("fixture1")
+                            + " fixture2="
+                            + page.contents().contains("fixture2"));
+            if (page.window() < 0) {
+                return out;
+            }
+            a.clickContainer(page.window(), page.state(), FIXTURE_2_SLOT);
+            Map<Integer, String> entities = new java.util.HashMap<>();
+            entities.put(a.entityId(), "SkinA");
+            String answer = describe(a.collectPackets(Duration.ofSeconds(5)), false, entities);
+            out.add(
+                    "page: after the click respawn="
+                            + answer.contains("respawn")
+                            + " changed="
+                            + answer.contains("Your skin changed."));
+        }
+        return out;
+    }
+
+    private static Screen screen(List<MinimalClient.PlayPacket> packets) throws IOException {
+        int window = -1;
+        int state = -1;
+        int slots = -1;
+        String open = "no screen";
+        String contents = "";
+        for (MinimalClient.PlayPacket packet : packets) {
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(packet.data()));
+            if (packet.id() == OPEN_SCREEN) {
+                window = varInt(in);
+                int type = varInt(in);
+                open = "open screen type=" + type + " title='" + NbtText.read(in) + "'";
+            } else if (packet.id() == CONTAINER_CONTENT && in.readUnsignedByte() == window) {
+                state = varInt(in);
+                slots = varInt(in);
+                contents = new String(packet.data(), StandardCharsets.ISO_8859_1);
+            }
+        }
+        return new Screen(state < 0 ? -1 : window, state, open + " slots=" + slots, contents);
+    }
+
     // ---- the scenario ---------------------------------------------------------------------
 
     static List<String> scenario(int port) throws Exception {
