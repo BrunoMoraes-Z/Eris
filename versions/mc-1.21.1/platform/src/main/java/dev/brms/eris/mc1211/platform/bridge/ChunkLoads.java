@@ -48,6 +48,7 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
  * </ol>
  *
  * Pending futures are tracked per world key and completed empty on world unload and server stop.
+ * After {@link #close()} nothing that would need a later tick is waited for (ADR-022 Amendment F).
  */
 final class ChunkLoads {
 
@@ -71,6 +72,7 @@ final class ChunkLoads {
     private final MinecraftServer server;
     private final Map<String, Set<CompletableFuture<Optional<ChunkBridge>>>> pending =
             new ConcurrentHashMap<>();
+    private volatile boolean closed;
 
     ChunkLoads(ErisGameBridge bridge) {
         this.bridge = bridge;
@@ -80,7 +82,8 @@ final class ChunkLoads {
     CompletableFuture<Optional<ChunkBridge>> load(
             McWorld world, int x, int z, boolean generate, boolean urgent) {
         CompletableFuture<Optional<ChunkBridge>> result = new CompletableFuture<>();
-        if (bridge.isStopping() || server.isStopped()) {
+        // Once closed, only the server thread can still be answered: inline, for a loaded chunk.
+        if (bridge.isStopping() || server.isStopped() || (closed && !server.isSameThread())) {
             result.complete(Optional.empty());
             return result;
         }
@@ -88,6 +91,10 @@ final class ChunkLoads {
                 pending.computeIfAbsent(world.key(), k -> ConcurrentHashMap.newKeySet());
         forWorld.add(result);
         result.whenComplete((r, t) -> forWorld.remove(result));
+        if (closed && !server.isSameThread()) {
+            result.complete(Optional.empty()); // close() may have drained before the add
+            return result;
+        }
         server.execute(() -> start(world, x, z, generate, result));
         return result;
     }
@@ -109,6 +116,17 @@ final class ChunkLoads {
         }
     }
 
+    /**
+     * The server thread will run no more queued work that a caller may be waiting for, so it is
+     * stopping: completes the pending loads empty, and later ones too unless the chunk is already
+     * loaded and the caller is on the server thread. Not the bridge's stopping flag: a plugin's
+     * {@code onDisable} still loads and captures synchronously.
+     */
+    void close() {
+        closed = true;
+        drainAll();
+    }
+
     private void start(
             McWorld world,
             int x,
@@ -127,6 +145,10 @@ final class ChunkLoads {
                 result.complete(Optional.of(new McChunk(bridge, world, x, z)));
                 return;
             }
+            if (closed) {
+                result.complete(Optional.empty());
+                return;
+            }
             if (generate) {
                 requestFull(world, level, x, z, result);
                 return;
@@ -140,7 +162,9 @@ final class ChunkLoads {
                             (ignored, failure) -> {
                                 if (failure != null || !isFull(fields.getResult())) {
                                     result.complete(Optional.empty());
-                                } else if (world.levelOrNull() == level && !bridge.isStopping()) {
+                                } else if (world.levelOrNull() == level
+                                        && !bridge.isStopping()
+                                        && !result.isDone()) {
                                     requestFull(world, level, x, z, result);
                                 } else {
                                     result.complete(Optional.empty());

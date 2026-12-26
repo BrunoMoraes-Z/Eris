@@ -327,6 +327,20 @@ class WorldEntityTest {
         assertThat(fromThread.get().getZ()).isEqualTo(8);
     }
 
+    @Test
+    void anAbandonedOffThreadChunkLoadThrowsInsteadOfAnsweringNull() {
+        World world = Bukkit.getWorld("world");
+        FakeWorlds.FakeWorld fake = bridge.worlds.world("minecraft:overworld");
+        fake.abandonLoads = true;
+        try {
+            assertThatThrownBy(() -> offThread(() -> world.getChunkAt(1, 1)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("Asynchronous block read aborted: the server is stopping");
+        } finally {
+            fake.abandonLoads = false;
+        }
+    }
+
     // --- Entities and players ---------------------------------------------------------------
 
     @Test

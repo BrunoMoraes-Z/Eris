@@ -704,7 +704,7 @@ final class McWorld implements WorldBridge {
     /**
      * Paper's rules for a read from any thread (build 133): on the server thread the plain read;
      * elsewhere a loaded chunk is read racily (retried once when it tears), an unloaded one costs a
-     * bounded hop to the server thread.
+     * hop to the server thread, without a time limit (ADR-022 Amendment F).
      */
     private <T> T read(
             String operation,
@@ -1157,7 +1157,7 @@ final class McWorld implements WorldBridge {
         }
         // The block entity map is a plain HashMap: a copy taken while the server thread resizes
         // it can silently miss entries, so off the server thread the read always takes the
-        // bounded hop (ADR-022) instead of the racy copy used for single block reads.
+        // hop (ADR-022) instead of the racy copy used for single block reads.
         bridge.asyncReads().warnOnce("tile entity read");
         return bridge.asyncReads().hop(onServerThread);
     }

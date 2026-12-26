@@ -35,9 +35,9 @@ A block state is a string in the command form (`minecraft:oak_log[axis=y]`), the
 
 `blockState`, `hasBlockEntity`, `highestBlockY` and `ChunkBridge#blockEntities` are `@AnyThread` with Paper's semantics (build 133, checked with `javap`; the architect rejected the first draft, which failed fast off the server thread). On the server thread they load the chunk. Off it:
 - a chunk that is loaded and fully published is read racily without blocking, through the holder in `ChunkMap#getVisibleChunkIfPresent` and a polled `getFullChunkFuture` (`ServerChunkCache#getChunkNow` answers null off the server thread, so it is not used); a `RuntimeException` from a torn palette read is retried once;
-- otherwise (an unloaded chunk, or a second tear) the read hops to the server thread through `AsyncReads`: a queue drained at most eight entries per tick, at most 64 callers waiting, and a five second bound after which the caller gets `IllegalStateException("Asynchronous block read timed out")`. Nothing waits without a bound;
+- otherwise (an unloaded chunk, or a second tear) the read hops to the server thread through `AsyncReads`: a queue drained at most eight entries per tick, at most 64 callers queued at once, and no time limit (Amendment F): the caller waits as on Paper and is released only when the server will serve no more reads;
 - one WARN per plugin call site (first non-Eris, non-Bukkit stack frame) names the read.
-`blockEntities` differs in one respect: the block entity map is a plain `HashMap` that a resize can tear silently, so off the server thread it always takes the bounded hop and never the racy copy. Writes stay main-thread and fail fast with Paper's `Asynchronous block change!`. `LivingEntityBridge.equipment` stays `@MainThread` on purpose (it encodes data components with registry-aware codecs). `BlockTypeInfo` and `parseState` are `@AnyThread` (frozen registry). Evidence: `anAsyncScanNeitherDeadlocksNorStarvesTheTick` (2000 racy reads plus three unloaded chunks from another thread while the server ticks).
+`blockEntities` differs in one respect: the block entity map is a plain `HashMap` that a resize can tear silently, so off the server thread it always takes the hop and never the racy copy. Writes stay main-thread and fail fast with Paper's `Asynchronous block change!`. `LivingEntityBridge.equipment` stays `@MainThread` on purpose (it encodes data components with registry-aware codecs). `BlockTypeInfo` and `parseState` are `@AnyThread` (frozen registry). Evidence: `anAsyncScanNeitherDeadlocksNorStarvesTheTick` (2000 racy reads plus three unloaded chunks from another thread while the server ticks).
 
 ### 3. Block events
 
@@ -73,7 +73,7 @@ Verified against Paper 1.21.1 build 133 (differentials `BlocksDifferentialTest` 
 
 Known differences from Paper (all documented in the classes):
 
-- Block writes off the server thread fail with `Asynchronous block change!`. Reads off the server thread follow Paper (see Threading); a read of an unloaded chunk off the thread is bounded at five seconds where Paper waits as long as the server thread takes.
+- Block writes off the server thread fail with `Asynchronous block change!`. Reads off the server thread follow Paper (see Threading); a read of an unloaded chunk off the thread waits as long as the server thread takes, as on Paper (Amendment F).
 - `BlockPlaceEvent` fires after the game placed the block and a cancel restores it (Paper fires before). `BlockMultiPlaceEvent` is a plain `BlockPlaceEvent` at the first position. No `BlockDamageEvent`, `BlockBreakEvent` for non-player breakers, or fake-player events (ADR-016 default).
 - `Sign` and `Chest` states exist (M4); `CreatureSpawner` and the other tile-entity states throw a clear error. `BlockData` sub-interfaces are default methods over the state string (`BlockDataTraits`), combined per block into a hidden class (`BlockDataClasses`): vanilla blocks as `block-data.tsv` (extracted from the Paper jar) lists them, mod blocks only the general ones whose property values match Bukkit's, plus the two sign types by name. Every sub-interface a vanilla block has in Paper is typed; a unit test replays the answers recorded from Paper for each accessor.
 - `EntityEquipment` of a mob returns copies, not live mirrors; `Player#setSleepingIgnored` is recorded but the game's sleep percentage ignores it; `hidePlayer` hides through one packet pair and the entity can reappear when it leaves and re-enters view range; `getPlayerTime` of a relative time follows the game time from the moment of the call, not the world's later jumps; `World#spawn(Location, Class)` accepts only `Entity`/`LivingEntity` (the entity sub-interfaces `Animals`, `Monster`, `Creature` and `Mob` exist for entities from the world, not yet for `spawn`); `LightningStrike` flash counts are fixed.
@@ -141,7 +141,7 @@ Accepted with changes: `ChunkBridge#capture(boolean heightMap, boolean biomes, b
 |---|---|
 | Shape | An interface, as proposed. `fullTime` is renamed `dayTimeTotal` (fact 2) |
 | Loading | Loaded: copied. Saved as fully generated but not loaded: loaded with `generate = false`. Never generated, world unloaded or server stopping: empty, and nothing is generated. The binding turns empty into an `IllegalStateException` that names the chunk; an all-air snapshot would be a wrong answer |
-| Threads | The copy is always made on the server thread. Another thread takes the bounded hop of section 2, as `blockEntities` does and for the same reason: a palette copied during a resize can be wrong without failing, and would only show when a cell is read, too late to retry. Off-thread, a missing chunk is loaded through the asynchronous path and copied on completion, so the tick does not block on disk; the same five second bound covers it |
+| Threads | The copy is always made on the server thread. Another thread takes the hop of section 2, as `blockEntities` does and for the same reason: a palette copied during a resize can be wrong without failing, and would only show when a cell is read, too late to retry. Off-thread, a missing chunk is loaded through the asynchronous path and copied on completion, so the tick does not block on disk; the wait has no time limit (Amendment F) |
 | States | Strings, no palette form. `blockState` and `biome` must return the same `String` instance for the same value and allocate nothing |
 | Precision of `contains*` | As Paper (fact 3): `false` is certain, `true` may be stale |
 | Data not captured | `IllegalStateException`; the binding uses Paper's messages |
@@ -209,6 +209,16 @@ Known difference: in `onDisable`, a snapshot taken off the server thread of a lo
 | `testkit` | `ProtectionDifferentialTest`: the claim depth step becomes equal to Paper; add a buried chest and a buried barrel | The GriefPrevention scenario logs no exception, with and without an NMS grant |
 
 With no plugin nothing calls any of this, so the idle cost is zero.
+
+## Amendment F: off-thread reads wait as on Paper (2026-12-25, approved by the owner)
+
+Paper's `ServerChunkCache#getChunk` off the server thread joins a main-thread task without a limit. Eris gave up after five seconds, which failed plugin reads on a busy machine that Paper would have served. The limit is removed.
+
+- **Wait.** A block read, a tile entity read, a chunk capture and an off-thread `World#getChunkAt` wait without a time limit: for a place in the queue, for their turn and for the load. An interrupt does not end the wait; the thread's interrupt flag is restored.
+- **Stop.** A waiting caller never holds up the stop. `AsyncReads` waits in slices of 250 ms and releases its callers once it is closed or the server is not running any more; they get `IllegalStateException("Asynchronous block read aborted: the server is stopping")`, a capture answers empty. The platform closes it, and the chunk loader, before the plugins are disabled, and again at `ServerStoppedEvent` (a crash skips `ServerStoppingEvent`). The closed loader completes pending loads empty, and later ones too unless the chunk is loaded and the caller is on the server thread, so `onDisable` still loads and captures synchronously. The off-thread `getChunkAt` throws the same exception instead of answering null. Known edge: with `generate = false` null is also a normal answer, so a call abandoned just before the server reports that it is stopping can answer null.
+- **Warning.** A wait past five seconds is logged, at most once a minute for all block reads together: call site, thread, and either that the server is ticking (the read waits for its turn or for the load) or that no tick has finished for n seconds, with the top frames of the server thread. `getChunkAt` reports its own long wait once.
+- **Deadlock.** A server thread that waits for a reader while the reader waits for the server thread is not detected. The warning names it and the watchdog ends it, as on Paper. With `max-tick-time=-1` there is no watchdog and the deadlock lasts until the process is stopped.
+- **Where reads are served.** Paper runs the task of a read inside `managedBlock` as well, so a server thread that is loading a chunk can serve readers meanwhile. Eris serves the block read queue at the end of a tick.
 
 ## Amendment G: piston move reaction (2026-12-24, ruling of `eris-architect`)
 

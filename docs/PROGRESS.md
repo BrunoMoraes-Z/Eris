@@ -332,7 +332,7 @@ Missing:
 
 **Entity visibility in a chunk that was just force-loaded (2026-12-24).** NeoForge, and so Eris, promotes such a chunk a few ticks later, so a selector run at once does not find an entity summoned into it; Paper finds it immediately. Official NeoForge behaves like Eris. Kept: changing it would change behaviour against NeoForge.
 
-**Flaky GameTest (2026-12-24, handled 2026-12-25).** A slow off-thread read ("Asynchronous block read timed out", 5 s limit) on a loaded machine no longer stops the GameTest server: the test fails, and asks again only when the server was stalled. The 5 s limit itself is unchanged.
+**Flaky GameTest (2026-12-24, handled 2026-12-25).** A slow off-thread read ("Asynchronous block read timed out", 5 s limit) on a loaded machine no longer stops the GameTest server: the test fails, and asks again only when the server was stalled. **Superseded the same day (ADR-022 Amendment F):** off-thread reads have no time limit, as on Paper, so the tests no longer ask again.
 
 **Kept by owner decision: `op` and `whitelist add` before a first join, offline mode.** In offline mode, `op` or `whitelist add` for a player who has never joined keeps NeoForge behaviour, which lowercases the name (and asks Mojang for premium names). For names with capitals or premium names the entry therefore does not match the joining player, as it would on Paper. Workarounds:
 - `op`: run it again after the player's first join (manual run on 2026-12-23; no automated test).

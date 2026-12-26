@@ -33,7 +33,7 @@ public interface ChunkBridge {
      * The positions of the block entities of the chunk (signs, chests, a mod's machines); empty
      * when the chunk is not loaded (Paper loads it; known difference, ADR-022). Paper reads {@code
      * Chunk#getTileEntities} from any thread; here the server thread reads the chunk directly and
-     * any other thread takes the bounded hop of ADR-022, because the block entity map cannot be
+     * any other thread takes the hop of ADR-022, because the block entity map cannot be
      * copied safely while the game changes it.
      */
     @AnyThread
@@ -47,8 +47,8 @@ public interface ChunkBridge {
      *
      * <p>The copy itself is always made on the server thread, so it is consistent. On that thread
      * the call loads synchronously, as {@link WorldBridge#chunk} does. Any other thread waits for
-     * the server thread with the bound of ADR-022 ({@code IllegalStateException} after five
-     * seconds) and a missing chunk is loaded without blocking the tick.
+     * the server thread without a time limit (ADR-022 Amendment F) and a missing chunk is loaded
+     * without blocking the tick.
      *
      * @param heightMap copy the {@code MOTION_BLOCKING} height map
      * @param biomes copy the biomes (needed for the temperature too)

@@ -15,6 +15,10 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.bukkit.Chunk;
 import org.bukkit.GameRule;
 import org.bukkit.Location;
@@ -41,6 +45,9 @@ import org.bukkit.plugin.Plugin;
  */
 @SuppressWarnings({"unchecked", "this-escape"}) // erased stubs; subclasses are the facade
 public class ErisWorld extends UnsupportedWorld {
+
+    private static final long SLOW_CHUNK_SECONDS = 5;
+    private static final AtomicBoolean SLOW_CHUNK_WARNED = new AtomicBoolean();
 
     private final ErisServer server;
     private final WorldBridge bridge;
@@ -1108,9 +1115,51 @@ public class ErisWorld extends UnsupportedWorld {
             // Paper's getChunkAt is not guarded: off the server thread it waits for the server
             // thread to load the chunk (ServerChunkCache#getChunk joins a main-thread task). Here
             // the wait is the asynchronous load, so the server thread is never blocked by it.
-            return getChunkAtAsync(x, z, generate, false).join();
+            Chunk chunk = awaitChunk(getChunkAtAsync(x, z, generate, false));
+            // Null is an answer only for a chunk that was not to be generated: otherwise the load
+            // was abandoned, and a plugin does not expect null here.
+            if (chunk == null && (generate || server.isStopping())) {
+                throw new IllegalStateException(
+                        "Asynchronous block read aborted: the server is stopping");
+            }
+            return chunk;
         }
         return bridge.chunk(x, z, generate).map(server.objects()::chunk).orElse(null);
+    }
+
+    /** Waits without a time limit, as Paper; a wait past five seconds is reported once. */
+    private Chunk awaitChunk(CompletableFuture<Chunk> load) {
+        try {
+            return load.get(SLOW_CHUNK_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            if (SLOW_CHUNK_WARNED.compareAndSet(false, true)) {
+                server.getLogger()
+                        .warning("A getChunkAt off the server thread is still waiting after "
+                                + SLOW_CHUNK_SECONDS
+                                + " s at "
+                                + callSite()
+                                + " (thread "
+                                + Thread.currentThread().getName()
+                                + "): it waits for the server thread to load the chunk (reported"
+                                + " once)");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // join below keeps waiting and keeps the flag
+        } catch (ExecutionException e) {
+            // join below throws it
+        }
+        return load.join();
+    }
+
+    private static String callSite() {
+        return StackWalker.getInstance()
+                .walk(frames -> frames.filter(f -> !f.getClassName().startsWith("dev.brms.eris.")
+                                && !f.getClassName().startsWith("java.")
+                                && !f.getClassName().startsWith("org.bukkit.")
+                                && !f.getClassName().startsWith("jdk."))
+                        .findFirst()
+                        .map(f -> f.getClassName() + "#" + f.getMethodName() + ":" + f.getLineNumber())
+                        .orElse("unknown"));
     }
 
     @Override
