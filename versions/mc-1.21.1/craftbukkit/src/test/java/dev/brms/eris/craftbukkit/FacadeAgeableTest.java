@@ -65,6 +65,17 @@ class FacadeAgeableTest {
         assertThat(wrap("somemod:golem", EntityShape.CREATURE)).isNotInstanceOf(Ageable.class);
     }
 
+    @Test
+    void theFacadeContainerCartsNameTheirMinecartMaterial() throws Exception {
+        for (String cart : new String[] {"chest_minecart", "hopper_minecart"}) {
+            EntityBridge entity = answering(EntityBridge.class, "typeKey", "minecraft:" + cart);
+            var wrapper =
+                    new CraftFacadeImpl().newEntity(offThreadServer(), entity, EntityShape.PLAIN);
+            assertThat(((org.bukkit.entity.Minecart) wrapper).getMinecartMaterial().name())
+                    .isEqualTo(cart.toUpperCase(java.util.Locale.ROOT));
+        }
+    }
+
     /** A spawn by class is judged by these: they must be the classes the facade creates. */
     @Test
     void theAnnouncedWrapperClassesAreTheOnesCreated() throws Exception {

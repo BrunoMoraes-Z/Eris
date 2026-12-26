@@ -42,6 +42,9 @@ class MixinAuditTest {
                 .contains("ServerScoreboardViewersMixin -> net.minecraft.server.ServerScoreboard")
                 .contains("ScoreboardCriteriaMixin -> net.minecraft.world.scores.Scoreboard")
                 .contains("CommandsMixin -> net.minecraft.commands.Commands")
+                .contains(
+                        "AbstractMinecartMixin ->"
+                                + " net.minecraft.world.entity.vehicle.AbstractMinecart")
                 .contains("ServerStopMixin -> net.minecraft.server.MinecraftServer")
                 // ADR-018: the public static MinecraftServer#getServer accessor.
                 .contains("MinecraftServerAccessorMixin -> net.minecraft.server.MinecraftServer")

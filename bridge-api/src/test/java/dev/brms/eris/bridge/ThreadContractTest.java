@@ -343,6 +343,26 @@ class ThreadContractTest {
         }
     }
 
+    /** ADR-057 section 8: settings are racy to read; a horse's container belongs to the tick. */
+    @Test
+    void minecartsAndHorsesAreReadOnAnyThreadAndWrittenOnTheMainThread() throws Exception {
+        assertThat(TYPES).contains(MinecartBridge.class, HorseBridge.class);
+        for (Class<?> type : List.of(MinecartBridge.class, HorseBridge.class)) {
+            for (Method method : type.getDeclaredMethods()) {
+                boolean mainThread =
+                        method.getName().startsWith("set") || method.getName().equals("inventory");
+                assertThat(method.isAnnotationPresent(MainThread.class))
+                        .as(type.getSimpleName() + "." + method.getName())
+                        .isEqualTo(mainThread);
+            }
+        }
+        for (String name : List.of("minecart", "horse")) {
+            assertThat(EntityBridge.class.getMethod(name).isAnnotationPresent(AnyThread.class))
+                    .as("EntityBridge." + name)
+                    .isTrue();
+        }
+    }
+
     @Test
     void everyMethodDeclaresAThreadContract() {
         for (Class<?> type : TYPES) {
