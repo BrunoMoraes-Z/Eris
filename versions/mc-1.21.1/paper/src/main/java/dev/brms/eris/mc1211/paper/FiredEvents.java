@@ -82,6 +82,8 @@ public final class FiredEvents {
                     // M3 blocks half
                     org.bukkit.event.block.BlockBreakEvent.class,
                     org.bukkit.event.block.BlockPlaceEvent.class,
+                    // Shares the handler list of BlockPlaceEvent (ADR-022 Amendment I).
+                    org.bukkit.event.block.BlockMultiPlaceEvent.class,
                     org.bukkit.event.block.BlockDispenseEvent.class,
                     org.bukkit.event.block.BlockDropItemEvent.class,
                     // ADR-039: fire

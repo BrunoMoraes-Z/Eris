@@ -67,14 +67,14 @@ Verified against Paper 1.21.1 build 133 (differentials `BlocksDifferentialTest` 
 - **Block-entity guard, vanilla only; `Clearable` for mods.** Paper removes the old block entity before `setBlock` when the block changes. Eris does that only for `minecraft:` blocks (the same split as ADR-020 for items): a mod's block runs its own `onRemove` (network detach, multiblock notify) with its block entity in place and the game removes the entity right after. Before the write, a mod's block entity that is `Clearable` is emptied (as `/setblock` does), so a replace does not spill it; a mod container that drops its contents in `onRemove` still drops them (known difference from Paper, whose guard removes the entity first). Evidence: `BlockBridgeGameTests.aModdedBlockEntityKeepsItsCleanupWhenAPluginReplacesIt` with a test-only mod block (`TestModBlocks`) whose cleanup reads its block entity.
 - **Break outcome.** A plugin's experience and `dropItems` are applied in the `BlockDropsEvent` of the same break only (same position, same tick); an experience value is always applied so `getExpToDrop()` is what drops (ore experience is random in NeoForge); creative breaks report 0 and fire no drops event.
 - **Hide and show.** The hidden set lives in `Visibility`; `ChunkMapTrackedEntityMixin` (HEAD of `ChunkMap$TrackedEntity#updatePlayer`, priority 1, `MixinAudit`ed, a single volatile read and return while nobody is hidden) skips pairing for a hidden viewer, so the target stays unpaired when the viewer leaves range and returns, and when the target logs out and in (a join listener removes the tab entry the game just sent). `hidePlayer` sends the player-info removal and unpairs through the tracker entry (`removePlayer`, access transformers on `ChunkMap#entityMap` and `ChunkMap$TrackedEntity#removePlayer/updatePlayer`), `showPlayer` sends the info again and pairs that viewer only. NeoForge's `StopTracking` and `StartTracking` fire from the game's own unpairing and pairing, as when Paper's `hideEntity` removes the viewer from the tracker. A viewer's hidden set ends when the viewer leaves. `ChunkMap#removeEntity` was rejected because it unpairs a player target from every tracked entity and fires the chunk watch events of mods. ATM10 check (468 mods): mixins on `TrackedEntity` exist in Ars Nouveau (`TrackedEntityMixin`, uses `updatePlayer`) and SecurityCraft (`TrackedEntityMixin`, `updatePlayer`); Balm has accessors for `ChunkMap` and `TrackedEntity`; no other jar touches them. Both `updatePlayer` mixins apply together with ours (Mixin merges injectors); the pack run is not repeated here.
-- **Place cancel.** `CommonHooks.onPlaceItemIntoWorld` restores every captured snapshot (a door's two halves, block entities) and the stack (components are restored before the event, so a damaged tool keeps its damage): `aCancelledPlaceRestoresEveryCapturedSnapshot`. What leaks on cancel: the placement sound and the `placed_block` advancement trigger already ran inside `BlockItem.place`, and bucket placement does not go through this path at all (`CommonHooks` skips snapshot capture for buckets), so a bucket fires no `BlockPlaceEvent`.
+- **Place cancel.** `CommonHooks.onPlaceItemIntoWorld` restores every captured snapshot (a door's two halves, block entities) and the stack (the count is; the components of the stack are not, see Amendment I): `aCancelledPlaceRestoresEveryCapturedSnapshot`. What leaks on cancel: the placement sound and the `placed_block` advancement trigger already ran inside `BlockItem.place`, and bucket placement does not go through this path at all (`CommonHooks` skips snapshot capture for buckets), so a bucket fires no `BlockPlaceEvent`.
 - **Against and hand.** NeoForge's `EntityPlaceEvent` carries the placed-against state, not its position or the hit face, and no hand: the position is found among the six neighbours by state (the first match wins when two neighbours share a state) and the hand is the main hand when it holds the matching block item, else the off hand. A real hit face needs a Mixin on `Item#useOn`; recorded as a follow-up. **Amended by ADR-039 section 8:** for a real player's use of an item the hand and the item come from the placement's `UseOnContext`, because the comparison is wrong when the placed block is not the item's own block (wall torches, signs, banners, skulls, powder snow). The comparison remains only for a place event that a mod posts on its own.
 - **Explosions.** Paper's `Level.ExplosionInteraction.STANDARD` does not exist in vanilla; Eris maps "break blocks" to `TNT` (destroys, with decay only if the `tntExplosionDropDecay` rule is on) and "no block interaction" to `NONE`.
 
 Known differences from Paper (all documented in the classes):
 
 - Block writes off the server thread fail with `Asynchronous block change!`. Reads off the server thread follow Paper (see Threading); a read of an unloaded chunk off the thread waits as long as the server thread takes, as on Paper (Amendment F).
-- `BlockPlaceEvent` fires after the game placed the block and a cancel restores it (Paper fires before). `BlockMultiPlaceEvent` is a plain `BlockPlaceEvent` at the first position. No `BlockDamageEvent`, `BlockBreakEvent` for non-player breakers, or fake-player events (ADR-016 default).
+- `BlockPlaceEvent` fires after the game placed the block and a cancel restores it (Paper fires before). `BlockMultiPlaceEvent` fires for a placement of several positions (Amendment I). No `BlockDamageEvent`, `BlockBreakEvent` for non-player breakers, or fake-player events (ADR-016 default).
 - `Sign` and `Chest` states exist (M4); `CreatureSpawner` and the other tile-entity states throw a clear error. `BlockData` sub-interfaces are default methods over the state string (`BlockDataTraits`), combined per block into a hidden class (`BlockDataClasses`): vanilla blocks as `block-data.tsv` (extracted from the Paper jar) lists them, mod blocks only the general ones whose property values match Bukkit's, plus the two sign types by name. Every sub-interface a vanilla block has in Paper is typed; a unit test replays the answers recorded from Paper for each accessor.
 - `EntityEquipment` of a mob returns copies, not live mirrors; `Player#setSleepingIgnored` is recorded but the game's sleep percentage ignores it; `hidePlayer` hides through one packet pair and the entity can reappear when it leaves and re-enters view range; `getPlayerTime` of a relative time follows the game time from the moment of the call, not the world's later jumps; `World#spawn(Location, Class)` accepts only `Entity`/`LivingEntity` (the entity sub-interfaces `Animals`, `Monster`, `Creature` and `Mob` exist for entities from the world, not yet for `spawn`); `LightningStrike` flash counts are fixed.
 - `Block#getBiome`, `getDrops`, ray tracing and `Block` power queries are not implemented (clear error). `breakNaturally` is (M4 slice 2) and returns removed-and-dropped as Paper does; `Chunk#getTileEntities` of an unloaded chunk answers empty where Paper loads the chunk.
@@ -83,7 +83,7 @@ Known differences from Paper (all documented in the classes):
 
 - Split `PlayerBridge` (about 90 members now) into presentation, statistics and connection sub-interfaces; not done here to keep the contract diff reviewable.
 - A real hit face and hand for `BlockPlace` (Mixin on the use-on path).
-- `BlockMultiPlaceEvent`, `BlockDamageEvent`, fake-player and machine events (ADR-016 policy API, M4).
+- `BlockDamageEvent`, fake-player and machine events (ADR-016 policy API, M4).
 
 ## Amendment C: WorldGuard slice contract additions (2026-12-20, accepted by `eris-architect`)
 
@@ -289,3 +289,44 @@ The `testkit` row is not built: the test client does not read the slot and open-
 No Mixin or listener is added and nothing calls this without plugins, so the idle cost is zero.
 
 `BookMeta#spigot()` needs no contract: it converts pages between BungeeCord components and the JSON that `ErisBookMeta` already stores (ADR-048).
+
+## Amendment I: placements of several blocks (2026-12-26, ruling of `eris-architect`)
+
+Bukkit's `BlockMultiPlaceEvent` tells a plugin every position that one use of an item changed. Until now Eris fired a plain `BlockPlaceEvent` at the first one, so a bed or a door whose second half reached over a claim border was judged by its first half only.
+
+**Facts** (Paper 1.21.1 build 133 with `javap`; NeoForge 21.1.268 sources):
+
+1. Paper keeps the captured states in a `LinkedHashMap` by position, and `Level#setBlock` adds a position only when it is not there yet: one entry per position, the first state, in capture order.
+2. `ItemStack#useOn` fires `BlockMultiPlaceEvent` for more than one entry and `BlockPlaceEvent` for exactly one. Both get `UseOnContext#getClickedPos` as the clicked block. `getBlock` and `getBlockReplacedState` are those of entry 0.
+3. `BlockMultiPlaceEvent` has no handler list of its own. It shares the one of `BlockPlaceEvent`, so there is no new subscription.
+4. A cancel, or `setBuild(false)`, reverts every entry.
+5. NeoForge's `Level#setBlock` adds a snapshot at every call, so a position can repeat, and `CommonHooks#onPlaceItemIntoWorld` posts `EntityMultiPlaceEvent` for more than one snapshot, also when all are at one position. A cancel restores them all in reverse order, so the oldest state wins.
+6. WorldGuard judges the position of every entry. GriefPrevention handles the event too.
+
+**Ruling:** `BlockPlace` gets `replacedBlocks()`, an immutable list of `ReplacedBlock(BlockCoord pos, String state)`, empty for a single position, and a constructor that takes the captured list. The other constructors stay.
+
+| Option | Verdict |
+|---|---|
+| A second payload and hook for multiple placements | Rejected: Bukkit has one handler list, so both would always be subscribed together |
+| The platform removes repeated positions and passes a clean list | Rejected: a mistake there is a wrong event, and it is only testable in a game |
+| The payload takes what was captured and keeps the first entry of each position | Adopted: x, y, z, `replaced` and entry 0 cannot disagree, and it is unit-tested |
+
+- **Clicked block.** `againstX/Y/Z` come from the placement frame (`PlacementFrames`, ADR-039 section 8) when there is one. The search among the six neighbours stays for a placement that a mod posts on its own. This also corrects single placements next to two equal neighbours, and those that replace the clicked plant.
+- The binding fires `BlockMultiPlaceEvent` when the list is not empty, else `BlockPlaceEvent`. The rest of the handler (live stack, retyped stack, veto) is the same for both.
+
+| Module | Work | Tests |
+|---|---|---|
+| `versions/*/platform` | `ErisBlockHooks#onPlace`: the list from `EntityMultiPlaceEvent#getReplacedBlockSnapshots`, the clicked block from the frame | GameTests: bed, door, door over a tall plant, one position twice, a click that replaces grass, a cancel that restores all |
+| `versions/*/paper` | `BlockEvents#onPlace`; the "known differences" text of the class | Unit tests of both events, entry 0, one cancel, a mod veto |
+| `testkit` | A step in an existing WorldGuard scenario | Differential: a bed across a region border |
+
+With no listener nothing changes. With one, a single placement costs one small list more.
+
+Status: implemented. Evidence: `BlockMultiPlaceGameTests`, and the bed and door rows of `WorldGuardDifferentialTest`, equal on Paper and Eris.
+
+**Known gaps, recorded for a separate task.** Both come from NeoForge's revert, exist for single placements too, and were read in the source, not yet reproduced:
+
+1. **Items dropped while the item was used stay in the world after a cancel.** `IBlockExtension#getToolModifiedState` drops hanging roots when a hoe tills rooted dirt. The cancel puts the rooted dirt back and leaves the roots, so a refused player can repeat it: an item duplication. Paper was not checked for the same case.
+2. **A refused tool use may still cost durability.** `onPlaceItemIntoWorld` saves `ItemStack#getComponents()`, which is the live map and not a copy. By the time it is "restored" the damage is already in it, and writing the map onto itself changes nothing. Only the count is restored. Paper saves a patch taken before the use. The implementation note above said the opposite and is corrected. The same holds for any other component an item changes while it is used.
+
+The GameTest `aCancelledPlaceRestoresEveryCapturedSnapshot` does not show otherwise: it builds its `UseOnContext` before it puts the door and the flint in the hand, and the context keeps the stack of that moment (empty), so by reading nothing is placed and nothing is damaged. The first step of the separate task is to build the context after the stack is set.

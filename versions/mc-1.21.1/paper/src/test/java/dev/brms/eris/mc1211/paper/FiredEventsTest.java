@@ -69,7 +69,12 @@ class FiredEventsTest {
                                 type,
                                 marker,
                                 EventPriority.MONITOR,
-                                (listener, event) -> seen.add(type),
+                                (listener, event) -> {
+                                    // Events that share a handler list are told apart.
+                                    if (type.isInstance(event)) {
+                                        seen.add(type);
+                                    }
+                                },
                                 plugin);
             }
 
@@ -193,6 +198,25 @@ class FiredEventsTest {
                             62,
                             0,
                             dropped.stack,
+                            false));
+
+            bridge.blocks.placeHook.fire(
+                    new dev.brms.eris.bridge.BlockPlace(
+                            player,
+                            "minecraft:overworld",
+                            java.util.List.of(
+                                    new dev.brms.eris.bridge.BlockPlace.ReplacedBlock(
+                                            new dev.brms.eris.bridge.BlockCoord(0, 63, 0),
+                                            "minecraft:air"),
+                                    new dev.brms.eris.bridge.BlockPlace.ReplacedBlock(
+                                            new dev.brms.eris.bridge.BlockCoord(1, 63, 0),
+                                            "minecraft:air")),
+                            "minecraft:stone",
+                            0,
+                            62,
+                            0,
+                            dropped.stack,
+                            false,
                             false));
 
             bridge.blocks.dispenseHook.fire(
