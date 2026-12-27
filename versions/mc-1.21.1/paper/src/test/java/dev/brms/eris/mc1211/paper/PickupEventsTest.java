@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
@@ -224,6 +225,68 @@ class PickupEventsTest {
         ItemSnapshot before = entity.stack;
         bridge.inventoryHooks.pickup.fire(read);
         assertThat(entity.stack).isSameAs(before);
+    }
+
+    @Test
+    void theSecondAndThirdEventShowOnlyWhatFits() {
+        List<Integer> amounts = new ArrayList<>();
+        on(
+                PlayerAttemptPickupItemEvent.class,
+                e -> amounts.add(e.getItem().getItemStack().getAmount()));
+        on(
+                PlayerPickupItemEvent.class,
+                e -> amounts.add(e.getItem().getItemStack().getAmount()));
+        on(
+                EntityPickupItemEvent.class,
+                e -> {
+                    amounts.add(e.getItem().getItemStack().getAmount());
+                    e.setCancelled(true);
+                });
+        ItemPickup pickup = pickup(10, 4);
+
+        bridge.inventoryHooks.pickup.fire(pickup);
+
+        assertThat(amounts).containsExactly(10, 4, 4);
+        assertThat(stackOf(pickup)).isEqualTo("10x minecraft:diamond");
+    }
+
+    @Test
+    void aZeroAmountOrAirOnTheEventsStackDestroysNothing() {
+        for (boolean cancel : new boolean[] {false, true}) {
+            HandlerList.unregisterAll(marker);
+            on(
+                    PlayerPickupItemEvent.class,
+                    e -> {
+                        var stack = e.getItem().getItemStack();
+                        stack.setAmount(0);
+                        assertThat(stack.getType()).isEqualTo(Material.AIR);
+                        e.setCancelled(cancel);
+                    });
+            ItemPickup zero = pickup(5, 5);
+            bridge.inventoryHooks.pickup.fire(zero);
+            assertThat(stackOf(zero)).isEqualTo("5x minecraft:diamond");
+
+            HandlerList.unregisterAll(marker);
+            on(
+                    PlayerPickupItemEvent.class,
+                    e -> {
+                        e.getItem().getItemStack().setType(Material.AIR);
+                        e.setCancelled(cancel);
+                    });
+            ItemPickup air = pickup(5, 5);
+            bridge.inventoryHooks.pickup.fire(air);
+            assertThat(stackOf(air)).isEqualTo("5x minecraft:diamond");
+        }
+        HandlerList.unregisterAll(marker);
+        on(
+                PlayerAttemptPickupItemEvent.class,
+                e -> {
+                    e.getItem().getItemStack().setAmount(0);
+                    e.setCancelled(true);
+                });
+        ItemPickup emptied = pickup(5, 5);
+        bridge.inventoryHooks.pickup.fire(emptied);
+        assertThat(((FakeItems.FakeItemEntity) emptied.itemEntity()).stack.isEmpty()).isTrue();
     }
 
     @Test

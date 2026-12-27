@@ -449,6 +449,12 @@ final class ErisInventoryHooks
                         PickupMixinSupport.room(player, stack),
                         false);
         pickup.fire(payload);
+        // An equal stack set on the entity changes nothing: the game's own object goes back, so
+        // that nobody who read it before the event is left holding a copy.
+        if (item.getItem() != stack
+                && net.minecraft.world.item.ItemStack.matches(item.getItem(), stack)) {
+            item.setItem(stack);
+        }
         int flags = item.getItem() == stack ? 0 : PickupMixinSupport.REPLACED;
         if (payload.cancelled()) {
             deny(event);

@@ -39,6 +39,8 @@ public final class PickupDrivePlugin extends JavaPlugin implements Listener {
     private final Set<String> events = new LinkedHashSet<>();
 
     private World world;
+    private int stored;
+    private boolean once;
     private Consumer<PlayerAttemptPickupItemEvent> attempt = e -> {};
     private Consumer<PlayerPickupItemEvent> player = e -> {};
     private Consumer<EntityPickupItemEvent> entity = e -> {};
@@ -176,6 +178,70 @@ public final class PickupDrivePlugin extends JavaPlugin implements Listener {
                 0,
                 () -> player = e -> e.getItem().getItemStack().setAmount(1));
 
+        // A plugin that stores what the event shows and leaves the remainder.
+        item("store/remaining", Material.COBBLESTONE, 10, 0, () -> {
+            fill(60);
+            entity = e -> {
+                ItemStack shown = e.getItem().getItemStack();
+                stored += shown.getAmount();
+                e.setCancelled(true);
+                if (e.getRemaining() > 0) {
+                    ItemStack rest = shown.clone();
+                    rest.setAmount(e.getRemaining());
+                    e.getItem().setItemStack(rest);
+                } else {
+                    e.getItem().remove();
+                }
+            };
+        });
+        item("total/set", Material.COBBLESTONE, 10, 0, () -> {
+            fill(60);
+            entity = e -> {
+                if (once) {
+                    return;
+                }
+                once = true;
+                ItemStack total = e.getItem().getItemStack().clone();
+                total.setAmount(total.getAmount() + e.getRemaining());
+                stored = total.getAmount();
+                e.getItem().setItemStack(total);
+            };
+        });
+        item("zero/pass", Material.APPLE, 5, 0, () ->
+                player = e -> e.getItem().getItemStack().setAmount(0));
+        item("zero/cancel", Material.APPLE, 5, 0, () -> player = e -> {
+            e.getItem().getItemStack().setAmount(0);
+            e.setCancelled(true);
+        });
+        item("zero/attempt", Material.APPLE, 5, 0, () -> attempt = e -> {
+            e.getItem().getItemStack().setAmount(0);
+            e.setCancelled(true);
+        });
+        item("air/pass", Material.APPLE, 5, 0, () ->
+                player = e -> e.getItem().getItemStack().setType(Material.AIR));
+        item("air/attempt", Material.APPLE, 5, 0, () -> attempt = e -> {
+            e.getItem().getItemStack().setType(Material.AIR);
+            e.setCancelled(true);
+        });
+        item("additem", Material.APPLE, 5, 0, () -> {
+            var inventory = Bukkit.createInventory(null, 9);
+            entity = e -> {
+                inventory.addItem(e.getItem().getItemStack());
+                e.getItem().remove();
+                e.setCancelled(true);
+                stored = 0;
+                for (ItemStack each : inventory.getContents()) {
+                    if (each != null) {
+                        stored += each.getAmount();
+                    }
+                }
+            };
+        });
+        item("removed/pass", Material.APPLE, 5, 0, () -> entity = e -> e.getItem().remove());
+        arrow("arrow/air", () ->
+                player = e -> e.getItem().getItemStack().setType(Material.AIR));
+        arrow("arrow/zero", () -> player = e -> e.getItem().getItemStack().setAmount(0));
+
         arrow("arrow/allowed", () -> {});
         arrow("arrow/amount", () -> player = e -> e.getItem().getItemStack().setAmount(3));
         arrow("arrow/cancel", () -> player = e -> e.setCancelled(true));
@@ -210,6 +276,8 @@ public final class PickupDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void reset() {
+        stored = 0;
+        once = false;
         attempt = e -> {};
         player = e -> {};
         entity = e -> {};
@@ -244,7 +312,7 @@ public final class PickupDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void report(String name) {
-        say(name + ": " + events + " | held " + held() + " ground " + ground());
+        say(name + ": stored=" + stored + " " + events + " | held " + held() + " ground " + ground());
     }
 
     private String held() {

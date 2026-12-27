@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.ItemTypeInfo;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Material;
@@ -86,16 +87,17 @@ public final class ErisItems {
     private HeldStack held;
 
     /**
-     * The stack of an item entity while an event shows it (ADR-067): every read answers the same
-     * object, so an edit of it counts, as with Paper's mirror of the game's stack. Outside an event
-     * a read is a detached copy.
+     * The stack of an item entity while an event shows it (ADR-067): every read answers a mirror of
+     * one value, so an edit counts, as with Paper's mirror of the game's stack. Outside an event a
+     * read is a detached copy.
      */
     final class HeldStack {
         private final EntityBridge entity;
         private final HeldStack outer;
-        private ItemStack view;
+        private AtomicReference<ItemSnapshot> value;
         private ItemSnapshot seen;
         private boolean set;
+        private int fits = -1;
 
         private HeldStack(EntityBridge entity, HeldStack outer) {
             this.entity = entity;
@@ -103,17 +105,39 @@ public final class ErisItems {
         }
 
         /**
-         * Writes an edited stack to the entity; a stack nobody edited is never written.
+         * From now on the stack shows only what fits, as Paper lowers the ground stack before the
+         * second and third pickup event. A stack already set on the entity is left as it is.
+         */
+        void show(int count) {
+            fits = count;
+            if (value != null && !set) {
+                value.set(value.get().withCount(count));
+            }
+        }
+
+        private ItemStack view() {
+            if (value == null) {
+                seen = entitySnapshot(entity);
+                value =
+                        new AtomicReference<>(
+                                fits >= 0 && !set ? seen.withCount(fits) : seen);
+            }
+            return server.objects().mirror(new ShownStack(value));
+        }
+
+        /**
+         * Writes an edited stack to the entity; a stack nobody edited is never written, and one that
+         * was set on the entity stays as set.
          *
-         * @param count the count the stack keeps whatever a plugin set on it, or -1 to keep the
-         *     edited one; a stack that was set on the entity keeps its own
+         * @param count the count the stack keeps whatever a plugin did to it, or -1 to keep the
+         *     edited one
          */
         void release(int count) {
             held = outer;
-            if (view == null) {
+            if (value == null) {
                 return;
             }
-            ItemSnapshot now = snapshotOf(view);
+            ItemSnapshot now = value.get();
             if (count >= 0 && !set) {
                 now = now.withCount(count);
             }
@@ -126,6 +150,10 @@ public final class ErisItems {
         void drop() {
             held = outer;
         }
+    }
+
+    private ItemSnapshot entitySnapshot(EntityBridge entity) {
+        return bridge().entityItem(entity).orElse(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
     }
 
     HeldStack hold(EntityBridge entity) {
@@ -145,17 +173,7 @@ public final class ErisItems {
     /** {@code Item#getItemStack}. */
     public ItemStack entityStack(EntityBridge entity) {
         HeldStack open = held == null || !server.isPrimaryThread() ? null : heldFor(entity);
-        if (open != null && open.view != null) {
-            return open.view;
-        }
-        ItemSnapshot snapshot =
-                bridge().entityItem(entity).orElse(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
-        ItemStack stack = stack(snapshot);
-        if (open != null) {
-            open.view = stack;
-            open.seen = snapshot;
-        }
-        return stack;
+        return open != null ? open.view() : stack(entitySnapshot(entity));
     }
 
     /** {@code Item#setItemStack}. */
@@ -163,7 +181,7 @@ public final class ErisItems {
         bridge().setEntityItem(entity, snapshotOf(stack));
         HeldStack open = held == null || !server.isPrimaryThread() ? null : heldFor(entity);
         if (open != null) {
-            open.view = null;
+            open.value = null;
             open.set = true;
         }
     }

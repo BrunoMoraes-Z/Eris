@@ -291,6 +291,32 @@ public final class PickupGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
+    public static void anEqualStackSetByAPluginChangesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        try (Subscription subscription =
+                onPickup(
+                        helper,
+                        e ->
+                                PluginService.bridge()
+                                        .items()
+                                        .setEntityItem(e.itemEntity(), e.stack()))) {
+            ItemEntity item = drop(helper, player, new ItemStack(Items.APPLE, 10));
+            ItemStack before = item.getItem();
+            require(
+                    helper,
+                    !EventHooks.fireItemPickupPre(item, player).canPickup().isFalse(),
+                    "a magnet is not refused");
+            require(helper, item.getItem() == before, "the game's own object stays");
+            item.playerTouch(player);
+            require(helper, held(player, Items.APPLE) == 10, "taken once");
+            require(helper, onGround(helper, player, Items.APPLE) == 0, "nothing left");
+        } finally {
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
     public static void aCancelLeavesEverythingAndAModsShrinkIsSeen(GameTestHelper helper) {
         ServerPlayer player = join(helper);
         List<ItemPickup> seen = new ArrayList<>();

@@ -419,7 +419,9 @@ final class InventoryEvents {
         ErisItems.HeldStack held = server.items().hold(pickup.itemEntity());
         boolean secondPhase = false;
         try {
-            secondPhase = dispatchPickup(pickup, player, item, attempt, playerPickup, entityPickup);
+            secondPhase =
+                    dispatchPickup(
+                            pickup, player, item, held, attempt, playerPickup, entityPickup);
         } finally {
             if (vetoed) {
                 held.drop();
@@ -436,6 +438,7 @@ final class InventoryEvents {
             ItemPickup pickup,
             Player player,
             Item item,
+            ErisItems.HeldStack held,
             boolean attempt,
             boolean playerPickup,
             boolean entityPickup) {
@@ -453,6 +456,7 @@ final class InventoryEvents {
             }
         }
         if (pickup.fits() > 0) {
+            held.show(pickup.fits());
             fly = true; // Paper's second event always runs here, and its answer replaces the first
         }
         if (playerPickup) {
