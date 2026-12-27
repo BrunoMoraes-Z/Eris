@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.BlockChanges;
 import dev.brms.eris.bridge.BlockCoord;
+import dev.brms.eris.mc1211.platform.BoneMealSupport;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -15,7 +16,7 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.Clearable;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 
@@ -85,18 +86,28 @@ final class GrowthCapture {
 
     /**
      * Runs {@code writes} with the capture on, so that no neighbour, client or point of interest
-     * hears of them, and drops the snapshots they add.
+     * hears of them, and drops the snapshots they add. Whatever they spawn is thrown away: a
+     * container these writes remove gets its content back from the recorded data, and what the game
+     * itself dropped is held by the caller.
      */
     private static void silently(ServerLevel level, Runnable writes) {
         boolean capturing = level.captureBlockSnapshots;
         int size = level.capturedBlockSnapshots.size();
         level.captureBlockSnapshots = true;
+        List<Entity> outer = BoneMealSupport.holdIn(new ArrayList<>(0));
         try {
             writes.run();
         } finally {
+            BoneMealSupport.holdIn(outer);
             level.captureBlockSnapshots = capturing;
-            level.capturedBlockSnapshots.subList(size, level.capturedBlockSnapshots.size()).clear();
+            since(level, size).clear();
         }
+    }
+
+    /** The snapshots added after the list had {@code size}; none when someone emptied it since. */
+    static List<BlockSnapshot> since(ServerLevel level, int size) {
+        int now = level.capturedBlockSnapshots.size();
+        return level.capturedBlockSnapshots.subList(Math.min(size, now), now);
     }
 
     /** Puts the old blocks back. */
@@ -109,12 +120,6 @@ final class GrowthCapture {
                     try {
                         for (int i = changes.size() - 1; i >= 0; i--) {
                             Change change = changes.get(i);
-                            // A container the growth made is written again from its data: it
-                            // must not spill its content now.
-                            if (change.now().getState().getBlock() != change.oldState().getBlock()
-                                    && change.now().getTag() != null) {
-                                Clearable.tryClear(level.getBlockEntity(change.pos()));
-                            }
                             level.setBlock(change.pos(), change.oldState(), change.flags());
                             if (change.oldTag() != null
                                     && level.getBlockEntity(change.pos()) != null) {
@@ -149,11 +154,6 @@ final class GrowthCapture {
                                         ? Optional.empty()
                                         : McBlocks.parse(view.replacement(i));
                         BlockState state = edited.orElse(change.now().getState());
-                        // The old content left the container when the game replaced it.
-                        if (change.oldTag() != null
-                                && state.getBlock() != change.oldState().getBlock()) {
-                            Clearable.tryClear(level.getBlockEntity(change.pos()));
-                        }
                         level.setBlock(change.pos(), state, change.flags());
                         if (edited.isEmpty()) {
                             change.now().restoreBlockEntity(level, change.pos());

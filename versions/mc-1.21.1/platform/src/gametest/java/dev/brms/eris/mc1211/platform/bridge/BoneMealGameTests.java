@@ -163,7 +163,7 @@ public final class BoneMealGameTests {
 
     private static void clear(GameTestHelper helper, BlockPos pos) {
         ServerLevel level = helper.getLevel();
-        for (BlockPos each : BlockPos.betweenClosed(pos.offset(-6, -2, -6), pos.offset(6, 16, 6))) {
+        for (BlockPos each : BlockPos.betweenClosed(pos.offset(-6, -2, -6), pos.offset(6, 14, 6))) {
             level.setBlock(each, Blocks.AIR.defaultBlockState(), 2 | 16);
         }
         level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(8))
@@ -172,7 +172,7 @@ public final class BoneMealGameTests {
 
     /** An empty place of a test's own, {@code slot} apart from the others. */
     private static BlockPos scene(GameTestHelper helper, int slot) {
-        BlockPos pos = helper.absolutePos(new BlockPos(2, 20 + 20 * slot, 2));
+        BlockPos pos = helper.absolutePos(new BlockPos(2, 12 + 17 * slot, 2));
         clear(helper, pos);
         return pos;
     }
@@ -782,6 +782,8 @@ public final class BoneMealGameTests {
         BlockPos pos = scene(helper, 15);
         ServerLevel level = helper.getLevel();
         set(helper, pos.below(), Blocks.STONE.defaultBlockState());
+        // The spawn listener is installed with the first tree or bone meal listener.
+        new Listener(true, false, false).close();
         level.captureBlockSnapshots = true;
         try {
             level.setBlock(pos, Blocks.CHEST.defaultBlockState(), 3);
@@ -827,6 +829,161 @@ public final class BoneMealGameTests {
         helper.succeed();
     }
 
+    // --- what spawns during a growth ----------------------------------------------------------
+
+    private static int onGround(
+            GameTestHelper helper, BlockPos pos, net.minecraft.world.item.Item item) {
+        return helper
+                .getLevel()
+                .getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(9))
+                .stream()
+                .filter(e -> e.getItem().is(item))
+                .mapToInt(e -> e.getItem().getCount())
+                .sum();
+    }
+
+    private enum Answer {
+        ALLOW,
+        REFUSE,
+        REMOVE_CHEST
+    }
+
+    /** A huge mushroom that grows through a chest holding five diamonds. */
+    private static void mushroomThroughChest(
+            GameTestHelper helper, BlockPos pos, Answer answer, boolean bonemeal) {
+        ServerLevel level = helper.getLevel();
+        BlockPos chest = pos.offset(2, 3, 0);
+        String what = answer + " bonemeal=" + bonemeal;
+        boolean[] listed = {false};
+        try (Listener listener = new Listener(true, false, false)) {
+            listener.onStructure =
+                    e -> {
+                        int index = indexOf(e.blocks(), chest);
+                        listed[0] |= index >= 0;
+                        if (answer == Answer.REMOVE_CHEST && index >= 0) {
+                            e.blocks().remove(index);
+                        }
+                        e.cancelled(answer == Answer.REFUSE);
+                    };
+            for (int i = 0; i < 200 && !listed[0]; i++) {
+                clearContainer(helper, chest);
+                clear(helper, pos);
+                set(helper, pos.below(), Blocks.MYCELIUM.defaultBlockState());
+                BlockState mushroom = Blocks.RED_MUSHROOM.defaultBlockState();
+                set(helper, pos, mushroom);
+                set(helper, chest, Blocks.CHEST.defaultBlockState());
+                ((ChestBlockEntity) level.getBlockEntity(chest))
+                        .setItem(0, new ItemStack(Items.DIAMOND, 5));
+                if (bonemeal) {
+                    BoneMealItem.applyBonemeal(
+                            new ItemStack(Items.BONE_MEAL, 10), level, pos, null);
+                } else {
+                    ((MushroomBlock) mushroom.getBlock())
+                            .growMushroom(level, pos, mushroom, level.random);
+                }
+            }
+        }
+        require(helper, listed[0], "the mushroom never reached the chest: " + what);
+        int inside =
+                level.getBlockEntity(chest) instanceof ChestBlockEntity entity
+                        ? entity.getItem(0).getCount()
+                        : 0;
+        int ground = onGround(helper, pos, Items.DIAMOND);
+        require(
+                helper,
+                answer == Answer.ALLOW ? inside == 0 && ground == 5 : inside == 5 && ground == 0,
+                what + ": chest " + inside + ", ground " + ground);
+        clearContainer(helper, chest);
+        clear(helper, pos);
+    }
+
+    private static void clearContainer(GameTestHelper helper, BlockPos pos) {
+        net.minecraft.world.Clearable.tryClear(helper.getLevel().getBlockEntity(pos));
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aReplacedChestKeepsOneCopyOfItsContent(GameTestHelper helper) {
+        BlockPos pos = scene(helper, 17);
+        for (Answer answer : Answer.values()) {
+            mushroomThroughChest(helper, pos, answer, false);
+            mushroomThroughChest(helper, pos, answer, true);
+        }
+        helper.succeed();
+    }
+
+    private static void fungusUnderRoots(GameTestHelper helper, BlockPos pos) {
+        clear(helper, pos);
+        set(helper, pos.below(), Blocks.CRIMSON_NYLIUM.defaultBlockState());
+        set(helper, pos, Blocks.CRIMSON_FUNGUS.defaultBlockState());
+        set(helper, pos.above(), Blocks.CRIMSON_ROOTS.defaultBlockState());
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusedGrowthDropsNothingItBroke(GameTestHelper helper) {
+        BlockPos pos = scene(helper, 18);
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = player(helper);
+        player.moveTo(pos.getX() + 100, pos.getY(), pos.getZ());
+        try (Listener listener = new Listener(false, true, false)) {
+            listener.refuse();
+            fungusUnderRoots(helper, pos);
+            machine(helper, pos, () -> listener.fertilizes.size() >= 3);
+            require(helper, at(helper, pos.above()).is(Blocks.CRIMSON_ROOTS), "roots broken");
+            require(helper, onGround(helper, pos, Items.CRIMSON_ROOTS) == 0, "a root dropped");
+
+            listener.clear();
+            fungusUnderRoots(helper, pos);
+            boneMeal(helper, player, pos, s -> !listener.fertilizes.isEmpty());
+            require(helper, at(helper, pos.above()).is(Blocks.CRIMSON_ROOTS), "player: broken");
+            require(helper, onGround(helper, pos, Items.CRIMSON_ROOTS) == 0, "player: dropped");
+
+            listener.onFertilize = e -> {};
+            listener.clear();
+            boneMeal(helper, player, pos, s -> !listener.fertilizes.isEmpty());
+            require(helper, !at(helper, pos.above()).is(Blocks.CRIMSON_ROOTS), "roots stayed");
+            require(helper, onGround(helper, pos, Items.CRIMSON_ROOTS) == 1, "player: no drop");
+
+            listener.clear();
+            fungusUnderRoots(helper, pos);
+            machine(helper, pos, () -> !listener.fertilizes.isEmpty());
+            require(helper, onGround(helper, pos, Items.CRIMSON_ROOTS) == 1, "machine: no drop");
+        } finally {
+            leave(helper, player);
+        }
+        require(helper, !BoneMealSupport.holding(), "still holding spawns");
+        clear(helper, pos);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aLootChestTakenBackSpillsNothing(GameTestHelper helper) {
+        BlockPos pos = scene(helper, 19);
+        ServerLevel level = helper.getLevel();
+        set(helper, pos.below(), Blocks.STONE.defaultBlockState());
+        new Listener(true, false, false).close();
+        level.captureBlockSnapshots = true;
+        try {
+            level.setBlock(pos, Blocks.CHEST.defaultBlockState(), 3);
+            ((ChestBlockEntity) level.getBlockEntity(pos))
+                    .setLootTable(
+                            net.minecraft.world.level.storage.loot.BuiltInLootTables.SIMPLE_DUNGEON,
+                            42L);
+        } finally {
+            level.captureBlockSnapshots = false;
+        }
+        var captured = new ArrayList<>(level.capturedBlockSnapshots);
+        level.capturedBlockSnapshots.clear();
+        var changes = GrowthCapture.changes(level, captured, null, List.of());
+        GrowthCapture.revert(level, changes);
+        require(
+                helper,
+                level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(4)).isEmpty(),
+                "the loot spilled");
+        require(helper, at(helper, pos).isAir(), "not taken back");
+        clear(helper, pos);
+        helper.succeed();
+    }
+
     // --- switches and mixins -----------------------------------------------------------------
 
     @GameTest(template = "empty", batch = BATCH)
@@ -854,6 +1011,7 @@ public final class BoneMealGameTests {
                     "TreeGrowerMixin",
                     "MushroomBlockMixin",
                     "GrowFeatureNoteMixin",
+                    "ExperienceOrbHoldMixin",
                     "PlacementContextMixin"
                 }) {
             require(helper, MixinAudit.isApplied(mixin), mixin + " was not applied");

@@ -28,13 +28,16 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
@@ -63,6 +66,8 @@ final class ErisGrowthHooks
     private final ActivatingHookPoint<BlockFertilize> fertilizeActive;
     private final Consumer<ServerTickEvent.Post> tickEndListener =
             event -> BoneMealSupport.discard();
+    // Holds back what spawns while bone meal or a growth runs (BoneMealSupport).
+    private final Consumer<EntityJoinLevelEvent> spawnListener = this::onSpawn;
     private final Set<String> failures = ConcurrentHashMap.newKeySet();
     // A level's key text: the game builds a new String on every ResourceLocation#toString.
     private final Map<ResourceKey<Level>, String> worldKeys = new ConcurrentHashMap<>();
@@ -123,6 +128,8 @@ final class ErisGrowthHooks
         // Stays until close: a use may be left behind in the tick the last listener leaves.
         if (trees && !tickEndOn) {
             NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, tickEndListener);
+            NeoForge.EVENT_BUS.addListener(
+                    EventPriority.HIGHEST, EntityJoinLevelEvent.class, spawnListener);
             tickEndOn = true;
         }
     }
@@ -133,6 +140,17 @@ final class ErisGrowthHooks
         BoneMealSupport.clear(this);
         if (tickEndOn) {
             NeoForge.EVENT_BUS.unregister(tickEndListener);
+            NeoForge.EVENT_BUS.unregister(spawnListener);
+        }
+    }
+
+    private void onSpawn(EntityJoinLevelEvent event) {
+        if (BoneMealSupport.holding()
+                && !event.loadedFromDisk()
+                && event.getLevel() instanceof ServerLevel level
+                && level.getServer().isSameThread()
+                && BoneMealSupport.take(event.getEntity())) {
+            event.setCanceled(true);
         }
     }
 
@@ -167,9 +185,11 @@ final class ErisGrowthHooks
             // its handler is not part of the placement.
             boolean capturing = level.captureBlockSnapshots;
             level.captureBlockSnapshots = false;
+            List<Entity> holding = BoneMealSupport.holdIn(null);
             try {
                 growHook.fire(payload);
             } finally {
+                BoneMealSupport.holdIn(holding);
                 level.captureBlockSnapshots = capturing;
             }
             if (payload.cancelled()) {
@@ -204,7 +224,12 @@ final class ErisGrowthHooks
             }
             BlockFade payload =
                     new BlockFade(worldKey(level), coord(pos), () -> McBlocks.format(newState));
-            fadeHook.fire(payload);
+            List<Entity> holding = BoneMealSupport.holdIn(null);
+            try {
+                fadeHook.fire(payload);
+            } finally {
+                BoneMealSupport.holdIn(holding);
+            }
             return payload.cancelled();
         } catch (Throwable t) {
             failed("fade", t);
@@ -283,6 +308,7 @@ final class ErisGrowthHooks
         // What a handler writes is its own, not part of a mod's capture around this.
         boolean capturing = level.captureBlockSnapshots;
         level.captureBlockSnapshots = false;
+        List<Entity> holding = BoneMealSupport.holdIn(null);
         try {
             boolean cancelled = false;
             if (origin.grew() && structureHook.hasSubscribers()) {
@@ -305,6 +331,7 @@ final class ErisGrowthHooks
             }
             return cancelled;
         } finally {
+            BoneMealSupport.holdIn(holding);
             level.captureBlockSnapshots = capturing;
         }
     }
@@ -325,14 +352,20 @@ final class ErisGrowthHooks
                             new Origin(use.at(), use.feature(), use.grew(), true, true, player));
             // NeoForge reverts and keeps the item; a single removed position is a refusal too.
             if (verdict.refused() || changes.size() == 1 && !verdict.removed().isEmpty()) {
+                // The old blocks are back already. NeoForge would replay every captured step on
+                // them, and a neighbour that loses its support in between would break.
+                snapshots.clear();
+                use.held().clear();
                 resend(player);
                 return true;
             }
             // NeoForge walks this very list after the hook returns.
             snapshots.removeIf(snapshot -> verdict.removed().contains(snapshot.getPos()));
+            BoneMealSupport.release(level, use.held(), verdict.removed());
             return false;
         } catch (Throwable t) {
             failed("useBonemeal", t);
+            BoneMealSupport.release(level, use.held(), Set.of());
             return false;
         }
     }
@@ -362,16 +395,13 @@ final class ErisGrowthHooks
             level.captureBlockSnapshots = nested;
             // What was written before a throw is still told to the world.
             if (!done && !nested) {
-                List<BlockSnapshot> added =
-                        level.capturedBlockSnapshots.subList(
-                                start, level.capturedBlockSnapshots.size());
+                List<BlockSnapshot> added = GrowthCapture.since(level, start);
                 List<BlockSnapshot> left = new ArrayList<>(added);
                 added.clear();
                 GrowthCapture.announce(level, left);
             }
         }
-        List<BlockSnapshot> added =
-                level.capturedBlockSnapshots.subList(start, level.capturedBlockSnapshots.size());
+        List<BlockSnapshot> added = GrowthCapture.since(level, start);
         List<BlockSnapshot> snapshots = new ArrayList<>(added);
         added.clear();
         return new Captured(snapshots, nested);
@@ -395,20 +425,36 @@ final class ErisGrowthHooks
             Player player,
             boolean dispenser,
             Runnable action) {
-        Captured captured = capture(level, action);
         Verdict verdict = UNTOUCHED;
+        boolean decided = false;
         try {
-            verdict =
-                    settle(
-                            level,
-                            GrowthCapture.changes(level, captured.snapshots(), null, List.of()),
-                            new Origin(
-                                    use.at(), use.feature(), use.grew(), true, !dispenser, player));
-        } catch (Throwable t) {
-            failed("bonemeal", t);
-        }
-        if (!verdict.refused()) {
-            release(level, captured, verdict.removed());
+            // Outside the catch below: what the game throws stays the game's.
+            Captured captured = capture(level, action);
+            try {
+                verdict =
+                        settle(
+                                level,
+                                GrowthCapture.changes(level, captured.snapshots(), null, List.of()),
+                                new Origin(
+                                        use.at(),
+                                        use.feature(),
+                                        use.grew(),
+                                        true,
+                                        !dispenser,
+                                        player));
+            } catch (Throwable t) {
+                failed("bonemeal", t);
+            }
+            if (!verdict.refused()) {
+                release(level, captured, verdict.removed());
+            }
+            decided = true;
+        } finally {
+            if (decided && verdict.refused()) {
+                use.held().clear();
+            } else {
+                BoneMealSupport.release(level, use.held(), verdict.removed());
+            }
         }
         return verdict.refused();
     }
@@ -422,34 +468,46 @@ final class ErisGrowthHooks
             ConfiguredFeature<?, ?> feature,
             BooleanSupplier place) {
         boolean[] placed = {false};
-        Captured captured = capture(level, () -> placed[0] = place.getAsBoolean());
+        List<Entity> held = new ArrayList<>(0);
         Verdict verdict = UNTOUCHED;
         try {
-            if (placed[0]) {
-                var key =
-                        level.registryAccess()
-                                .registryOrThrow(Registries.CONFIGURED_FEATURE)
-                                .getKey(feature);
-                verdict =
-                        settle(
-                                level,
-                                GrowthCapture.changes(
-                                        level, captured.snapshots(), sapling, saplings),
-                                new Origin(
-                                        pos,
-                                        key == null ? null : key.toString(),
-                                        true,
-                                        false,
-                                        false,
-                                        null));
+            Captured captured;
+            List<Entity> outer = BoneMealSupport.holdIn(held);
+            try {
+                captured = capture(level, () -> placed[0] = place.getAsBoolean());
+            } finally {
+                BoneMealSupport.holdIn(outer);
             }
-        } catch (Throwable t) {
-            failed("natural", t);
+            try {
+                if (placed[0]) {
+                    var key =
+                            level.registryAccess()
+                                    .registryOrThrow(Registries.CONFIGURED_FEATURE)
+                                    .getKey(feature);
+                    verdict =
+                            settle(
+                                    level,
+                                    GrowthCapture.changes(
+                                            level, captured.snapshots(), sapling, saplings),
+                                    new Origin(
+                                            pos,
+                                            key == null ? null : key.toString(),
+                                            true,
+                                            false,
+                                            false,
+                                            null));
+                }
+            } catch (Throwable t) {
+                failed("natural", t);
+            }
+            if (verdict.refused()) {
+                held.clear();
+                return false;
+            }
+            release(level, captured, verdict.removed());
+            return placed[0];
+        } finally {
+            BoneMealSupport.release(level, held, verdict.removed());
         }
-        if (verdict.refused()) {
-            return false;
-        }
-        release(level, captured, verdict.removed());
-        return placed[0];
     }
 }

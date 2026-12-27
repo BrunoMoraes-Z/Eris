@@ -2,10 +2,13 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
@@ -21,6 +24,10 @@ import net.neoforged.neoforge.common.util.BlockSnapshot;
  * <p>Separate from {@link PlacementFrames}, which exists only while a plugin listens to placements:
  * a use of an item inside {@code CommonHooks#onPlaceItemIntoWorld} gets a {@link Use} here, which
  * the bone meal sites mark. Server thread only.
+ *
+ * <p>What spawns while bone meal or a growth runs (drops of broken plants and of emptied
+ * containers, experience) is held back: a refusal would otherwise leave it on top of the restored
+ * blocks.
  */
 public final class BoneMealSupport {
 
@@ -62,8 +69,11 @@ public final class BoneMealSupport {
         private final UseOnContext context;
         private BlockPos at;
         private boolean bonemealed;
-        private boolean grew;
+        private int grown;
         private String feature;
+        private String earlierFeature;
+        // Entities that spawned while the bone meal ran, not yet in the level.
+        private final List<Entity> held = new ArrayList<>(0);
 
         private Use(Use previous, UseOnContext context) {
             this.previous = previous;
@@ -77,7 +87,11 @@ public final class BoneMealSupport {
 
         /** Whether a feature grew: a tree, a huge mushroom or a huge fungus. */
         public boolean grew() {
-            return grew;
+            return grown > 0;
+        }
+
+        public List<Entity> held() {
+            return held;
         }
 
         /** The key of the feature that grew, or null. */
@@ -94,6 +108,8 @@ public final class BoneMealSupport {
     private static int running;
     private static int dispensing;
     private static boolean keepBoneMeal;
+    // Where entities about to join a level go instead; null lets them join.
+    private static List<Entity> holding;
 
     private BoneMealSupport() {}
 
@@ -120,6 +136,66 @@ public final class BoneMealSupport {
         running = 0;
         dispensing = 0;
         keepBoneMeal = false;
+        holding = null;
+    }
+
+    /**
+     * Holds what spawns from now on in {@code into}, or nothing when null.
+     *
+     * @return what to give back to this method afterwards
+     */
+    public static List<Entity> holdIn(List<Entity> into) {
+        List<Entity> before = holding;
+        holding = into;
+        return before;
+    }
+
+    public static boolean holding() {
+        return holding != null;
+    }
+
+    /** An entity is about to join a level: whether it was taken and must not. */
+    public static boolean take(Entity entity) {
+        if (holding == null) {
+            return false;
+        }
+        holding.add(entity);
+        return true;
+    }
+
+    /**
+     * Lets the held entities join, except those at a position a plugin removed from the change,
+     * which are discarded, and empties the list.
+     */
+    public static void release(ServerLevel level, List<Entity> held, Set<BlockPos> removed) {
+        if (held.isEmpty()) {
+            return;
+        }
+        List<Entity> entities = new ArrayList<>(held);
+        held.clear();
+        for (Entity entity : entities) {
+            if (!entity.isRemoved() && !removed.contains(entity.blockPosition())) {
+                level.addFreshEntity(entity);
+            }
+        }
+    }
+
+    private static void releaseAll(UseOnContext context, Use use) {
+        if (context.getLevel() instanceof ServerLevel level) {
+            release(level, use.held, Set.of());
+        }
+    }
+
+    /**
+     * {@code Item#useOn} of a placement returned. When NeoForge's event will decide, not the tree
+     * or fertilize events, what was held joins now, while {@link PlacementFrames} still records it
+     * for a refused placement.
+     */
+    public static void useReturned(UseOnContext context) {
+        Use use = of(context);
+        if (use != null && !use.held.isEmpty() && !replacesPlaceEvent(context)) {
+            releaseAll(context, use);
+        }
     }
 
     /** Before {@code Item#useOn} of a placement. Null when nothing listens. */
@@ -136,6 +212,8 @@ public final class BoneMealSupport {
         for (Use use = top; use != null; use = use.previous) {
             if (use.context == context) {
                 top = use.previous;
+                // Nothing was asked: no block changed, or the use threw.
+                releaseAll(context, use);
                 return;
             }
         }
@@ -161,7 +239,7 @@ public final class BoneMealSupport {
             return false;
         }
         Use use = of(context);
-        return use != null && use.bonemealed && handler.wants(use.grew, true);
+        return use != null && use.bonemealed && handler.wants(use.grew(), true);
     }
 
     /**
@@ -171,10 +249,14 @@ public final class BoneMealSupport {
     public static boolean placementRefused(
             boolean refused, UseOnContext context, List<BlockSnapshot> snapshots) {
         Trees handler = trees;
+        Use use = of(context);
         if (handler == null || refused) {
+            // A mod refused: what spawned stays, as without Eris.
+            if (use != null) {
+                releaseAll(context, use);
+            }
             return refused;
         }
-        Use use = of(context);
         if (use == null || !use.bonemealed || !(context.getLevel() instanceof ServerLevel level)) {
             return false;
         }
@@ -227,9 +309,11 @@ public final class BoneMealSupport {
         Use before = current;
         current = use;
         running++;
+        List<Entity> outer = holdIn(use.held);
         try {
             action.run();
         } finally {
+            holdIn(outer);
             running--;
             current = before;
         }
@@ -259,15 +343,17 @@ public final class BoneMealSupport {
     /** A feature is about to grow out of the current bone meal, as the mods left it. */
     public static void growing(String featureKey) {
         if (current != null) {
-            current.grew = true;
+            current.grown++;
+            current.earlierFeature = current.feature;
             current.feature = featureKey;
         }
     }
 
-    /** The feature of the current bone meal did not fit. */
+    /** A feature of the current bone meal did not fit; earlier ones that grew still count. */
     public static void notGrown() {
-        if (current != null) {
-            current.grew = false;
+        if (current != null && current.grown > 0) {
+            current.grown--;
+            current.feature = current.earlierFeature;
         }
     }
 }

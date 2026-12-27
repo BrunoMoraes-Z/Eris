@@ -76,6 +76,9 @@ abstract class PlacementContextMixin {
         boolean done = false;
         try {
             InteractionResult result = original.call(item, context);
+            if (bone != null) {
+                BoneMealSupport.useReturned(context);
+            }
             done = true;
             return result;
         } finally {
