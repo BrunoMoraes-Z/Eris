@@ -22,7 +22,9 @@ import org.bukkit.NamespacedKey;
  *
  * <p>Known difference from Paper: only the registries of items, blocks and enchantments have
  * content; the others (biomes, sounds' newer forms, villager types, ...) are empty until their
- * milestone.
+ * milestone. The effect registry also answers the old effect names (for example {@code
+ * minecraft:slow}), because Paper renames them inside {@code getByName} and Eris does not reroute
+ * that call.
  */
 @SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
 final class ErisRegistry extends UnsupportedRegistry {

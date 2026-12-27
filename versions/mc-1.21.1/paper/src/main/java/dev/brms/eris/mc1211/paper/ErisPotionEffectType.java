@@ -15,8 +15,8 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionEffectTypeCategory;
 
 /**
- * A mob effect by registry key (ADR-015: modded effects included). The legacy numeric id and name
- * of the API's constants (for example {@code SPEED}, {@code INCREASE_DAMAGE}) are the API's own.
+ * A mob effect by registry key (ADR-015: modded effects included). The numeric ids are the legacy
+ * ones, and {@code getName} answers Paper's old names for ids 1 to 33 and the full key otherwise.
  */
 @SuppressWarnings({"deprecation", "removal"})
 final class ErisPotionEffectType extends PotionEffectType {

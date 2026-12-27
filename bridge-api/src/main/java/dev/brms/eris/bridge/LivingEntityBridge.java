@@ -358,7 +358,10 @@ public interface LivingEntityBridge extends EntityBridge {
         throw new UnsupportedOperationException("LivingEntityBridge#isSaddled");
     }
 
-    /** Puts a saddle on a pig or takes it off; no item is made or used. */
+    /**
+     * Puts a saddle on a pig or takes it off; no item is made or used, and nothing happens to any
+     * other entity.
+     */
     @MainThread
     default void setSaddled(boolean saddled) {
         throw new UnsupportedOperationException("LivingEntityBridge#setSaddled");

@@ -617,8 +617,8 @@ public interface EntityBridge {
     // --- members read in fired events: the defaults throw until the platform implements them ---
 
     /**
-     * The potion of an arrow (Bukkit {@code Arrow}); empty for any other entity. An arrow without a
-     * potion answers {@link CloudPotion#EMPTY}, as does one that is gone.
+     * The potion of an arrow (Bukkit {@code Arrow}); empty for any other entity and for an arrow
+     * that is gone. An arrow without a potion answers {@link CloudPotion#EMPTY}.
      */
     @AnyThread
     default Optional<CloudPotion> arrowPotion() {
@@ -636,7 +636,7 @@ public interface EntityBridge {
         throw new UnsupportedOperationException("EntityBridge#setArrowPotion");
     }
 
-    /** The colour an arrow is drawn with, ARGB; -1 when it has none or is not an arrow. */
+    /** The colour an arrow is drawn with, ARGB; -1 when it has none, is not an arrow or is gone. */
     @AnyThread
     default int arrowColor() {
         throw new UnsupportedOperationException("EntityBridge#arrowColor");

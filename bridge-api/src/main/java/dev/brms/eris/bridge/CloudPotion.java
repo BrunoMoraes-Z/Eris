@@ -12,8 +12,9 @@ import java.util.OptionalInt;
  *
  * @param potionKey the registry key of the base potion, for example {@code minecraft:long_poison}
  *     or a mod's own; empty when it has none
- * @param color the colour set on it, handed to the game as it is: {@code 0xRRGGBB} from a cloud,
- *     ARGB or -1 (none) from an arrow; empty when it follows from the effects
+ * @param color the game's custom colour, unchanged in both directions; empty when the colour
+ *     follows from the effects. Paper writes {@code 0xRRGGBB} to a cloud and ARGB, or -1 for no
+ *     colour, to an arrow; a value read may carry alpha bits in either case, so the reader masks
  * @param customEffects the effects besides those of the base potion, immutable
  */
 public record CloudPotion(
