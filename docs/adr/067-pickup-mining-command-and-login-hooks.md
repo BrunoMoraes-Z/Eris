@@ -87,7 +87,8 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 
 - The pickup delay is held only against the game's own `playerTouch`, which the Mixin marks on the item entity. A mod that posts `ItemEntityPickupEvent.Pre` itself is asked whatever the delay says; Ars Nouveau posts it that way, and a magnet that ignores the delay stays refusable.
 - The arrow hook is two Mixins (`AbstractArrow`, `ThrownTrident`): the trident's second way into the inventory gives the plugin's stack too.
-- **Open:** `Item#getItemStack()` is a copy during the events, so an edit without `setItemStack` is ignored (Paper: a live view). A live stack needs a payload contract.
+- During the events `Item#getItemStack()` answers one object, and an edited one is written to the entity after the last event (binding only, no contract). On the item events Paper's `setCount` of the ground stack is kept: an edit of the amount counts only when the second phase was not reached. An arrow's edited amount counts.
+- A replaced stack makes a mod's own post of the event answer `FALSE`, because the mod may hold the old object.
 
 ## Contracts
 

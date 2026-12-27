@@ -4,7 +4,6 @@ package dev.brms.eris.mc1211.paper;
 
 import com.google.common.base.Preconditions;
 import dev.brms.eris.bridge.EntityBridge;
-import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedItem;
 import org.bukkit.inventory.ItemStack;
 
@@ -27,18 +26,13 @@ final class ErisItemEntity extends UnsupportedItem {
 
     @Override
     public ItemStack getItemStack() {
-        ItemSnapshot snapshot =
-                server.bridge()
-                        .items()
-                        .entityItem(bridge)
-                        .orElse(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
-        return server.items().stack(snapshot);
+        return server.items().entityStack(bridge);
     }
 
     @Override
     public void setItemStack(ItemStack stack) {
         Preconditions.checkArgument(stack != null, "ItemStack cannot be null");
-        server.bridge().items().setEntityItem(bridge, server.items().snapshotOf(stack));
+        server.items().entityStack(bridge, stack);
     }
 
     @Override

@@ -25,7 +25,9 @@
 **Picking up (ADR-067, 2026-12-27).**
 
 - During the pickup events the stack on the ground keeps its full count (Paper lowers it to the part that fits). A plugin that cancels and stores `getItem().getItemStack()` itself must subtract `getRemaining()`, or it stores more than on Paper while the rest stays.
-- `Item#getItemStack()` is a copy: an edit of it (`setAmount`, a changed meta) without `setItemStack` is ignored, where Paper's stack is a live view.
+- Outside the pickup events `Item#getItemStack()` is a copy, so an edit without `setItemStack` is ignored (Paper: a live view). Inside them an edit counts, as on Paper: the meta always, the amount where Paper keeps it (an arrow, a refused attempt, no room).
+- A plugin that changes the stack while a mod posts the pickup event itself (a magnet) makes that pickup refused; the changed stack is picked up by the game's own touch.
+- A mod that stores an item before plugins are asked (Sophisticated Backpacks, Industrial Foregoing's backpack, Occultism's familiar) takes it whatever they would answer, and Ars Nouveau's void jar runs after them and does not look at the answer.
 - A player with infinite materials and a full inventory is asked (NeoForge takes the item from the ground even when nothing fits).
 - A mod that posts `ItemEntityPickupEvent.Pre` itself (a magnet) is asked whatever the item's pickup delay says.
 - A mod that stores items although the inventory is full is asked through `PlayerAttemptPickupItemEvent` only; Supplementaries' quiver takes arrows before `PlayerPickupArrowEvent`; a mod projectile that replaces `playerTouch` or `tryPickup` is not covered.

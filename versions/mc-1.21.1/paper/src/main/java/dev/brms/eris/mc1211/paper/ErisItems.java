@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.EnchantmentInfo;
+import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.ItemTypeInfo;
@@ -79,6 +80,92 @@ public final class ErisItems {
         Enchantment built = new ErisEnchantment(server, info.get());
         Enchantment first = enchantments.putIfAbsent(info.get().key(), built);
         return first == null ? built : first;
+    }
+
+    // The item entity whose stack a running pickup event shows; main thread.
+    private HeldStack held;
+
+    /**
+     * The stack of an item entity while an event shows it (ADR-067): every read answers the same
+     * object, so an edit of it counts, as with Paper's mirror of the game's stack. Outside an event
+     * a read is a detached copy.
+     */
+    final class HeldStack {
+        private final EntityBridge entity;
+        private final HeldStack outer;
+        private ItemStack view;
+        private ItemSnapshot seen;
+        private boolean set;
+
+        private HeldStack(EntityBridge entity, HeldStack outer) {
+            this.entity = entity;
+            this.outer = outer;
+        }
+
+        /**
+         * Writes an edited stack to the entity; a stack nobody edited is never written.
+         *
+         * @param count the count the stack keeps whatever a plugin set on it, or -1 to keep the
+         *     edited one; a stack that was set on the entity keeps its own
+         */
+        void release(int count) {
+            held = outer;
+            if (view == null) {
+                return;
+            }
+            ItemSnapshot now = snapshotOf(view);
+            if (count >= 0 && !set) {
+                now = now.withCount(count);
+            }
+            if (!now.equals(seen)) {
+                bridge().setEntityItem(entity, now);
+            }
+        }
+
+        /** Forgets the edits: nothing is written. */
+        void drop() {
+            held = outer;
+        }
+    }
+
+    HeldStack hold(EntityBridge entity) {
+        held = new HeldStack(entity, held);
+        return held;
+    }
+
+    private HeldStack heldFor(EntityBridge entity) {
+        for (HeldStack each = held; each != null; each = each.outer) {
+            if (each.entity.uuid().equals(entity.uuid())) {
+                return each;
+            }
+        }
+        return null;
+    }
+
+    /** {@code Item#getItemStack}. */
+    public ItemStack entityStack(EntityBridge entity) {
+        HeldStack open = held == null || !server.isPrimaryThread() ? null : heldFor(entity);
+        if (open != null && open.view != null) {
+            return open.view;
+        }
+        ItemSnapshot snapshot =
+                bridge().entityItem(entity).orElse(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+        ItemStack stack = stack(snapshot);
+        if (open != null) {
+            open.view = stack;
+            open.seen = snapshot;
+        }
+        return stack;
+    }
+
+    /** {@code Item#setItemStack}. */
+    public void entityStack(EntityBridge entity, ItemStack stack) {
+        bridge().setEntityItem(entity, snapshotOf(stack));
+        HeldStack open = held == null || !server.isPrimaryThread() ? null : heldFor(entity);
+        if (open != null) {
+            open.view = null;
+            open.set = true;
+        }
     }
 
     /** A detached Bukkit stack over a snapshot. */

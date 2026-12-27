@@ -451,18 +451,27 @@ final class ErisInventoryHooks
         pickup.fire(payload);
         int flags = item.getItem() == stack ? 0 : PickupMixinSupport.REPLACED;
         if (payload.cancelled()) {
-            event.setCanPickup(TriState.FALSE);
-            if (VetoSettings.inventory) {
-                FinalVerdicts.record(event, FinalVerdicts.DENY_PICKUP);
-            }
+            deny(event);
             if (payload.flyAtPlayer() && !item.isRemoved()) {
                 player.take(item, count);
             }
+        } else if (!ownTouch && flags == PickupMixinSupport.REPLACED) {
+            // A mod that posts Pre itself may have read the stack before (Advanced Peripherals'
+            // glasses do) and would take the old one while the new one stays: a duplicate. Its
+            // pickup is denied; the game's own touch then gives the new stack.
+            deny(event);
         } else if (!payload.flyAtPlayer()) {
             flags |= PickupMixinSupport.NO_FLY;
         }
         if (ownTouch) {
             touch.eris$touch(flags);
+        }
+    }
+
+    private static void deny(ItemEntityPickupEvent.Pre event) {
+        event.setCanPickup(TriState.FALSE);
+        if (VetoSettings.inventory) {
+            FinalVerdicts.record(event, FinalVerdicts.DENY_PICKUP);
         }
     }
 

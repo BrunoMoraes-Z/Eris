@@ -178,6 +178,68 @@ class PickupEventsTest {
         assertThat(byEntity.flyAtPlayer()).isFalse();
     }
 
+    private static String stackOf(ItemPickup pickup) {
+        return ((FakeItems.FakeItemEntity) pickup.itemEntity()).stack.toString();
+    }
+
+    @Test
+    void anEditOfTheStackReachesTheEntityAndItsCountIsPapers() {
+        var writes = new ArrayList<String>();
+        on(
+                PlayerPickupItemEvent.class,
+                e -> {
+                    var stack = e.getItem().getItemStack();
+                    var meta = stack.getItemMeta();
+                    meta.setCustomModelData(7);
+                    stack.setItemMeta(meta);
+                    writes.add("meta");
+                });
+        ItemPickup edited = pickup(5, 5);
+        bridge.inventoryHooks.pickup.fire(edited);
+        assertThat(stackOf(edited))
+                .startsWith("5x minecraft:diamond")
+                .contains("custom_model_data");
+
+        HandlerList.unregisterAll(marker);
+        on(PlayerPickupItemEvent.class, e -> e.getItem().getItemStack().setAmount(1));
+        ItemPickup amount = pickup(5, 5);
+        bridge.inventoryHooks.pickup.fire(amount);
+        assertThat(stackOf(amount)).isEqualTo("5x minecraft:diamond");
+
+        HandlerList.unregisterAll(marker);
+        on(
+                PlayerAttemptPickupItemEvent.class,
+                e -> {
+                    e.getItem().getItemStack().setAmount(2);
+                    e.setCancelled(true);
+                });
+        ItemPickup attempt = pickup(5, 5);
+        bridge.inventoryHooks.pickup.fire(attempt);
+        assertThat(stackOf(attempt)).isEqualTo("2x minecraft:diamond");
+
+        HandlerList.unregisterAll(marker);
+        on(PlayerPickupItemEvent.class, e -> e.getItem().getItemStack());
+        ItemPickup read = pickup(5, 5);
+        var entity = (FakeItems.FakeItemEntity) read.itemEntity();
+        ItemSnapshot before = entity.stack;
+        bridge.inventoryHooks.pickup.fire(read);
+        assertThat(entity.stack).isSameAs(before);
+    }
+
+    @Test
+    void anEditedAmountOfAnArrowsItemCounts() {
+        on(PlayerPickupItemEvent.class, e -> e.getItem().getItemStack().setAmount(4));
+        var player = new FakeBridge.FakePlayer("Probe");
+        player.game = bridge;
+        ItemSnapshot one = ItemSnapshot.of("minecraft:arrow", 1);
+        var shown = new FakeItems.FakeItemEntity(bridge, one);
+        var arrow = new FakeItems.FakeItemEntity(bridge, one);
+
+        bridge.inventoryHooks.arrowPickup.fire(new ArrowPickup(player, arrow, shown));
+
+        assertThat(shown.stack.count()).isEqualTo(4);
+    }
+
     @Test
     void anArrowPickupReachesAListenerOfTheSharedListAndCanBeCancelled() {
         assertThat(bridge.inventoryHooks.arrowPickup.hasSubscribers()).isFalse();

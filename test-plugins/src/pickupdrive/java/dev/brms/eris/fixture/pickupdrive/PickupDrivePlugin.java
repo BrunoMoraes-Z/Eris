@@ -156,7 +156,28 @@ public final class PickupDrivePlugin extends JavaPlugin implements Listener {
                 0,
                 () -> entity = e -> e.getItem().setItemStack(new ItemStack(Material.EMERALD, 7)));
 
+        item(
+                "edited/meta",
+                Material.APPLE,
+                5,
+                0,
+                () ->
+                        player =
+                                e -> {
+                                    ItemStack stack = e.getItem().getItemStack();
+                                    var meta = stack.getItemMeta();
+                                    meta.setCustomModelData(7);
+                                    stack.setItemMeta(meta);
+                                });
+        item(
+                "edited/amount",
+                Material.APPLE,
+                5,
+                0,
+                () -> player = e -> e.getItem().getItemStack().setAmount(1));
+
         arrow("arrow/allowed", () -> {});
+        arrow("arrow/amount", () -> player = e -> e.getItem().getItemStack().setAmount(3));
         arrow("arrow/cancel", () -> player = e -> e.setCancelled(true));
         arrow(
                 "arrow/replaced",
@@ -240,6 +261,11 @@ public final class PickupDrivePlugin extends JavaPlugin implements Listener {
             for (ItemStack stack : bot().getInventory().getContents()) {
                 if (stack != null && stack.getType() == material) {
                     count += stack.getAmount();
+                    if (stack.hasItemMeta() && stack.getItemMeta().hasCustomModelData()) {
+                        text.append("model=")
+                                .append(stack.getItemMeta().getCustomModelData())
+                                .append(' ');
+                    }
                 }
             }
             if (count > 0) {

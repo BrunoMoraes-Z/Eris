@@ -3,7 +3,6 @@
 package org.bukkit.craftbukkit.entity;
 
 import dev.brms.eris.bridge.EntityBridge;
-import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.mc1211.paper.Unsupported;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.entity.Item;
@@ -26,16 +25,12 @@ public class CraftItem extends CraftEntity implements Item {
 
     @Override
     public ItemStack getItemStack() {
-        var items = server.items();
-        return items.stack(
-                items.bridge()
-                        .entityItem(bridge)
-                        .orElse(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0)));
+        return server.items().entityStack(bridge);
     }
 
     @Override
     public void setItemStack(ItemStack stack) {
-        server.items().bridge().setEntityItem(bridge, server.items().snapshotOf(stack));
+        server.items().entityStack(bridge, stack);
     }
 
     @Override

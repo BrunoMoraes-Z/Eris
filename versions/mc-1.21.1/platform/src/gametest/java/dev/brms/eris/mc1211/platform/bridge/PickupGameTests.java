@@ -264,6 +264,33 @@ public final class PickupGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
+    public static void aMagnetHoldingTheOldStackCannotDoubleAReplacedOne(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemStack replacement = new ItemStack(Items.DIAMOND, 4);
+        try (Subscription subscription =
+                onPickup(
+                        helper,
+                        e ->
+                                PluginService.bridge()
+                                        .items()
+                                        .setEntityItem(
+                                                e.itemEntity(), codec().snapshot(replacement)))) {
+            ItemEntity item = drop(helper, player, new ItemStack(Items.APPLE, 10));
+            // As Advanced Peripherals' glasses: the stack is read before the event is posted.
+            ItemStack stale = item.getItem();
+            if (!EventHooks.fireItemPickupPre(item, player).canPickup().isFalse()) {
+                player.getInventory().add(stale);
+            }
+            require(helper, held(player, Items.APPLE) == 0, "the old stack is not taken");
+            require(helper, onGround(helper, player, Items.DIAMOND) == 4, "the new one stays");
+            require(helper, onGround(helper, player, Items.APPLE) == 0, "only the new one");
+        } finally {
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
     public static void aCancelLeavesEverythingAndAModsShrinkIsSeen(GameTestHelper helper) {
         ServerPlayer player = join(helper);
         List<ItemPickup> seen = new ArrayList<>();

@@ -416,6 +416,30 @@ final class InventoryEvents {
         }
         Player player = server.objects().player(pickup.player());
         Item item = server.objects().itemEntity(pickup.itemEntity());
+        ErisItems.HeldStack held = server.items().hold(pickup.itemEntity());
+        boolean secondPhase = false;
+        try {
+            secondPhase = dispatchPickup(pickup, player, item, attempt, playerPickup, entityPickup);
+        } finally {
+            if (vetoed) {
+                held.drop();
+            } else {
+                // Paper restores the count of the ground stack once something fits.
+                held.release(secondPhase ? pickup.stack().count() : -1);
+            }
+        }
+    }
+
+    /** Returns whether the pickup got past the attempt with something that fits. */
+    @SuppressWarnings("deprecation") // PlayerPickupItemEvent
+    private boolean dispatchPickup(
+            ItemPickup pickup,
+            Player player,
+            Item item,
+            boolean attempt,
+            boolean playerPickup,
+            boolean entityPickup) {
+        boolean vetoed = pickup.vetoed();
         int remaining = pickup.remaining();
         boolean fly = true;
         // ADR-028: nothing a plugin writes is applied to a mod-vetoed event.
@@ -425,7 +449,7 @@ final class InventoryEvents {
             fly = event.getFlyAtPlayer();
             if (event.isCancelled()) {
                 refuse(pickup, fly);
-                return;
+                return false;
             }
         }
         if (pickup.fits() > 0) {
@@ -437,7 +461,7 @@ final class InventoryEvents {
             fly = event.getFlyAtPlayer();
             if (event.isCancelled()) {
                 refuse(pickup, fly);
-                return;
+                return true;
             }
         }
         if (entityPickup) {
@@ -445,12 +469,13 @@ final class InventoryEvents {
             manager.dispatch(event, vetoed);
             if (event.isCancelled()) {
                 refuse(pickup, false);
-                return;
+                return true;
             }
         }
         if (!vetoed) {
             pickup.flyAtPlayer(fly);
         }
+        return pickup.fits() > 0;
     }
 
     private static void refuse(ItemPickup pickup, boolean fly) {
@@ -473,11 +498,14 @@ final class InventoryEvents {
         AbstractArrow arrow = server.objects().arrow(pickup.arrow());
         PendingSpawns pending = server.objects().pendingSpawns();
         pending.begin(pickup.itemEntity());
+        ErisItems.HeldStack held = server.items().hold(pickup.itemEntity());
         try {
             var event = new PlayerPickupArrowEvent(player, item, arrow);
             manager.callEvent(event);
             pickup.cancelled(event.isCancelled());
         } finally {
+            // Paper gives the player this very stack, so an edit of its count counts too.
+            held.release(-1);
             // The item entity never enters a world: whatever a plugin linked to it is undone.
             pending.finish(pickup.itemEntity(), false);
             if (item instanceof ErisEntity own) {
