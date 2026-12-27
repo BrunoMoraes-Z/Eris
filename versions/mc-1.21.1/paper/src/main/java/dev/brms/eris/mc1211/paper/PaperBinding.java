@@ -669,6 +669,15 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> growth.fertilize().subscribe(structureEvents::onFertilize),
                 org.bukkit.event.block.BlockFertilizeEvent.class);
+        var portals = worldHooks.portals();
+        var portalEvents = new PortalEvents(server, manager);
+        lazy(
+                () -> portals.travel().subscribe(portalEvents::onTravel),
+                org.bukkit.event.player.PlayerPortalEvent.class,
+                org.bukkit.event.entity.EntityPortalEvent.class);
+        lazy(
+                () -> portals.create().subscribe(portalEvents::onCreate),
+                org.bukkit.event.world.PortalCreateEvent.class);
         entityWorldEvents = new EntityWorldEvents(server, manager);
         eggEvents = new EggEvents(server, manager);
         manager.onRegistration(this::listenerRegistered);

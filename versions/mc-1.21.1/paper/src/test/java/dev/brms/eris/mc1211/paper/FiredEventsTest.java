@@ -350,6 +350,19 @@ class FiredEventsTest {
             bridge.blocks.fertilizeHook.fire(
                     new dev.brms.eris.bridge.BlockFertilize(
                             "minecraft:overworld", coord, Optional.of(player), changes, false));
+            var nether = new LocationRecord("minecraft:the_nether", 1, 65, 1, 0, 0);
+            bridge.portalTravel.fire(
+                    new dev.brms.eris.bridge.PortalTravel(
+                            player, at, nether, TeleportReason.NETHER_PORTAL, 128, 16));
+            bridge.portalTravel.fire(
+                    dev.brms.eris.bridge.PortalTravel.throughModPortal(item, at, nether));
+            bridge.portalCreate.fire(
+                    new dev.brms.eris.bridge.PortalCreate(
+                            dev.brms.eris.bridge.PortalCreate.Reason.FIRE,
+                            "minecraft:overworld",
+                            Optional.empty(),
+                            changes));
+
             // Projectiles and eggs.
             var arrow =
                     new FakeWorlds.FakeEntity(

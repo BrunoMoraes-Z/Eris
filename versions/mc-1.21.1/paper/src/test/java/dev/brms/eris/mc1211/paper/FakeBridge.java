@@ -796,6 +796,8 @@ final class FakeBridge implements GameBridge {
     final List<List<String>> commandRegistrations = new CopyOnWriteArrayList<>();
 
     final FakePluginMessaging pluginMessaging = new FakePluginMessaging();
+    final FakeHook<dev.brms.eris.bridge.PortalTravel> portalTravel = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.PortalCreate> portalCreate = new FakeHook<>();
     final FakeHook<PlayerJoin> join = new FakeHook<>();
     final FakeHook<PlayerQuit> quit = new FakeHook<>();
     final FakeHook<PlayerChat> chat = new FakeHook<>();
@@ -1175,6 +1177,20 @@ final class FakeBridge implements GameBridge {
                 return lightning;
             }
 
+            @Override
+            public dev.brms.eris.bridge.PortalHooks portals() {
+                return new dev.brms.eris.bridge.PortalHooks() {
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.PortalTravel> travel() {
+                        return portalTravel;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.PortalCreate> create() {
+                        return portalCreate;
+                    }
+                };
+            }
         };
     }
 

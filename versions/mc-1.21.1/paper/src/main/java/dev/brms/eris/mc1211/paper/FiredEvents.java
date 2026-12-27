@@ -160,7 +160,11 @@ public final class FiredEvents {
                     org.bukkit.event.block.BlockFadeEvent.class,
                     org.bukkit.event.block.LeavesDecayEvent.class,
                     org.bukkit.event.world.StructureGrowEvent.class,
-                    org.bukkit.event.block.BlockFertilizeEvent.class);
+                    org.bukkit.event.block.BlockFertilizeEvent.class,
+                    // ADR-064: portals
+                    org.bukkit.event.player.PlayerPortalEvent.class,
+                    org.bukkit.event.entity.EntityPortalEvent.class,
+                    org.bukkit.event.world.PortalCreateEvent.class);
 
     private FiredEvents() {}
 

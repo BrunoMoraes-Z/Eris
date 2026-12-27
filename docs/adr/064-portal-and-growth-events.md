@@ -1,6 +1,6 @@
 # ADR-064: Portal and growth events
 
-- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`. The platform side of G1, G2 and P1 is implemented; G3 and the bindings are pending
+- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`. G1, G2 and P1 are implemented, with their bindings (G1b, G2b, P1b); G3 is pending
 - Date: 2026-12-26
 - Relates to: ADR-016 (fake players), ADR-022 Amendment J (refused placements), ADR-028 and ADR-031 (mod veto, final cancel), ADR-030 (teleport gate), ADR-039 (decisions at the action site), ADR-058 (Multiverse)
 - Evidence: **[verified]** read in Paper 1.21.1 build 133 (its classes, decompiled locally), in the NeoForge 21.1.268 sources, or in GriefPrevention 16.18.5 and WorldGuard 7.0.12; **[scan]** the Mixins of the 76-mod pack; **[to verify]** at implementation. No server was run for this document.
@@ -115,7 +115,7 @@ Step 2 is needed: WorldGuard sets the root block to air inside the event when it
 
 ### 4. Mod portals (owner decision)
 
-The owner wants `PlayerPortalEvent` from mod portals too, where that is safe. The contract allows it: `PortalTravel#throughModPortal`, with cause `UNKNOWN`. The platform side is implemented; the binding is pending.
+The owner wants `PlayerPortalEvent` from mod portals too, where that is safe. The contract allows it: `PortalTravel#throughModPortal`, with cause `UNKNOWN`. Platform and binding are implemented.
 
 **Paper is no model here [verified].** `callPortalEvent` has two callers, the nether and the End portal block, and only the three vanilla portal blocks implement `Portal`. Another portal would fire neither event. Its code still names the values: `EntityPortalEvent` gets `PortalType.CUSTOM` for any cause that is not one of the three portals, although nothing on Paper reaches that branch, and `PlayerPortalEvent` carries the cause it is given. The binding therefore uses `TeleportCause.UNKNOWN` for a player and `PortalType.CUSTOM` for an entity.
 
@@ -134,6 +134,13 @@ The owner wants `PlayerPortalEvent` from mod portals too, where that is safe. Th
 - **Gap:** a mod that teleports by itself, without the `Portal` path, cannot be told from any other teleport and fires only `PlayerTeleportEvent`.
 
 **Accepted when** GameTests with a test portal block pass: refused, redirected, unedited (the mod's callback runs), same dimension, a nether portal asked once, a player leaving the End not asked, an item entity, a mod's veto.
+
+## As implemented in the bindings
+
+- Each hook is subscribed by the listeners of its own Bukkit event, so a `BlockPlaceEvent` listener alone never subscribes `structure` or `fertilize`.
+- `StructureGrow` and `BlockFertilize` hand out a mutable list of states; survivors are matched by identity and a changed state is written back. States a plugin adds are ignored: `BlockChanges` cannot carry them.
+- `TreeType` follows `TreeGrower#setTreeType` and `FungusBlock` of Paper build 133.
+- A portal's `to` is written back only when a plugin changed it. Edited states of a `PortalCreateEvent` are ignored.
 
 ## Contracts
 
