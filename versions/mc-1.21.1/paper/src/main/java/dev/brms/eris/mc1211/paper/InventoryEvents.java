@@ -420,8 +420,7 @@ final class InventoryEvents {
         boolean secondPhase = false;
         try {
             secondPhase =
-                    dispatchPickup(
-                            pickup, player, item, held, attempt, playerPickup, entityPickup);
+                    dispatchPickup(pickup, player, item, held, attempt, playerPickup, entityPickup);
         } finally {
             if (vetoed) {
                 held.drop();

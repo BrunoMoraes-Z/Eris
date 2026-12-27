@@ -7,9 +7,9 @@ import dev.brms.eris.bridge.LiveStack;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * The stack of an item entity as a pickup event shows it (ADR-067), with the rules of Paper's mirror
- * of a game stack: at count 0 it reads as empty and keeps its item, so a count brings it back, and
- * {@code setType(AIR)} only lets go of it (the {@link LiveStack} contract).
+ * The stack of an item entity as a pickup event shows it (ADR-067), with the rules of Paper's
+ * mirror of a game stack: at count 0 it reads as empty and keeps its item, so a count brings it
+ * back, and {@code setType(AIR)} only lets go of it (the {@link LiveStack} contract).
  */
 final class ShownStack implements LiveStack {
 

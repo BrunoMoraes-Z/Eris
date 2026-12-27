@@ -233,9 +233,7 @@ class PickupEventsTest {
         on(
                 PlayerAttemptPickupItemEvent.class,
                 e -> amounts.add(e.getItem().getItemStack().getAmount()));
-        on(
-                PlayerPickupItemEvent.class,
-                e -> amounts.add(e.getItem().getItemStack().getAmount()));
+        on(PlayerPickupItemEvent.class, e -> amounts.add(e.getItem().getItemStack().getAmount()));
         on(
                 EntityPickupItemEvent.class,
                 e -> {

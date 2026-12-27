@@ -7,9 +7,9 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.ItemTypeInfo;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
@@ -118,16 +118,14 @@ public final class ErisItems {
         private ItemStack view() {
             if (value == null) {
                 seen = entitySnapshot(entity);
-                value =
-                        new AtomicReference<>(
-                                fits >= 0 && !set ? seen.withCount(fits) : seen);
+                value = new AtomicReference<>(fits >= 0 && !set ? seen.withCount(fits) : seen);
             }
             return server.objects().mirror(new ShownStack(value));
         }
 
         /**
-         * Writes an edited stack to the entity; a stack nobody edited is never written, and one that
-         * was set on the entity stays as set.
+         * Writes an edited stack to the entity; a stack nobody edited is never written, and one
+         * that was set on the entity stays as set.
          *
          * @param count the count the stack keeps whatever a plugin did to it, or -1 to keep the
          *     edited one
