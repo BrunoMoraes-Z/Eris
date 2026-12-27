@@ -269,9 +269,10 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
 
     /**
      * {@code //regen} in the three dimensions (ADR-059 track F). Features that cross chunk borders
-     * can depend on the generation order, so each seed is run twice and a position that differs
-     * between the two runs is written as {@code ?}. The states of the second run go to {@code
-     * regen-<dimension>-<run>.txt} in the data folder, one per line in x, y, z order.
+     * can depend on the generation order, so each seed is run twice with the selection and twice
+     * with a larger one, and a position that differs between those runs is written as {@code ?}.
+     * The states go to {@code regen-<dimension>-<run>.txt} in the data folder, one per line in x,
+     * y, z order.
      */
     private void regen() {
         vanilla("gamerule randomTickSpeed 0");
@@ -295,15 +296,7 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
         });
         clock += 200L;
         at(() -> command("/world " + world(selection).getName()));
-        at(() -> command("/pos1 " + selection.x() + "," + selection.y1() + "," + selection.z()));
-        at(() ->
-                command(
-                        "/pos2 "
-                                + (selection.x() + SIDE - 1)
-                                + ","
-                                + selection.y2()
-                                + ","
-                                + (selection.z() + SIDE - 1)));
+        at(() -> select(selection, 0));
         for (String seed : List.of("", " " + SEED)) {
             String run = seed.isEmpty() ? "world" : "seeded";
             for (int i = 1; i <= 2; i++) {
@@ -323,7 +316,27 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
                 // The glass of this round and the set before it are undone too.
                 at(() -> command("/undo"));
             }
-            at(() -> write(dimension + "-" + run, shots.get(run + 1), shots.get(run + 2)));
+            // Two more runs that generate in another order: the selection is a chunk larger to
+            // the north-west, then to the south-east, so other chunks are generated first. What
+            // is compared stays the same box.
+            for (int i = 3; i <= 4; i++) {
+                String shot = run + i;
+                int grow = i == 3 ? -16 : 16;
+                at(() -> select(selection, grow));
+                at(() -> command("/set glass"));
+                at(() -> command("/regen" + seed));
+                at(() -> shots.put(shot, snapshot(selection)));
+                at(() -> command("/undo"));
+                at(() -> command("/undo"));
+                at(() -> select(selection, 0));
+            }
+            at(() ->
+                    write(
+                            dimension + "-" + run,
+                            shots.get(run + 1),
+                            shots.get(run + 2),
+                            shots.get(run + 3),
+                            shots.get(run + 4)));
         }
         at(() ->
                 say(
@@ -334,6 +347,26 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
             long glass = shots.get("world2").stream().filter("minecraft:glass"::equals).count();
             say(dimension + " left as glass=" + glass);
         });
+    }
+
+    /** Selects the box, grown by {@code grow} blocks to one side when it is not zero. */
+    private void select(Selection selection, int grow) {
+        int low = Math.min(grow, 0);
+        int high = Math.max(grow, 0);
+        command(
+                "/pos1 "
+                        + (selection.x() + low)
+                        + ","
+                        + selection.y1()
+                        + ","
+                        + (selection.z() + low));
+        command(
+                "/pos2 "
+                        + (selection.x() + SIDE - 1 + high)
+                        + ","
+                        + selection.y2()
+                        + ","
+                        + (selection.z() + SIDE - 1 + high));
     }
 
     private World world(Selection selection) {
@@ -377,14 +410,26 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
         return count;
     }
 
-    private void write(String name, List<String> first, List<String> second) {
+    /** The states of the second run; {@code ?} where any run of the server differs from it. */
+    @SafeVarargs
+    private void write(String name, List<String>... runs) {
+        List<String> second = runs[1];
         List<String> lines = new ArrayList<>(second.size());
+        int[] varies = new int[2];
         for (int i = 0; i < second.size(); i++) {
-            lines.add(second.get(i).equals(first.get(i)) ? second.get(i) : "?");
+            boolean repeat = !second.get(i).equals(runs[0].get(i));
+            boolean order =
+                    !second.get(i).equals(runs[2].get(i)) || !second.get(i).equals(runs[3].get(i));
+            varies[0] += repeat ? 1 : 0;
+            varies[1] += !repeat && order ? 1 : 0;
+            lines.add(repeat || order ? "?" : second.get(i));
         }
+        getLogger()
+                .info(name + " varies between runs=" + varies[0] + " with order=" + varies[1]);
         try {
             Files.createDirectories(getDataFolder().toPath());
             Files.write(getDataFolder().toPath().resolve("regen-" + name + ".txt"), lines);
+            Files.write(getDataFolder().toPath().resolve("regen-" + name + "-second.txt"), second);
         } catch (IOException e) {
             throw new java.io.UncheckedIOException(e);
         }
