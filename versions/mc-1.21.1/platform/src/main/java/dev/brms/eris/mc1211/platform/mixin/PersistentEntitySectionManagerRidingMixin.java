@@ -20,7 +20,7 @@ abstract class PersistentEntitySectionManagerRidingMixin {
 
     @WrapMethod(method = "addWorldGenChunkEntities(Ljava/util/stream/Stream;)V", require = 1)
     private void eris$worldGenEntities(Stream<?> entities, Operation<Void> original) {
-        if (RidingMixinSupport.mount() == null) {
+        if (RidingMixinSupport.mount() == null && RidingMixinSupport.dismount() == null) {
             original.call(entities);
             return;
         }
@@ -34,7 +34,7 @@ abstract class PersistentEntitySectionManagerRidingMixin {
 
     @WrapMethod(method = "addLegacyChunkEntities(Ljava/util/stream/Stream;)V", require = 1)
     private void eris$savedEntities(Stream<?> entities, Operation<Void> original) {
-        if (RidingMixinSupport.mount() == null) {
+        if (RidingMixinSupport.mount() == null && RidingMixinSupport.dismount() == null) {
             original.call(entities);
             return;
         }

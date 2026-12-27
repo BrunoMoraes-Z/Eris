@@ -90,16 +90,13 @@ public final class RidingMixinSupport {
         return was;
     }
 
-    /** Around the addition of the entities a loading chunk brings, their rides included. */
+    /**
+     * Around the addition of the entities a loading chunk brings, their rides included. Nothing
+     * suspends it, unlike the saved ride: the load is still on the stack while a spawn handler runs,
+     * so what that handler mounts is not asked about either.
+     */
     public static void loadingChunk(int delta) {
         chunkLoads += delta;
-    }
-
-    /** For a handler's own spawns: what they mount is asked about. Returns what to restore. */
-    public static int suspendChunkLoad() {
-        int was = chunkLoads;
-        chunkLoads = 0;
-        return was;
     }
 
     /** A new saved ride is about to be loaded. */

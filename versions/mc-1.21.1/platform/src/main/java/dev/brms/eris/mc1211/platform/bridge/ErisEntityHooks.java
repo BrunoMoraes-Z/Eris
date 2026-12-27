@@ -392,11 +392,9 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         // included, so the plugin is told and its refusal is not honoured.
         int saved = RidingMixinSupport.suspendSavedRide();
         int restoring = RidingMixinSupport.suspendRestoring();
-        int chunkLoad = RidingMixinSupport.suspendChunkLoad();
         try {
             spawn.fire(payload);
         } finally {
-            RidingMixinSupport.loadingChunk(chunkLoad);
             RidingMixinSupport.loadingSavedRide(saved);
             RidingMixinSupport.restoring(restoring);
         }

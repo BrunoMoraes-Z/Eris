@@ -521,6 +521,33 @@ public final class RidingEventGameTests {
         helper.succeed();
     }
 
+    /** A spawn handler runs inside the chunk load too: what it mounts there is not asked about. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSpawnHandlersMountDuringAChunkLoadIsNotAskedAbout(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity pig = add(helper, EntityType.PIG);
+        List<Entity> loaded = new ArrayList<>();
+        boolean[] mounted = new boolean[1];
+        try (Seen seen = new Seen(hooks(helper));
+                Subscription one =
+                        bridge(helper)
+                                .entityHooks()
+                                .spawn()
+                                .subscribe(e -> {
+                                    if (!mounted[0]) {
+                                        mounted[0] = true;
+                                        pig.startRiding(boat, true);
+                                    }
+                                })) {
+            helper.getLevel().addWorldGenChunkEntities(chunkRide(helper).peek(loaded::add));
+            require(helper, pig.getVehicle() == boat, "the handler did not mount");
+            require(helper, seen.mounts.isEmpty(), "asked inside the chunk load");
+        }
+        discard(pig, boat);
+        discard(loaded.toArray(Entity[]::new));
+        helper.succeed();
+    }
+
     /** A boat with a pig in it, as a chunk holds them. */
     private static Stream<Entity> chunkRide(GameTestHelper helper) {
         Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 4, 1)));
