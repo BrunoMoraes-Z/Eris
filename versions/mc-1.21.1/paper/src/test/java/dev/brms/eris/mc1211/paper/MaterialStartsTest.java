@@ -93,7 +93,7 @@ class MaterialStartsTest {
                         "isItem=true",
                         "isBlock=false",
                         "shulker-inventory=CHEST",
-                        "sign-state=null",
+                        "sign-state=modx:post_sign",
                         "legacy=AIR");
         assertThat(mods)
                 .contains(

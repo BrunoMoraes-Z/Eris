@@ -67,4 +67,10 @@ public interface BlockHooks {
     default HookPoint<BlockFlow> flow() {
         return HookPoint.none();
     }
+
+    /** Growing, fading and bone meal (ADR-064). Default: hooks that never fire. */
+    @AnyThread
+    default GrowthHooks growth() {
+        return GrowthHooks.none();
+    }
 }

@@ -2181,6 +2181,8 @@ public final class NoPluginAllocationGameTests {
             var context = new net.minecraft.world.item.context.UseOnContext(player, hand, hit);
             java.util.List<net.neoforged.neoforge.common.util.BlockSnapshot> snapshots =
                     java.util.List.of();
+            // The game's copy of the used stack, made outside the measured call.
+            var stackBeforeUse = new net.minecraft.world.item.ItemStack(bucket);
 
             java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
             calls.put(
@@ -2267,7 +2269,7 @@ public final class NoPluginAllocationGameTests {
                     () -> {
                         face =
                                 (net.minecraft.core.Direction)
-                                        enter.invokeExact(side, context, snapshots);
+                                        enter.invokeExact(side, context, snapshots, stackBeforeUse);
                     });
             calls.put(
                     "placement exit",
@@ -2320,6 +2322,8 @@ public final class NoPluginAllocationGameTests {
                 helper.fail(String.join("; ", failures));
             }
         } finally {
+            // Drops the control's listener and the frames it pushed and never popped.
+            PlacementFrames.close(helper);
             helper.getLevel().getServer().getPlayerList().remove(player);
             restore.run();
         }
@@ -2649,6 +2653,85 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /** The falling block, egg and draw hooks: 0 B with no plugin. */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void projectileAndFallingHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        var egg = dev.brms.eris.mc1211.platform.EggMixinSupport.egg();
+        dev.brms.eris.mc1211.platform.EggMixinSupport.set(null);
+        boolean armed = dev.brms.eris.mc1211.platform.PluginSpawnRefusal.armed();
+        dev.brms.eris.mc1211.platform.PluginSpawnRefusal.armed(false);
+        try {
+            net.minecraft.world.level.Level level = helper.getLevel();
+            var pos = helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+            var sand = net.minecraft.world.level.block.Blocks.SAND.defaultBlockState();
+            var falling =
+                    net.minecraft.world.entity.EntityType.FALLING_BLOCK.create(helper.getLevel());
+            var thrown = net.minecraft.world.entity.EntityType.EGG.create(helper.getLevel());
+            var stack =
+                    new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW);
+            net.minecraft.world.entity.LivingEntity cow =
+                    net.minecraft.world.entity.EntityType.COW.create(helper.getLevel());
+
+            var fallingClass = net.minecraft.world.entity.item.FallingBlockEntity.class;
+            var takeOff = merged(fallingClass, "eris$takeOff");
+            var land = merged(fallingClass, "eris$land");
+            var roll =
+                    merged(net.minecraft.world.entity.projectile.ThrownEgg.class, "eris$firstRoll");
+            var drawn = merged(net.minecraft.world.item.ProjectileWeaponItem.class, "eris$drawn");
+
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "take-off",
+                    () -> {
+                        boolean goes = (boolean) takeOff.invokeExact(level, pos, sand, 3, falling);
+                        intSink = goes ? 1 : 0;
+                    });
+            calls.put(
+                    "land",
+                    () -> {
+                        boolean dropped =
+                                (boolean) land.invokeExact(falling, false, pos, sand, false, false);
+                        intSink = dropped ? 1 : 0;
+                    });
+            calls.put(
+                    "egg",
+                    () -> {
+                        intSink = (int) roll.invokeExact(thrown, 3);
+                    });
+            calls.put(
+                    "draw",
+                    () -> {
+                        boolean empty = (boolean) drawn.invokeExact(false, stack, cow);
+                        intSink = empty ? 1 : 0;
+                    });
+
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC projectile "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            dev.brms.eris.mc1211.platform.EggMixinSupport.set(egg);
+            dev.brms.eris.mc1211.platform.PluginSpawnRefusal.armed(armed);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
     /**
      * The merged destroy-block hook. {@code EventHooks} cannot be reflected over on a dedicated
      * server (see {@code placeHook}), so the hook's name is read from the stack while it asks.
@@ -2904,6 +2987,11 @@ public final class NoPluginAllocationGameTests {
         }
 
         @Override
+        public void forget(net.minecraft.world.entity.LivingEntity entity) {
+            sink = new Object();
+        }
+
+        @Override
         public int decide(ServerPlayer player, int proposed, net.minecraft.world.item.ItemStack i) {
             sink = new Object();
             return UNCHANGED;
@@ -2969,6 +3057,9 @@ public final class NoPluginAllocationGameTests {
                             net.neoforged.neoforge.event.entity.living.LivingHealEvent event) {
                         look.run();
                     }
+
+                    @Override
+                    public void forget(net.minecraft.world.entity.LivingEntity entity) {}
                 };
         dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.set(null, handler, handler);
         try {

@@ -5,6 +5,7 @@ package org.bukkit.craftbukkit.block;
 import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.mc1211.paper.ErisBlockData;
 import dev.brms.eris.mc1211.paper.ErisHopper;
+import dev.brms.eris.mc1211.paper.SnapshotItems;
 import dev.brms.eris.mc1211.paper.StateData;
 import org.bukkit.block.Hopper;
 
@@ -43,5 +44,15 @@ public class CraftHopper extends CraftHopperBase {
     @Override
     public BlockLoot changedLoot() {
         return hopper.changedLoot();
+    }
+
+    @Override
+    public SnapshotItems snapshotItems() {
+        return hopper.snapshotItems();
+    }
+
+    @Override
+    public void adoptSnapshotItems(SnapshotItems items) {
+        hopper.adoptSnapshotItems(items);
     }
 }

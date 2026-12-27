@@ -145,4 +145,210 @@ public interface LivingEntityBridge extends EntityBridge {
     default void setAge(int age) {
         throw new UnsupportedOperationException("LivingEntityBridge#setAge");
     }
+
+    // --- ADR-066: the defaults throw until the platform implements them ------------------------
+
+    /**
+     * An attribute by registry key, a mod's included; empty when no attribute has the key or this
+     * kind of entity does not have it, and when the entity is gone. Asking creates nothing in the
+     * game ({@code AttributeMap#hasAttribute}).
+     */
+    @AnyThread
+    default java.util.Optional<AttributeBridge> attribute(String key) {
+        throw new UnsupportedOperationException("LivingEntityBridge#attribute");
+    }
+
+    /** The absorption hearts, in half hearts (racy snapshot). */
+    @AnyThread
+    default double absorption() {
+        throw new UnsupportedOperationException("LivingEntityBridge#absorption");
+    }
+
+    /** Sets the absorption; the game limits it to the maximum-absorption attribute, as on Paper. */
+    @MainThread
+    default void setAbsorption(double amount) {
+        throw new UnsupportedOperationException("LivingEntityBridge#setAbsorption");
+    }
+
+    /**
+     * Heals through the game's own {@code LivingEntity#heal}, so a mod may change or stop it and
+     * {@link EntityHooks#regainHealth()} fires once, with {@code cause}.
+     */
+    @MainThread
+    default void heal(double amount, HealthRegain.Cause cause) {
+        throw new UnsupportedOperationException("LivingEntityBridge#heal");
+    }
+
+    /**
+     * Hurts the entity as {@link #damage(double, EntityBridge)}, with a damage type and origin of
+     * the caller's choice.
+     *
+     * @throws IllegalArgumentException when no damage type has the key; nothing happens then
+     */
+    @MainThread
+    default void damage(double amount, DamageRequest source) {
+        throw new UnsupportedOperationException("LivingEntityBridge#damage(DamageRequest)");
+    }
+
+    /** The ticks left in which weaker hits do nothing (racy snapshot). */
+    @AnyThread
+    default int noDamageTicks() {
+        throw new UnsupportedOperationException("LivingEntityBridge#noDamageTicks");
+    }
+
+    @MainThread
+    default void setNoDamageTicks(int ticks) {
+        throw new UnsupportedOperationException("LivingEntityBridge#setNoDamageTicks");
+    }
+
+    /**
+     * The value {@link #noDamageTicks()} starts from after a hit. Read only: the game compiles it
+     * into its code as a constant, so a write could not work.
+     */
+    @AnyThread
+    default int maximumNoDamageTicks() {
+        throw new UnsupportedOperationException("LivingEntityBridge#maximumNoDamageTicks");
+    }
+
+    /** The amount of the last hit, which a stronger one within the ticks above exceeds. */
+    @AnyThread
+    default double lastDamage() {
+        throw new UnsupportedOperationException("LivingEntityBridge#lastDamage");
+    }
+
+    @MainThread
+    default void setLastDamage(double amount) {
+        throw new UnsupportedOperationException("LivingEntityBridge#setLastDamage");
+    }
+
+    /** The player who gets the credit if the entity dies now (racy snapshot). */
+    @AnyThread
+    default java.util.Optional<PlayerBridge> killer() {
+        throw new UnsupportedOperationException("LivingEntityBridge#killer");
+    }
+
+    /**
+     * Gives the credit to a player for the next 100 ticks, or to nobody for {@code null}, and makes
+     * the player the last attacker, as Paper does. The game's {@code setLastHurtByPlayer} is not
+     * that: it sets the ticks to the entity's age.
+     */
+    @MainThread
+    default void setKiller(PlayerBridge player) {
+        throw new UnsupportedOperationException("LivingEntityBridge#setKiller");
+    }
+
+    /**
+     * Removes every effect the game's own way. An effect a mod refuses to remove stays.
+     *
+     * @return whether one was removed
+     */
+    @MainThread
+    default boolean clearEffects() {
+        throw new UnsupportedOperationException("LivingEntityBridge#clearEffects");
+    }
+
+    /**
+     * {@code LivingEntity#hasLineOfSight}: false past 128 blocks and in another world. This is the
+     * game's own check, which loads a chunk that lies between the two and is not loaded.
+     */
+    @MainThread
+    default boolean hasLineOfSight(EntityBridge other) {
+        throw new UnsupportedOperationException("LivingEntityBridge#hasLineOfSight(EntityBridge)");
+    }
+
+    /**
+     * Whether no block is between the eyes and the place; false past 128 blocks and in another
+     * world. It loads no chunk: as on Paper the look ends at one that is not loaded, with {@code
+     * true}.
+     */
+    @MainThread
+    default boolean hasLineOfSight(LocationRecord place) {
+        throw new UnsupportedOperationException(
+                "LivingEntityBridge#hasLineOfSight(LocationRecord)");
+    }
+
+    /**
+     * The nearest entity on the line of sight, spectators left out, each box widened by its pick
+     * radius. It loads no chunk.
+     *
+     * @param maxDistance in blocks, 1 to 120
+     * @param ignoreBlocks see through blocks
+     */
+    @MainThread
+    default java.util.Optional<EntityHit> targetEntity(int maxDistance, boolean ignoreBlocks) {
+        throw new UnsupportedOperationException("LivingEntityBridge#targetEntity");
+    }
+
+    /**
+     * Whether the entity may despawn: a {@code Mob} whose persistence is not required. False for
+     * any other entity.
+     */
+    @AnyThread
+    default boolean removeWhenFarAway() {
+        throw new UnsupportedOperationException("LivingEntityBridge#removeWhenFarAway");
+    }
+
+    /**
+     * Sets {@link #removeWhenFarAway()}; a no-op for a non-{@code Mob}. {@code true} clears the
+     * mark also for a mob that has it from a name tag or a picked up item.
+     */
+    @MainThread
+    default void setRemoveWhenFarAway(boolean remove) {
+        throw new UnsupportedOperationException("LivingEntityBridge#setRemoveWhenFarAway");
+    }
+
+    /** Whether a {@code Mob} picks up items; empty for any other entity. */
+    @AnyThread
+    default java.util.Optional<Boolean> canPickUpItems() {
+        throw new UnsupportedOperationException("LivingEntityBridge#canPickUpItems");
+    }
+
+    /**
+     * Sets {@link #canPickUpItems()}.
+     *
+     * @return {@code false} for a non-{@code Mob}: the game has no such switch for a player
+     */
+    @MainThread
+    default boolean setCanPickUpItems(boolean pickUp) {
+        throw new UnsupportedOperationException("LivingEntityBridge#setCanPickUpItems");
+    }
+
+    /** Swings an arm, shown to the entity itself too when it is a player. */
+    @MainThread
+    default void swing(boolean offHand) {
+        throw new UnsupportedOperationException("LivingEntityBridge#swing");
+    }
+
+    /**
+     * Attacks as the entity would: {@code Player#attack} for a player, {@code doHurtTarget}
+     * otherwise. Mods and the damage hooks see it.
+     */
+    @MainThread
+    default void attack(EntityBridge target) {
+        throw new UnsupportedOperationException("LivingEntityBridge#attack");
+    }
+
+    /** {@code LivingEntity#knockback}: away from the direction, less the entity's resistance. */
+    @MainThread
+    default void knockback(double strength, double directionX, double directionZ) {
+        throw new UnsupportedOperationException("LivingEntityBridge#knockback");
+    }
+
+    /** Whether it lies in a bed or sleeps as a mob does (racy snapshot). */
+    @AnyThread
+    default boolean isSleeping() {
+        throw new UnsupportedOperationException("LivingEntityBridge#isSleeping");
+    }
+
+    /** Whether it is on a ladder, a vine or a mod's climbable block, which the game asks now. */
+    @MainThread
+    default boolean isClimbing() {
+        throw new UnsupportedOperationException("LivingEntityBridge#isClimbing");
+    }
+
+    /** Whether it spins with a riptide trident (racy snapshot). */
+    @AnyThread
+    default boolean isRiptiding() {
+        throw new UnsupportedOperationException("LivingEntityBridge#isRiptiding");
+    }
 }

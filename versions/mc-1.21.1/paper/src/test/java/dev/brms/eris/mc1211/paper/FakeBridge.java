@@ -97,6 +97,12 @@ final class FakeBridge implements GameBridge {
     }
 
     static final class FakePlayer extends FakeWorlds.FakeLiving implements PlayerBridge {
+        /** A player has no pickup switch of its own. */
+        @Override
+        public java.util.Optional<Boolean> canPickUpItems() {
+            return java.util.Optional.empty();
+        }
+
         @Override
         public void playLevelEvent(LocationRecord at, int eventId, int data) {
             levelEvents.add(new LevelEvent(at, eventId, data, -1));
@@ -156,6 +162,15 @@ final class FakeBridge implements GameBridge {
         public void sendHealthUpdate(double health, int foodLevel, float saturation) {
             game.requireMain("player health update");
             healthUpdates.add(new HealthUpdate(health, foodLevel, saturation));
+        }
+
+        /** ADR-066: the particles sent to this player only. */
+        final List<dev.brms.eris.bridge.ParticleBurst> particles = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void spawnParticles(dev.brms.eris.bridge.ParticleBurst burst) {
+            game.requireMain("player particle spawn");
+            particles.add(burst);
         }
 
         /** The books the binding opened for this player (ADR-022 Amendment H). */
@@ -781,6 +796,12 @@ final class FakeBridge implements GameBridge {
     final List<List<String>> commandRegistrations = new CopyOnWriteArrayList<>();
 
     final FakePluginMessaging pluginMessaging = new FakePluginMessaging();
+    final FakeHook<dev.brms.eris.bridge.ProjectileHit> projectileHit = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityShootBow> shootBow = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.PotionSplash> potionSplash = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.LingeringSplash> lingeringSplash = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.PortalTravel> portalTravel = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.PortalCreate> portalCreate = new FakeHook<>();
     final FakeHook<PlayerJoin> join = new FakeHook<>();
     final FakeHook<PlayerQuit> quit = new FakeHook<>();
     final FakeHook<PlayerChat> chat = new FakeHook<>();
@@ -821,6 +842,7 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.BedLeave> bedLeave = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityShear> shear = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.PlayerFish> fish = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EggThrow> eggThrow = new FakeHook<>();
     final FakeHook<EntityDeath> entityDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.PlayerDeath> playerDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ItemMerge> itemMerge = new FakeHook<>(); // ADR-044
@@ -1115,6 +1137,11 @@ final class FakeBridge implements GameBridge {
             }
 
             @Override
+            public HookPoint<dev.brms.eris.bridge.EggThrow> eggThrow() {
+                return eggThrow;
+            }
+
+            @Override
             public HookPoint<dev.brms.eris.bridge.PlayerFish> fish() {
                 return fish;
             }
@@ -1153,6 +1180,21 @@ final class FakeBridge implements GameBridge {
             public HookPoint<dev.brms.eris.bridge.LightningStrike> lightning() {
                 return lightning;
             }
+
+            @Override
+            public dev.brms.eris.bridge.PortalHooks portals() {
+                return new dev.brms.eris.bridge.PortalHooks() {
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.PortalTravel> travel() {
+                        return portalTravel;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.PortalCreate> create() {
+                        return portalCreate;
+                    }
+                };
+            }
         };
     }
 
@@ -1162,6 +1204,31 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<EntitySpawn> spawn() {
                 return entitySpawn;
+            }
+
+            @Override
+            public dev.brms.eris.bridge.ProjectileHooks projectiles() {
+                return new dev.brms.eris.bridge.ProjectileHooks() {
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.ProjectileHit> hit() {
+                        return projectileHit;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityShootBow> shootBow() {
+                        return shootBow;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.PotionSplash> potionSplash() {
+                        return potionSplash;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.LingeringSplash> lingeringSplash() {
+                        return lingeringSplash;
+                    }
+                };
             }
 
             @Override

@@ -64,6 +64,7 @@ public final class ErisGameBridge implements GameBridge {
     private final ErisPlayerStateHooks playerStates;
     private final ErisPlayerActionHooks playerActions;
     private final ErisShearFishHooks shearFish;
+    private final ErisEggHooks eggs;
     private final ErisHooks hooks;
     private final ErisWorldHooks worldHooks;
     private final ErisEntityHooks entityHooks;
@@ -102,8 +103,9 @@ public final class ErisGameBridge implements GameBridge {
         this.playerStates = new ErisPlayerStateHooks(this, logger);
         this.playerActions = new ErisPlayerActionHooks(this, logger);
         this.shearFish = new ErisShearFishHooks(this, logger);
+        this.eggs = new ErisEggHooks(this, logger);
         this.hooks = new ErisHooks(this, logger);
-        this.worldHooks = new ErisWorldHooks(logger);
+        this.worldHooks = new ErisWorldHooks(this, logger);
         this.entityHooks = new ErisEntityHooks(this, worldHooks.lightningHook(), logger);
         this.moveGate = new MoveGate(this, hooks, entityHooks, logger);
         this.itemCodec = new ItemCodec(server);
@@ -151,6 +153,7 @@ public final class ErisGameBridge implements GameBridge {
         playerStates.close();
         playerActions.close();
         shearFish.close();
+        eggs.close();
         worldHooks.close();
         inventoryHooks.unregister();
         blocks.hooksImpl().close();
@@ -437,6 +440,10 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     /** The game mode, food and health hooks (ADR-043), shared by the player and entity hooks. */
+    ErisEggHooks eggs() {
+        return eggs;
+    }
+
     ErisShearFishHooks shearFish() {
         return shearFish;
     }

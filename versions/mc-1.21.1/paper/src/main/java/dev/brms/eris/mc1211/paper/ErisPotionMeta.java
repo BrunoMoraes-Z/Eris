@@ -69,14 +69,7 @@ final class ErisPotionMeta extends ErisItemMeta implements PotionMeta {
 
     @Override
     public PotionType getBasePotionType() {
-        if (contents().get("potion") instanceof String key) {
-            for (PotionType type : PotionType.values()) {
-                if (type.getKey().asString().equals(key)) {
-                    return type;
-                }
-            }
-        }
-        return null;
+        return contents().get("potion") instanceof String key ? typeOf(key) : null;
     }
 
     @Override
@@ -86,7 +79,25 @@ final class ErisPotionMeta extends ErisItemMeta implements PotionMeta {
 
     @Override
     public PotionData getBasePotionData() {
-        PotionType type = getBasePotionType();
+        return dataOf(getBasePotionType());
+    }
+
+    @Override
+    public void setBasePotionData(PotionData data) {
+        setBasePotionType(data == null ? null : typeOf(data));
+    }
+
+    /** The API's constant of a potion key, or null for a potion it has none for. */
+    static PotionType typeOf(String key) {
+        for (PotionType type : PotionType.values()) {
+            if (type.getKey().asString().equals(key)) {
+                return type;
+            }
+        }
+        return null;
+    }
+
+    static PotionData dataOf(PotionType type) {
         if (type == null) {
             return null;
         }
@@ -100,14 +111,26 @@ final class ErisPotionMeta extends ErisItemMeta implements PotionMeta {
         return new PotionData(type);
     }
 
-    @Override
-    public void setBasePotionData(PotionData data) {
-        if (data == null) {
-            setBasePotionType(null);
-            return;
-        }
+    static PotionType typeOf(PotionData data) {
         String prefix = data.isExtended() ? "LONG_" : data.isUpgraded() ? "STRONG_" : "";
-        setBasePotionType(PotionType.valueOf(prefix + data.getType().name()));
+        return PotionType.valueOf(prefix + data.getType().name());
+    }
+
+    /**
+     * The effects of the base potion and the custom ones, in the game's order ({@code
+     * PotionContents#getAllEffects}). The base one is read by its key, so a mod's potion has its
+     * effects too.
+     */
+    List<PotionEffect> allEffects() {
+        ImmutableList.Builder<PotionEffect> result = ImmutableList.builder();
+        if (contents().get("potion") instanceof String key) {
+            server().bridge()
+                    .items()
+                    .potionEffects(key)
+                    .orElse(List.of())
+                    .forEach(info -> result.add(ErisLivingEntity.effect(info)));
+        }
+        return result.addAll(getCustomEffects()).build();
     }
 
     @Override

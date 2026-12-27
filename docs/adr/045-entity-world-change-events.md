@@ -147,6 +147,11 @@ Also: the two enchantment effects fire nothing when the state is already there.
 - The WorldGuard report has one more line on Eris among what the client heard: WorldEdit's notice that the platform is not one it supports (`https://enginehub.org/worldedit/#downloads`). The rows compared are the console and exit rows.
 - A client that loses its connection and joins again gets `wg: welcome` and the cues of the last second once more, and the script waits while it is away.
 
+#### 1c. Falling blocks as implemented (2026-12-26)
+
+- The two M2 falling-block hooks are in `FallingBlockEntityMixin`, as the table says. A refused landing runs the game's `cancelDrop` branch, so an anvil still plays its breaking sound; Paper only discards.
+- The bridge still has no state accessor for a falling block. The binding takes it from the event: the block still at the position at take-off, the state to be placed at landing. A `FallingBlock` that has been in neither event throws on `getBlockData`. The accessor remains the right contract.
+
 ### 2. Who the actor is (ADR-016)
 
 - Every mob, projectile, falling block and vehicle fires, modded ones included.

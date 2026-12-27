@@ -11,7 +11,7 @@ import org.bukkit.Material;
 import org.bukkit.persistence.PersistentDataContainer;
 
 /**
- * The persistent data container of a sign, chest or hopper state (ADR-019 Amendment A).
+ * The persistent data container of a tile state (ADR-019 Amendment A, ADR-063).
  *
  * <p>A snapshot state holds a detached copy of the bytes the block entity had when the state was
  * made, and {@code update} writes all of it, so the last writer wins as on Paper. The bytes are
@@ -27,37 +27,55 @@ public final class StateData {
 
     private static final byte[] NONE = new byte[0];
 
-    /** The block entity a state was made for; {@code update} writes onto no other. */
-    private enum Kind {
-        SIGN,
-        HANGING_SIGN,
-        CHEST,
-        TRAPPED_CHEST,
-        HOPPER;
-
-        static Kind of(Material type) {
-            // A mod's name says nothing about the block entity behind it.
-            if (ModdedMaterials.isAdded(type)) {
-                return null;
-            }
-            String name = type.name();
-            if (name.endsWith("_HANGING_SIGN")) {
-                return HANGING_SIGN;
-            }
-            if (name.endsWith("_SIGN")) {
-                return SIGN;
-            }
-            return switch (type) {
-                case CHEST -> CHEST;
-                case TRAPPED_CHEST -> TRAPPED_CHEST;
-                case HOPPER -> HOPPER;
-                default -> null;
-            };
+    /**
+     * The block entity kind behind a block key: the blocks of one vanilla block entity class share
+     * it. A mod's name says nothing about its block entity, so each of its blocks is its own kind.
+     */
+    static String kindOf(String blockKey) {
+        if (!blockKey.startsWith("minecraft:")) {
+            return blockKey;
         }
+        String name = blockKey.substring("minecraft:".length());
+        for (String family : FAMILIES) {
+            if (name.endsWith(family)) {
+                return family;
+            }
+        }
+        return switch (name) {
+            case "bee_nest" -> "beehive";
+            case "soul_campfire" -> "campfire";
+            case "suspicious_sand", "suspicious_gravel" -> "brushable";
+            default ->
+                    name.endsWith("_head") || name.endsWith("_skull")
+                            ? "skull"
+                            : name.endsWith("command_block") ? "command_block" : name;
+        };
+    }
+
+    // Longer suffixes first: a hanging sign is not a sign.
+    private static final String[] FAMILIES = {
+        "_hanging_sign", "_sign", "shulker_box", "_banner", "_bed", "campfire", "beehive"
+    };
+
+    static String keyOf(String state) {
+        int bracket = state.indexOf('[');
+        return bracket < 0 ? state : state.substring(0, bracket);
+    }
+
+    /**
+     * Whether the block at the position is still of the kind a state of {@code type} was made for.
+     */
+    static boolean sameKind(ErisBlock block, Material type) {
+        return sameKind(block, type.getKey().toString());
+    }
+
+    /** As above for a block key, or for a kind, which {@link #kindOf} leaves as it is. */
+    static boolean sameKind(ErisBlock block, String key) {
+        return kindOf(keyOf(block.stateString())).equals(kindOf(key));
     }
 
     private final ErisBlock block;
-    private final Kind kind;
+    private final String kind;
     private final boolean live;
 
     // Snapshot only, guarded by this: the bytes read (null when nothing was read), the parsed or
@@ -68,7 +86,7 @@ public final class StateData {
 
     private volatile PersistentDataContainer container;
 
-    private StateData(ErisBlock block, Kind kind, boolean live, byte[] captured) {
+    private StateData(ErisBlock block, String kind, boolean live, byte[] captured) {
         this.block = block;
         this.kind = kind;
         this.live = live;
@@ -76,18 +94,18 @@ public final class StateData {
     }
 
     /** A detached copy of what the block entity holds now. */
-    static StateData capture(ErisBlock block, Material type, boolean placed) {
-        Kind kind = Kind.of(type);
+    static StateData capture(ErisBlock block, String blockKey, boolean placed) {
+        String kind = kindOf(blockKey);
         return new StateData(block, kind, false, placed ? read(block, kind) : null);
     }
 
-    static StateData live(ErisBlock block, Material type) {
-        return new StateData(block, Kind.of(type), true, null);
+    static StateData live(ErisBlock block, String blockKey) {
+        return new StateData(block, kindOf(blockKey), true, null);
     }
 
     /** The bytes of the block entity of a kind, or null when there is none at the position. */
-    private static byte[] read(ErisBlock block, Kind kind) {
-        if (kind == null || Kind.of(block.getType()) != kind) {
+    private static byte[] read(ErisBlock block, String kind) {
+        if (!kindOf(keyOf(block.stateString())).equals(kind)) {
             return null;
         }
         return block.bridge()
@@ -122,8 +140,8 @@ public final class StateData {
     }
 
     /** What {@code update} does after the block: replaces the data of the block entity. */
-    void write(Material type) {
-        if (live || kind == null || Kind.of(type) != kind) {
+    void write(String blockKey) {
+        if (live || !kindOf(blockKey).equals(kind)) {
             return;
         }
         byte[] bytes = pending();

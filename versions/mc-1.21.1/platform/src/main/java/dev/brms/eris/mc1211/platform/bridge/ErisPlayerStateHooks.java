@@ -225,6 +225,13 @@ final class ErisPlayerStateHooks
     }
 
     @Override
+    public void forget(LivingEntity entity) {
+        if (healEntity == entity) {
+            healEntity = null;
+        }
+    }
+
+    @Override
     public float amount(LivingHealEvent event, float amount) {
         try {
             Claims.Claim<HealthRegain.Cause> claim = healClaims.take(event);

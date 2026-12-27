@@ -454,4 +454,17 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
             float volume,
             float pitch,
             long seed);
+
+    // --- ADR-066: the default throws until the platform implements it --------------------------
+
+    /**
+     * Sends particles to this player only, whatever the distance: the client decides what it shows.
+     * The position is read in the player's world.
+     *
+     * @throws IllegalArgumentException as {@link WorldBridge#spawnParticles}
+     */
+    @MainThread
+    default void spawnParticles(ParticleBurst burst) {
+        throw new UnsupportedOperationException("PlayerBridge#spawnParticles");
+    }
 }

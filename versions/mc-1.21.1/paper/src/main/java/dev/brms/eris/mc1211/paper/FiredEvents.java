@@ -54,6 +54,9 @@ public final class FiredEvents {
                     WorldLoadEvent.class,
                     WorldUnloadEvent.class,
                     EntitySpawnEvent.class,
+                    org.bukkit.event.entity.ProjectileLaunchEvent.class,
+                    org.bukkit.event.player.PlayerEggThrowEvent.class,
+                    com.destroystokyo.paper.event.entity.ThrownEggHatchEvent.class,
                     CreatureSpawnEvent.class,
                     EntityDeathEvent.class,
                     PlayerDeathEvent.class,
@@ -151,7 +154,24 @@ public final class FiredEvents {
                     org.bukkit.event.block.EntityBlockFormEvent.class,
                     // ADR-062: vehicles
                     org.bukkit.event.vehicle.VehicleDamageEvent.class,
-                    org.bukkit.event.vehicle.VehicleDestroyEvent.class);
+                    org.bukkit.event.vehicle.VehicleDestroyEvent.class,
+                    // ADR-064: growth
+                    org.bukkit.event.block.BlockGrowEvent.class,
+                    org.bukkit.event.block.BlockFadeEvent.class,
+                    org.bukkit.event.block.LeavesDecayEvent.class,
+                    org.bukkit.event.world.StructureGrowEvent.class,
+                    org.bukkit.event.block.BlockFertilizeEvent.class,
+                    // ADR-065: projectiles. ProjectileCollideEvent is deprecated but fired, as on
+                    // Paper.
+                    org.bukkit.event.entity.ProjectileHitEvent.class,
+                    com.destroystokyo.paper.event.entity.ProjectileCollideEvent.class,
+                    org.bukkit.event.entity.EntityShootBowEvent.class,
+                    org.bukkit.event.entity.PotionSplashEvent.class,
+                    org.bukkit.event.entity.LingeringPotionSplashEvent.class,
+                    // ADR-064: portals
+                    org.bukkit.event.player.PlayerPortalEvent.class,
+                    org.bukkit.event.entity.EntityPortalEvent.class,
+                    org.bukkit.event.world.PortalCreateEvent.class);
 
     private FiredEvents() {}
 

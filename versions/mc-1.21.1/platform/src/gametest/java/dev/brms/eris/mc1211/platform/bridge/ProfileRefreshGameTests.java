@@ -23,8 +23,10 @@ import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
+import net.minecraft.network.protocol.game.ClientboundCommandsPacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
 import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
+import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
 import net.minecraft.network.protocol.game.ClientboundInitializeBorderPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerAbilitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerInfoRemovePacket;
@@ -32,7 +34,10 @@ import net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ClientboundRespawnPacket;
 import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSetExperiencePacket;
+import net.minecraft.network.protocol.game.ClientboundSetHealthPacket;
+import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateMobEffectPacket;
 import net.minecraft.server.level.ChunkTrackingView;
 import net.minecraft.server.level.ServerPlayer;
@@ -278,14 +283,19 @@ public final class ProfileRefreshGameTests {
                     helper,
                     ((ClientboundRespawnPacket) self.get(respawnAt)).dataToKeep() == 3,
                     "keep byte is 3");
-            int[] at = new int[8];
+            int[] at = new int[13];
             Class<?>[] order = {
                 ClientboundPlayerAbilitiesPacket.class,
                 ClientboundPlayerPositionPacket.class,
                 ClientboundEntityEventPacket.class,
                 ClientboundInitializeBorderPacket.class,
                 ClientboundContainerSetContentPacket.class,
+                ClientboundUpdateAttributesPacket.class,
+                ClientboundSetHealthPacket.class,
+                ClientboundSetEntityDataPacket.class,
                 ClientboundSetCarriedItemPacket.class,
+                ClientboundEntityEventPacket.class,
+                ClientboundGameEventPacket.class,
                 ClientboundSetExperiencePacket.class,
                 ClientboundUpdateMobEffectPacket.class
             };
@@ -298,6 +308,26 @@ public final class ProfileRefreshGameTests {
                         order[i].getSimpleName() + " follows in order: " + names(self));
                 from = at[i];
             }
+            require(
+                    helper,
+                    count(self, ClientboundSetHealthPacket.class) == 1,
+                    "the health is sent once: " + names(self));
+            require(
+                    helper,
+                    count(self, ClientboundCommandsPacket.class) == 0,
+                    "no command tree, as on Paper: " + names(self));
+            var data = (ClientboundSetEntityDataPacket) self.get(at[7]);
+            require(helper, data.id() == target.getId(), "the entity data is the player's own");
+            var defaults = target.getEntityData().getNonDefaultValues();
+            require(
+                    helper,
+                    data.packedItems().size() > (defaults == null ? 0 : defaults.size())
+                            && data.packedItems().stream().anyMatch(v -> v.id() == 17),
+                    "every synched value is sent, skin parts included: " + data.packedItems());
+            require(
+                    helper,
+                    MixinAudit.isApplied("SynchedEntityDataAccess"),
+                    "SynchedEntityDataAccess was applied");
             long effects =
                     self.stream()
                             .filter(p -> p instanceof ClientboundUpdateMobEffectPacket)
