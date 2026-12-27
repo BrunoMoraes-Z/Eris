@@ -175,6 +175,33 @@ public final class JoinQuitGameTests {
         helper.succeed();
     }
 
+    /** A second bridge, as the command tests build, must not switch off the running one's hooks. */
+    @GameTest(template = "empty")
+    public static void anotherBridgeLeavesTheSwitchesOfTheRunningOne(GameTestHelper helper) {
+        Subscription join = bridge().hooks().join().subscribe(event -> {});
+        Subscription quit = bridge().hooks().quit().subscribe(event -> {});
+        try {
+            ErisGameBridge other =
+                    new ErisGameBridge(
+                            helper.getLevel().getServer(), System.getLogger("eris-test"));
+            try {
+                other.hooks().join().subscribe(event -> {}).close();
+                other.hooks().quit().subscribe(event -> {}).close();
+                require(helper, PlatformHooks.JOIN.active(), "JOIN went off with a subscription");
+                require(helper, PlatformHooks.QUIT.active(), "QUIT went off with a subscription");
+            } finally {
+                other.close();
+            }
+            require(helper, PlatformHooks.RESPAWN.active(), "RESPAWN went off with the bridge");
+            require(helper, PlatformHooks.JOIN.active(), "JOIN went off with the bridge");
+            require(helper, PlatformHooks.QUIT.active(), "QUIT went off with the bridge");
+        } finally {
+            join.close();
+            quit.close();
+        }
+        helper.succeed();
+    }
+
     /** The hook flags follow the subscriptions: off with none. */
     @GameTest(template = "empty")
     public static void flagsFollowSubscriptions(GameTestHelper helper) {
