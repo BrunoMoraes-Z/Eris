@@ -2,6 +2,11 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.EntityFlag;
+import dev.brms.eris.bridge.LivingEntityBridge;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Cow;
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.EntityBridge;
@@ -327,6 +332,51 @@ public final class MachineGameTests {
                 neoForge.uuid().equals(MachineIdentity.NEOFORGE_PLUGIN_UUID),
                 "[Minecraft] is shown under another UUID: " + neoForge.uuid());
         require(helper, neoForge.name().equals("#Minecraft"), "name: " + neoForge.name());
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void entityWritesLeaveTheMachineAloneAndItIsNobodysKiller(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Cow cow = null;
+        try {
+            FakePlayer fake =
+                    FakePlayerFactory.get(
+                            helper.getLevel(), new GameProfile(UUID.randomUUID(), "[IF]"));
+            var machine = (LivingEntityBridge) bridge.wrap((ServerPlayer) fake);
+            var attribute = machine.attribute("minecraft:generic.max_health").orElseThrow();
+            double health = fake.getAttributeBaseValue(Attributes.MAX_HEALTH);
+            float absorption = fake.getAbsorptionAmount();
+            boolean silent = fake.isSilent();
+            int age = fake.tickCount;
+
+            machine.setAbsorption(3);
+            machine.addScoreboardTag("eris-machine");
+            machine.setFlag(EntityFlag.SILENT, !silent);
+            machine.setTicksLived(age + 100);
+            machine.setNoDamageTicks(123);
+            attribute.setBaseValue(health + 10);
+
+            require(helper, fake.getAbsorptionAmount() == absorption, "absorption");
+            require(helper, !fake.getTags().contains("eris-machine"), "scoreboard tag");
+            require(helper, fake.isSilent() == silent, "silent");
+            require(helper, fake.tickCount == age, "age");
+            require(helper, fake.invulnerableTime != 123, "damage ticks");
+            require(
+                    helper,
+                    fake.getAttributeBaseValue(Attributes.MAX_HEALTH) == health,
+                    "attribute");
+
+            cow = helper.spawn(EntityType.COW, new BlockPos(1, 2, 1));
+            cow.setLastHurtByPlayer(fake);
+            var victim = (LivingEntityBridge) bridge.entity(cow);
+            require(helper, victim.killer().isEmpty(), "no killer");
+        } finally {
+            if (cow != null) {
+                cow.discard();
+            }
+            bridge.close();
+        }
         helper.succeed();
     }
 }

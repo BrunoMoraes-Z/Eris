@@ -331,7 +331,7 @@ public final class MachineCommandGameTests {
                     @Override
                     public void append(LogEvent event) {
                         String message = event.getMessage().getFormattedMessage();
-                        if (message.startsWith("Mod block ran")) {
+                        if (message.startsWith("Mod block ")) {
                             logged.add(message);
                         }
                     }
@@ -360,10 +360,20 @@ public final class MachineCommandGameTests {
             require(helper, logged.size() == 2 * others + 1, "one more line: " + logged);
             run(helper, source, "say vetoed");
             require(helper, logged.size() == 2 * others + 1, "cancelled: " + logged);
+            run(helper, source, "say beta");
+            logged.clear();
+            // The pending count of the repeated command is written when the bridge closes.
             bridge.close();
             bridge = null;
+            require(
+                    helper,
+                    logged.size() == 1
+                            && logged.get(0).startsWith("Mod block repeated a command 1 time in ")
+                            && logged.get(0).contains(": /say beta | "),
+                    "written at close: " + logged);
+            logged.clear();
             run(helper, source, "say gamma");
-            require(helper, logged.size() == 3 * others + 1, "closed: " + logged);
+            require(helper, logged.size() == others, "closed: " + logged);
         } finally {
             NeoForge.EVENT_BUS.unregister(veto);
             context.getConfiguration().getRootLogger().removeAppender(appender.getName());
