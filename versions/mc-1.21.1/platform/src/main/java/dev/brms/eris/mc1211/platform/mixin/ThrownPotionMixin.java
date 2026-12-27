@@ -133,7 +133,8 @@ abstract class ThrownPotionMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/level/Level;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"),
-            require = 1)
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private List<LivingEntity> eris$around(List<LivingEntity> around) {
         return eris$splash == null ? around : new ArrayList<>(eris$splash.intensities().keySet());
     }
@@ -145,7 +146,8 @@ abstract class ThrownPotionMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/LivingEntity;isAffectedByPotions()Z"),
-            require = 1)
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private boolean eris$affected(boolean affected) {
         return eris$splash != null || affected;
     }
@@ -157,7 +159,8 @@ abstract class ThrownPotionMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/projectile/ThrownPotion;distanceToSqr(Lnet/minecraft/world/entity/Entity;)D"),
-            require = 1)
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private double eris$distance(double squared) {
         // Anyone a plugin listed counts, however far; the intensity is set below.
         return eris$splash == null ? squared : 0.0;
@@ -173,13 +176,18 @@ abstract class ThrownPotionMixin {
                     @At(
                             value = "INVOKE",
                             target = "Ljava/lang/Iterable;iterator()Ljava/util/Iterator;"),
-            require = 1)
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private Iterator<?> eris$intensity(
             Iterator<?> effects,
             @Local(ordinal = 1) LocalDoubleRef intensity,
             @Local LivingEntity affected) {
         if (eris$splash != null) {
-            intensity.set(eris$splash.intensities().get(affected));
+            // An entity a mod put in the list keeps the game's value.
+            Double wanted = eris$splash.intensities().get(affected);
+            if (wanted != null) {
+                intensity.set(wanted);
+            }
         }
         return effects;
     }

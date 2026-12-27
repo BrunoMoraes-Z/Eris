@@ -124,7 +124,13 @@ abstract class ProjectileWeaponRefusalMixin {
             ProjectileMixinSupport.Shot verdict =
                     hook.shoot(shooter, weapon, ammo, projectile, hand, force);
             if (verdict == ProjectileMixinSupport.Shot.REFUSED) {
-                AmmoRefund.refused(shooter, weapon, shot, index, ammo, launched.get(), free.get());
+                // A handler may have added the arrow itself: it flies, so it was paid for.
+                if (projectile.isAddedToLevel()) {
+                    AmmoRefund.forget();
+                } else {
+                    AmmoRefund.refused(
+                            shooter, weapon, shot, index, ammo, launched.get(), free.get());
+                }
                 ci.cancel();
                 return false;
             }

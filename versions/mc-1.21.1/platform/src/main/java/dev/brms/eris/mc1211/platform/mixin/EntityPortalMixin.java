@@ -41,7 +41,8 @@ abstract class EntityPortalMixin {
     @ModifyExpressionValue(
             method = "handlePortal",
             at = @At(value = "INVOKE", target = DESTINATION),
-            require = 1)
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private DimensionTransition eris$leaving(DimensionTransition transition) {
         if (transition == null || portalProcess == null) {
             return transition;

@@ -78,7 +78,8 @@ abstract class NetherPortalBlockMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/level/portal/PortalForcer;createPortal(Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction$Axis;)Ljava/util/Optional;"),
-            require = 1)
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
     private Optional<?> eris$allowed(Optional<?> made, @Local(argsOnly = true) ServerLevel level) {
         PortalMixinSupport.Scope scope = PortalMixinSupport.scope(level);
         if (scope == null || scope.canCreate()) {

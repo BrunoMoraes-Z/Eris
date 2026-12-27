@@ -432,6 +432,26 @@ public final class ProjectileHitGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
+    public static void anArrowAHandlerAddedIsNotGivenBack(GameTestHelper helper) {
+        clear(helper);
+        Player player = archer(helper, new ItemStack(Items.BOW), new ItemStack(Items.ARROW, 3));
+        try (Subscription plugin =
+                shots(
+                        helper,
+                        event -> {
+                            Entity arrow = ((McEntity) event.projectile()).live();
+                            helper.getLevel().addFreshEntity(arrow);
+                            event.cancelled(true);
+                        })) {
+            release(helper, player);
+        }
+        require(helper, around(helper, AbstractArrow.class).size() == 1, "the arrow is gone");
+        require(helper, arrows(player) == 2, "duplicated: " + arrows(player));
+        clear(helper);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
     public static void aRefusedModBowShotCostsWhatItDrew(GameTestHelper helper) {
         clear(helper);
         try (Subscription plugin = shots(helper, event -> event.cancelled(true))) {

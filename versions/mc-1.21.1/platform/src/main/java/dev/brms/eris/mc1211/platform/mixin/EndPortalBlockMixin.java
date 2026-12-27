@@ -47,7 +47,9 @@ abstract class EndPortalBlockMixin {
     private DimensionTransition eris$travel(
             DimensionTransition transition, @Local(argsOnly = true) Entity entity) {
         PortalMixinSupport.Portals hook = PortalMixinSupport.portals();
-        return hook == null || !transition.newLevel().getServer().isSameThread()
+        return hook == null
+                        || transition == null
+                        || !transition.newLevel().getServer().isSameThread()
                 ? transition
                 : hook.end(entity, transition);
     }
