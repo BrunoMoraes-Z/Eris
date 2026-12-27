@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 import org.bukkit.Color;
@@ -58,6 +59,21 @@ final class ErisPotionEffectType extends PotionEffectType {
     ErisPotionEffectType(String key, Supplier<List<String>> registry) {
         this.key = NamespacedKey.fromString(key);
         this.registry = registry;
+    }
+
+    /**
+     * The registry key behind the key {@code PotionEffectType#getByName} derives from a name of
+     * {@link #getName}, for example {@code minecraft:slow}; any other key as it is. Paper reroutes
+     * that call for plugins ({@code FieldRename#getByName_PotionEffectType}).
+     */
+    static String currentKey(String id) {
+        for (int i = 0; i < LEGACY_NAMES.size(); i++) {
+            if (id.equals("minecraft:" + LEGACY_NAMES.get(i).toLowerCase(Locale.ROOT))) {
+                String entry = VANILLA.get(i);
+                return "minecraft:" + entry.substring(0, entry.indexOf(':'));
+            }
+        }
+        return id;
     }
 
     /** Position in {@link #VANILLA}, or -1 for a modded effect. */

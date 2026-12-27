@@ -317,6 +317,9 @@ class GrowthAndProjectileEventsTest {
     void anEffectIsNamedAsPaperNamesIt() {
         assertThat(PotionEffectType.SLOWNESS.getName()).isEqualTo("SLOW");
         assertThat(PotionEffectType.DARKNESS.getName()).isEqualTo("DARKNESS");
+        // What a plugin stored reads back, by the old name and the new one.
+        assertThat(PotionEffectType.getByName("SLOW")).isSameAs(PotionEffectType.SLOWNESS);
+        assertThat(PotionEffectType.getByName("slowness")).isSameAs(PotionEffectType.SLOWNESS);
         assertThat(PotionEffectType.TRIAL_OMEN.getName()).isEqualTo("minecraft:trial_omen");
     }
 

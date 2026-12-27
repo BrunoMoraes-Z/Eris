@@ -33,10 +33,14 @@ final class ErisRegistry extends UnsupportedRegistry {
     private final ConcurrentHashMap<String, Keyed> entries = new ConcurrentHashMap<>();
     private volatile Set<String> keys;
 
+    /** The mob effect registry also answers the old names of the effects. */
+    private final boolean factoryIsForEffects;
+
     ErisRegistry(ErisServer server, String registryId, Function<String, Keyed> factory) {
         this.serverOrNull = server;
         this.registryId = registryId;
         this.factory = factory;
+        this.factoryIsForEffects = "minecraft:mob_effect".equals(registryId);
     }
 
     static ErisRegistry empty() {
@@ -78,6 +82,9 @@ final class ErisRegistry extends UnsupportedRegistry {
     @Override
     public Keyed get(NamespacedKey key) {
         String id = key.asString();
+        if (factoryIsForEffects && !keys().contains(id)) {
+            id = ErisPotionEffectType.currentKey(id);
+        }
         if (!keys().contains(id)) {
             return null;
         }
