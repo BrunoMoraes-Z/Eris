@@ -9,6 +9,7 @@
 - **Entities:** every minecart, a mod's included, is a `Minecart` with its members (ADR-057). Boats, chest boats and other vehicles, mod ones included, have their types, and `leaveVehicle` works (ADR-062).
 - **Mod content:** mod entity types and biomes have their own `EntityType` and `Biome` constants (ADR-057; not yet proven with real plugins and mods). Mod items and blocks have their own `Material` constants, such as `FARMERSDELIGHT_WILD_POTATOES` (ADR-029; not yet tried with real mods and plugins).
 - **World:** biome, game rule and experience writes, redstone power queries (ADR-055). `Server#getTags` for blocks and items and the watchdog class WorldEdit reads (ADR-059).
+- **Entity and world batch (ADR-066):** bounding boxes, state flags, scoreboard tags, health, attributes, damage and sight on entities; ray traces, particles, block writes, trees, forced chunks, dimension facts and spawn settings on worlds. Gaps are listed in [ADR-066](../adr/066-entity-and-world-method-batch.md).
 - **Players:** scoreboards (ADR-058); boss bars (Bukkit, keyed, Adventure; not yet wither, dragon and raid bars); action bar, titles, sounds and tab list texts (ADR-056).
 - **Commands:** `Bukkit.dispatchCommand` runs vanilla and mod commands; RCON, command-block and entity senders reach plugins (ADR-034).
 - **In progress (M4):** interaction, damage, explosion, piston and sign events, `Sign` and `Chest` states.
@@ -31,7 +32,7 @@
 | API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721 | 40 / 721 | 43 / 721 | 43 / 721 | 43 / 721 | 42 / 721 | 43 / 721 | 43 / 721 |
 | API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 | 206 / 721 | 227 / 721 | 230 / 721 | 230 / 721 | 236 / 721 | 238 / 721 | 238 / 721 |
 
-**Today (65e4a11b):** 1194 / 4696 methods (25.4%), 67 / 721 types with any implementation, 249 / 721 types reachable; current areas are on the [dashboard](../PROGRESS.md#paper-api).
+**Today (199f70c8):** 1352 / 4696 methods (28.8%), 68 / 721 types with any implementation, 250 / 721 types reachable; current areas are on the [dashboard](../PROGRESS.md#paper-api).
 
 **Old snapshot, kept as history.** By area at 1418ca33, grouped by package from `api-coverage-types.tsv`: abstract methods declared there, and how many of them a class of the same type implements. This column sums to 737, not 864, because it does not credit a supertype's declaration that is implemented only through a subtype (so `HumanEntity` and `RegionAccessor` show nothing of their own).
 

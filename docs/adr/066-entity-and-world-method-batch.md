@@ -144,6 +144,10 @@ Every new `@MainThread` method throws off the server thread.
 - Coverage goes from 1194 to 1352 of 4696 (28.8%) when both tracks land.
 - Compared with the reference projects: Arclight, Mohist and Youer carry CraftBukkit and add Paper's fields to the game, so they have the setters of section 6. Eris leaves them out until a plugin needs one and an ADR covers its saved data.
 
+## Owner decisions
+
+- 2026-12-26: `World#unloadChunk(x, z, false)`, when implemented, always saves the chunk. Eris never discards unsaved chunk data, mods' included, although Paper does.
+
 ## Known gaps found in review
 
 - A permanent attribute modifier on a player is lost at death. Paper keeps the same `ServerPlayer` on respawn; NeoForge creates a new one and copies base values only. `setMaxHealth` and `setBaseValue` survive. Left as the game behaves until decided.
