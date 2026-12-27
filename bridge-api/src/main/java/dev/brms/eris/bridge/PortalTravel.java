@@ -5,8 +5,8 @@ package dev.brms.eris.bridge;
 import java.util.Objects;
 
 /**
- * A real player or an entity is about to travel through a portal of the game (ADR-064). Bukkit:
- * {@code PlayerPortalEvent} when {@link #entity()} is a {@link PlayerBridge}, else {@code
+ * A real player or an entity is about to travel through a portal of the game or of a mod (ADR-064).
+ * Bukkit: {@code PlayerPortalEvent} when {@link #entity()} is a {@link PlayerBridge}, else {@code
  * EntityPortalEvent}. Fired before a portal is searched or built on the other side. A cancel leaves
  * the entity where it is; its portal cooldown has already started, as on Paper. A player's {@link
  * EntityTeleport} with the same reason follows once the arrival place is known.
@@ -14,6 +14,10 @@ import java.util.Objects;
  * <p>For {@link TeleportReason#NETHER_PORTAL} {@link #to()} is the centre of the search, not the
  * place of arrival, and its rotation is not used. For {@link TeleportReason#END_PORTAL} it is the
  * place of arrival, and the radii are 0 and not used. The End platform has been built by then.
+ *
+ * <p>{@link TeleportReason#UNKNOWN} is a mod's portal that leads to another dimension. {@link
+ * #to()} is the place of arrival the mod computed, and whatever the mod built there exists already.
+ * The radii are 0, {@link #canCreatePortal()} is false, and edits of the three do nothing.
  *
  * <p>Not {@link Vetoable}: NeoForge posts its travel event later, and a mod may still refuse there.
  * Main-thread confined: a handler must not retain the instance.
@@ -30,6 +34,8 @@ public final class PortalTravel {
     private boolean cancelled;
 
     /**
+     * Creates the payload of a portal of the game.
+     *
      * @param reason {@link TeleportReason#NETHER_PORTAL} or {@link TeleportReason#END_PORTAL}
      * @param searchRadius the game's own radius for an existing portal, in blocks
      * @param creationRadius the game's own radius for the place of a new portal, in blocks
@@ -42,7 +48,7 @@ public final class PortalTravel {
             int searchRadius,
             int creationRadius) {
         if (reason != TeleportReason.NETHER_PORTAL && reason != TeleportReason.END_PORTAL) {
-            throw new IllegalArgumentException("not a portal of this hook: " + reason);
+            throw new IllegalArgumentException("not a portal of the game: " + reason);
         }
         this.entity = Objects.requireNonNull(entity, "entity");
         this.from = Objects.requireNonNull(from, "from");
@@ -50,6 +56,24 @@ public final class PortalTravel {
         this.reason = reason;
         searchRadius(searchRadius);
         creationRadius(creationRadius);
+    }
+
+    private PortalTravel(EntityBridge entity, LocationRecord from, LocationRecord to) {
+        this.entity = Objects.requireNonNull(entity, "entity");
+        this.from = Objects.requireNonNull(from, "from");
+        this.to = Objects.requireNonNull(to, "to");
+        this.reason = TeleportReason.UNKNOWN;
+        this.canCreatePortal = false;
+    }
+
+    /**
+     * Creates the payload of a mod's portal, with {@link TeleportReason#UNKNOWN}.
+     *
+     * @param to the place of arrival the mod computed, in another dimension
+     */
+    public static PortalTravel throughModPortal(
+            EntityBridge entity, LocationRecord from, LocationRecord to) {
+        return new PortalTravel(entity, from, to);
     }
 
     public EntityBridge entity() {
@@ -69,6 +93,7 @@ public final class PortalTravel {
         this.to = Objects.requireNonNull(to, "to must not be null; cancel the travel instead");
     }
 
+    /** Nether portal, End portal, or {@link TeleportReason#UNKNOWN} for a mod's portal. */
     public TeleportReason reason() {
         return reason;
     }

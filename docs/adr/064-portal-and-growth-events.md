@@ -54,7 +54,7 @@ Everything here runs on the server thread, on Paper and on Eris. Everything is d
 - `PortalCreate#entity` is empty for `FIRE`: `onTrySpawnPortal` does not know who lit the fire. Paper names the player. GriefPrevention and WorldGuard look only at `NETHER_PAIR` **[verified]**.
 - **FTB Chunks** wraps the `createPortal` call of `getExitPortal` **[scan]** and may answer another rectangle. Eris hooks inside `createPortal` and keeps calling the original, so both apply. `canCreatePortal = false` must also refuse that other rectangle: a check on the result of the call, in addition to the one inside. Whether FTB Chunks has built blocks of its own by then, and whether those skip `PortalCreate`, is **[to verify]**.
 - **A new ERROR line.** NeoForge logs "Unable to create a portal" for an empty result. When a plugin was the reason, the call is skipped.
-- **Mod portals** compute their own destination and fire no `PlayerPortalEvent`; the player's teleport still fires through the gate with `UNKNOWN`.
+- **Mod portals** are section 4.
 - A fake player fires no `travel`.
 
 ### 2. Growing and fading
@@ -104,16 +104,27 @@ Step 2 is needed: WorldGuard sets the root block to air inside the event when it
 
 **To verify in G2:** no container spills when its block is put back; bees survive in a nest; a chunk that is first loaded during the capture keeps its own late block updates out of it.
 
-### 4. Mod portals and `PlayerPortalEvent` (owner decision, checked in P1)
+### 4. Mod portals (owner decision)
 
-The owner asked for `PlayerPortalEvent` from mod portals too, if it is possible safely. It is not possible with the current contract, so the default stays.
+The owner wants `PlayerPortalEvent` from mod portals too, where that is safe. The contract allows it: `PortalTravel#throughModPortal`, with cause `UNKNOWN`. The platform side is not implemented.
 
-- A mod portal that uses the game's `Portal` / `PortalProcessor` path could be covered at one site, the `getPortalDestination` call in `Entity#handlePortal`, with its real destination **[verified]**.
-- A refusal there looks safe: the game answers null as for no destination, and NeoForge's `EntityTravelToDimensionEvent` already refuses after `getPortalDestination` ran **[verified]**. What the mod did inside that method is not undone, as with that event.
-- Vanilla portals would not be asked twice: the site would skip a call in which the nether or End hook already asked.
-- **What blocks it:** `PortalTravel` accepts only `NETHER_PORTAL` and `END_PORTAL` and throws for any other reason. Both would be false: plugins read the cause to link worlds, and the radii and `canCreatePortal` of a nether travel would do nothing.
-- **To do it later** (a contract change for `eris-architect`): `PortalTravel` takes `UNKNOWN`, with `to` the place of arrival and no radii, and the binding maps it to `TeleportCause.UNKNOWN`. Only dimension changes would be asked; a move within one world, as through a gateway, stays a teleport.
-- A mod that teleports directly cannot be told apart from any other teleport and stays on the teleport event.
+**Paper is no model here [verified].** `callPortalEvent` has two callers, the nether and the End portal block, and only the three vanilla portal blocks implement `Portal`. Another portal would fire neither event. Its code still names the values: `EntityPortalEvent` gets `PortalType.CUSTOM` for any cause that is not one of the three portals, although nothing on Paper reaches that branch, and `PlayerPortalEvent` carries the cause it is given. The binding therefore uses `TeleportCause.UNKNOWN` for a player and `PortalType.CUSTOM` for an entity.
+
+| Point | Decision |
+|---|---|
+| Site | `@ModifyExpressionValue` on the `getPortalDestination` call in `Entity#handlePortal`: one site for every portal that uses the game's `Portal` path |
+| Asked | only for a destination in another dimension, and when the two tests that follow (`isLevelEnabled`, `canChangeDimensions`) would let the entity go. A move within one world stays a teleport |
+| Not asked | the three vanilla blocks themselves (`isSamePortal`), and a call in which the nether or End hook asked already. Without the first test a player who leaves the End would get an event Paper does not fire. A mod block that extends a vanilla one is asked by whichever site it reaches |
+| Refusal | answers null, as for no destination. The cooldown has started |
+| Edit of `to` | a new transition with the edited place and the mod's speed. **The mod's callback after the move is replaced by the game's portal ticket**, because it was written for another place |
+
+- **What a refusal does not undo:** what the mod did inside `getPortalDestination`, a return portal for example. `EntityTravelToDimensionEvent` refuses even later, so mods already meet this.
+- **Order for a player:** `PortalTravel`, then a mod's veto through `EntityTravelToDimensionEvent`, then `EntityTeleport` with `UNKNOWN`. Plugins are asked twice about one journey, as for a nether portal.
+- Radii and `canCreatePortal` are 0 and false. Edits of them do nothing.
+- A plugin that treats every cause other than the End as the nether may link a mod dimension wrongly. **[to verify]** with Multiverse-NetherPortals.
+- **Gap:** a mod that teleports by itself, without the `Portal` path, cannot be told from any other teleport and fires only `PlayerTeleportEvent`.
+
+**Accepted when** GameTests with a test portal block pass: refused, redirected, unedited (the mod's callback runs), same dimension, a nether portal asked once, a player leaving the End not asked, an item entity, a mod's veto.
 
 ## Contracts
 

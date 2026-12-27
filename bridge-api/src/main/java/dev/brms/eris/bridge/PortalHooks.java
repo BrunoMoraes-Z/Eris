@@ -9,7 +9,7 @@ package dev.brms.eris.bridge;
  */
 public interface PortalHooks {
 
-    /** A real player or an entity is about to travel through a nether or End portal. */
+    /** A real player or an entity is about to travel through a nether, End or mod portal. */
     @AnyThread
     default HookPoint<PortalTravel> travel() {
         return HookPoint.none();

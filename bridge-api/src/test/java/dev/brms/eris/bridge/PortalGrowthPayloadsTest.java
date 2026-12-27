@@ -42,9 +42,26 @@ class PortalGrowthPayloadsTest {
     }
 
     @Test
-    void onlyNetherAndEndPortalsTravelHere() {
-        assertThatThrownBy(() -> travel(TeleportReason.END_GATEWAY))
-                .isInstanceOf(IllegalArgumentException.class);
+    void onlyNetherAndEndPortalsHaveRadii() {
+        for (TeleportReason other : List.of(TeleportReason.END_GATEWAY, TeleportReason.UNKNOWN)) {
+            assertThatThrownBy(() -> travel(other)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void aModPortalHasNoCauseNoRadiiAndBuildsNothing() {
+        LocationRecord from = new LocationRecord("minecraft:overworld", 8, 64, 8, 0, 0);
+        LocationRecord to = new LocationRecord("somemod:forest", 8, 70, 8, 90, 0);
+        PortalTravel travel = PortalTravel.throughModPortal(fake(EntityBridge.class), from, to);
+        assertThat(travel.reason()).isEqualTo(TeleportReason.UNKNOWN);
+        assertThat(travel.to()).isEqualTo(to);
+        assertThat(travel.searchRadius()).isZero();
+        assertThat(travel.creationRadius()).isZero();
+        assertThat(travel.canCreatePortal()).isFalse();
+        travel.to(from);
+        travel.cancelled(true);
+        assertThat(travel.to()).isEqualTo(from);
+        assertThat(travel.cancelled()).isTrue();
     }
 
     @Test
