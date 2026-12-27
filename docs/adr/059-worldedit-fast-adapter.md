@@ -247,7 +247,7 @@ The acceptance run of track C is under "Track D as measured": the GameTest serve
 
 ## Track F as built
 
-Implemented as designed in decision 6: `RegenLevel` and `RegenShims` in the facade module (`dev.brms.eris.craftbukkit.regen`), the adapter edit `WorldEditRegen` with its own shape check in the binding, the two access transformer lines, and `FakePlayerFactory` in `ParentPolicy#FACADE_GAME_CLASSES`. `WorldEditRegenTest` (craftbukkit module) applies the edit to the pinned jar's remapped adapter; it is skipped without `local/cache/reobf.tiny`, which is not committed.
+Implemented as designed in decision 6: `RegenLevel` and `RegenShims` in the facade module (`dev.brms.eris.craftbukkit.regen`), the adapter edit `WorldEditRegen` with its own shape check in the binding, the two access transformer lines, and `FakePlayerFactory` in `ParentPolicy#FACADE_GAME_CLASSES`. `WorldEditRegenTest` (craftbukkit module) applies the edit to the pinned jar's remapped adapter; it needs `local/cache/reobf.tiny`, which is not committed: `:versions:mc-1.21.1:craftbukkit:fetchPaperMappings` fetches it with the hashes pinned in `release.json`, as CI does. Without it the test is skipped, or fails when `ERIS_REQUIRE_SERVICE_PLUGINS=1`.
 
 Choices made while building, not in decision 6:
 

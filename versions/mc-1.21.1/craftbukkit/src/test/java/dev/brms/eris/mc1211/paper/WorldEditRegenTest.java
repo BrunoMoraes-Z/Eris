@@ -40,7 +40,8 @@ import org.objectweb.asm.tree.TypeInsnNode;
  * {@link WorldEditRegen} against the adapter of the pinned WorldEdit jar, remapped as the server
  * remaps it (ADR-059 track F). It needs the jar in {@code local/cache/service-plugins} and Paper's
  * {@code reobf.tiny}, which is not committed: {@code -Deris.remap.reobfTiny=<file>} or {@code
- * local/cache/reobf.tiny}. It is skipped without them.
+ * local/cache/reobf.tiny}, which {@code :versions:mc-1.21.1:craftbukkit:fetchPaperMappings}
+ * fetches. It is skipped without them, unless {@code ERIS_REQUIRE_SERVICE_PLUGINS=1}.
  */
 class WorldEditRegenTest {
 
@@ -244,9 +245,12 @@ class WorldEditRegenTest {
                 Path.of(System.getProperty("eris.servicePluginCache"))
                         .resolve("WorldEdit-7.3.9.jar");
         Path tiny = Path.of(System.getProperty("eris.remap.reobfTiny"));
-        Assumptions.assumeTrue(
-                Files.isRegularFile(jar) && Files.isRegularFile(tiny),
-                "needs WorldEdit-7.3.9.jar and reobf.tiny: see the class Javadoc");
+        boolean present = Files.isRegularFile(jar) && Files.isRegularFile(tiny);
+        String needed = "needs WorldEdit-7.3.9.jar and reobf.tiny: see the class Javadoc";
+        if ("1".equals(System.getProperty("eris.requireServicePlugins"))) {
+            assertThat(present).as(needed).isTrue();
+        }
+        Assumptions.assumeTrue(present, needed);
         SpigotMappings mappings;
         try (InputStream in = Files.newInputStream(tiny)) {
             mappings = SpigotMappings.of(TinyMappings.read(in));
