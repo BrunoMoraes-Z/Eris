@@ -138,9 +138,8 @@ class WorldEditDifferentialTest {
         org.junit.jupiter.api.Assertions.assertEquals(List.of(), result.failures());
 
         // Paper's extra rail items, its late emerald drops and the number of blocks it reports as
-        // moved come and go between runs, so they are left out of the comparison. What Eris drops
-        // is
-        // still pinned below.
+        // moved come and go between runs, so they are left out of the comparison. The total Eris
+        // drops is still pinned below.
         List<String> paper = stableMoveLines(result.reference());
         List<String> eris = stableMoveLines(result.eris());
         org.junit.jupiter.api.Assertions.assertEquals(paper.size(), eris.size());
@@ -194,8 +193,7 @@ class WorldEditDifferentialTest {
                 .map(line ->
                         line.contains("dropped=")
                                 ? line.replaceAll("(, )?EMERALD=\\d+", "")
-                                : line.replaceAll(
-                                        "\\d+ blocks? (?=moved|affected|changed)", "N blocks "))
+                                : line.replaceAll("\\d+ blocks (?=moved)", "N blocks "))
                 .toList();
     }
 

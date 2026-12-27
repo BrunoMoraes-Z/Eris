@@ -161,8 +161,13 @@ class SparkBundledTest {
      * read is refused and spark warns. A race inside spark, so it may or may not show.
      */
     private static boolean isSparkShutdownRace(LogEntry entry) {
-        return entry.message().equals("Exception occurred while getting world info")
-                && entry.text().contains("Server already shutting down");
+        return entry.level().equals("WARN")
+                && entry.logger().toLowerCase(java.util.Locale.ROOT).contains("spark")
+                && entry.message().equals("Exception occurred while getting world info")
+                && entry.text()
+                        .contains(
+                                "java.util.concurrent.RejectedExecutionException: Server already"
+                                        + " shutting down");
     }
 
     /**
