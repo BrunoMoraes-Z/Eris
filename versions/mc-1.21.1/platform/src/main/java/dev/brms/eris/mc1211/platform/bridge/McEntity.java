@@ -931,7 +931,12 @@ class McEntity implements EntityBridge {
     public final void setArrowPotion(CloudPotion potion) {
         bridge.requireMainThread("arrow potion");
         // Built before anything changes: an unknown key changes nothing.
-        PotionContents contents = McAreaEffectCloud.contentsOf(potion);
+        PotionContents contents =
+                McAreaEffectCloud.contentsOf(
+                        potion,
+                        live() instanceof Arrow read
+                                ? ((ArrowAccess) read).eris$potionContents()
+                                : PotionContents.EMPTY);
         if (live() instanceof Arrow arrow) {
             ((ArrowAccess) arrow).eris$setPotionContents(contents);
         }
