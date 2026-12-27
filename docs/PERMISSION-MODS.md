@@ -61,7 +61,9 @@ the plugin only when the operator sets `permissionHandler = "eris:bridge"` (`con
 with any other handler that handler alone answers. With `eris:bridge`, only an explicit provider answer
 overrides the wrapped handler. A `command.*` node with no opinion answers as under the default handler
 (false). That handler never gives a fake player a provider answer, and neither does the gate of a command
-(ADR-040 section 6): no provider is asked for a mod machine, and only the operator list gives it a level. With a permission plugin such as LuckPerms and the
+(ADR-040 section 6): no provider is asked for a mod machine, and only the operator list gives it a level.
+A plugin command's own permission check still asks by UUID until protection plugins are asked about
+machines, so what a provider grants the owner counts there for his machine. With a permission plugin such as LuckPerms and the
 default handler, Eris says so in one INFO line at start. So when a LuckPerms entry and your group file disagree, LuckPerms wins, and that includes its
 wildcards: a `*` granted there overrides your denials. Where the plugin has no entry, your mod
 decides. A default from `plugin.yml` is never an explicit answer, so your mod can override it. A

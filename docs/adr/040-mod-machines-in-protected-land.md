@@ -349,6 +349,8 @@ All additions are default methods and import only `java.*`, so the rules of ARCH
 | **M10** AE2 planes | `neoforge-platform-engineer` | section 5 | M7 |
 | **M11** Real mods | `stability-perf-engineer` | below, and the load test | M7, M8b |
 
+**Merging M1 to M6 before M7.** Until M7 switches it on (`ErisGameBridge#machineActors`), events keep giving plugins the player object they gave before for a fake player: its UUID, its name, the wrapper of the owner when he is online, `killer()` and the shooter of a projectile. The same holds for the sender of a command the machine runs, so the sender view of section 6, item 4 waits for the switch as well; only the command log uses the machine object. This is why M1 to M6 can merge one by one: the machine object in events, without the delivery of M3b, made WorldGuard refuse shared identities that it lets through today and made EssentialsX keep a machine in the place of its online owner. The view of section 6, item 4 does the same when a machine runs an EssentialsX command (`MachineActorPluginsTest`), so it needs a new design before M7.
+
 `eris-reviewer` reviews each. M7 and M8b belong in the same release: M7 starts refusing machines and M8b shows what to trust.
 
 ### Tests

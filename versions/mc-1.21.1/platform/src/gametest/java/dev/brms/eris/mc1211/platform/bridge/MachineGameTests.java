@@ -18,6 +18,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -53,7 +54,10 @@ public final class MachineGameTests {
     }
 
     private static ErisGameBridge bridge(GameTestHelper helper) {
-        return new ErisGameBridge(server(helper), System.getLogger("eris-test"));
+        ErisGameBridge bridge = new ErisGameBridge(server(helper), System.getLogger("eris-test"));
+        // Off in production until M7; these tests are about the machine object.
+        bridge.machineActors(true);
+        return bridge;
     }
 
     private static void require(GameTestHelper helper, boolean condition, String message) {
@@ -375,6 +379,70 @@ public final class MachineGameTests {
             if (cow != null) {
                 cow.discard();
             }
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void untilMachinesAreAskedEventsSeeAFakePlayerAsAnyPlayer(GameTestHelper helper) {
+        ErisGameBridge bridge = new ErisGameBridge(server(helper), System.getLogger("eris-test"));
+        Cow cow = null;
+        try {
+            UUID id = UUID.randomUUID();
+            FakePlayer fake = FakePlayerFactory.get(helper.getLevel(), new GameProfile(id, "[IF]"));
+            var wrapper = bridge.entity(fake);
+            require(helper, wrapper instanceof McPlayer, "the player's wrapper");
+            require(helper, wrapper.uuid().equals(id), "the game's UUID");
+            require(helper, ((PlayerBridge) wrapper).machine().isEmpty(), "no machine");
+            require(helper, bridge.ownerPlayer(fake) == wrapper, "the same as an owner");
+            boolean silent = fake.isSilent();
+            wrapper.setFlag(EntityFlag.SILENT, !silent);
+            require(helper, fake.isSilent() != silent, "a write reaches the game object");
+            fake.setSilent(silent);
+
+            cow = helper.spawn(EntityType.COW, new BlockPos(1, 2, 1));
+            cow.setLastHurtByPlayer(fake);
+            var victim = (LivingEntityBridge) bridge.entity(cow);
+            require(helper, victim.killer().orElseThrow().uuid().equals(id), "the killer");
+            Arrow arrow = helper.spawn(EntityType.ARROW, new BlockPos(1, 3, 1));
+            arrow.setOwner(fake);
+            require(
+                    helper,
+                    bridge.entity(arrow).shooterUuid().orElseThrow().equals(id),
+                    "the shooter");
+            arrow.discard();
+            // The sender of its commands is the same wrapper: a plugin sees no other player.
+            var sender = bridge.sender(fake.createCommandSourceStack());
+            require(helper, sender == wrapper, "the command sender");
+            bridge.machineActors(true);
+            var machine = bridge.sender(fake.createCommandSourceStack());
+            require(helper, ((PlayerBridge) machine).machine().isPresent(), "switched on");
+        } finally {
+            if (cow != null) {
+                cow.discard();
+            }
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theSenderOfAnOfflineOperatorsMachineFollowsTheOperatorList(
+            GameTestHelper helper) {
+        ErisGameBridge bridge =
+                new ErisGameBridge(server(helper), System.getLogger("eris-test"));
+        var players = server(helper).getPlayerList();
+        GameProfile owner = new GameProfile(UUID.randomUUID(), "Offline");
+        try {
+            FakePlayer fake = FakePlayerFactory.get(helper.getLevel(), owner);
+            players.getOps().add(new ServerOpListEntry(owner, 2, false));
+            var sender = (PlayerBridge) bridge.sender(fake.createCommandSourceStack());
+            require(helper, sender.isOp(), "an operator's machine");
+            players.deop(owner);
+            require(helper, !sender.isOp(), "de-opped");
+        } finally {
+            players.deop(owner);
             bridge.close();
         }
         helper.succeed();

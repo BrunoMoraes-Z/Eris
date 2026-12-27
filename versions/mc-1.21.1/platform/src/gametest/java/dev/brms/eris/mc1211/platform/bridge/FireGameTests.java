@@ -8,7 +8,6 @@ import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockHooks;
 import dev.brms.eris.bridge.BlockIgnite;
 import dev.brms.eris.bridge.BlockSpread;
-import dev.brms.eris.bridge.MachineIdentity;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.FireMixinSupport;
@@ -764,17 +763,7 @@ public final class FireGameTests {
                 require(
                         helper,
                         seen.size() == 1
-                                // Plugins see the machine, under the identity of ADR-040.
-                                && seen.get(0)
-                                        .entity()
-                                        .orElseThrow()
-                                        .uuid()
-                                        .equals(
-                                                MachineIdentity.shared(
-                                                                MachineIdentity.UNKNOWN_MOD,
-                                                                fake.getUUID(),
-                                                                fake.getGameProfile().getName())
-                                                        .uuid()),
+                                && seen.get(0).entity().orElseThrow().uuid().equals(fake.getUUID()),
                         "a fake player's fireball is judged and carries its owner");
             }
         } finally {

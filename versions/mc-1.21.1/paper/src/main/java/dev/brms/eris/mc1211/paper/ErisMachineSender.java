@@ -18,10 +18,17 @@ import org.bukkit.permissions.Permission;
 final class ErisMachineSender extends ErisMachinePlayer {
 
     private final ErisServer server;
+    private final PlayerBridge bridge;
 
     ErisMachineSender(ErisServer server, PlayerBridge bridge, MachineIdentity identity) {
         super(server, bridge, identity);
         this.server = server;
+        this.bridge = bridge;
+    }
+
+    /** The machine object behind it, for a command it dispatches. */
+    PlayerBridge bridge() {
+        return bridge;
     }
 
     @Override

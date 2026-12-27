@@ -105,15 +105,19 @@ class McEntity implements EntityBridge {
     private final boolean machine;
 
     McEntity(ErisGameBridge bridge, Entity entity) {
-        this(bridge, entity, entity.getUUID());
+        this(bridge, entity, entity.getUUID(), false);
     }
 
     /** As the other constructor, for a machine whose identity is not the game object's UUID. */
     McEntity(ErisGameBridge bridge, Entity entity, UUID uuid) {
+        this(bridge, entity, uuid, true);
+    }
+
+    private McEntity(ErisGameBridge bridge, Entity entity, UUID uuid, boolean machine) {
         this.bridge = bridge;
         this.server = bridge.server();
         this.uuid = uuid;
-        this.machine = entity instanceof FakePlayer;
+        this.machine = machine;
         this.typeKey = typeKeyOf(entity.getType());
         this.traits = EntityTraits.of(entity.getClass());
         this.areaEffectCloud = entity instanceof AreaEffectCloud;
@@ -565,7 +569,7 @@ class McEntity implements EntityBridge {
     public final Optional<UUID> shooterUuid() {
         // A machine's UUID may be a player's: better no shooter than the owner (ADR-040).
         return live() instanceof Projectile projectile
-                        && !(projectile.cachedOwner instanceof FakePlayer)
+                        && !(bridge.machineActors() && projectile.cachedOwner instanceof FakePlayer)
                 ? Optional.ofNullable(projectile.ownerUUID)
                 : Optional.empty();
     }

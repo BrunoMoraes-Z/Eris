@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import dev.brms.eris.bridge.CommandOwner;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.MachineIdentity;
 import dev.brms.eris.bridge.Tri;
@@ -334,6 +335,24 @@ class MachinePlayerTest {
         bridge.permissions.setOp(id, false);
         bridge.permissions.mod.remove("eris.test.ops");
         assertThat(sender.isOp()).isFalse();
+    }
+
+    @Test
+    void onlyTheSenderOfAMachinesCommandDispatchesAnother() {
+        FakeMachine machine = owned(UUID.randomUUID(), "Dispatcher");
+        Player actor = objects().player(machine.bridge);
+        CommandSender sender = objects().sender(machine.bridge);
+        bridge.gameCommands.put("erisgamecommand", CommandOwner.VANILLA);
+        int before = bridge.dispatched.size();
+
+        // A plugin command of the command map, and a line that falls through to the game.
+        assertThat(Bukkit.dispatchCommand(sender, "version")).isTrue();
+        Bukkit.dispatchCommand(sender, "erisgamecommand now");
+        assertThat(bridge.dispatched).hasSize(before + 1);
+        assertThat(bridge.dispatched.get(before)[0]).isSameAs(machine.bridge);
+        assertThat(Bukkit.dispatchCommand(actor, "version")).isFalse();
+        assertThat(Bukkit.dispatchCommand(actor, "erisgamecommand now")).isFalse();
+        assertThat(bridge.dispatched).hasSize(before + 1);
     }
 
     @Test

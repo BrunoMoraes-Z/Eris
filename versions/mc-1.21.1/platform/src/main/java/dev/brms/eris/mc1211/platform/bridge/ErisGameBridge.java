@@ -202,9 +202,26 @@ public final class ErisGameBridge implements GameBridge {
         machines.clear();
     }
 
-    /** The wrapper of a player, or the machine object of a mod's fake player (ADR-040). */
+    // Off until protection plugins are asked about machines (ADR-040, track M7). While off, a mod's
+    // fake player reaches plugins in events as any player does, so that no plugin behaves
+    // differently before the binding delivers machine events the way the design says.
+    private volatile boolean machineActors;
+
+    /** Switches the machine objects on in events. Nothing but tests does so before M7. */
+    void machineActors(boolean on) {
+        machineActors = on;
+    }
+
+    boolean machineActors() {
+        return machineActors;
+    }
+
+    /**
+     * The wrapper of a player; with {@link #machineActors} on, the machine object of a mod's fake
+     * player (ADR-040).
+     */
     PlayerBridge wrap(ServerPlayer player) {
-        if (player instanceof FakePlayer fake) {
+        if (player instanceof FakePlayer fake && machineActors) {
             return machine(fake);
         }
         // get first: the movement gate calls this per hook firing and a capturing lambda allocates.
@@ -223,7 +240,7 @@ public final class ErisGameBridge implements GameBridge {
      */
     PlayerBridge ownerPlayer(ServerPlayer owner) {
         // Before the player list, which would answer the owner of the machine.
-        if (owner instanceof FakePlayer fake) {
+        if (owner instanceof FakePlayer fake && machineActors) {
             return machine(fake);
         }
         if (server.isSameThread()) {
@@ -242,7 +259,7 @@ public final class ErisGameBridge implements GameBridge {
      * object another owner between two actions, and then it gets a new one: {@code machine()} is
      * fixed when an object is made.
      */
-    private McMachine machine(FakePlayer fake) {
+    McMachine machine(FakePlayer fake) {
         UUID uuid = fake.getUUID();
         String profileName = fake.getGameProfile().getName();
         String ownerName = UsernameCache.getLastKnownUsername(uuid);
@@ -262,7 +279,7 @@ public final class ErisGameBridge implements GameBridge {
 
     /** Points the wrapper of a player at the new game object after a respawn. */
     void refreshPlayer(ServerPlayer player) {
-        if (player instanceof FakePlayer) {
+        if (player instanceof FakePlayer && machineActors) {
             return; // its UUID may be the one of a player
         }
         McPlayer existing = players.get(player.getUUID());
@@ -416,8 +433,8 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     void forget(ServerPlayer player) {
-        if (player instanceof FakePlayer) {
-            return;
+        if (player instanceof FakePlayer && machineActors) {
+            return; // its UUID may be the one of a player
         }
         clientStates.forget(player.getUUID());
         visibility.forgetViewer(player.getUUID());

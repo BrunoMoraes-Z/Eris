@@ -523,7 +523,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         return living != null
                         && living.lastHurtByPlayer instanceof ServerPlayer player
                         // getKiller() answers null for a mod machine (ADR-040 section 3).
-                        && !(player instanceof FakePlayer)
+                        && !(bridge.machineActors() && player instanceof FakePlayer)
                 ? Optional.of(bridge.ownerPlayer(player))
                 : Optional.empty();
     }

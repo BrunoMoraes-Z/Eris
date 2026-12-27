@@ -160,7 +160,7 @@ final class MachineCommandLog {
         Object actorKey;
         String who;
         if (machine) {
-            MachineIdentity identity = bridge.wrap((FakePlayer) entity).machine().orElseThrow();
+            MachineIdentity identity = bridge.machine((FakePlayer) entity).machine().orElseThrow();
             actorKey = identity.uuid();
             who = clean(identity.name()) + " (" + identity.uuid() + ")";
         } else {
