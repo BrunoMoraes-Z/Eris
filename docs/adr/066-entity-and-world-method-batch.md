@@ -1,6 +1,6 @@
 # ADR-066: Entity and world method batch
 
-- Status: Proposed; the contracts are in `bridge-api`, nothing is implemented
+- Status: Accepted; both tracks implemented and reviewed
 - Date: 2026-12-26
 - Relates to: ADR-009 (threads), ADR-012 and ADR-055 section 6 (facade), ADR-028 (mod veto), ADR-043 (healing), ADR-051 (entity calls), ADR-056 (sounds)
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133, game facts in the NeoForge 21.1.268 patched sources. Nothing was run. **[to verify]** marks what the implementer checks
@@ -143,3 +143,10 @@ Every new `@MainThread` method throws off the server thread.
 - No hook and no Mixin: a server without plugins is untouched.
 - Coverage goes from 1194 to 1352 of 4696 (28.8%) when both tracks land.
 - Compared with the reference projects: Arclight, Mohist and Youer carry CraftBukkit and add Paper's fields to the game, so they have the setters of section 6. Eris leaves them out until a plugin needs one and an ADR covers its saved data.
+
+## Known gaps found in review
+
+- A permanent attribute modifier on a player is lost at death. Paper keeps the same `ServerPlayer` on respawn; NeoForge creates a new one and copies base values only. `setMaxHealth` and `setBaseValue` survive. Left as the game behaves until decided.
+- Off the server thread, ray traces and `lineOfSightExists` wait for the server thread (up to 10 s, then they throw), and a plugin's block filter runs there.
+- A very long upward ray keeps walking above the build height, as on Paper.
+- The EssentialsX `/tree` and `/bigtree` differential and a Paper differential for the entity track are not written.
