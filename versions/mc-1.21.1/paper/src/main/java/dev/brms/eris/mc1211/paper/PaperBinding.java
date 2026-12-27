@@ -22,6 +22,8 @@ import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.ProfileProperty;
+import dev.brms.eris.bridge.SenderKind;
+import dev.brms.eris.bridge.ServerCommand;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.WorldLoad;
 import dev.brms.eris.bridge.WorldUnload;
@@ -49,6 +51,7 @@ import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -70,6 +73,8 @@ import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.server.RemoteServerCommandEvent;
+import org.bukkit.event.server.ServerCommandEvent;
 import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
@@ -1081,6 +1086,12 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.block.BlockDamageEvent.class,
                 () -> blockHooks.damage().subscribe(blockEvents::onDamage));
+        // ADR-067: console, RCON and command blocks; the two events have their own handler lists.
+        followAny(
+                org.bukkit.event.server.ServerCommandEvent.class,
+                () -> server.bridge().commands().serverCommand().subscribe(this::onServerCommand),
+                org.bukkit.event.server.ServerCommandEvent.class,
+                org.bukkit.event.server.RemoteServerCommandEvent.class);
         // ADR-039: commands. PlayerCommand is not Vetoable: mods decide later, in CommandEvent.
         follow(
                 org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
@@ -1248,6 +1259,8 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.player.PlayerBucketEmptyEvent.class,
                     org.bukkit.event.player.PlayerBucketFillEvent.class,
                     org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
+                    org.bukkit.event.server.ServerCommandEvent.class,
+                    org.bukkit.event.server.RemoteServerCommandEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,
                     org.bukkit.event.player.PlayerInteractAtEntityEvent.class,
                     org.bukkit.event.entity.EntityDamageEvent.class,
@@ -1602,6 +1615,30 @@ public final class PaperBinding implements AutoCloseable {
             command.cancelled(true);
         } else if (!event.getMessage().equals(command.message())) {
             command.message(event.getMessage());
+        }
+    }
+
+    /**
+     * {@code ServerCommandEvent}, or {@code RemoteServerCommandEvent} for RCON, which a listener of
+     * the former never sees, as on Paper. The command text is never logged.
+     */
+    private void onServerCommand(ServerCommand command) {
+        boolean remote = command.sender().kind() == SenderKind.RCON;
+        Class<? extends Event> type =
+                remote ? RemoteServerCommandEvent.class : ServerCommandEvent.class;
+        if (!manager.hasListeners(type)) {
+            return;
+        }
+        CommandSender sender = server.objects().sender(command.sender());
+        ServerCommandEvent event =
+                remote
+                        ? new RemoteServerCommandEvent(sender, command.command())
+                        : new ServerCommandEvent(sender, command.command());
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            command.cancelled(true);
+        } else {
+            command.command(event.getCommand());
         }
     }
 

@@ -35,6 +35,7 @@ import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.ProfileBridge;
 import dev.brms.eris.bridge.ServerInfoBridge;
+import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.TickSource;
 import dev.brms.eris.bridge.WorldDirectory;
@@ -964,9 +965,19 @@ final class FakeBridge implements GameBridge {
     /** When false, {@code senderOf} keeps the contract default (unsupported). */
     volatile boolean supportsSenderOf = true;
 
+    /** The console, RCON and command block hook of ADR-067. */
+    final SimpleHookPoint<dev.brms.eris.bridge.ServerCommand> serverCommandHook =
+            new SimpleHookPoint<>("command.server", System.getLogger("fake"));
+
     @Override
     public CommandBridge commands() {
         return new CommandBridge() {
+            @Override
+            public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.ServerCommand>
+                    serverCommand() {
+                return serverCommandHook;
+            }
+
             @Override
             public Subscription register(
                     String name, List<String> aliases, CommandHandler handler) {

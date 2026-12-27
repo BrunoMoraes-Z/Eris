@@ -22,6 +22,12 @@
 - Paper ends an insta-mine silently when `PlayerInteractEvent` denied the item; Eris breaks the block.
 - `BlockDamageAbortEvent` is not fired.
 
+**Console, RCON and command block commands (ADR-067, 2026-12-27).**
+
+- A command block's command that starts with two slashes and is left unchanged does not run, as on NeoForge; Paper strips both and runs it.
+- A command a plugin rewrote is run by Eris itself, so another mod's wrapper of that one call does not see it. NeoForge's `CommandEvent` does.
+- `RemoteConsoleCommandSender#getAddress` answers null.
+
 **Spigot layer (2026-12-27).**
 
 - `Player.Spigot#respawn` and `#getPing` (and `Player#getPing`) still throw `UnsupportedOperationException`; `PlayerSpawnLocationEvent` is never fired. All three need new platform support.

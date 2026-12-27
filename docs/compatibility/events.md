@@ -6,7 +6,8 @@
 
 **Current stage:**
 
-- 110 of 403 fire.
+- 112 of 403 fire.
+- Server commands (ADR-067, `ServerCommandEvent`, `RemoteServerCommandEvent`): the console, RCON and command blocks, cancel and edit, are compared with Paper build 133 and LuckPerms by `ServerCommandDifferentialTest`; command minecarts are covered by GameTests only. Commands of plugins, functions and mods fire neither.
 - Destroying and mining (ADR-067, `BlockDestroyEvent`, `BlockDamageEvent`): a block destroyed without a player (a torch or sign that lost its support, or any `Level#destroyBlock`, mods included) and the start of mining are compared with Paper build 133 by `BlockDestroyDamageDifferentialTest`.
 - Known differences: a destroy inside a tree or fungus growth trial is not asked (the whole growth is); an experience amount no plugin set is rolled when the block drops; Paper also ends an insta-mine silently when `PlayerInteractEvent` denied the item, Eris does not; `BlockDamageAbortEvent` does not fire.
 - Projectile launch, egg throw and egg hatch (real players) fire.

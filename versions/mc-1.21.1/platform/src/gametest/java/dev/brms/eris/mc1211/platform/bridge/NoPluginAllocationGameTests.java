@@ -242,6 +242,8 @@ public final class NoPluginAllocationGameTests {
         dev.brms.eris.mc1211.platform.HopperMixinSupport.set(null, null);
         var typed = CommandMixinSupport.typed();
         CommandMixinSupport.set(null);
+        var serverCommands = CommandMixinSupport.server();
+        CommandMixinSupport.setServer(null);
         var worldChange = EntityWorldMixinSupport.change();
         var worldUse = EntityWorldMixinSupport.use();
         var worldForm = EntityWorldMixinSupport.form();
@@ -271,6 +273,7 @@ public final class NoPluginAllocationGameTests {
         PlatformHooks.TELEPORT.setActive(false);
         return () -> {
             CommandMixinSupport.set(typed);
+            CommandMixinSupport.setServer(serverCommands);
             dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(tracker);
             dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(inventory);
             dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(blockDrops);
@@ -1945,6 +1948,49 @@ public final class NoPluginAllocationGameTests {
         } finally {
             CommandMixinSupport.set(null);
             helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-067: a command block may run every tick, so the site of {@code ServerCommandEvent},
+     * measured on the merged method alone, with no plugin allocates 0 B. The control installs a
+     * handler that allocates one 16 B object. Run also with C1 only.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void serverCommandHookAllocatesNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        try {
+            var commands = helper.getLevel().getServer().getCommands();
+            var source = helper.getLevel().getServer().createCommandSourceStack();
+            var block =
+                    new net.minecraft.world.level.block.entity.CommandBlockEntity(
+                                    helper.absolutePos(new net.minecraft.core.BlockPos(1, 2, 1)),
+                                    net.minecraft.world.level.block.Blocks.COMMAND_BLOCK
+                                            .defaultBlockState())
+                            .getCommandBlock();
+            var hook =
+                    merged(net.minecraft.world.level.BaseCommandBlock.class, "eris$blockCommand");
+            HookCall call =
+                    () -> {
+                        intSink = (boolean) hook.invoke(block, commands, source, "/help") ? 1 : 0;
+                    };
+            long idle = smallestRound(call);
+            System.out.println(
+                    "ERIS-ALLOC command block idle bytes=" + idle + "/" + PER_CALL_SAMPLES);
+            CommandMixinSupport.setServer((runner, who, command, commandBlock) -> {
+                sink = new Object();
+                return true;
+            });
+            long control = smallestRound(call) / PER_CALL_SAMPLES;
+            System.out.println("ERIS-ALLOC command block control bytes/call=" + control);
+            if (idle != 0 || control != 16) {
+                helper.fail("command block: idle " + idle + " B, control " + control + " B/call");
+            }
+        } finally {
+            CommandMixinSupport.setServer(null);
             restore.run();
         }
         helper.succeed();

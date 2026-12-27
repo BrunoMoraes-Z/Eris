@@ -12,7 +12,7 @@ Coverage and events: `paperCoverageReport` on `main` at 62c4e536. Test results a
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
 | 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.8%** | 1401 | 4696 | 3295 |
-| ⚡ Events | `█████░░░░░░░░░░░░░░░` | **27.3%** | 110 | 403 | 293 |
+| ⚡ Events | `█████░░░░░░░░░░░░░░░` | **27.8%** | 112 | 403 | 291 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **9.6%** | 69 | 721 | 652 |
 | 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.0%** | 252 | 721 | 469 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
@@ -44,7 +44,7 @@ Coverage and events: `paperCoverageReport` on `main` at 62c4e536. Test results a
 
 | API layer | Methods | Events |
 |---|---|---|
-| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1357 / 4315 (31.4%) | 106 / 261 |
+| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1357 / 4315 (31.4%) | 108 / 261 |
 | 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 0 / 68 |
 | 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 4 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `███████████████████░` 35 / 37 (94.6%) | 0 / 1 |
@@ -106,7 +106,7 @@ The rows add up to 1249, not 1401: methods implemented only through a subtype ar
 | 🧊 Block | `███████░░░░░░░░░░░░░` | 36.1% | 22 / 61 |
 | 🎒 Inventory | `██████░░░░░░░░░░░░░░` | 28.0% | 7 / 25 |
 | 🌍 World and border | `█████░░░░░░░░░░░░░░░` | 22.7% | 5 / 22 |
-| 🖥️ Server | `██████░░░░░░░░░░░░░░` | 30.0% | 6 / 20 |
+| 🖥️ Server | `████████░░░░░░░░░░░░` | 40.0% | 8 / 20 |
 | 🚤 Vehicle | `████░░░░░░░░░░░░░░░░` | 22.2% | 2 / 9 |
 | 👤 Profile | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 5 |
 | ⚔️ Raid | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 4 |

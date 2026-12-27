@@ -262,6 +262,17 @@ class FiredEventsTest {
             bridge.blocks.formHook.fire(
                     new dev.brms.eris.bridge.BlockForm(
                             "minecraft:overworld", fireAt, () -> "minecraft:stone"));
+            bridge.serverCommandHook.fire(
+                    new dev.brms.eris.bridge.ServerCommand(bridge.console(), "list"));
+            bridge.serverCommandHook.fire(
+                    new dev.brms.eris.bridge.ServerCommand(
+                            new FakeBridge.FakeSender("Rcon") {
+                                @Override
+                                public dev.brms.eris.bridge.SenderKind kind() {
+                                    return dev.brms.eris.bridge.SenderKind.RCON;
+                                }
+                            },
+                            "list"));
             bridge.blocks.destroyHook.fire(
                     new dev.brms.eris.bridge.BlockDestroy(
                             new dev.brms.eris.bridge.BlockRef("minecraft:overworld", fireAt),
