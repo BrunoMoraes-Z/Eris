@@ -25,10 +25,13 @@ final class McRandom implements RandomSource {
         return RandomSource.create(random.nextLong()).forkPositional();
     }
 
-    /** The caller's generator cannot be reseeded through this interface. */
+    /** Only a {@link java.util.Random} can be reseeded. */
     @Override
     public void setSeed(long seed) {
-        throw new UnsupportedOperationException("setSeed");
+        if (!(random instanceof java.util.Random seeded)) {
+            throw new UnsupportedOperationException("setSeed");
+        }
+        seeded.setSeed(seed);
     }
 
     @Override

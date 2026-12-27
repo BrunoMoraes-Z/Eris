@@ -1749,21 +1749,43 @@ public class ErisWorld extends UnsupportedWorld {
                 force);
     }
 
+    /** The API's default forces the particles; Paper's {@code CraftWorld} does not (ADR-066). */
+    @Override
+    public <T> void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            T data) {
+        particles(
+                particle, null, null, x, y, z, count, offsetX, offsetY, offsetZ, extra, data,
+                false);
+    }
+
     // --- Trees and block writes (ADR-066) -------------------------------------------------------
+
+    /** As Paper's {@code rand}: one generator for the calls that give none. */
+    private static final java.util.Random TREE_RANDOM = new java.util.Random();
 
     @Override
     public boolean generateTree(Location location, org.bukkit.TreeType type) {
-        return generateTree(location, java.util.concurrent.ThreadLocalRandom.current(), type);
+        return generateTree(location, TREE_RANDOM, type);
     }
 
     @Override
     public boolean generateTree(
             Location location, java.util.Random random, org.bukkit.TreeType type) {
-        AsyncGuard.catchOp(server, "tree generation");
         int x = location.getBlockX();
         int y = location.getBlockY();
         int z = location.getBlockZ();
-        return bridge.placeFeature(x, y, z, Trees.featureKey(type), random);
+        String feature = Trees.featureKey(type);
+        return server.writeOnMainThread(
+                "tree generation", () -> bridge.placeFeature(x, y, z, feature, random));
     }
 
     @Override

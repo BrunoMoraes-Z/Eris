@@ -95,6 +95,8 @@ class WorldBatchTest {
         world.spawnParticle(flame, at, 5, 4, 5, 6, 7, (Object) null, true);
         world.spawnParticle(flame, 1, 2, 3, 5, 4, 5, 6, 7, (Object) null, true);
         world.spawnParticle(flame, null, null, 1, 2, 3, 5, 4, 5, 6, 7, null, true);
+        // The default of the API forces; Paper does not.
+        world.spawnParticle(flame, 1, 2, 3, 5, 4, 5, 6, 7, (Object) null);
 
         Vec3d position = new Vec3d(1, 2, 3);
         Vec3d offset = new Vec3d(4, 5, 6);
@@ -105,7 +107,7 @@ class WorldBatchTest {
         assertThat(fake.particles.stream().map(FakeWorlds.FakeWorld.SentParticles::burst))
                 .containsExactly(
                         plain, plain, spread, spread, fast, fast, plain, plain, spread, spread,
-                        fast, forced, forced, forced);
+                        fast, forced, forced, forced, fast);
         assertThat(fake.particles).allMatch(sent -> sent.receivers() == null);
         assertThat(fake.particles).allMatch(sent -> sent.source() == null);
 
@@ -364,6 +366,29 @@ class WorldBatchTest {
                 assertThat(Trees.featureKey(type)).as(type.name()).isEqualTo("minecraft:" + path));
         assertThat(world.generateTree(new Location(world, 1.5, 70, -2.5), TreeType.BIRCH)).isTrue();
         assertThat(fake.features).containsExactly("1,70,-3=minecraft:birch");
+        offThreadTree(world);
+    }
+
+    /** Asked from another thread the tree is placed on the server thread, which answers. */
+    private void offThreadTree(World world) {
+        fake.features.clear();
+        boolean[] placed = new boolean[1];
+        Thread other =
+                new Thread(() ->
+                        placed[0] =
+                                world.generateTree(new Location(world, 1, 70, 2), TreeType.TREE));
+        other.start();
+        try {
+            while (other.isAlive()) {
+                bridge.tick(1);
+                other.join(10);
+            }
+        } catch (InterruptedException e) {
+            throw new AssertionError(e);
+        }
+        assertThat(placed[0]).isTrue();
+        assertThat(fake.features).containsExactly("1,70,2=minecraft:oak");
+        fake.features.clear();
     }
 
     private void chunksAndSettings(World world) {
