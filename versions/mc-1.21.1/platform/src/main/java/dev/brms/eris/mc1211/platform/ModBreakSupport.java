@@ -99,6 +99,10 @@ public final class ModBreakSupport {
      * again. A second site of the same click is answered by the first.
      */
     public static boolean refusedAhead(Level level, BlockPos pos, Entity actor) {
+        if (handler == null) {
+            // Nobody to ask, so nothing to remember; a take-down is still noted for placements.
+            return refused(level, pos, actor);
+        }
         if (actor instanceof ServerPlayer player && wasAnswered(player, pos)) {
             return false;
         }
@@ -109,6 +113,31 @@ public final class ModBreakSupport {
             answered = new TakeDown(server, player, player.server.getTickCount(), pos.immutable());
         }
         return false;
+    }
+
+    /**
+     * {@link #refusedAhead} for a site that takes a part off and leaves the block: a copycat's
+     * material. Plugins only have {@code BlockBreakEvent} to say no with (GriefPrevention does not
+     * refuse a player's {@code EntityChangeBlockEvent}), and one that switched the drops off has
+     * paid for a whole block, so the block is then removed without drops and the mod stopped. Does
+     * nothing when the whole take-down of this click was already allowed.
+     */
+    public static boolean refusedPart(Level level, BlockPos pos, Entity actor) {
+        Handler current = handler;
+        if (current == null
+                || !(level instanceof ServerLevel server)
+                || !(actor instanceof ServerPlayer player)
+                || actor instanceof FakePlayer
+                || wasAnswered(player, pos)) {
+            return false;
+        }
+        Verdict verdict = current.ask(server, pos, player);
+        if (verdict != Verdict.NO_DROPS) {
+            return verdict == Verdict.REFUSED;
+        }
+        allowed(server, player, pos);
+        removeWithoutDrops(server, pos, player);
+        return true;
     }
 
     /** Whether the plugins were already asked about {@code pos} in this click. */

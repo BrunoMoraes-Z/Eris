@@ -28,6 +28,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -1390,6 +1391,263 @@ public final class ModToolGameTests {
                             helper,
                             level.getBlockState(pos).isAir() && material == 1 && copycats == 0,
                             "material " + material + ", copycats " + copycats);
+                });
+    }
+
+    // ---- Tracks, factory panels and facades ------------------------------------------------
+
+    private static net.minecraft.world.item.Item item(String id) {
+        return BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
+    }
+
+    private static Object couple(Object first, Object second) throws ReflectiveOperationException {
+        return Class.forName("net.createmod.catnip.data.Couple")
+                .getMethod("create", Object.class, Object.class)
+                .invoke(null, first, second);
+    }
+
+    /** Two track ends joined by a curve, as the block entities keep it. */
+    private static void curve(ServerLevel level, BlockPos pos) {
+        BlockPos other = pos.offset(0, 0, 4);
+        Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("create:track"));
+        var turn =
+                (net.minecraft.world.level.block.state.properties.BooleanProperty)
+                        block.getStateDefinition().getProperty("turn");
+        level.setBlock(pos, block.defaultBlockState().setValue(turn, true), 3);
+        level.setBlock(other, block.defaultBlockState().setValue(turn, true), 3);
+        try {
+            String tracks = "com.simibubi.create.content.trains.track.";
+            Class<?> bezier = Class.forName(tracks + "BezierConnection");
+            Object material =
+                    Class.forName(tracks + "TrackMaterial").getField("ANDESITE").get(null);
+            Vec3 along = new Vec3(0, 0, 1);
+            Vec3 up = new Vec3(0, 1, 0);
+            Object connection = null;
+            for (var constructor : bezier.getConstructors()) {
+                if (constructor.getParameterCount() == 7) {
+                    connection =
+                            constructor.newInstance(
+                                    couple(pos, other),
+                                    couple(
+                                            Vec3.atBottomCenterOf(pos).add(along.scale(.5)),
+                                            Vec3.atBottomCenterOf(other).subtract(along.scale(.5))),
+                                    couple(along, along.scale(-1)),
+                                    couple(up, up),
+                                    true,
+                                    false,
+                                    material);
+                }
+            }
+            Object near = level.getBlockEntity(pos);
+            Object far = level.getBlockEntity(other);
+            near.getClass().getMethod("addConnection", bezier).invoke(near, connection);
+            far.getClass()
+                    .getMethod("addConnection", bezier)
+                    .invoke(far, bezier.getMethod("secondary").invoke(connection));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_first_track")
+    public static void aTrackAsksBeforeItsCurveRails(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        askedFirst(helper, pos -> curve(level, pos), true, item("create:track"));
+    }
+
+    private static void panels(ServerLevel level, BlockPos pos) {
+        level.setBlock(
+                pos,
+                BuiltInRegistries.BLOCK
+                        .get(ResourceLocation.parse("create:factory_gauge"))
+                        .defaultBlockState()
+                        .setValue(
+                                BlockStateProperties.ATTACH_FACE,
+                                net.minecraft.world.level.block.state.properties.AttachFace.FLOOR),
+                3);
+        Object entity = level.getBlockEntity(pos);
+        try {
+            Class<?> slot =
+                    Class.forName(
+                            "com.simibubi.create.content.logistics.factoryBoard"
+                                    + ".FactoryPanelBlock$PanelSlot");
+            for (Object each : slot.getEnumConstants()) {
+                entity.getClass()
+                        .getMethod("addPanel", slot, UUID.class)
+                        .invoke(entity, each, UUID.randomUUID());
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * One click refused, one with drops off, one without a say: nothing, a part gone and nothing
+     * given, a part gone and its item given. {@code left} tells the parts from one another.
+     */
+    private static void takesAPart(
+            GameTestHelper helper,
+            String modId,
+            java.util.function.Consumer<BlockPos> build,
+            net.minecraft.world.item.Item part,
+            java.util.function.Function<BlockPos, String> left,
+            Direction face) {
+        scene(
+                helper,
+                modId,
+                build,
+                (player, pos) -> {
+                    var hooks = PluginService.bridge().blocks().hooks();
+                    String before = left.apply(pos);
+                    try (Subscription breaks =
+                            hooks.breakBlock().subscribe(event -> event.cancelled(true))) {
+                        onFace(player, pos, face);
+                    }
+                    require(
+                            helper,
+                            left.apply(pos).equals(before) && count(player, pos, part) == 0,
+                            "refused: " + left.apply(pos) + ", " + count(player, pos, part));
+                    try (Subscription breaks =
+                            hooks.breakBlock().subscribe(event -> event.dropItems(false))) {
+                        onFace(player, pos, face);
+                    }
+                    require(
+                            helper,
+                            !left.apply(pos).equals(before) && count(player, pos, part) == 0,
+                            "drops off: " + left.apply(pos) + ", " + count(player, pos, part));
+                });
+    }
+
+    private static void onFace(ServerPlayer player, BlockPos pos, Direction face) {
+        player.setShiftKeyDown(true);
+        player.setPose(net.minecraft.world.entity.Pose.CROUCHING);
+        Vec3 at = Vec3.atCenterOf(pos).add(Vec3.atLowerCornerOf(face.getNormal()).scale(.5));
+        player.gameMode.useItemOn(
+                player,
+                player.serverLevel(),
+                player.getMainHandItem(),
+                InteractionHand.MAIN_HAND,
+                new BlockHitResult(at, face, pos, false));
+    }
+
+    private static String panelCount(ServerLevel level, BlockPos pos) {
+        Object entity = level.getBlockEntity(pos);
+        if (entity == null) {
+            return "gone";
+        }
+        try {
+            return String.valueOf(entity.getClass().getMethod("activePanels").invoke(entity));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_part_panel")
+    public static void aFactoryPanelHandsNothingOutWithDropsOff(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        takesAPart(
+                helper,
+                "create",
+                pos -> panels(level, pos),
+                item("create:factory_gauge"),
+                pos -> panelCount(level, pos),
+                Direction.UP);
+    }
+
+    private static boolean facaded(ServerLevel level, BlockPos pos) {
+        Object host = level.getBlockEntity(pos);
+        try {
+            Object box = host.getClass().getMethod("getFacadeContainer").invoke(host);
+            return Class.forName("appeng.api.parts.IFacadeContainer")
+                            .getMethod("getFacade", Direction.class)
+                            .invoke(box, Direction.EAST)
+                    != null;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void facadedBus(ServerLevel level, BlockPos pos) {
+        cableBus(level, pos);
+        Object host = level.getBlockEntity(pos);
+        try {
+            var facade = item("ae2:facade");
+            Object stack =
+                    facade.getClass()
+                            .getMethod("createFacadeForItemUnchecked", ItemStack.class)
+                            .invoke(facade, new ItemStack(Blocks.STONE));
+            Object part =
+                    facade.getClass()
+                            .getMethod("createPartFromItemStack", ItemStack.class, Direction.class)
+                            .invoke(facade, stack, Direction.EAST);
+            Object box = host.getClass().getMethod("getFacadeContainer").invoke(host);
+            for (var method : Class.forName("appeng.api.parts.IFacadeContainer").getMethods()) {
+                if (method.getName().equals("addFacade")) {
+                    method.invoke(box, part);
+                }
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        require(facaded(level, pos), "no facade");
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) {
+            throw new IllegalStateException(message);
+        }
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_part_facade")
+    public static void aFacadeIsNotHandedOutWithDropsOff(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        takesAPart(
+                helper,
+                "ae2",
+                pos -> facadedBus(level, pos),
+                item("ae2:facade"),
+                pos -> String.valueOf(facaded(level, pos)),
+                Direction.EAST);
+    }
+
+    /**
+     * Taking a copycat's material leaves the block. A plugin that switched the drops off has given
+     * its own copycat for it, so the block goes too, or every click would give one more.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_part_copycat")
+    public static void aPlainClickOnACopycatPaysAnAutoPickupOnce(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        scene(
+                helper,
+                "create",
+                pos -> copycat(level, pos),
+                (player, pos) -> {
+                    var panel = item("create:copycat_panel");
+                    var material = net.minecraft.world.item.Items.DIAMOND_BLOCK;
+                    try (Subscription breaks =
+                            PluginService.bridge()
+                                    .blocks()
+                                    .hooks()
+                                    .breakBlock()
+                                    .subscribe(event -> {
+                                        event.dropItems(false);
+                                        player.getInventory().add(new ItemStack(panel));
+                                    })) {
+                        for (int i = 0; i < 3; i++) {
+                            if (!level.getBlockState(pos).isAir()) {
+                                touch(helper, player, pos, false);
+                            }
+                        }
+                    }
+                    require(
+                            helper,
+                            level.getBlockState(pos).isAir()
+                                    && count(player, pos, panel) == 1
+                                    && count(player, pos, material) == 1,
+                            "copycats "
+                                    + count(player, pos, panel)
+                                    + ", material "
+                                    + count(player, pos, material));
                 });
     }
 }

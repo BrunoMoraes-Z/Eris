@@ -15,7 +15,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Target: the lambda of {@code CopycatBlock#onWrenched}, once a material is there to be taken.
  * Reason (ADR-067): a wrench click without sneaking gives the material back and posts no {@code
- * BreakEvent}; plugins are asked as for a break of the block.
+ * BreakEvent}; plugins are asked as for a break of the block. With drops switched off the copycat
+ * goes as a whole.
  */
 @Pseudo
 @Mixin(
@@ -41,7 +42,7 @@ abstract class CreateCopycatMaterialMixin {
     private static void eris$material(
             CallbackInfoReturnable<InteractionResult> cir,
             @Local(argsOnly = true) UseOnContext context) {
-        if (ModBreakSupport.refusedAhead(
+        if (ModBreakSupport.refusedPart(
                 context.getLevel(), context.getClickedPos(), context.getPlayer())) {
             cir.setReturnValue(InteractionResult.SUCCESS);
         }

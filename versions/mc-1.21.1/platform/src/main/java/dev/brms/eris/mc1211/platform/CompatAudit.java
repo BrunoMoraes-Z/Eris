@@ -151,6 +151,18 @@ public final class CompatAudit {
         return false;
     }
 
+    /** What a plugin loses when the hook with this handler is not in place. */
+    private static String missing(String handler) {
+        return switch (handler) {
+            case "eris$loot" ->
+                    "drops that a plugin switched off are handed out as well, so they exist twice";
+            case "eris$wrench" ->
+                    "switching drops off removes the whole block, and a handler that replaces the"
+                            + " block may not stop the tool";
+            default -> "plugins are not asked before it takes something down";
+        };
+    }
+
     public static boolean loaded(String modId) {
         return LoadingModList.get().getModFileById(modId) != null;
     }
@@ -172,12 +184,12 @@ public final class CompatAudit {
                 }
                 LOGGER.debug("Eris compat target {} is not loadable", site.target(), e);
             }
-            if (!isHooked(site) && WARNED.add(site.target())) {
+            if (!isHooked(site) && WARNED.add(site.target() + site.handler())) {
                 LOGGER.warn(
-                        "Eris could not hook {} of mod '{}' (another mod version?): plugins are not"
-                                + " asked before it takes a block down",
+                        "Eris could not hook {} of mod '{}' (another mod version?): {}",
                         site.target(),
-                        site.modId());
+                        site.modId(),
+                        missing(site.handler()));
             }
         }
     }
