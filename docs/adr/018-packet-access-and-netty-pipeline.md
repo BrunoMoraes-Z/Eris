@@ -486,6 +486,7 @@ Pending `eris-architect` review. Replaces decision 2.4 for four classes.
 **Differences from Paper.**
 - `CraftParticle` and `CraftPotionEffectType` hold statics only; in Paper they are also the registry values, so a cast of an effect type to `CraftPotionEffectType` still fails.
 - `toMinecraft()` makes a new offer each time, and the vanilla offer has no `ignoreDiscounts`.
+- A recipe without experience reward (the API default) goes through `MerchantOffer.CODEC`, the only public way to make such an offer. The codec validates and Paper's direct construction does not, so an empty result or an over-sized count is expected to throw on Eris only (expected, not tested).
 - The **read** half of the trade converter still fails: it calls `MerchantOffer#asBukkit`, a CraftBukkit-added member. A reflective carrier like `LevelMembers` would serve it; that extends the 2026-12-23 ruling of ADR-012 beyond `Level` and needs `eris-architect`.
 
 **Not added.**
