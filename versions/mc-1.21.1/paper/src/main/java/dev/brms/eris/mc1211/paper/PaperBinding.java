@@ -501,6 +501,7 @@ public final class PaperBinding implements AutoCloseable {
         return runtime;
     }
 
+    @SuppressWarnings("deprecation") // ProjectileCollideEvent, which Paper still fires
     private void subscribeHooks() {
         var hooks = server.bridge().hooks();
         subscriptions.add(hooks.join().subscribe(this::onJoin));
@@ -648,7 +649,7 @@ public final class PaperBinding implements AutoCloseable {
                 () -> entityState.target().subscribe(stateEvents::onTarget),
                 org.bukkit.event.entity.EntityTargetEvent.class,
                 org.bukkit.event.entity.EntityTargetLivingEntityEvent.class);
-        // ADR-064. One subscription per hook, and the growth hooks strictly per event:
+        // ADR-064 and ADR-065. One subscription per hook, and the growth hooks strictly per event:
         // the platform changes what the game fires for bone meal while structure or fertilize has a
         // subscriber.
         var growth = server.bridge().blocks().hooks().growth();
@@ -669,6 +670,21 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> growth.fertilize().subscribe(structureEvents::onFertilize),
                 org.bukkit.event.block.BlockFertilizeEvent.class);
+        var projectiles = entityHooks.projectiles();
+        var projectileEvents = new ProjectileEvents(server, manager);
+        lazy(
+                () -> projectiles.hit().subscribe(projectileEvents::onHit),
+                org.bukkit.event.entity.ProjectileHitEvent.class,
+                com.destroystokyo.paper.event.entity.ProjectileCollideEvent.class);
+        lazy(
+                () -> projectiles.shootBow().subscribe(projectileEvents::onShootBow),
+                org.bukkit.event.entity.EntityShootBowEvent.class);
+        lazy(
+                () -> projectiles.potionSplash().subscribe(projectileEvents::onPotionSplash),
+                org.bukkit.event.entity.PotionSplashEvent.class);
+        lazy(
+                () -> projectiles.lingeringSplash().subscribe(projectileEvents::onLingeringSplash),
+                org.bukkit.event.entity.LingeringPotionSplashEvent.class);
         var portals = worldHooks.portals();
         var portalEvents = new PortalEvents(server, manager);
         lazy(

@@ -123,6 +123,9 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:ender_pearl".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftEnderPearl(craft, entity);
         }
+        if ("minecraft:area_effect_cloud".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftAreaEffectCloud(craft, entity);
+        }
         if ("minecraft:potion".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftThrownPotion(craft, entity);
         }
@@ -254,6 +257,8 @@ public final class CraftFacadeImpl implements CraftFacade {
             case "minecraft:trident" -> org.bukkit.craftbukkit.entity.CraftTrident.class;
             case "minecraft:snowball" -> org.bukkit.craftbukkit.entity.CraftSnowball.class;
             case "minecraft:ender_pearl" -> org.bukkit.craftbukkit.entity.CraftEnderPearl.class;
+            case "minecraft:area_effect_cloud" ->
+                    org.bukkit.craftbukkit.entity.CraftAreaEffectCloud.class;
             case "minecraft:potion" -> org.bukkit.craftbukkit.entity.CraftThrownPotion.class;
             case "minecraft:experience_bottle" ->
                     org.bukkit.craftbukkit.entity.CraftThrownExpBottle.class;
@@ -279,6 +284,17 @@ public final class CraftFacadeImpl implements CraftFacade {
     @Override
     public Entity newHanging(ErisServer server, EntityBridge entity) {
         return new org.bukkit.craftbukkit.entity.CraftHanging((CraftServer) server, entity);
+    }
+
+    @Override
+    public org.bukkit.entity.ThrownPotion newThrownPotion(ErisServer server, EntityBridge entity) {
+        return new org.bukkit.craftbukkit.entity.CraftThrownPotion((CraftServer) server, entity);
+    }
+
+    @Override
+    public org.bukkit.entity.AreaEffectCloud newAreaEffectCloud(
+            ErisServer server, EntityBridge entity) {
+        return new org.bukkit.craftbukkit.entity.CraftAreaEffectCloud((CraftServer) server, entity);
     }
 
     @Override

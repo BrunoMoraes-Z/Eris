@@ -161,6 +161,13 @@ public final class FiredEvents {
                     org.bukkit.event.block.LeavesDecayEvent.class,
                     org.bukkit.event.world.StructureGrowEvent.class,
                     org.bukkit.event.block.BlockFertilizeEvent.class,
+                    // ADR-065: projectiles. ProjectileCollideEvent is deprecated but fired, as on
+                    // Paper.
+                    org.bukkit.event.entity.ProjectileHitEvent.class,
+                    com.destroystokyo.paper.event.entity.ProjectileCollideEvent.class,
+                    org.bukkit.event.entity.EntityShootBowEvent.class,
+                    org.bukkit.event.entity.PotionSplashEvent.class,
+                    org.bukkit.event.entity.LingeringPotionSplashEvent.class,
                     // ADR-064: portals
                     org.bukkit.event.player.PlayerPortalEvent.class,
                     org.bukkit.event.entity.EntityPortalEvent.class,

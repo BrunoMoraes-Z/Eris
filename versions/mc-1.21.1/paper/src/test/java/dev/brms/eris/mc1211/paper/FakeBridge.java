@@ -796,6 +796,10 @@ final class FakeBridge implements GameBridge {
     final List<List<String>> commandRegistrations = new CopyOnWriteArrayList<>();
 
     final FakePluginMessaging pluginMessaging = new FakePluginMessaging();
+    final FakeHook<dev.brms.eris.bridge.ProjectileHit> projectileHit = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityShootBow> shootBow = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.PotionSplash> potionSplash = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.LingeringSplash> lingeringSplash = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.PortalTravel> portalTravel = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.PortalCreate> portalCreate = new FakeHook<>();
     final FakeHook<PlayerJoin> join = new FakeHook<>();
@@ -1200,6 +1204,31 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<EntitySpawn> spawn() {
                 return entitySpawn;
+            }
+
+            @Override
+            public dev.brms.eris.bridge.ProjectileHooks projectiles() {
+                return new dev.brms.eris.bridge.ProjectileHooks() {
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.ProjectileHit> hit() {
+                        return projectileHit;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityShootBow> shootBow() {
+                        return shootBow;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.PotionSplash> potionSplash() {
+                        return potionSplash;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.LingeringSplash> lingeringSplash() {
+                        return lingeringSplash;
+                    }
+                };
             }
 
             @Override

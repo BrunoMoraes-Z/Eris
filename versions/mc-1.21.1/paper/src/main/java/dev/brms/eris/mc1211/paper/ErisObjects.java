@@ -291,6 +291,26 @@ final class ErisObjects {
         return facade == null ? new ErisEgg(server, entity) : facade.newEgg(server, entity);
     }
 
+    /** The entity as a thrown potion; a mod's own potion type gets a wrapper for this event. */
+    org.bukkit.entity.ThrownPotion thrownPotion(EntityBridge entity) {
+        if (entity(entity) instanceof org.bukkit.entity.ThrownPotion potion) {
+            return potion;
+        }
+        return facade == null
+                ? new ErisThrownPotion(server, entity)
+                : facade.newThrownPotion(server, entity);
+    }
+
+    /** The entity as an area effect cloud, as {@link #thrownPotion}. */
+    org.bukkit.entity.AreaEffectCloud areaEffectCloud(EntityBridge entity) {
+        if (entity(entity) instanceof org.bukkit.entity.AreaEffectCloud cloud) {
+            return cloud;
+        }
+        return facade == null
+                ? new ErisAreaEffectCloud(server, entity)
+                : facade.newAreaEffectCloud(server, entity);
+    }
+
     /** The wrapper of a dropped item; a mod's own item entity type is one too. */
     org.bukkit.entity.Item itemEntity(EntityBridge entity) {
         if (entity(entity) instanceof org.bukkit.entity.Item item) {
@@ -421,6 +441,9 @@ final class ErisObjects {
         if (facade == null && "minecraft:ender_pearl".equals(entity.typeKey())) {
             return new ErisEnderPearl(server, entity);
         }
+        if (facade == null && "minecraft:area_effect_cloud".equals(entity.typeKey())) {
+            return new ErisAreaEffectCloud(server, entity);
+        }
         if (facade == null && "minecraft:potion".equals(entity.typeKey())) {
             return new ErisThrownPotion(server, entity);
         }
@@ -524,6 +547,9 @@ final class ErisObjects {
         }
         if ("minecraft:ender_pearl".equals(typeKey)) {
             return ErisEnderPearl.class;
+        }
+        if ("minecraft:area_effect_cloud".equals(typeKey)) {
+            return ErisAreaEffectCloud.class;
         }
         if ("minecraft:potion".equals(typeKey)) {
             return ErisThrownPotion.class;

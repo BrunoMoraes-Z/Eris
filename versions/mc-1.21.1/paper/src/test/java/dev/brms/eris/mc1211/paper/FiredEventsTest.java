@@ -363,6 +363,27 @@ class FiredEventsTest {
                             Optional.empty(),
                             changes));
 
+            // ADR-065: projectiles.
+            var shot = new FakeWorlds.FakeEntity(bridge, "minecraft:arrow", at);
+            var thrown = new FakeWorlds.FakeEntity(bridge, "minecraft:potion", at);
+            var impact = dev.brms.eris.bridge.ProjectileImpact.onEntity(zombie);
+            bridge.projectileHit.fire(new dev.brms.eris.bridge.ProjectileHit(shot, impact));
+            var bows = bridge.items.createContainer(9);
+            bows.set(0, dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bow", 1));
+            bridge.shootBow.fire(
+                    new dev.brms.eris.bridge.EntityShootBow(
+                            zombie,
+                            bows.live(0),
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:arrow", 1),
+                            shot,
+                            false,
+                            0.8f));
+            bridge.potionSplash.fire(
+                    new dev.brms.eris.bridge.PotionSplash(thrown, impact, java.util.List.of()));
+            bridge.lingeringSplash.fire(
+                    new dev.brms.eris.bridge.LingeringSplash(
+                            thrown, impact, new FakeWorlds.FakeCloud(bridge, at)));
+
             // Projectiles and eggs.
             var arrow =
                     new FakeWorlds.FakeEntity(

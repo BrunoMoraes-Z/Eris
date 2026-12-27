@@ -98,6 +98,17 @@ public interface CraftFacade {
         return new ErisEgg(server, entity);
     }
 
+    /** A thrown potion of a mod's own type (ADR-065); the facade's {@code CraftThrownPotion}. */
+    default org.bukkit.entity.ThrownPotion newThrownPotion(ErisServer server, EntityBridge entity) {
+        return new ErisThrownPotion(server, entity);
+    }
+
+    /** An area effect cloud of a mod's own type (ADR-065). */
+    default org.bukkit.entity.AreaEffectCloud newAreaEffectCloud(
+            ErisServer server, EntityBridge entity) {
+        return new ErisAreaEffectCloud(server, entity);
+    }
+
     default Entity newItemEntity(ErisServer server, EntityBridge entity) {
         return new ErisItemEntity(server, entity);
     }
