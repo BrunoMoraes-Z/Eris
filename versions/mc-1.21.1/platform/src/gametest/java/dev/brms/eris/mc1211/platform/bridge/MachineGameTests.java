@@ -2,16 +2,13 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
-import dev.brms.eris.bridge.EntityFlag;
-import dev.brms.eris.bridge.LivingEntityBridge;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.animal.Cow;
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntityFlag;
 import dev.brms.eris.bridge.GameModeKind;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.MachineIdentity;
 import dev.brms.eris.bridge.PlayerBridge;
@@ -21,6 +18,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -30,6 +28,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
