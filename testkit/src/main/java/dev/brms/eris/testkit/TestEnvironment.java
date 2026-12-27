@@ -231,6 +231,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.bossbardrive");
     }
 
+    /** The {@code miningdrive} fixture plugin: destroying and mining blocks (ADR-067). */
+    public static Path miningDrivePlugin() {
+        return required("eris.test.fixture.miningdrive");
+    }
+
     /** The {@code spigotdrive} fixture plugin: calls the Spigot layer of the API. */
     public static Path spigotDrivePlugin() {
         return required("eris.test.fixture.spigotdrive");

@@ -1,6 +1,6 @@
 # ADR-067: Pickup, mining, block destruction, server commands and login place
 
-- Status: Accepted as a design by `eris-architect`; contracts only, nothing is implemented
+- Status: Accepted as a design by `eris-architect`; contracts first; track B (blocks) is implemented
 - Date: 2026-12-27
 - Relates to: ADR-009 (threads), ADR-016 (fake players), ADR-028 row 18 (pickup), ADR-030 (join teleport), ADR-031 (final cancel), ADR-034 (senders), ADR-039 (decisions at the action site), ADR-044 (player death), ADR-049 (`LiveStack`), ADR-065 (entities outside the world)
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133, event classes in the Paper API 1.21.1 jar, game facts in the NeoForge 21.1.268 patched sources, pack Mixins by a scan of the 76 jars of the test pack. Nothing was run. **[to verify]** marks what the implementer checks
@@ -48,7 +48,7 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 - `getDestroyProgress` and `isAir` occur in the stop branch too. The site must be pinned to the start branch.
 - A refused start does not protect a block: the stop packet can still finish it, and `BlockBreak` asks then. Same on Paper.
 - **Gap:** Paper also ends an insta-mine silently when `PlayerInteractEvent` denied the item. Not here.
-- `StructureGrow` lets a tree grow and puts it back (ADR-064). A `destroyBlock` inside such a trial must not ask **[to verify: whether one happens]**.
+- `StructureGrow` lets a tree grow and puts it back (ADR-064). A `destroyBlock` inside such a trial must not ask. One happens: `HugeFungusFeature` calls it for a planted fungus. The platform does not ask while a trial holds its spawns (`BoneMealSupport.holding()`).
 
 **Pickups**
 

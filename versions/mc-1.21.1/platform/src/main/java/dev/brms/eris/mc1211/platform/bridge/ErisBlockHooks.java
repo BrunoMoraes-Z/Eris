@@ -86,6 +86,7 @@ final class ErisBlockHooks
     private final ErisFireHooks fire;
     private final ErisFluidHooks fluids;
     private final ErisGrowthHooks growth;
+    private final ErisMiningHooks mining;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     private final Consumer<ServerTickEvent.Post> tickEndListener =
             event -> PlacementFrames.discard();
@@ -124,6 +125,7 @@ final class ErisBlockHooks
         this.fluids = new ErisFluidHooks(bridge, logger, fire);
         fire.whenIgniteChanges(fluids::sync);
         this.growth = new ErisGrowthHooks(bridge, logger);
+        this.mining = new ErisMiningHooks(bridge, logger);
     }
 
     /**
@@ -181,6 +183,7 @@ final class ErisBlockHooks
         fire.close();
         fluids.close();
         growth.close();
+        mining.close();
         PlacementFrames.close(this);
         if (tickEndOn) {
             NeoForge.EVENT_BUS.unregister(tickEndListener);
@@ -248,6 +251,16 @@ final class ErisBlockHooks
     @Override
     public HookPoint<dev.brms.eris.bridge.BlockFlow> flow() {
         return fluids.flow();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockDestroy> destroy() {
+        return mining.destroy();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockDamage> damage() {
+        return mining.damage();
     }
 
     @Override

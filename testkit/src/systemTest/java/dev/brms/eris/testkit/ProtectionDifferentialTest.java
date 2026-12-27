@@ -149,6 +149,7 @@ class ProtectionDifferentialTest {
                         "chest after right again", "prot: chest dirt after right click again.*")
                 .awaitConsole("refused creation", "prot: refused creation.*")
                 .awaitConsole("direct break", "prot: direct break.*")
+                .awaitConsole("shop support lost", "prot: shop support lost.*")
                 .awaitConsole("sqlite", "prot: sqlite.*")
                 .stop()
                 .build();

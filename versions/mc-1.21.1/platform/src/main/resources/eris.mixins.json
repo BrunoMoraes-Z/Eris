@@ -240,7 +240,9 @@
     "SaturationMobEffectMixin",
     "ServerGamePacketListenerImplHardcoreMixin",
     "WitherBossMixin",
-    "WitherSkullMixin"
+    "WitherSkullMixin",
+    "BlockDamageMixin",
+    "LevelDestroyBlockMixin"
   ],
   "injectors": {
     "defaultRequire": 1

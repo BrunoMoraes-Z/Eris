@@ -13,6 +13,13 @@
 - A slow off-thread read ("Asynchronous block read timed out", 5 s limit) on a loaded machine no longer stops the GameTest server: the test fails, and asks again only when the server was stalled.
 - **Superseded the same day (ADR-022 Amendment F):** off-thread reads have no time limit, as on Paper, so the tests no longer ask again.
 
+**Destroying and mining (ADR-067, 2026-12-27).**
+
+- A `destroyBlock` inside a tree or fungus growth trial fires no `BlockDestroyEvent`: the trial is taken back and asked as `StructureGrowEvent`.
+- Experience no plugin set is rolled again when the block drops, so it can differ from what `getExpToDrop` answered.
+- Paper ends an insta-mine silently when `PlayerInteractEvent` denied the item; Eris breaks the block.
+- `BlockDamageAbortEvent` is not fired.
+
 **Spigot layer (2026-12-27).**
 
 - `Player.Spigot#respawn` and `#getPing` (and `Player#getPing`) still throw `UnsupportedOperationException`; `PlayerSpawnLocationEvent` is never fired. All three need new platform support.

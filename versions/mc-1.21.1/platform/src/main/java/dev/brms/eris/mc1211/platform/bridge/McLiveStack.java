@@ -80,6 +80,15 @@ final class McLiveStack implements LiveStack {
         return new McLiveStack(bridge, home, slot, stored.copy(), stored.getItem(), Mode.ADAPTER);
     }
 
+    /**
+     * The view of an empty hand, over a stack of its own: a write reaches nothing, as with Paper's
+     * mirror of an empty stack.
+     */
+    static McLiveStack emptyHand(ErisGameBridge bridge) {
+        Item air = net.minecraft.world.item.Items.AIR;
+        return new McLiveStack(bridge, null, -1, new ItemStack(air, 0), air, Mode.DETACHED);
+    }
+
     @Override
     public String typeKey() {
         return stack.getCount() <= 0 ? ItemSnapshot.EMPTY_KEY : keyOf(item);

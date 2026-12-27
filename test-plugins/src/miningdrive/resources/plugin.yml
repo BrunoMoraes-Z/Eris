@@ -1,0 +1,4 @@
+name: MiningDrive
+version: '1.0'
+main: dev.brms.eris.fixture.miningdrive.MiningDrivePlugin
+api-version: '1.21'

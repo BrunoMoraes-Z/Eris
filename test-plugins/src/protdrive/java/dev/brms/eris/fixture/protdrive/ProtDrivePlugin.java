@@ -513,6 +513,27 @@ public final class ProtDrivePlugin extends JavaPlugin implements Listener {
                                                     + itemsNear(plain)),
                             10L);
         });
+        // The shop sign loses its support: BlockDestroyEvent, which ChestShop listens to.
+        at(() -> {
+            Block sign = block(BASE_X + 100, top + 1, BASE_Z);
+            Block support = sign.getRelative(org.bukkit.block.BlockFace.NORTH);
+            support.setType(Material.STONE, false);
+            support.setType(Material.AIR);
+            Material type = sign.getType();
+            String text = type == Material.OAK_WALL_SIGN ? signText(sign) : "";
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            this,
+                            () ->
+                                    say(
+                                            "shop support lost block="
+                                                    + type
+                                                    + " sign="
+                                                    + text
+                                                    + " dropped="
+                                                    + itemsNear(sign)),
+                            10L);
+        });
         // A plugin that opens SQLite through DriverManager alone, as on Paper where the driver is
         // on
         // the server class path.
