@@ -26,7 +26,7 @@ Coverage and events: `paperCoverageReport` on `main` at 62c4e536. Test results a
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 31.4% of the methods |
-| 📜 Paper API | 🟡 | 29.8% of the whole API, 26.8% of the events |
+| 📜 Paper API | 🟡 | 29.8% of the whole API, 27.3% of the events |
 | 🚰 Spigot API | 🟡 | 35 of 37 methods; `getPing`, `respawn` and `PlayerSpawnLocationEvent` open |
 | 🔧 CraftBukkit layer | 🟡 | 30 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
@@ -102,7 +102,7 @@ The rows add up to 1249, not 1401: methods implemented only through a subtype ar
 | Area | Progress | % | Done / Total |
 |---|---|---:|---:|
 | 🐾 Entity | `██████░░░░░░░░░░░░░░` | 29.0% | 36 / 124 |
-| 🧑 Player | `████░░░░░░░░░░░░░░░░` | 22.2% | 26 / 117 |
+| 🧑 Player | `████░░░░░░░░░░░░░░░░` | 22.0% | 26 / 118 |
 | 🧊 Block | `███████░░░░░░░░░░░░░` | 36.1% | 22 / 61 |
 | 🎒 Inventory | `██████░░░░░░░░░░░░░░` | 28.0% | 7 / 25 |
 | 🌍 World and border | `█████░░░░░░░░░░░░░░░` | 22.7% | 5 / 22 |
