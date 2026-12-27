@@ -79,6 +79,7 @@ class ServerCommandDifferentialTest {
                                 rcon(
                                         port,
                                         "cmdecho remote",
+                                        "cmdecho translate",
                                         "say blockme",
                                         "cmdrewrite remote",
                                         "list"));

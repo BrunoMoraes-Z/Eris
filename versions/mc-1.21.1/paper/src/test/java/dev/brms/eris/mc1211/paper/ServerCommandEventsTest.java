@@ -147,6 +147,12 @@ class ServerCommandEventsTest {
                 .asString()
                 .startsWith("json:")
                 .contains("\u00a7cred\\n");
+
+        // A translation is left to the game: flattened here it would read as its key.
+        rcon.messages.clear();
+        senders.get(0)
+                .sendMessage(net.kyori.adventure.text.Component.translatable("commands.op.failed"));
+        assertThat(rcon.messages).singleElement().asString().contains("\"translate\"");
     }
 
     @Test

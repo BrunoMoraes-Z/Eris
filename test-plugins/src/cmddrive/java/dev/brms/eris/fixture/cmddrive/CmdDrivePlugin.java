@@ -2,6 +2,7 @@
 
 package dev.brms.eris.fixture.cmddrive;
 
+import net.kyori.adventure.text.Component;
 import org.bukkit.command.BlockCommandSender;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
@@ -102,6 +103,10 @@ public final class CmdDrivePlugin extends JavaPlugin implements Listener {
         }
         if (!(sender instanceof Player)) {
             getLogger().info("cmd-ran-server " + command.getName() + " " + String.join(" ", args));
+        }
+        if (args.length == 1 && args[0].equals("translate")) {
+            sender.sendMessage(Component.translatable("commands.op.failed"));
+            return true;
         }
         sender.sendMessage("cmd-ran " + command.getName() + " " + String.join(" ", args));
         return true;

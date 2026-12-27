@@ -7,6 +7,7 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedRconSender;
 import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Server;
@@ -88,9 +89,23 @@ final class ErisRconSender extends UnsupportedRconSender {
         sendMessage(messages);
     }
 
+    /**
+     * As legacy text, like Paper. A component with a translation keeps the game's way instead,
+     * which resolves it (colours are then lost): the serializer here would answer with the key.
+     */
     @Override
     public void sendMessage(Component message) {
-        sendMessage(LegacyComponentSerializer.legacySection().serialize(message));
+        if (translates(message)) {
+            bridge.sendComponent(
+                    GsonComponentSerializer.gson().serialize(message.append(Component.text("\n"))));
+        } else {
+            sendMessage(LegacyComponentSerializer.legacySection().serialize(message));
+        }
+    }
+
+    private static boolean translates(Component message) {
+        return message instanceof TranslatableComponent
+                || message.children().stream().anyMatch(ErisRconSender::translates);
     }
 
     @Override

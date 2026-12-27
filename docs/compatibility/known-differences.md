@@ -27,6 +27,7 @@
 - A command block's command that starts with two slashes and is left unchanged does not run, as on NeoForge; Paper strips both and runs it.
 - A command a plugin rewrote is run by Eris itself, so another mod's wrapper of that one call does not see it. NeoForge's `CommandEvent` does.
 - `RemoteConsoleCommandSender#getAddress` answers null.
+- A component with a translation that a plugin sends to RCON is resolved by the game, so its colour codes are lost; Paper keeps them.
 
 **Spigot layer (2026-12-27).**
 
