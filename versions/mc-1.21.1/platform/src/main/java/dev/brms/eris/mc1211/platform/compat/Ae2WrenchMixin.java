@@ -3,6 +3,8 @@
 package dev.brms.eris.mc1211.platform.compat;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.brms.eris.mc1211.platform.ModBreakSupport;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -12,8 +14,6 @@ import net.minecraft.world.phys.BlockHitResult;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Target: {@code WrenchHook#onPlayerUseBlock} of Applied Energistics 2, the permission test before
@@ -46,39 +46,25 @@ abstract class Ae2WrenchMixin {
         return allowed && !ModBreakSupport.refused(level, hit.getBlockPos(), player);
     }
 
-    @Inject(
+    @WrapMethod(
             method =
                     "onPlayerUseBlock(Lnet/minecraft/world/entity/player/Player;"
                             + "Lnet/minecraft/world/level/Level;"
                             + "Lnet/minecraft/world/InteractionHand;"
                             + "Lnet/minecraft/world/phys/BlockHitResult;)"
                             + "Lnet/minecraft/world/InteractionResult;",
-            at = @At("HEAD"),
             require = 0)
-    private static void eris$wrenchStart(
+    private static InteractionResult eris$wrench(
             Player player,
             Level level,
             InteractionHand hand,
             BlockHitResult hit,
-            CallbackInfoReturnable<InteractionResult> cir) {
+            Operation<InteractionResult> original) {
         ModBreakSupport.wrenching(player);
-    }
-
-    @Inject(
-            method =
-                    "onPlayerUseBlock(Lnet/minecraft/world/entity/player/Player;"
-                            + "Lnet/minecraft/world/level/Level;"
-                            + "Lnet/minecraft/world/InteractionHand;"
-                            + "Lnet/minecraft/world/phys/BlockHitResult;)"
-                            + "Lnet/minecraft/world/InteractionResult;",
-            at = @At("RETURN"),
-            require = 0)
-    private static void eris$wrenchEnd(
-            Player player,
-            Level level,
-            InteractionHand hand,
-            BlockHitResult hit,
-            CallbackInfoReturnable<InteractionResult> cir) {
-        ModBreakSupport.wrenching(null);
+        try {
+            return original.call(player, level, hand, hit);
+        } finally {
+            ModBreakSupport.wrenching(null);
+        }
     }
 }

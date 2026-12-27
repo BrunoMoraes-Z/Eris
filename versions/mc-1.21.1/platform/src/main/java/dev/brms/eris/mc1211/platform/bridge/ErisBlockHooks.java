@@ -494,6 +494,10 @@ final class ErisBlockHooks
             }
             ServerPlayer player = (ServerPlayer) event.getPlayer();
             var pos = event.getPos();
+            if (ModBreakSupport.wasAnswered(player, pos)) {
+                // Asked before the mod handed something out: once per click.
+                return;
+            }
             if (!breakWanted) {
                 // Only the drops are wanted: no BlockBreak payload, only the correlation marker.
                 pending =

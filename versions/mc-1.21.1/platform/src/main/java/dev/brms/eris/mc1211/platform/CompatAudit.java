@@ -24,8 +24,13 @@ public final class CompatAudit {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("eris");
 
-    /** One hooked class of an optional mod. */
-    public record Site(String modId, String mixin, String target) {}
+    /** One hook into a class of an optional mod; {@code handler} is part of its method name. */
+    public record Site(String modId, String mixin, String target, String handler) {
+
+        Site(String modId, String mixin, String target) {
+            this(modId, mixin, target, "eris$modbreak");
+        }
+    }
 
     private static final String CREATE = "com.simibubi.create.content.";
     private static final String ENDERIO = "com.enderio.enderio.";
@@ -45,6 +50,47 @@ public final class CompatAudit {
                             "CreateCartAssemblerWrenchMixin",
                             CREATE + "contraptions.mounted.CartAssemblerBlock"),
                     new Site("ae2", "Ae2WrenchMixin", "appeng.hooks.WrenchHook"),
+                    new Site(
+                            "create",
+                            "CreateWrenchPickupMixin",
+                            CREATE + "equipment.wrench.WrenchItem",
+                            "eris$wrench"),
+                    new Site(
+                            "create",
+                            "CreateSneakWrenchMixin",
+                            CREATE + "decoration.copycat.CopycatBlock",
+                            "eris$ahead"),
+                    new Site(
+                            "create",
+                            "CreateSneakWrenchMixin",
+                            CREATE + "kinetics.chainConveyor.ChainConveyorBlock",
+                            "eris$ahead"),
+                    new Site(
+                            "create",
+                            "CreateSneakWrenchMixin",
+                            CREATE + "trains.track.TrackBlock",
+                            "eris$ahead"),
+                    new Site(
+                            "create",
+                            "CreateCopycatMaterialMixin",
+                            CREATE + "decoration.copycat.CopycatBlock",
+                            "eris$material"),
+                    new Site(
+                            "create",
+                            "CreateFactoryPanelMixin",
+                            CREATE + "logistics.factoryBoard.FactoryPanelBlock",
+                            "eris$loot"),
+                    new Site(
+                            "create",
+                            "CreateCartAssemblerWrenchMixin",
+                            CREATE + "contraptions.mounted.CartAssemblerBlock",
+                            "eris$loot"),
+                    new Site("ae2", "Ae2WrenchMixin", "appeng.hooks.WrenchHook", "eris$wrench"),
+                    new Site(
+                            "ae2",
+                            "Ae2CableBusMixin",
+                            "appeng.blockentity.networking.CableBusBlockEntity",
+                            "eris$loot"),
                     new Site(
                             "mekanism",
                             "MekanismDismantleMixin",
@@ -71,9 +117,6 @@ public final class CompatAudit {
                             "BackpackPickupMixin",
                             "net.p3pp3rf1y.sophisticatedbackpacks.backpack.BackpackBlock"));
 
-    /** Part of the name of every handler of that package; Mixin keeps it in the merged name. */
-    private static final String HANDLER = "eris$modbreak";
-
     // The transformed classes, read when asked: MixinExtras writes its calls after postApply.
     private static final Map<String, ClassNode> TRANSFORMED = new ConcurrentHashMap<>();
     private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
@@ -85,15 +128,22 @@ public final class CompatAudit {
         TRANSFORMED.put(target, node);
     }
 
-    /** Whether a method of the loaded class {@code target} calls a handler of this package. */
+    /** Whether every hook into the loaded class {@code target} is in place. */
     public static boolean isHooked(String target) {
-        ClassNode node = TRANSFORMED.get(target);
+        return SITES.stream()
+                .filter(site -> site.target().equals(target))
+                .allMatch(CompatAudit::isHooked);
+    }
+
+    /** Whether a method of the loaded class of {@code site} calls its handler. */
+    private static boolean isHooked(Site site) {
+        ClassNode node = TRANSFORMED.get(site.target());
         if (node == null) {
             return false;
         }
         for (MethodNode method : node.methods) {
             for (AbstractInsnNode insn : method.instructions) {
-                if (insn instanceof MethodInsnNode call && call.name.contains(HANDLER)) {
+                if (insn instanceof MethodInsnNode call && call.name.contains(site.handler())) {
                     return true;
                 }
             }
@@ -122,7 +172,7 @@ public final class CompatAudit {
                 }
                 LOGGER.debug("Eris compat target {} is not loadable", site.target(), e);
             }
-            if (!isHooked(site.target()) && WARNED.add(site.target())) {
+            if (!isHooked(site) && WARNED.add(site.target())) {
                 LOGGER.warn(
                         "Eris could not hook {} of mod '{}' (another mod version?): plugins are not"
                                 + " asked before it takes a block down",

@@ -2,6 +2,8 @@
 
 package dev.brms.eris.mc1211.platform.compat;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.brms.eris.mc1211.platform.ModBreakSupport;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.context.UseOnContext;
@@ -38,25 +40,18 @@ abstract class CreateWrenchPickupMixin {
         }
     }
 
-    @Inject(
+    @WrapMethod(
             method =
                     "useOn(Lnet/minecraft/world/item/context/UseOnContext;)"
                             + "Lnet/minecraft/world/InteractionResult;",
-            at = @At("HEAD"),
             require = 0)
-    private void eris$wrenchStart(
-            UseOnContext context, CallbackInfoReturnable<InteractionResult> cir) {
+    private InteractionResult eris$wrench(
+            UseOnContext context, Operation<InteractionResult> original) {
         ModBreakSupport.wrenching(context.getPlayer());
-    }
-
-    @Inject(
-            method =
-                    "useOn(Lnet/minecraft/world/item/context/UseOnContext;)"
-                            + "Lnet/minecraft/world/InteractionResult;",
-            at = @At("RETURN"),
-            require = 0)
-    private void eris$wrenchEnd(
-            UseOnContext context, CallbackInfoReturnable<InteractionResult> cir) {
-        ModBreakSupport.wrenching(null);
+        try {
+            return original.call(context);
+        } finally {
+            ModBreakSupport.wrenching(null);
+        }
     }
 }

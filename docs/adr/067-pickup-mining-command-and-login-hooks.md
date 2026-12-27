@@ -105,13 +105,15 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 - A handler that changes the block counts as a refusal, at the mod sites and on Create's own `BreakEvent` alike, so the mod cannot pick up the replacement. A refusal resends the block and the inventory to the client.
 - Experience edits do not apply: the mod hands the drops out itself.
 - **`setDropItems(false)` discards the drops; refusing alone would be wrong**, since a plugin that switches drops off (auto-pickup) has already given its own copy.
-  - Create and Applied Energistics 2 wrenches: the mod does its own removal, and what it hands to the player through `Inventory#placeItemBackInInventory` is discarded (`InventoryHandOutMixin`, set only for the length of that click). So a tool that takes one part (a cable bus, a factory panel, the cart assembler off its rail) still takes only that part.
+  - Create and Applied Energistics 2 wrenches: the mod does its own removal, and the loot is emptied where it comes from, only for the length of that click: `Block#getDrops` for that player (`BlockLootDiscardMixin`; the list stays mutable, so what the mod adds afterwards is given), the cart assembler's own loot method, the factory panel's stack, and the part and facade items of an AE2 cable bus. So a tool that takes one part still takes only that part, and what was inside (a drive's cells, an inscriber's items, a chain conveyor's chains, a copycat's material) is still handed out. Discarding at the inventory instead lost those contents.
   - The other sites remove whole blocks. Eris removes the block itself as a player's break does without drops (`playerWillDestroy`, `onDestroyedByPlayer`, `destroy`), so a container spills its contents, and stops the mod.
   - Contents that a block or part keeps in its item are lost, as in a normal break with drops off.
   - A plugin that pays a whole block's drops itself for a block of which the tool takes only a part is paid again on the next click, since the rest stays. Paper has no such blocks.
 - The `drop=false` rule of this ADR stays. These sites refuse before the items are handed out, so nothing is duplicated.
 
-**A `BreakEvent` posted by a wrench.** Create posts `BreakEvent` itself when a wrench takes down one of its blocks, then hands the drops out. `WrenchItem#useOn` and `WrenchEventHandler#useOwnWrenchLogicForCreateBlocks` are bracketed, so inside them a replaced block cancels the event and `setDropItems(false)` discards the hand-out. `WrenchHook#onPlayerUseBlock` of AE2 is bracketed for the same hand-out rule.
+**A `BreakEvent` posted by a wrench.** Create posts `BreakEvent` itself when a wrench takes down one of its blocks, then hands the drops out. `WrenchItem#useOn`, `WrenchEventHandler#useOwnWrenchLogicForCreateBlocks` and AE2's `WrenchHook#onPlayerUseBlock` are wrapped with `try`/`finally`; inside them a replaced block cancels the event and `setDropItems(false)` empties the loot.
+
+**Hand-outs before the event.** Copycats, chain conveyors and tracks hand material, chains or curve rails out before that event, so plugins are asked at the head of `onSneakWrenched` and the event of the same click is not shown to them again. A click without sneaking takes a copycat's material with no event at all; plugins are asked there too (`BlockBreakEvent` for the copycat, which stays).
 
 **No place event for an allowed take-down.** A take-down that was allowed, by one of these sites or by a `BreakEvent` of a real player that nobody cancelled, is noted for that player, position and tick. The place event NeoForge posts is not shown to plugins only when every position of the change either keeps its block and only changed state, or was only emptied (to its fluid, to a rail for the cart assembler, to the shaft for a belt's pulley), and one of them is the noted block. The note counts once. Anything else is asked as before, so for a tool without a site the restore still happens. Mods see the event unchanged.
 
@@ -119,9 +121,9 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 
 | Mod | Site |
 |---|---|
-| Create 6.0.10 | `WrenchItem#onItemUseOnOther` head; `CartAssemblerBlock#onSneakWrenched` head; head and return of `WrenchItem#useOn` and `WrenchEventHandler#useOwnWrenchLogicForCreateBlocks` |
-| Vanilla | `Inventory#placeItemBackInInventory(ItemStack, boolean)` head (`require = 1`, in `eris.mixins.json`) |
-| AE2 19.2.20 | `WrenchHook#onPlayerUseBlock`, the first `hasPermissions` |
+| Create 6.0.10 | `WrenchItem#onItemUseOnOther` head; `CartAssemblerBlock#onSneakWrenched` head; around `WrenchItem#useOn` and `WrenchEventHandler#useOwnWrenchLogicForCreateBlocks`; `onSneakWrenched` head of `CopycatBlock`, `ChainConveyorBlock` and `TrackBlock`; the material lambda of `CopycatBlock#onWrenched`; the lambda of `FactoryPanelBlock#onSneakWrenched` |
+| Vanilla | `Block#getDrops` with entity and tool, return (`require = 1`, in `eris.mixins.json`) |
+| AE2 19.2.20 | `WrenchHook#onPlayerUseBlock`, the first `hasPermissions`, and around it; `CableBusBlockEntity#disassembleWithWrench`, part and facade items |
 | Mekanism 10.7.19 | `WorldUtils#dismantleBlock` (the overload with the block entity) head |
 | Powah 6.2.10 | `Wrench#removeWithWrench`, before `setBlockAndUpdate` |
 | Refined Storage 2.0.9 | `AbstractBaseBlock#dismantle` head |

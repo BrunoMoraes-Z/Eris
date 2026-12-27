@@ -7,7 +7,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -46,6 +45,7 @@ public final class ModBreakSupport {
     private static int wrenchingTick;
     private static ServerPlayer silent;
     private static int silentTick;
+    private static TakeDown answered;
 
     private ModBreakSupport() {}
 
@@ -94,6 +94,33 @@ public final class ModBreakSupport {
     }
 
     /**
+     * {@link #refused} for a site that hands something out before the {@code BreakEvent} the mod
+     * posts itself: plugins are asked here, and that event, of the same click, is not shown to them
+     * again. A second site of the same click is answered by the first.
+     */
+    public static boolean refusedAhead(Level level, BlockPos pos, Entity actor) {
+        if (actor instanceof ServerPlayer player && wasAnswered(player, pos)) {
+            return false;
+        }
+        if (refused(level, pos, actor)) {
+            return true;
+        }
+        if (level instanceof ServerLevel server && actor instanceof ServerPlayer player) {
+            answered = new TakeDown(server, player, player.server.getTickCount(), pos.immutable());
+        }
+        return false;
+    }
+
+    /** Whether the plugins were already asked about {@code pos} in this click. */
+    public static boolean wasAnswered(ServerPlayer player, BlockPos pos) {
+        TakeDown last = answered;
+        return last != null
+                && last.player() == player
+                && last.tick() == player.server.getTickCount()
+                && last.pos().equals(pos);
+    }
+
+    /**
      * Removes the block as a player's break does, without its drops: what its own removal code
      * does, such as a container spilling its contents, still happens.
      */
@@ -116,6 +143,7 @@ public final class ModBreakSupport {
     /** A wrench of {@code actor} is at work; null when it is done. */
     public static void wrenching(Entity actor) {
         silent = null;
+        answered = null;
         if (actor instanceof ServerPlayer player && !(actor instanceof FakePlayer)) {
             wrenching = player;
             wrenchingTick = player.server.getTickCount();
@@ -129,16 +157,21 @@ public final class ModBreakSupport {
         return wrenching == player && wrenchingTick == player.server.getTickCount();
     }
 
-    /** What the wrench at work hands out to {@code player} is discarded until it is done. */
+    /** The loot of the take-down of the wrench at work is discarded until it is done. */
     public static void silence(ServerPlayer player) {
         silent = player;
         silentTick = player.server.getTickCount();
     }
 
-    /** Whether an item handed back to {@code player} now is a drop that was switched off. */
-    public static boolean isSilenced(Player player) {
+    /** Whether drops are switched off for the take-down in progress. */
+    public static boolean isSilencing() {
         ServerPlayer current = silent;
-        return current != null && current == player && silentTick == current.server.getTickCount();
+        return current != null && silentTick == current.server.getTickCount();
+    }
+
+    /** Whether loot read for {@code entity} now is a drop that was switched off. */
+    public static boolean isSilenced(Entity entity) {
+        return silent != null && silent == entity && isSilencing();
     }
 
     /**

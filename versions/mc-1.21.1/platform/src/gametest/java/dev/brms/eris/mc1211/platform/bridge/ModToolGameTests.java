@@ -1160,4 +1160,236 @@ public final class ModToolGameTests {
                             level.getBlockState(pos) + " " + outcome);
                 });
     }
+
+    // ---- Contents are not drops ------------------------------------------------------------
+
+    /** With drops off the machine goes without its own item, and what was in it is still given. */
+    private static void keepsContents(GameTestHelper helper, String machine, String content) {
+        ServerLevel level = helper.getLevel();
+        scene(
+                helper,
+                "ae2",
+                pos -> {
+                    level.setBlock(
+                            pos,
+                            BuiltInRegistries.BLOCK
+                                    .get(ResourceLocation.parse(machine))
+                                    .defaultBlockState(),
+                            3);
+                    Object entity = level.getBlockEntity(pos);
+                    try {
+                        Object inventory =
+                                entity.getClass().getMethod("getInternalInventory").invoke(entity);
+                        Class.forName(
+                                        "appeng.api.inventories.InternalInventory",
+                                        false,
+                                        entity.getClass().getClassLoader())
+                                .getMethod("setItemDirect", int.class, ItemStack.class)
+                                .invoke(
+                                        inventory,
+                                        0,
+                                        new ItemStack(
+                                                BuiltInRegistries.ITEM.get(
+                                                        ResourceLocation.parse(content))));
+                    } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException(e);
+                    }
+                },
+                (player, pos) -> {
+                    try (Subscription breaks =
+                            PluginService.bridge()
+                                    .blocks()
+                                    .hooks()
+                                    .breakBlock()
+                                    .subscribe(event -> event.dropItems(false))) {
+                        click(helper, player, pos);
+                    }
+                    int kept =
+                            count(
+                                    player,
+                                    pos,
+                                    BuiltInRegistries.ITEM.get(ResourceLocation.parse(content)));
+                    int machines =
+                            count(
+                                    player,
+                                    pos,
+                                    BuiltInRegistries.ITEM.get(ResourceLocation.parse(machine)));
+                    require(
+                            helper,
+                            level.getBlockState(pos).isAir() && kept == 1 && machines == 0,
+                            "contents " + kept + ", machines " + machines);
+                });
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_keep_drive")
+    public static void noDropsKeepsTheCellOfADrive(GameTestHelper helper) {
+        keepsContents(helper, "ae2:drive", "ae2:item_storage_cell_64k");
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_keep_inscriber")
+    public static void noDropsKeepsWhatIsInAnInscriber(GameTestHelper helper) {
+        keepsContents(helper, "ae2:inscriber", "minecraft:diamond");
+    }
+
+    // ---- Hand-outs that Create makes before its BreakEvent --------------------------------
+
+    /** Two chain conveyors with a chain between them, set as the block entities keep it. */
+    @SuppressWarnings("unchecked")
+    private static void chained(ServerLevel level, BlockPos pos) {
+        BlockState conveyor =
+                BuiltInRegistries.BLOCK
+                        .get(ResourceLocation.parse("create:chain_conveyor"))
+                        .defaultBlockState();
+        BlockPos other = pos.offset(0, 0, 4);
+        level.setBlock(pos, conveyor, 3);
+        level.setBlock(other, conveyor, 3);
+        try {
+            Object near = level.getBlockEntity(pos);
+            Object far = level.getBlockEntity(other);
+            var connections = near.getClass().getField("connections");
+            ((java.util.Set<BlockPos>) connections.get(near)).add(other.subtract(pos));
+            ((java.util.Set<BlockPos>) connections.get(far)).add(pos.subtract(other));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void copycat(ServerLevel level, BlockPos pos) {
+        level.setBlock(
+                pos,
+                BuiltInRegistries.BLOCK
+                        .get(ResourceLocation.parse("create:copycat_panel"))
+                        .defaultBlockState(),
+                3);
+        Object entity = level.getBlockEntity(pos);
+        try {
+            entity.getClass()
+                    .getMethod("setMaterial", BlockState.class)
+                    .invoke(entity, Blocks.DIAMOND_BLOCK.defaultBlockState());
+            entity.getClass()
+                    .getMethod("setConsumedItem", ItemStack.class)
+                    .invoke(entity, new ItemStack(Blocks.DIAMOND_BLOCK));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A click that need not sneak. */
+    private static void touch(
+            GameTestHelper helper, ServerPlayer player, BlockPos pos, boolean sneak) {
+        ItemStack held = player.getMainHandItem();
+        player.setShiftKeyDown(sneak);
+        player.setPose(
+                sneak
+                        ? net.minecraft.world.entity.Pose.CROUCHING
+                        : net.minecraft.world.entity.Pose.STANDING);
+        player.gameMode.useItemOn(
+                player,
+                helper.getLevel(),
+                held,
+                InteractionHand.MAIN_HAND,
+                new BlockHitResult(Vec3.atCenterOf(pos).add(0, 0.5, 0), Direction.UP, pos, false));
+    }
+
+    /**
+     * Refused, three clicks give nothing and change no block; allowed, one click asks once and
+     * hands {@code item} out.
+     */
+    private static void askedFirst(
+            GameTestHelper helper,
+            java.util.function.Consumer<BlockPos> build,
+            boolean sneak,
+            net.minecraft.world.item.Item item) {
+        scene(
+                helper,
+                "create",
+                build,
+                (player, pos) -> {
+                    ServerLevel level = helper.getLevel();
+                    BlockState before = level.getBlockState(pos);
+                    int[] asked = new int[1];
+                    boolean[] refuse = {true};
+                    try (Subscription breaks =
+                            PluginService.bridge()
+                                    .blocks()
+                                    .hooks()
+                                    .breakBlock()
+                                    .subscribe(event -> {
+                                        asked[0]++;
+                                        event.cancelled(refuse[0]);
+                                    })) {
+                        for (int i = 0; i < 3; i++) {
+                            touch(helper, player, pos, sneak);
+                        }
+                        require(
+                                helper,
+                                count(player, pos, item) == 0 && level.getBlockState(pos) == before,
+                                "refused, but " + count(player, pos, item) + " given");
+                        asked[0] = 0;
+                        refuse[0] = false;
+                        touch(helper, player, pos, sneak);
+                    }
+                    require(
+                            helper,
+                            asked[0] == 1 && count(player, pos, item) > 0,
+                            "allowed: asked " + asked[0] + ", given " + count(player, pos, item));
+                });
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_first_chain")
+    public static void aChainConveyorAsksBeforeItsChains(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        askedFirst(helper, pos -> chained(level, pos), true, net.minecraft.world.item.Items.CHAIN);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_first_copycat")
+    public static void aCopycatAsksBeforeItsMaterial(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        askedFirst(
+                helper,
+                pos -> copycat(level, pos),
+                true,
+                net.minecraft.world.item.Items.DIAMOND_BLOCK);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_first_material")
+    public static void takingTheMaterialOfACopycatAsks(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        askedFirst(
+                helper,
+                pos -> copycat(level, pos),
+                false,
+                net.minecraft.world.item.Items.DIAMOND_BLOCK);
+    }
+
+    /** With drops off the copycat is not given; its material, which it holds, is. */
+    @GameTest(template = "empty", batch = BATCH + "_keep_copycat")
+    public static void noDropsKeepsTheMaterialOfACopycat(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        scene(
+                helper,
+                "create",
+                pos -> copycat(level, pos),
+                (player, pos) -> {
+                    try (Subscription breaks =
+                            PluginService.bridge()
+                                    .blocks()
+                                    .hooks()
+                                    .breakBlock()
+                                    .subscribe(event -> event.dropItems(false))) {
+                        click(helper, player, pos);
+                    }
+                    int material = count(player, pos, net.minecraft.world.item.Items.DIAMOND_BLOCK);
+                    int copycats =
+                            count(
+                                    player,
+                                    pos,
+                                    BuiltInRegistries.ITEM.get(
+                                            ResourceLocation.parse("create:copycat_panel")));
+                    require(
+                            helper,
+                            level.getBlockState(pos).isAir() && material == 1 && copycats == 0,
+                            "material " + material + ", copycats " + copycats);
+                });
+    }
 }
