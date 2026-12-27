@@ -6,8 +6,11 @@
 
 **Current stage:**
 
-- 95 of 402 fire.
-- Projectile launch, egg throw and egg hatch (real players) fire; hit, bow, potion and the other projectile events do not yet.
+- 108 of 402 fire.
+- Projectile launch, egg throw and egg hatch (real players) fire.
+- Growth, portal and projectile events (ADR-064, ADR-065: `BlockGrowEvent`, `BlockFadeEvent`, `LeavesDecayEvent`, `StructureGrowEvent`, `BlockFertilizeEvent`, `PlayerPortalEvent`, `EntityPortalEvent`, `PortalCreateEvent`, `ProjectileHitEvent`, `ProjectileCollideEvent`, `EntityShootBowEvent`, `PotionSplashEvent`, `LingeringPotionSplashEvent`) are compared with Paper build 133, GriefPrevention and WorldGuard by `EventsDifferentialTest`, `ProtectionDifferentialTest` and `WorldGuardDifferentialTest`; player bow and crossbow shots, mod portals with a real mod and Multiverse portals are not compared.
+- Known differences: states a plugin adds to a tree or fertilize list and edits to `PortalCreateEvent` states are ignored; a `FIRE` portal names no player; water bottles fire no splash event; a mod portal reports cause `UNKNOWN` or type `CUSTOM`.
+- Open from review: removing the arrow in `EntityShootBowEvent` without cancelling logs a warning and costs durability (Paper: neither); a portal trip to a level a mod created without announcing it is cancelled when a portal listener exists.
 - Vehicle damage and destruction (ADR-062, `VehicleDamageEvent`, `VehicleDestroyEvent`) are compared with Paper build 133, WorldGuard and GriefPrevention by `VehicleEventDifferentialTest`.
 - Placements of several blocks (ADR-022 Amendment I, `BlockMultiPlaceEvent`: beds, doors, area tools) are compared with Paper build 133 and WorldGuard by `WorldGuardDifferentialTest`.
 - Mobs changing blocks (ADR-045, `EntityChangeBlockEvent`, `EntityBreakDoorEvent`, `EntityInteractEvent`, `EntityBlockFormEvent`, and `PlayerInteractEvent(PHYSICAL)` for farmland and turtle eggs) are compared with Paper build 133 by `MobGriefingDifferentialTest`.

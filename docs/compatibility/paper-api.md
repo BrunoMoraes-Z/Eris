@@ -32,7 +32,7 @@
 | API types with any implementation | 6 / 721 | 8 / 721 | 12 / 721 | 22 / 721 | 27 / 721 | 40 / 721 | 43 / 721 | 43 / 721 | 43 / 721 | 42 / 721 | 43 / 721 | 43 / 721 |
 | API types a plugin can reach through implemented calls | 16 / 721 | 25 / 721 | 171 / 721 | 194 / 721 | 199 / 721 | 206 / 721 | 227 / 721 | 230 / 721 | 230 / 721 | 236 / 721 | 238 / 721 | 238 / 721 |
 
-**Today (199f70c8):** 1352 / 4696 methods (28.8%), 68 / 721 types with any implementation, 250 / 721 types reachable; current areas are on the [dashboard](../PROGRESS.md#paper-api).
+**Today (62c4e536):** 1384 / 4696 methods (29.5%), 69 / 721 types with any implementation, 252 / 721 types reachable; current areas are on the [dashboard](../PROGRESS.md#paper-api).
 
 **Old snapshot, kept as history.** By area at 1418ca33, grouped by package from `api-coverage-types.tsv`: abstract methods declared there, and how many of them a class of the same type implements. This column sums to 737, not 864, because it does not credit a supertype's declaration that is implemented only through a subtype (so `HumanEntity` and `RegionAccessor` show nothing of their own).
 

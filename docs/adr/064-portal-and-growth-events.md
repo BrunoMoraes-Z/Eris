@@ -154,7 +154,7 @@ The owner wants `PlayerPortalEvent` from mod portals too, where that is safe. Th
 | **G1** | platform engineer 1 | section 2 | GameTests per class: refused, edited; sniffer egg hatches later; world generation unaffected |
 | **G2** | platform engineer 1, after G1 | section 3 | GameTests: refused, partly removed, edited; oak with a bee nest, 2x2 tree, huge mushroom, fungus; the root removed from the list; the bone meal counted; a mod's placement veto; nested captures; each of the two hooks subscribed **alone** |
 | **G3** | platform engineer 1, optional | more sites for `spread` and `form` | as G1 |
-| **P1b, G1b, G2b** | `paper-plugin-engineer` | the events, each after its platform track | differentials: Multiverse portals; GriefPrevention and WorldGuard with a tree and bone meal across a claim border |
+| **P1b, G1b, G2b** | `paper-plugin-engineer` | the events, each after its platform track | differentials: Multiverse portals (still open); GriefPrevention and WorldGuard with a tree and bone meal across a claim border |
 
 **Files.** Engineer 1 owns the block Mixins, `PlacementContextMixin`, `PlacementFrames`, `ErisBlockHooks` and a new `ErisGrowthHooks`. Engineer 2 owns the portal Mixins, `ErisWorldHooks`, `ErisEntityHooks`, a new `ErisPortalHooks` and everything of ADR-065. New hooks on `EventHooks` go into a Mixin class of their own. Both add lines to `eris.mixins.json` and to the list of applied Mixins. On the binding side `PaperBinding` and `FiredEvents` are shared, so one engineer does all binding tracks.
 
