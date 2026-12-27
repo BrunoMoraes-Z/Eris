@@ -157,6 +157,47 @@ class WorldGuardDifferentialTest {
     static final List<String> KNOWN_DIFFERENCES = List.of();
 
     /**
+     * The events of ADR-064 and ADR-065 at and inside a region that denies coral fading, leaf
+     * decay, crop growth and splashing potions, with every action done by the game.
+     */
+    @Test
+    void theRegionGuardsAgainstGrowthAndPotionsAlikeOnPaperAndOnEris() throws Exception {
+        FixtureScript.Builder script =
+                EventScripts.drive("worldguard-events", "worldguard")
+                        .plugin(TestEnvironment.worldEditPlugin())
+                        .plugin(TestEnvironment.worldGuardPlugin())
+                        .file("plugins/WorldEdit/config.yml", WorldEditDifferentialTest.OPT_IN);
+        List<String> labels =
+                new java.util.ArrayList<>(
+                        List.of(
+                                "tree at the border",
+                                "tree far from the border",
+                                "grass at the border"));
+        for (String side : List.of("inside", "outside")) {
+            for (String what : List.of("coral", "leaf", "wheat", "splash", "lingering")) {
+                labels.add(what + " " + side);
+            }
+        }
+        Result result = DifferentialRun.both(EventScripts.script(script, labels));
+        EventScripts.requireSame(result);
+        EventScripts.requireOnBoth(
+                result,
+                "tree at the border: root=SPRUCE_LOG crossed=false",
+                "grass at the border: west=true east=false",
+                "coral inside: block=TUBE_CORAL_BLOCK",
+                "coral outside: block=DEAD_TUBE_CORAL_BLOCK",
+                "leaf inside: block=OAK_LEAVES",
+                "leaf outside: block=AIR",
+                "wheat inside: grown=false",
+                "wheat outside: grown=true",
+                "splash inside: poisoned=false",
+                "splash outside: poisoned=true",
+                "lingering inside: clouds=0",
+                "lingering outside: clouds=1");
+        assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
+    }
+
+    /**
      * The scripted region run. Every difference must be in {@link #KNOWN_DIFFERENCES}; the PvP rows
      * must still read vacuous; the synthetic labels must exist in the script.
      */
