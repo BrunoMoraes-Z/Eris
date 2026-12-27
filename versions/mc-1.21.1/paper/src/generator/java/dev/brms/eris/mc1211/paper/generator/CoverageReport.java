@@ -58,9 +58,20 @@ import java.util.jar.JarFile;
  * <p>Events are a separate table: every class that extends {@code org.bukkit.event.Event}, with
  * "fired" taken from {@code FiredEvents} of the binding (the single authoritative list).
  *
+ * <p>The Spigot layer has its own table because its members are invisible to the definition above:
+ * the nested {@code *.Spigot} classes are concrete classes whose methods throw until a server
+ * overrides them. Its methods are (a) every public instance method a nested {@code Spigot} class
+ * declares and (b) every abstract {@code spigot()} accessor. The accessors are abstract methods of
+ * {@code org.bukkit} interfaces, so they are also part of the headline total and of the Bukkit
+ * layer: the layers overlap by exactly those. A member is implemented when a class of the binding
+ * overrides it, found by scanning the compiled binding. The static {@code Bukkit.spigot()} and the
+ * default methods of the interfaces are not counted, as in the other layers. Events of the layer
+ * are the {@code org.spigotmc} ones; the {@code org.spigotmc} classes the API jar implements by
+ * itself are listed but not counted.
+ *
  * <p>Outputs in the output directory: {@code api-coverage.json}, {@code api-coverage-types.tsv},
- * {@code api-coverage-events.tsv}, {@code api-coverage.txt} (human report) and {@code
- * unsupported.txt} (the per-stub list of methods that still throw).
+ * {@code api-coverage-events.tsv}, {@code api-coverage-spigot.tsv}, {@code api-coverage.txt} (human
+ * report) and {@code unsupported.txt} (the per-stub list of methods that still throw).
  *
  * <p>Usage: {@code CoverageReport <output dir> <GeneratedSimpleName>=<ImplSimpleName or empty>...}.
  * Both names are in the binding's packages ({@code ...paper.generated} and {@code ...paper}).
@@ -71,7 +82,16 @@ public final class CoverageReport {
     private static final String GENERATED = "dev.brms.eris.mc1211.paper.generated.";
     private static final String BINDING = "dev.brms.eris.mc1211.paper.";
     private static final List<String> ROOT_PACKAGES =
-            List.of("org/bukkit/", "io/papermc/", "com/destroystokyo/paper/");
+            List.of("org/bukkit/", "io/papermc/", "com/destroystokyo/paper/", "org/spigotmc/");
+
+    /**
+     * Events that lived under {@code org.spigotmc}: the {@code RENAMES} table of Paper's {@code
+     * Commodore} (build 133) maps the old names to these.
+     */
+    private static final List<String> SPIGOT_ORIGIN_EVENTS =
+            List.of(
+                    "org.bukkit.event.entity.EntityDismountEvent",
+                    "org.bukkit.event.entity.EntityMountEvent");
 
     private final ClassLoader loader = CoverageReport.class.getClassLoader();
     private final Map<String, Class<?>> api = new TreeMap<>();
@@ -135,10 +155,14 @@ public final class CoverageReport {
             totals.firedEvents += event.fired ? 1 : 0;
         }
 
+        SpigotLayer spigot = spigotLayer(events);
+        List<LayerRow> layers = layers(types, events, spigot);
+
         write(outDir.resolve("api-coverage-types.tsv"), typesTsv(types));
+        write(outDir.resolve("api-coverage-spigot.tsv"), spigotTsv(spigot));
         write(outDir.resolve("api-coverage-events.tsv"), eventsTsv(events));
-        write(outDir.resolve("api-coverage.json"), json(totals, types, events));
-        String human = human(totals, types);
+        write(outDir.resolve("api-coverage.json"), json(totals, types, events, spigot, layers));
+        String human = human(totals, types, spigot, layers);
         write(outDir.resolve("api-coverage.txt"), human);
         write(outDir.resolve("unsupported.txt"), unsupported());
         if (System.getProperty("coverage.explain") != null) {
@@ -438,6 +462,167 @@ public final class CoverageReport {
         return String.join(", ", names);
     }
 
+    // ---- the Spigot layer -------------------------------------------------------------------
+
+    private record SpigotMember(String type, String signature, String kind, boolean implemented) {}
+
+    private record SpigotLayer(
+            List<SpigotMember> members, List<String> providedByApi, List<String> originEvents) {
+        int done() {
+            return (int) members.stream().filter(SpigotMember::implemented).count();
+        }
+    }
+
+    private record LayerRow(String name, int methods, int done, int events, int fired) {}
+
+    private SpigotLayer spigotLayer(List<EventRow> events) throws Exception {
+        List<Class<?>> binding = bindingClasses();
+        List<SpigotMember> members = new ArrayList<>();
+        List<String> providedByApi = new ArrayList<>();
+        for (Class<?> type : api.values()) {
+            if (type.getName().endsWith("$Spigot")) {
+                for (Method method : type.getDeclaredMethods()) {
+                    int modifiers = method.getModifiers();
+                    if (!Modifier.isPublic(modifiers)
+                            || Modifier.isStatic(modifiers)
+                            || method.isSynthetic()
+                            || method.isBridge()) {
+                        continue;
+                    }
+                    members.add(
+                            new SpigotMember(
+                                    type.getName(),
+                                    signature(method),
+                                    "member",
+                                    overridden(binding, type, method)));
+                }
+            } else if (type.isInterface()) {
+                for (Method method : declaredAbstract(type)) {
+                    if (method.getName().equals("spigot") && method.getParameterCount() == 0) {
+                        members.add(
+                                new SpigotMember(
+                                        type.getName(),
+                                        signature(method),
+                                        "accessor",
+                                        overridden(binding, type, method)));
+                    }
+                }
+            }
+            if (type.getName().startsWith("org.spigotmc.") && !isEvent(type)) {
+                providedByApi.add(type.getName());
+            }
+        }
+        members.sort(
+                Comparator.comparing(SpigotMember::type).thenComparing(SpigotMember::signature));
+        List<String> origin = new ArrayList<>();
+        for (EventRow event : events) {
+            if (SPIGOT_ORIGIN_EVENTS.contains(event.name)) {
+                origin.add(event.name + (event.fired ? " (fired)" : " (not fired)"));
+            }
+        }
+        return new SpigotLayer(members, providedByApi, origin);
+    }
+
+    /** Whether some concrete binding class answers {@code method} with code of its own. */
+    private static boolean overridden(List<Class<?>> binding, Class<?> type, Method method) {
+        for (Class<?> candidate : binding) {
+            if (!type.isAssignableFrom(candidate)
+                    || candidate.isInterface()
+                    || Modifier.isAbstract(candidate.getModifiers())) {
+                continue;
+            }
+            try {
+                Class<?> declaring =
+                        candidate
+                                .getMethod(method.getName(), method.getParameterTypes())
+                                .getDeclaringClass();
+                String name = declaring.getName();
+                if (name.startsWith(BINDING) && !name.startsWith(GENERATED)) {
+                    return true;
+                }
+            } catch (NoSuchMethodException e) {
+                throw new IllegalStateException(candidate + " lacks " + method, e);
+            }
+        }
+        return false;
+    }
+
+    /** Every compiled class of the binding, without the generated stubs. */
+    private List<Class<?>> bindingClasses() throws Exception {
+        Class<?> anchor = Class.forName(BINDING + "FiredEvents", false, loader);
+        Path root = Path.of(anchor.getProtectionDomain().getCodeSource().getLocation().toURI());
+        if (!Files.isDirectory(root)) {
+            throw new IllegalStateException("binding classes are not in a directory: " + root);
+        }
+        List<Class<?>> result = new ArrayList<>();
+        try (var files = Files.walk(root.resolve(BINDING.replace('.', '/')))) {
+            for (Path file : files.sorted().toList()) {
+                String name = root.relativize(file).toString().replace('\\', '.').replace('/', '.');
+                if (!name.endsWith(".class") || name.startsWith(GENERATED)) {
+                    continue;
+                }
+                String binary = name.substring(0, name.length() - 6);
+                try {
+                    result.add(Class.forName(binary, false, loader));
+                } catch (LinkageError e) {
+                    unresolvable.add(binary + " (" + e.getClass().getSimpleName() + ")");
+                }
+            }
+        }
+        return result;
+    }
+
+    private static final List<String> LAYER_PREFIXES =
+            List.of("org.bukkit.", "io.papermc.", "com.destroystokyo.");
+
+    /** The headline universe split by the declaring package, plus the Spigot layer. */
+    private List<LayerRow> layers(List<TypeRow> types, List<EventRow> events, SpigotLayer spigot) {
+        Set<String> all = new HashSet<>();
+        Set<String> done = new HashSet<>();
+        for (TypeRow row : types) {
+            all.addAll(row.declaredKeys);
+            done.addAll(row.implementedKeys);
+        }
+        done.retainAll(all);
+        List<String> names = List.of("Bukkit", "Paper", "Destroystokyo");
+        List<LayerRow> rows = new ArrayList<>();
+        for (int i = 0; i < LAYER_PREFIXES.size(); i++) {
+            String prefix = LAYER_PREFIXES.get(i);
+            rows.add(
+                    new LayerRow(
+                            names.get(i),
+                            (int) all.stream().filter(k -> k.startsWith(prefix)).count(),
+                            (int) done.stream().filter(k -> k.startsWith(prefix)).count(),
+                            eventCount(events, prefix, false),
+                            eventCount(events, prefix, true)));
+        }
+        rows.add(
+                new LayerRow(
+                        "Spigot",
+                        spigot.members().size(),
+                        spigot.done(),
+                        eventCount(events, "org.spigotmc.", false),
+                        eventCount(events, "org.spigotmc.", true)));
+        return rows;
+    }
+
+    private static int eventCount(List<EventRow> events, String prefix, boolean firedOnly) {
+        return (int)
+                events.stream()
+                        .filter(e -> e.name.startsWith(prefix) && !e.isAbstract)
+                        .filter(e -> !firedOnly || e.fired)
+                        .count();
+    }
+
+    private static String spigotTsv(SpigotLayer spigot) {
+        StringBuilder sb = new StringBuilder("type\tmember\tkind\timplemented\n");
+        for (SpigotMember m : spigot.members()) {
+            sb.append(m.type()).append('\t').append(m.signature()).append('\t').append(m.kind());
+            sb.append('\t').append(m.implemented()).append('\n');
+        }
+        return sb.toString();
+    }
+
     // ---- reachability -----------------------------------------------------------------------
 
     /**
@@ -573,7 +758,12 @@ public final class CoverageReport {
         return sb.toString();
     }
 
-    private String json(Totals t, List<TypeRow> types, List<EventRow> events) {
+    private String json(
+            Totals t,
+            List<TypeRow> types,
+            List<EventRow> events,
+            SpigotLayer spigot,
+            List<LayerRow> layers) {
         StringBuilder sb = new StringBuilder("{\n");
         sb.append("  \"schema\": 1,\n");
         sb.append(
@@ -596,6 +786,25 @@ public final class CoverageReport {
         sb.append(", \"events\": ").append(t.events);
         sb.append(", \"concreteEvents\": ").append(t.concreteEvents);
         sb.append(", \"firedEvents\": ").append(t.firedEvents).append("},\n");
+        sb.append("  \"layers\": [");
+        for (int i = 0; i < layers.size(); i++) {
+            LayerRow r = layers.get(i);
+            sb.append(i == 0 ? "" : ", ").append("{\"name\": ").append(q(r.name()));
+            sb.append(", \"abstractMethods\": ").append(r.methods());
+            sb.append(", \"implementedMethods\": ").append(r.done());
+            sb.append(", \"concreteEvents\": ").append(r.events());
+            sb.append(", \"firedEvents\": ").append(r.fired()).append('}');
+        }
+        sb.append("],\n  \"spigotMembers\": [\n");
+        for (int i = 0; i < spigot.members().size(); i++) {
+            SpigotMember m = spigot.members().get(i);
+            sb.append("    {\"type\": ").append(q(m.type()));
+            sb.append(", \"member\": ").append(q(m.signature()));
+            sb.append(", \"kind\": ").append(q(m.kind()));
+            sb.append(", \"implemented\": ").append(m.implemented()).append('}');
+            sb.append(i + 1 < spigot.members().size() ? ",\n" : "\n");
+        }
+        sb.append("  ],\n");
         sb.append("  \"types\": [\n");
         for (int i = 0; i < types.size(); i++) {
             TypeRow r = types.get(i);
@@ -640,7 +849,7 @@ public final class CoverageReport {
         return String.format(Locale.ROOT, "%.1f%%", whole == 0 ? 100.0 : 100.0 * part / whole);
     }
 
-    private String human(Totals t, List<TypeRow> types) {
+    private String human(Totals t, List<TypeRow> types, SpigotLayer spigot, List<LayerRow> layers) {
         StringBuilder sb = new StringBuilder();
         sb.append("Paper API coverage (full API, schema 1)\n\n");
         sb.append(
@@ -695,6 +904,38 @@ public final class CoverageReport {
                         "Unresolvable: %d, skipped: %d (listed in api-coverage.json)%n",
                         new HashSet<>(unresolvable).size(),
                         skipped.size()));
+
+        sb.append("\nBy layer (methods done / total, concrete events fired / total)\n");
+        for (LayerRow r : layers) {
+            sb.append(
+                    String.format(
+                            Locale.ROOT,
+                            "%-14s methods %4d / %-4d (%s)  events %3d / %-3d%n",
+                            r.name(),
+                            r.done(),
+                            r.methods(),
+                            pct(r.done(), r.methods()),
+                            r.fired(),
+                            r.events()));
+        }
+        sb.append(
+                "Spigot = *.Spigot class members and spigot() accessors; the "
+                        + spigot.members().stream().filter(m -> m.kind().equals("accessor")).count()
+                        + " accessors are also in the Bukkit row.\n");
+        sb.append(
+                "org.spigotmc classes implemented by the API jar itself (not counted): "
+                        + String.join(", ", spigot.providedByApi())
+                        + "\n");
+        sb.append(
+                "org.bukkit events of Spigot origin (counted under Bukkit): "
+                        + String.join(", ", spigot.originEvents())
+                        + "\n");
+        sb.append("\nSpigot members still missing\n");
+        for (SpigotMember m : spigot.members()) {
+            if (!m.implemented()) {
+                sb.append("  ").append(m.type()).append('#').append(m.signature()).append('\n');
+            }
+        }
 
         sb.append("\nBy area (package)\n");
         Map<String, int[]> areas = new TreeMap<>();

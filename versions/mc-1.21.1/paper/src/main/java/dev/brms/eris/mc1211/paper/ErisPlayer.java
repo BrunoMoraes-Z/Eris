@@ -2396,6 +2396,19 @@ public class ErisPlayer extends UnsupportedPlayer {
                 public java.net.InetSocketAddress getRawAddress() {
                     return bridge.address().orElse(null);
                 }
+
+                /** As {@code CraftPlayer$2} of build 133: the online players not seen. */
+                @Override
+                public java.util.Set<Player> getHiddenPlayers() {
+                    java.util.Set<Player> hidden = new java.util.HashSet<>();
+                    for (Object online : server.getOnlinePlayers()) {
+                        Player other = (Player) online;
+                        if (!canSee(other)) {
+                            hidden.add(other);
+                        }
+                    }
+                    return java.util.Collections.unmodifiableSet(hidden);
+                }
             };
 
     @Override
