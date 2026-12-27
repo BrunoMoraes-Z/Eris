@@ -87,6 +87,7 @@ public final class MachineGameTests {
     }
 
     /** What a change through a machine must not touch. */
+    @SuppressWarnings("deprecation") // Abilities#mayfly has no replacement to read
     private static String state(ServerPlayer player) {
         return player.gameMode.getGameModeForPlayer()
                 + " "
