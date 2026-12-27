@@ -15,6 +15,8 @@
 
 **Destroying and mining (ADR-067, 2026-12-27).**
 
+- When the caller of `destroyBlock` asked for no drops, a cancel of `BlockDestroyEvent` and `setWillDrop(true)` are ignored (Paper applies both). The event still fires. Such callers, Create's wrench among them, hand out the items themselves and ignore the answer, so either would duplicate them.
+- `BlockDestroyEvent` handlers that destroy blocks from inside the event are asked to a depth of 8; deeper destroys happen without an event (one warning).
 - A `destroyBlock` inside a tree or fungus growth trial fires no `BlockDestroyEvent`: the trial is taken back and asked as `StructureGrowEvent`.
 - Experience no plugin set is rolled again when the block drops, so it can differ from what `getExpToDrop` answered.
 - Paper ends an insta-mine silently when `PlayerInteractEvent` denied the item; Eris breaks the block.

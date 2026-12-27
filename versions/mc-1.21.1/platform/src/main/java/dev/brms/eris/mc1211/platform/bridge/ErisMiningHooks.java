@@ -35,6 +35,10 @@ import net.neoforged.neoforge.event.level.BlockDropsEvent;
  * Block destruction without a player and the start of mining (ADR-067). Each handler is installed
  * only while a plugin listens. Both are decided after every mod and have no veto key.
  *
+ * <p>A caller that asked for no drops keeps its way: a cancel and {@code setWillDrop(true)} are
+ * ignored. Such callers, mod wrenches among them, hand out the items themselves and do not look at
+ * the answer, so either would duplicate them.
+ *
  * <p>A destroy inside a growth trial (ADR-064: a planted huge fungus destroys what stands in its
  * way) is not asked: the trial is taken back and asked as a whole. The experience a plugin set is
  * written to the {@code BlockDropsEvent} of the same destroy.
@@ -149,18 +153,22 @@ final class ErisMiningHooks
             } finally {
                 level.captureBlockSnapshots = capturing;
             }
-            if (payload.cancelled()) {
+            // Without drops asked for, the caller has the items already (ADR-067): a refusal or
+            // added drops would double them.
+            boolean refused = drop && payload.cancelled();
+            boolean dropping = drop && payload.dropItems();
+            if (refused) {
                 return true;
             }
             BlockState effect = effect(state, destroyed, payload.effectState());
             // A negative amount drops nothing, and NeoForge's event refuses it.
-            int exp = payload.expEdited() && payload.dropItems() ? Math.max(0, payload.exp()) : -1;
+            int exp = payload.expEdited() && dropping ? Math.max(0, payload.exp()) : -1;
             if (effect != state
                     || !payload.playEffect()
-                    || payload.dropItems() != drop
+                    || dropping != drop
                     || exp >= 0) {
                 BlockDestroyMixinSupport.note(
-                        level, at, state, effect, payload.playEffect(), payload.dropItems(), exp);
+                        level, at, state, effect, payload.playEffect(), dropping, exp);
             }
             return false;
         } catch (Throwable t) {

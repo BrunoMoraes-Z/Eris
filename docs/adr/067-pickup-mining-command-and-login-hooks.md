@@ -44,6 +44,7 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 
 **Blocks**
 
+- A destroy asked without drops ignores a cancel and `setWillDrop(true)` (the caller, a wrench for example, already holds the items); nested destroys made from inside handlers are asked to a depth of 8 (`BridgeReentry`).
 - NeoForge rolls the experience again for `BlockDropsEvent`. The platform writes an amount only when `expEdited()`. The note must survive nesting: a mined block destroys the sign on it inside the same call.
 - `getDestroyProgress` and `isAir` occur in the stop branch too. The site must be pinned to the start branch.
 - A refused start does not protect a block: the stop packet can still finish it, and `BlockBreak` asks then. Same on Paper.

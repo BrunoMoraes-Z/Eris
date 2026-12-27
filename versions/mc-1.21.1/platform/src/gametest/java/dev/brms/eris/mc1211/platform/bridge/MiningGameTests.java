@@ -170,23 +170,63 @@ public final class MiningGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void destroyDropsSwitchEitherWay(GameTestHelper helper) {
+    public static void destroyDropsCanBeSwitchedOff(GameTestHelper helper) {
         BlockPos pos = scene(helper, 2);
         ServerLevel level = helper.getLevel();
-        boolean[] drop = {false};
-        try (Subscription subscription = onDestroy(helper, e -> e.dropItems(drop[0]))) {
+        try (Subscription subscription = onDestroy(helper, e -> e.dropItems(false))) {
             set(helper, pos, Blocks.DIRT.defaultBlockState());
             require(helper, level.destroyBlock(pos, true), "destroyed");
             require(helper, items(helper, pos) == 0, "switched off: " + items(helper, pos));
-            drop[0] = true;
-            set(helper, pos, Blocks.DIRT.defaultBlockState());
-            require(helper, level.destroyBlock(pos, false), "destroyed");
-            require(helper, items(helper, pos) == 1, "switched on: " + items(helper, pos));
         }
         clear(helper, pos);
         set(helper, pos, Blocks.DIRT.defaultBlockState());
-        level.destroyBlock(pos, false);
-        require(helper, items(helper, pos) == 0, "nothing is left over after the listener");
+        level.destroyBlock(pos, true);
+        require(helper, items(helper, pos) == 1, "nothing is left over after the listener");
+        clear(helper, pos);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void destroyWithoutDropsCannotBeRefused(GameTestHelper helper) {
+        BlockPos pos = scene(helper, 2);
+        ServerLevel level = helper.getLevel();
+        List<BlockDestroy> seen = new ArrayList<>();
+        try (Subscription subscription =
+                onDestroy(
+                        helper,
+                        e -> {
+                            seen.add(e);
+                            e.cancelled(true);
+                        })) {
+            set(helper, pos, Blocks.DIRT.defaultBlockState());
+            require(helper, level.destroyBlock(pos, false), "answers destroyed");
+            require(helper, level.getBlockState(pos).isAir(), "the block is gone");
+            require(helper, items(helper, pos) == 0, "no drops: " + items(helper, pos));
+            require(helper, seen.size() == 1 && !seen.get(0).dropItems(), "still asked");
+        }
+        clear(helper, pos);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void destroyWithoutDropsGainsNone(GameTestHelper helper) {
+        BlockPos pos = scene(helper, 2);
+        ServerLevel level = helper.getLevel();
+        List<BlockDestroy> seen = new ArrayList<>();
+        try (Subscription subscription =
+                onDestroy(
+                        helper,
+                        e -> {
+                            seen.add(e);
+                            e.dropItems(true);
+                            e.exp(9);
+                        })) {
+            set(helper, pos, Blocks.REDSTONE_ORE.defaultBlockState());
+            require(helper, level.destroyBlock(pos, false), "destroyed");
+            require(helper, items(helper, pos) == 0, "no drops: " + items(helper, pos));
+            require(helper, experience(helper, pos) == 0, "no experience");
+            require(helper, seen.size() == 1, "still asked");
+        }
         clear(helper, pos);
         helper.succeed();
     }
