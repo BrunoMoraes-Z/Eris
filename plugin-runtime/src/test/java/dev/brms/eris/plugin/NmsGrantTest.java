@@ -24,6 +24,8 @@ import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The per-plugin NMS grant (ADR-013) and the facade loader (ADR-012) with stand-ins: a "game layer"
@@ -86,18 +88,23 @@ class NmsGrantTest {
     }
 
     /**
-     * ADR-059: the facade links the one NeoForge class of its {@code setBlockState} shim from the
-     * game layer; no plugin sees it, with either overlay.
+     * ADR-059: the facade links two NeoForge classes by exact name from the game layer (the
+     * snapshots of its {@code setBlockState} shim, the fake players of {@code //regen}); no plugin
+     * sees them, with either overlay.
      */
-    @Test
-    void theFacadeSeesTheCapturedSnapshotClassAndNoPluginDoes(@TempDir Path tmp) throws Exception {
-        String snapshot = "net.neoforged.neoforge.common.util.BlockSnapshot";
+    @ParameterizedTest
+    @ValueSource(strings = {"BlockSnapshot", "FakePlayerFactory"})
+    void theFacadeSeesItsTwoNeoForgeClassesAndNoPluginDoes(String simpleName, @TempDir Path tmp)
+            throws Exception {
+        String name = "net.neoforged.neoforge.common.util." + simpleName;
         Path game =
                 jar(
                         tmp,
                         "game",
-                        snapshot,
-                        "package net.neoforged.neoforge.common.util; public class BlockSnapshot {}");
+                        name,
+                        "package net.neoforged.neoforge.common.util; public class "
+                                + simpleName
+                                + " {}");
         Path facade = jar(tmp, "facade", "org.bukkit.craftbukkit.Facade", FACADE_STUB);
         try (URLClassLoader gameLayer =
                         new URLClassLoader(
@@ -106,10 +113,10 @@ class NmsGrantTest {
                         new PluginLayerLoader(
                                 List.of(), getClass().getClassLoader(), ParentPolicy.standard());
                 FacadeLoader facadeLoader = new FacadeLoader(List.of(facade), layer, gameLayer)) {
-            assertThat(facadeLoader.loadClass(snapshot).getClassLoader()).isSameAs(gameLayer);
-            assertThat(facadeLoader.overlay().find(snapshot)).isNull();
-            assertThat(facadeLoader.facadeOnlyOverlay().find(snapshot)).isNull();
-            assertThatThrownBy(() -> layer.loadClass(snapshot))
+            assertThat(facadeLoader.loadClass(name).getClassLoader()).isSameAs(gameLayer);
+            assertThat(facadeLoader.overlay().find(name)).isNull();
+            assertThat(facadeLoader.facadeOnlyOverlay().find(name)).isNull();
+            assertThatThrownBy(() -> layer.loadClass(name))
                     .isInstanceOf(ClassNotFoundException.class);
         }
     }

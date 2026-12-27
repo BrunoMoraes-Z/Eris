@@ -577,7 +577,7 @@ final class WorldEditLazyStates {
         return new FrameNode(Opcodes.F_FULL, locals.length, locals, stack.length, stack);
     }
 
-    private static MethodNode method(ClassNode node, String name, String descriptor) {
+    static MethodNode method(ClassNode node, String name, String descriptor) {
         for (MethodNode method : node.methods) {
             if (method.name.equals(name) && method.desc.equals(descriptor)) {
                 return method;
@@ -586,7 +586,7 @@ final class WorldEditLazyStates {
         throw new IllegalStateException("no method " + name + descriptor);
     }
 
-    private static void require(boolean condition, String problem) {
+    static void require(boolean condition, String problem) {
         if (!condition) {
             throw new IllegalStateException(problem);
         }
@@ -604,7 +604,7 @@ final class WorldEditLazyStates {
         return found;
     }
 
-    private static MethodInsnNode invocation(MethodNode method, String owner, String name) {
+    static MethodInsnNode invocation(MethodNode method, String owner, String name) {
         MethodInsnNode found = null;
         for (AbstractInsnNode insn : method.instructions) {
             if (insn instanceof MethodInsnNode call

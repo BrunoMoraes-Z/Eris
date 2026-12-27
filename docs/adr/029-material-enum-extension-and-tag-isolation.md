@@ -277,7 +277,7 @@ Limits:
 | WorldGuard | the blocks it reads through WorldEdit (sponge and sign checks); its other checks use types only |
 | **Pattern `##tag` and `##*tag`** | every block of the tag |
 | **Old numeric ids** | 448 vanilla blocks, 8,432 states, 28 MB **[measured]**, whatever the pack |
-| **`//regen`** | expects the full table: it throws for a block not used before |
+| **`//regen`** | expects the full table: Eris reads the block through the adapter's fallback (ADR-059 track F); unchanged, it would throw for any block not used before, vanilla blocks included |
 
 **Design.** Four small edits when WorldEdit's classes are loaded, through the transformer Eris already runs on plugin jars (ADR-024, ADR-012). The jar on disk is not changed.
 
@@ -314,7 +314,7 @@ For ATM10 the first row would be about 50 MB (**estimate**). States of a used bl
 
 The ids of one block are assigned at the end of `generateStateMap`, inside the block's own lock, so no other thread gets the map before every state has its id.
 
-**`//regen`** stays off (ADR-059 track F). That track must make it read blocks through the adapter's fallback.
+**`//regen`** works (ADR-059 track F). It reads blocks through the adapter's fallback; without that it would fail for every block not used since the start.
 
 **Blocks with another kind of property** now fail alone: an edit that types or reads one stops with an error. With the full table, one such block (ATM10 has one class) stopped the table half-way, and states without an id are cached by hash code, where two states can share a value and a wrong block could be placed. No `bridge-api` change is needed any more.
 
