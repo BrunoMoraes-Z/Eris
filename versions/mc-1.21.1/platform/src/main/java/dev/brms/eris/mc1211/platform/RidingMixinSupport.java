@@ -35,9 +35,9 @@ public final class RidingMixinSupport {
     private static volatile Dismount dismount;
 
     /**
-     * How many refusals of one rider count in one server tick. More than the exits a player's
-     * clicks and the game ask for in a tick, and few enough to end a mod that asks again from
-     * inside its own call (two calls deep for each refusal).
+     * How many refusals of one rider count in one server tick, anew after each player packet that
+     * can cause an exit. More than one click and the game ask for, and few enough to end a mod that
+     * asks again from inside its own call (two calls deep for each refusal).
      */
     public static final int REFUSALS_PER_TICK = 8;
 
@@ -48,6 +48,9 @@ public final class RidingMixinSupport {
 
     // Server thread only. Above 0 while the entities of a saved ride are loaded into the world.
     private static int loading;
+
+    // Server thread only. Counts the player packets that can cause an exit, while plugins listen.
+    private static int packets;
 
     private RidingMixinSupport() {}
 
@@ -87,6 +90,11 @@ public final class RidingMixinSupport {
      */
     public static boolean keepSavedRide() {
         return separated;
+    }
+
+    /** A player packet that can cause an exit is handled now: a refusal budget of its own. */
+    public static void playerPacket() {
+        packets++;
     }
 
     public static Mount mount() {
@@ -157,8 +165,13 @@ public final class RidingMixinSupport {
             return true;
         }
         // The game tested for a loop before the handlers ran.
-        for (Entity e = mountEntity; e.getVehicle() != null; e = e.getVehicle()) {
-            if (e.getVehicle() == rider) {
+        return isVehicleOf(rider, mountEntity);
+    }
+
+    /** Whether {@code vehicle} is among what {@code rider} rides, directly or through others. */
+    public static boolean isVehicleOf(Entity vehicle, Entity rider) {
+        for (Entity e = rider.getVehicle(); e != null; e = e.getVehicle()) {
+            if (e == vehicle) {
                 return true;
             }
         }
@@ -170,10 +183,11 @@ public final class RidingMixinSupport {
      * together.
      */
     public static boolean cancellable(Entity rider, Entity mountEntity) {
-        // A limit per rider and tick: a mod that asks again until the rider is off (AE2 spatial
-        // storage recurses) gets its way in the end.
+        // A limit per rider, tick and player packet: a mod that asks again until the rider is off
+        // (AE2 spatial storage recurses) gets its way in the end, a player who clicks again does
+        // not.
         return !((RidingGuard) rider).eris$exitForced()
-                && ((RidingGuard) rider).eris$refusals(tick(rider)) < REFUSALS_PER_TICK
+                && ((RidingGuard) rider).eris$refusals(tick(rider), packets) < REFUSALS_PER_TICK
                 && !((RidingGuard) mountEntity).eris$exitForced()
                 && stays(rider)
                 && stays(mountEntity)
@@ -214,7 +228,7 @@ public final class RidingMixinSupport {
                         && rider.level() == level
                         && mountEntity.getPassengers().contains(rider);
         if (kept) {
-            guard.eris$refused(tick(rider));
+            guard.eris$refused(tick(rider), packets);
         }
         return kept;
     }
@@ -222,7 +236,7 @@ public final class RidingMixinSupport {
     /** Whether a plugin's refusal kept this rider on in the current tick. */
     public static boolean refusedNow(Entity rider) {
         return rider.level() instanceof ServerLevel
-                && ((RidingGuard) rider).eris$refusals(tick(rider)) > 0;
+                && ((RidingGuard) rider).eris$refusedIn(tick(rider));
     }
 
     private static int tick(Entity entity) {

@@ -37,9 +37,10 @@ abstract class EntityRidingMixin implements RidingGuard {
 
     @Unique private int eris$forced;
     @Unique private boolean eris$dismounting;
-    // The tick of the last honoured refusal, plus one so that 0 means none, and how many that tick
-    // had.
+    // The tick of the last honoured refusal, plus one so that 0 means none, the player packet it
+    // came after, and how many that tick and packet had.
     @Unique private int eris$refusedTick;
+    @Unique private int eris$refusedPacket;
     @Unique private int eris$refusals;
 
     @Override
@@ -63,17 +64,23 @@ abstract class EntityRidingMixin implements RidingGuard {
     }
 
     @Override
-    public void eris$refused(int tick) {
-        if (eris$refusedTick != tick + 1) {
+    public void eris$refused(int tick, int packet) {
+        if (eris$refusedTick != tick + 1 || eris$refusedPacket != packet) {
             eris$refusedTick = tick + 1;
+            eris$refusedPacket = packet;
             eris$refusals = 0;
         }
         eris$refusals++;
     }
 
     @Override
-    public int eris$refusals(int tick) {
-        return eris$refusedTick == tick + 1 ? eris$refusals : 0;
+    public int eris$refusals(int tick, int packet) {
+        return eris$refusedTick == tick + 1 && eris$refusedPacket == packet ? eris$refusals : 0;
+    }
+
+    @Override
+    public boolean eris$refusedIn(int tick) {
+        return eris$refusedTick == tick + 1;
     }
 
     /**

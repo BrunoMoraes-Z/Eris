@@ -26,6 +26,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.Container;
@@ -65,7 +66,8 @@ public final class RidingEventGameTests {
                         "EntityRidingMixin",
                         "PlayerRidingMixin",
                         "ServerPlayerRidingMixin",
-                        "PlayerListRidingMixin")) {
+                        "PlayerListRidingMixin",
+                        "ServerGamePacketListenerImplRidingMixin")) {
             Entity boat = add(helper, EntityType.BOAT);
             boat.discard();
             require(helper, mixin.startsWith("PlayerList") || MixinAudit.isApplied(mixin), mixin);
@@ -339,6 +341,35 @@ public final class RidingEventGameTests {
                 require(helper, pig.getVehicle() == boat, "taken at click " + click);
             }
             require(helper, seen.dismounts.size() >= 2, "asked " + seen.dismounts.size());
+        }
+        leave(helper, player);
+        discard(boat, pig);
+        helper.succeed();
+    }
+
+    /** Every click is a packet with a refusal budget of its own, however many come in a tick. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void manyClickPacketsInATickDoNotOutlastTheRefusal(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity pig = add(helper, EntityType.PIG);
+        pig.startRiding(boat, true);
+        ServerPlayer player = join(helper, UUID.randomUUID(), boat.position());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.LEAD, 5));
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> e.cancelled(true);
+            int clicks = 3 * RidingMixinSupport.REFUSALS_PER_TICK;
+            for (int click = 1; click <= clicks; click++) {
+                player.connection.handleInteract(
+                        ServerboundInteractPacket.createInteractionPacket(
+                                pig, false, InteractionHand.MAIN_HAND));
+                require(helper, pig.getVehicle() == boat, "taken at click " + click);
+            }
+            // A lead click attaches or releases; every attach asks the mob off, more often than
+            // one budget allows.
+            require(
+                    helper,
+                    seen.dismounts.size() > RidingMixinSupport.REFUSALS_PER_TICK,
+                    "asked " + seen.dismounts.size());
         }
         leave(helper, player);
         discard(boat, pig);
