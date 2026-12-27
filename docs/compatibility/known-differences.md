@@ -22,6 +22,18 @@
 - Paper ends an insta-mine silently when `PlayerInteractEvent` denied the item; Eris breaks the block.
 - `BlockDamageAbortEvent` is not fired.
 
+**Mod tools that take blocks down (ADR-067, 2026-12-27).**
+
+- Paper has no mods, so there is nothing to compare: these are the places where Eris asks plugins for a mod.
+- A sneak click with a wrench that takes a block down fires `BlockBreakEvent` first: Create (`wrench_pickup` blocks and the cart assembler), Applied Energistics 2, Mekanism, Powah, Refined Storage, Ender IO, and the backpack pickup of Sophisticated Backpacks. A cancel leaves the block and every item where they were. Only real players ask; a fake player does not (ADR-016). Mods see no `BreakEvent` they did not see before.
+- The mod hands out what it always did: `setDropItems(false)` and a changed `getExpToDrop` of that event have no effect. The same holds for Create's own `BreakEvent` on a sneak-wrenched Create block.
+- The hooks are optional. A mod version that moved the code gets one warning (`Eris could not hook ...`) when a plugin listens to block breaks, and that tool is then not asked about.
+- The removal of an allowed take-down fires no `BlockPlaceEvent`. NeoForge reports it as a placement of air, and a cancel would restore the block after the drops were handed out. For tools without a hook the old behaviour stays: a plugin that cancels that place event gets the block back while the items are already given.
+- Not asked, so only the plugin's refusal of the click protects, and the click reaches plugins first: Create's bracket removal and belt slicer; Create's bearing disassembly; Applied Energistics 2 crafting unit upgrades and the entropy manipulator; other mods' block-level right-click harvests (Occultism, Twilight Forest, Tombstone's flute, Farmer's Delight feasts and ropes); the Just Dire Things lawnmower ability.
+- Not asked, and no refusal of the click stops it, because it runs on `RightClickBlock` before plugins are asked: slicing a cake with a Farmer's Delight knife, and Create's manual application recipes.
+- Rotating a block with a wrench fires no plugin event. No plugin can stop it from Create's radial wrench menu (a packet), from another mod's wrench on a Create block, or from the Refined Storage and Applied Energistics 2 wrenches.
+- Still open from ADR-040 and unchanged here: Create's drills and saws, the goo harvest of Just Dire Things, and Mekanism and Create writing a block after a refused place or break.
+
 **Spigot layer (2026-12-27).**
 
 - `Player.Spigot#respawn` and `#getPing` (and `Player#getPing`) still throw `UnsupportedOperationException`; `PlayerSpawnLocationEvent` is never fired. All three need new platform support.
