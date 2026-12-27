@@ -176,7 +176,7 @@ Tests: `ItemPayloadsTest`. No bootstrap port and no `ReleaseManifest` change. `E
 - A stack a plugin took from the inventory **before** the death event follows the object to the ground, where Paper drops a copy (ADR-049): a pickup or merge of the dropped item shows in it.
 - A plugin that keeps `getDrops()` and reads it for the first time after the event sees an empty list (the contract payload is valid only during the event). On Paper the list holds the stacks.
 - A mod entity whose death code skips `dropAllDeathLoot` gets its event at the end of the tick, without drops.
-- Entities of a newly generated chunk still fire a spawn event, as today; Paper is expected not to **[to verify]**.
+- Entities of a newly generated chunk fire no spawn event, and a bolt among them no strike, as on Paper (build 133 no longer calls `SpawnReason.CHUNK_GEN` **[verified]**). They join inside the chunk's `FULL` task, where a handler that loads another chunk of the level waits forever. Mods still get `EntityJoinLevelEvent`. The same holds for what a mod spawns from that listener while the chunk loads, which Paper may announce **[to verify]**.
 
 **Next slice: keepInventory.** The event now comes early enough. Still missing: the copy to the new player at respawn that no `Clone` listener doubles, and an answer for a player who leaves while dead.
 

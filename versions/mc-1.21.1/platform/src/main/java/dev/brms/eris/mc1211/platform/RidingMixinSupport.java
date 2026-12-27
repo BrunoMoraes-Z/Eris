@@ -2,11 +2,13 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 /**
  * Entry of the riding Mixins into the bridge (ADR-062). Each hook switch is one volatile handler
@@ -92,11 +94,25 @@ public final class RidingMixinSupport {
 
     /**
      * Around the addition of the entities a loading chunk brings, their rides included. Nothing
-     * suspends it, unlike the saved ride: the load is still on the stack while a spawn handler
-     * runs, so what that handler mounts is not asked about either.
+     * suspends it, unlike the saved ride: the load is still on the stack while a mod's join
+     * listener runs, so what that listener mounts or spawns is not asked about either.
      */
     public static void loadingChunk(int delta) {
         chunkLoads += delta;
+    }
+
+    /**
+     * Whether a loading chunk is adding its entities now: no plugin handler may run, one that loads
+     * a chunk would wait for itself. Server thread.
+     */
+    public static boolean chunkLoading() {
+        return chunkLoads > 0;
+    }
+
+    /** Whether the calling thread is the server's, the only one the depths here are counted on. */
+    public static boolean onServerThread() {
+        MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
+        return server != null && server.isSameThread();
     }
 
     /** A new saved ride is about to be loaded. */

@@ -1,0 +1,5 @@
+name: ChunkDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.chunkdrive.ChunkDrivePlugin
+api-version: '1.21'
+description: Eris fixture that loads a chunk from a spawn event while new chunks are generated.
