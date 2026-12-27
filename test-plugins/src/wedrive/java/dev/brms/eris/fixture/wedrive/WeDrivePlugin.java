@@ -137,6 +137,7 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
             case "move" -> move();
             case "worldsetup" -> worldSetup();
             case "watchdog" -> watchdog();
+            case "regen" -> regen();
             default -> editing(mode().equals("adapter"));
         }
         at(() -> say("notices=" + notices));
@@ -252,6 +253,185 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
         entities("after second undo", 140);
         dropped("after second undo");
         entities("source", 100);
+    }
+
+    /** The selection of the regen scenario in each dimension: two chunks square. */
+    private record Selection(World.Environment environment, int x, int z, int y1, int y2) {}
+
+    private static final List<Selection> SELECTIONS =
+            List.of(
+                    new Selection(World.Environment.NORMAL, 160, 160, 40, 103),
+                    new Selection(World.Environment.NETHER, 64, 64, 30, 93),
+                    new Selection(World.Environment.THE_END, 32, 32, 40, 87));
+
+    private static final int SIDE = 32;
+    private static final long SEED = 123456789L;
+
+    /**
+     * {@code //regen} in the three dimensions (ADR-059 track F). Features that cross chunk borders
+     * can depend on the generation order, so each seed is run twice with the selection and twice
+     * with a larger one, and a position that differs between those runs is written as {@code ?}.
+     * The states go to {@code regen-<dimension>-<run>.txt} in the data folder, one per line in x,
+     * y, z order.
+     */
+    private void regen() {
+        vanilla("gamerule randomTickSpeed 0");
+        vanilla("gamerule doMobSpawning false");
+        vanilla("gamerule doFireTick false");
+        for (Selection selection : SELECTIONS) {
+            regen(selection);
+        }
+    }
+
+    private void regen(Selection selection) {
+        String dimension = selection.environment().name().toLowerCase(java.util.Locale.ROOT);
+        Map<String, List<String>> shots = new TreeMap<>();
+        at(() -> {
+            World world = world(selection);
+            for (int x = (selection.x() >> 4) - 1; x <= (selection.x() + SIDE) >> 4; x++) {
+                for (int z = (selection.z() >> 4) - 1; z <= (selection.z() + SIDE) >> 4; z++) {
+                    world.setChunkForceLoaded(x, z, true);
+                }
+            }
+        });
+        clock += 200L;
+        at(() -> command("/world " + world(selection).getName()));
+        at(() -> select(selection, 0));
+        for (String seed : List.of("", " " + SEED)) {
+            String run = seed.isEmpty() ? "world" : "seeded";
+            for (int i = 1; i <= 2; i++) {
+                String shot = run + i;
+                at(() -> command("/set glass"));
+                at(() -> shots.put("before", snapshot(selection)));
+                at(() -> command("/regen" + seed));
+                at(() -> shots.put(shot, snapshot(selection)));
+                at(() -> command("/undo"));
+                at(() ->
+                        say(
+                                dimension
+                                        + " "
+                                        + shot
+                                        + " undo differences="
+                                        + differences(shots.get("before"), snapshot(selection))));
+                // The glass of this round and the set before it are undone too.
+                at(() -> command("/undo"));
+            }
+            // Two more runs that generate in another order: the selection is a chunk larger to
+            // the north-west, then to the south-east, so other chunks are generated first. What
+            // is compared stays the same box.
+            for (int i = 3; i <= 4; i++) {
+                String shot = run + i;
+                int grow = i == 3 ? -16 : 16;
+                at(() -> select(selection, grow));
+                at(() -> command("/set glass"));
+                at(() -> command("/regen" + seed));
+                at(() -> shots.put(shot, snapshot(selection)));
+                at(() -> command("/undo"));
+                at(() -> command("/undo"));
+                at(() -> select(selection, 0));
+            }
+            at(() ->
+                    write(
+                            dimension + "-" + run,
+                            shots.get(run + 1),
+                            shots.get(run + 2),
+                            shots.get(run + 3),
+                            shots.get(run + 4)));
+        }
+        at(() ->
+                say(
+                        dimension
+                                + " seed changes positions="
+                                + (differences(shots.get("world2"), shots.get("seeded2")) > 0)));
+        at(() -> {
+            long glass = shots.get("world2").stream().filter("minecraft:glass"::equals).count();
+            say(dimension + " left as glass=" + glass);
+        });
+    }
+
+    /** Selects the box, grown by {@code grow} blocks to one side when it is not zero. */
+    private void select(Selection selection, int grow) {
+        int low = Math.min(grow, 0);
+        int high = Math.max(grow, 0);
+        command(
+                "/pos1 "
+                        + (selection.x() + low)
+                        + ","
+                        + selection.y1()
+                        + ","
+                        + (selection.z() + low));
+        command(
+                "/pos2 "
+                        + (selection.x() + SIDE - 1 + high)
+                        + ","
+                        + selection.y2()
+                        + ","
+                        + (selection.z() + SIDE - 1 + high));
+    }
+
+    private World world(Selection selection) {
+        return Bukkit.getWorlds().stream()
+                .filter(world -> world.getEnvironment() == selection.environment())
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private void command(String line) {
+        heard.clear();
+        long start = System.nanoTime();
+        boolean ran = Bukkit.dispatchCommand(actor, line);
+        List<String> said = heardNow();
+        if (line.startsWith("/regen")) {
+            say("command " + line + " ran=" + ran + " heard=" + said);
+            getLogger().info("regen took ms=" + (System.nanoTime() - start) / 1_000_000);
+        }
+    }
+
+    private List<String> snapshot(Selection selection) {
+        World world = world(selection);
+        List<String> states = new ArrayList<>();
+        for (int x = selection.x(); x < selection.x() + SIDE; x++) {
+            for (int y = selection.y1(); y <= selection.y2(); y++) {
+                for (int z = selection.z(); z < selection.z() + SIDE; z++) {
+                    states.add(world.getBlockAt(x, y, z).getBlockData().getAsString());
+                }
+            }
+        }
+        return states;
+    }
+
+    private static int differences(List<String> one, List<String> other) {
+        int count = 0;
+        for (int i = 0; i < one.size(); i++) {
+            if (!one.get(i).equals(other.get(i))) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** The states of the second run; {@code ?} where any run of the server differs from it. */
+    @SafeVarargs
+    private void write(String name, List<String>... runs) {
+        List<String> second = runs[1];
+        List<String> lines = new ArrayList<>(second.size());
+        int[] varies = new int[2];
+        for (int i = 0; i < second.size(); i++) {
+            boolean repeat = !second.get(i).equals(runs[0].get(i));
+            boolean order =
+                    !second.get(i).equals(runs[2].get(i)) || !second.get(i).equals(runs[3].get(i));
+            varies[0] += repeat ? 1 : 0;
+            varies[1] += !repeat && order ? 1 : 0;
+            lines.add(repeat || order ? "?" : second.get(i));
+        }
+        getLogger().info(name + " varies between runs=" + varies[0] + " with order=" + varies[1]);
+        try {
+            Files.createDirectories(getDataFolder().toPath());
+            Files.write(getDataFolder().toPath().resolve("regen-" + name + ".txt"), lines);
+            Files.write(getDataFolder().toPath().resolve("regen-" + name + "-second.txt"), second);
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     /**

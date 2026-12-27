@@ -15,8 +15,8 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.potion.PotionEffectTypeCategory;
 
 /**
- * A mob effect by registry key (ADR-015: modded effects included). The legacy numeric id and name
- * of the API's constants (for example {@code SPEED}, {@code INCREASE_DAMAGE}) are the API's own.
+ * A mob effect by registry key (ADR-015: modded effects included). The numeric ids are the legacy
+ * ones, and {@code getName} answers Paper's old names for ids 1 to 33 and the full key otherwise.
  */
 @SuppressWarnings({"deprecation", "removal"})
 final class ErisPotionEffectType extends PotionEffectType {
@@ -38,6 +38,18 @@ final class ErisPotionEffectType extends PotionEffectType {
                                     + "raid_omen:N wind_charged:H weaving:H oozing:H infested:H")
                             .split(" "));
 
+    /** The names of ids 1 to 33 in Paper's {@code CraftPotionEffectType#getName}, in order. */
+    private static final List<String> LEGACY_NAMES =
+            List.of(
+                    ("SPEED SLOW FAST_DIGGING SLOW_DIGGING INCREASE_DAMAGE HEAL HARM JUMP "
+                                    + "CONFUSION REGENERATION DAMAGE_RESISTANCE FIRE_RESISTANCE "
+                                    + "WATER_BREATHING INVISIBILITY BLINDNESS NIGHT_VISION "
+                                    + "HUNGER WEAKNESS POISON WITHER HEALTH_BOOST ABSORPTION "
+                                    + "SATURATION GLOWING LEVITATION LUCK UNLUCK SLOW_FALLING "
+                                    + "CONDUIT_POWER DOLPHINS_GRACE BAD_OMEN HERO_OF_THE_VILLAGE "
+                                    + "DARKNESS")
+                            .split(" "));
+
     private final NamespacedKey key;
     private final Supplier<List<String>> registry;
 
@@ -47,6 +59,21 @@ final class ErisPotionEffectType extends PotionEffectType {
     ErisPotionEffectType(String key, Supplier<List<String>> registry) {
         this.key = NamespacedKey.fromString(key);
         this.registry = registry;
+    }
+
+    /**
+     * The registry key behind the key {@code PotionEffectType#getByName} derives from a name of
+     * {@link #getName}, for example {@code minecraft:slow}; any other key as it is. Paper reroutes
+     * that call for plugins ({@code FieldRename#getByName_PotionEffectType}).
+     */
+    static String currentKey(String id) {
+        for (int i = 0; i < LEGACY_NAMES.size(); i++) {
+            if (id.equals("minecraft:" + LEGACY_NAMES.get(i).toLowerCase(Locale.ROOT))) {
+                String entry = VANILLA.get(i);
+                return "minecraft:" + entry.substring(0, entry.indexOf(':'));
+            }
+        }
+        return id;
     }
 
     /** Position in {@link #VANILLA}, or -1 for a modded effect. */
@@ -131,7 +158,9 @@ final class ErisPotionEffectType extends PotionEffectType {
 
     @Override
     public String getName() {
-        return key.getKey().toUpperCase(Locale.ROOT);
+        // As Paper: the pre-1.20.5 names, and the whole key for every later or modded effect.
+        int index = vanillaIndex();
+        return index >= 0 && index < LEGACY_NAMES.size() ? LEGACY_NAMES.get(index) : key.toString();
     }
 
     @Override

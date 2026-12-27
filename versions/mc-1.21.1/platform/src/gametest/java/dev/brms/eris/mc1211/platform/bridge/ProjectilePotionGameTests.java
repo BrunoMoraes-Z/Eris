@@ -5,7 +5,9 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.AreaEffectCloudBridge;
 import dev.brms.eris.bridge.CloudPotion;
 import dev.brms.eris.bridge.EffectInfo;
+import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.LingeringSplash;
+import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.PotionSplash;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
@@ -26,6 +28,8 @@ import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -334,6 +338,51 @@ public final class ProjectilePotionGameTests {
             shatter(helper, Items.LINGERING_POTION, Potions.POISON);
         }
         onlyCloud(helper);
+        clear(helper);
+        helper.succeed();
+    }
+
+    /** The members protection plugins read in the damage, block-change and click events. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void arrowFallingBlockAndSaddleMembersActOnTheGame(GameTestHelper helper) {
+        clear(helper);
+        Arrow arrow = helper.spawn(EntityType.ARROW, FLOOR.above(2));
+        EntityBridge view = bridge(helper).entity(arrow);
+        require(helper, view.arrowPotion().orElseThrow().equals(CloudPotion.EMPTY), "no potion");
+        require(helper, view.arrowColor() == -1, "no colour " + view.arrowColor());
+        CloudPotion wanted =
+                new CloudPotion(
+                        Optional.of("minecraft:poison"),
+                        OptionalInt.of(0xFF0000),
+                        List.of(new EffectInfo("minecraft:slowness", 200, 1, false, true, true)));
+        view.setArrowPotion(wanted);
+        require(helper, view.arrowPotion().orElseThrow().equals(wanted), "read back");
+        require(helper, arrow.getColor() == 0xFF0000, "colour " + arrow.getColor());
+        arrow.discard();
+
+        FallingBlockEntity falling =
+                FallingBlockEntity.fall(
+                        helper.getLevel(),
+                        helper.absolutePos(FLOOR.above(3)),
+                        Blocks.SAND.defaultBlockState());
+        EntityBridge fallingView = bridge(helper).entity(falling);
+        require(helper, fallingView.dropsItem(), "drops by default");
+        fallingView.setDropsItem(false);
+        require(helper, !falling.dropItem, "not written");
+        require(helper, fallingView.arrowPotion().isEmpty(), "not an arrow");
+        falling.discard();
+
+        Pig pig = pig(helper, 0);
+        LivingEntityBridge living = bridge(helper).living(pig);
+        require(helper, !living.isSaddled(), "no saddle");
+        living.setSaddled(true);
+        require(helper, pig.isSaddled() && living.isSaddled(), "saddled");
+        living.setSaddled(false);
+        require(helper, !pig.isSaddled(), "taken off");
+        require(
+                helper,
+                MixinAudit.isApplied("ArrowAccess") && MixinAudit.isApplied("PigAccess"),
+                "accessors");
         clear(helper);
         helper.succeed();
     }

@@ -17,6 +17,7 @@ import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
 import dev.brms.eris.mc1211.platform.TargetMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.EntityAccess;
+import dev.brms.eris.mc1211.platform.mixin.PigAccess;
 import java.util.Optional;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -33,6 +34,7 @@ import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zoglin;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
@@ -43,6 +45,19 @@ import net.minecraft.world.phys.Vec3;
 
 /** A living entity: the entity members plus health, with the same thread contract. */
 class McLivingEntity extends McEntity implements LivingEntityBridge {
+    @Override
+    public boolean isSaddled() {
+        return live() instanceof Pig pig && pig.isSaddled();
+    }
+
+    @Override
+    public void setSaddled(boolean saddled) {
+        bridge.requireMainThread("entity state change");
+        if (live() instanceof Pig pig) {
+            ((PigAccess) pig).eris$steering().setSaddle(saddled);
+        }
+    }
+
     @Override
     public boolean isGliding() {
         Entity entity = live();
