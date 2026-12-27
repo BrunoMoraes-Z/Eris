@@ -19,6 +19,9 @@ final class FakeMachine {
     final PlayerBridge bridge;
     final FakeBridge.FakePlayer state;
     final List<String> calls = new CopyOnWriteArrayList<>();
+    // What the object of a command answers: whether its source has the level of an operator.
+    volatile boolean operatorLevel = true;
+    volatile boolean levelFails;
 
     FakeMachine(FakeBridge game, MachineIdentity identity) {
         state = new FakeBridge.FakePlayer(identity.name());
@@ -36,6 +39,11 @@ final class FakeMachine {
                                             return identity.uuid();
                                         case "name":
                                             return identity.name();
+                                        case "hasPermission":
+                                            if (levelFails) {
+                                                throw new IllegalStateException("no level");
+                                            }
+                                            return operatorLevel;
                                         case "equals":
                                             return proxy == args[0];
                                         case "hashCode":

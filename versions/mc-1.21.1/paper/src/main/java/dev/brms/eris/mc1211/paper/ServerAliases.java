@@ -175,37 +175,41 @@ final class ServerAliases {
                         .register(
                                 label,
                                 List.of(),
-                                new CommandHandler() {
-                                    @Override
-                                    public boolean execute(
-                                            CommandSenderBridge sender,
-                                            String used,
-                                            String[] args) {
-                                        try {
-                                            alias.execute(
-                                                    server.objects().sender(sender), used, args);
-                                        } catch (RuntimeException failed) {
-                                            logger.log(
-                                                    Level.WARNING,
-                                                    "Alias /" + used + " failed: " + failed,
-                                                    failed);
-                                        }
-                                        return true;
-                                    }
+                                MachineGate.guard(
+                                        server,
+                                        new CommandHandler() {
+                                            @Override
+                                            public boolean execute(
+                                                    CommandSenderBridge sender,
+                                                    String used,
+                                                    String[] args) {
+                                                try {
+                                                    alias.execute(
+                                                            server.objects().sender(sender),
+                                                            used,
+                                                            args);
+                                                } catch (RuntimeException failed) {
+                                                    logger.log(
+                                                            Level.WARNING,
+                                                            "Alias /" + used + " failed: " + failed,
+                                                            failed);
+                                                }
+                                                return true;
+                                            }
 
-                                    @Override
-                                    public boolean testPermissionSilent(
-                                            CommandSenderBridge sender) {
-                                        return true;
-                                    }
+                                            @Override
+                                            public boolean testPermissionSilent(
+                                                    CommandSenderBridge sender) {
+                                                return true;
+                                            }
 
-                                    @Override
-                                    public List<String> complete(
-                                            CommandSenderBridge sender,
-                                            CommandCompletionRequest request) {
-                                        return CommandCompletion.complete(
-                                                server, alias, null, sender, request);
-                                    }
-                                }));
+                                            @Override
+                                            public List<String> complete(
+                                                    CommandSenderBridge sender,
+                                                    CommandCompletionRequest request) {
+                                                return CommandCompletion.complete(
+                                                        server, alias, null, sender, request);
+                                            }
+                                        })));
     }
 }
