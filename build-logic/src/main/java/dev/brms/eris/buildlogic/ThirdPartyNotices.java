@@ -62,7 +62,8 @@ public final class ThirdPartyNotices {
                     + "|services/(dev\\.brms\\.eris|io\\.papermc|org\\.bukkit)\\..*"
                     // Eris's provider of Adventure's boss bar extension point (ADR-053).
                     + "|services/net\\.kyori\\.adventure\\.bossbar\\.BossBarImplementation\\$Provider)"
-                    + "|eris\\.mixins\\.json|eris-version\\.properties"
+                    // The second config holds the optional hooks into mods (ADR-067 A).
+                    + "|eris(-compat)?\\.mixins\\.json|eris-version\\.properties"
                     + "|eris/(craftbukkit/facade|plugin-layer/layer)\\.sha256"
                     + "|eris-plugin-compat/[^/]+\\.toml|served-defaults/[^/]+\\.yml"
                     + "|dev/brms/eris/mc1211/paper/block-data\\.tsv");
