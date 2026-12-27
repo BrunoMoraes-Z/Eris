@@ -6,7 +6,7 @@
 
 **Current stage:**
 
-- 114 of 403 fire.
+- 122 of 403 fire.
 - Picking up (ADR-067, `PlayerAttemptPickupItemEvent`, `PlayerPickupItemEvent`, `PlayerPickupArrowEvent`): items and arrows are compared with Paper build 133, WorldGuard's `item-pickup` flag included, by `PickupDifferentialTest`. `EntityPickupItemEvent` now fires only when something fits and never during the pickup delay.
 - Server commands (ADR-067, `ServerCommandEvent`, `RemoteServerCommandEvent`): the console, RCON and command blocks, cancel and edit, are compared with Paper build 133 and LuckPerms by `ServerCommandDifferentialTest`; command minecarts are covered by GameTests only. Commands of plugins, functions and mods fire neither.
 - Login place (ADR-067, `PlayerSpawnLocationEvent`): fires at every login of a real player and may move it to another world, compared with Paper build 133 by `SpigotApiDifferentialTest` together with `Spigot#respawn` and the reason `PLUGIN`.
