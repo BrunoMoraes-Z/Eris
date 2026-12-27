@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.EnchantmentInfo;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedItemMeta;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -13,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import net.kyori.adventure.text.Component;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.serialization.ConfigurationSerializable;
@@ -489,13 +492,14 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
 
     final Map<Enchantment, Integer> enchantmentsOf(Map<String, Object> levels) {
         Map<Enchantment, Integer> result = new LinkedHashMap<>();
-        for (Map.Entry<String, Object> e : levels.entrySet()) {
+        // By key, as Paper's EnchantmentMap; Map.copyOf would shuffle it per JVM.
+        for (Map.Entry<String, Object> e : new TreeMap<>(levels).entrySet()) {
             Enchantment enchantment = server.enchantment(e.getKey());
             if (enchantment != null && e.getValue() instanceof Number n) {
                 result.put(enchantment, n.intValue());
             }
         }
-        return Map.copyOf(result);
+        return Collections.unmodifiableMap(result);
     }
 
     final boolean addTo(
@@ -795,9 +799,11 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
         map.put("meta-type", "UNSPECIFIC");
         map.put("eris-type", data.typeKey());
         Map<String, Object> saved = new LinkedHashMap<>();
-        data().set().forEach((key, value) -> saved.put(key, SavedTypes.savable(value)));
+        // Sorted: the snapshot's maps iterate in a per-JVM order.
+        new TreeMap<>(data().set())
+                .forEach((key, value) -> saved.put(key, SavedTypes.savable(value)));
         map.put("eris-components", saved);
-        map.put("eris-removed", new ArrayList<>(data.removed()));
+        map.put("eris-removed", new ArrayList<>(new TreeSet<>(data.removed())));
         if (!pendingFlags.isEmpty()) {
             map.put("eris-flags", pendingFlags.stream().map(Enum::name).toList());
         }
