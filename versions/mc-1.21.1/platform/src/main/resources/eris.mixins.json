@@ -255,7 +255,9 @@
     "WitherBossMixin",
     "WitherSkullMixin",
     "BlockDamageMixin",
-    "LevelDestroyBlockMixin"
+    "LevelDestroyBlockMixin",
+    "BaseCommandBlockMixin",
+    "DedicatedServerCommandMixin"
   ],
   "injectors": {
     "defaultRequire": 1

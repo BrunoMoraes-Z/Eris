@@ -33,6 +33,13 @@
 - A stack a plugin put on an arrow's event item that only partly fits is taken in part and the rest is lost, as on Paper.
 - A mod's arrow is shown to plugins as an `Arrow`.
 
+**Console, RCON and command block commands (ADR-067, 2026-12-27).**
+
+- A command block's command that starts with two slashes and is left unchanged does not run, as on NeoForge; Paper strips both and runs it.
+- A command a plugin rewrote is run by Eris itself, so another mod's wrapper of that one call does not see it. NeoForge's `CommandEvent` does.
+- `RemoteConsoleCommandSender#getAddress` answers null.
+- A component with a translation that a plugin sends to RCON is resolved by the game, so its colour codes are lost; Paper keeps them.
+
 **Spigot layer (2026-12-27).**
 
 - `Player.Spigot#respawn` called while the player is still dying, from `PlayerDeathEvent` for example, runs after the death is finished, not inside the event as on Paper, so no item is lost or doubled. It does nothing while the player is leaving, where Paper would still respawn.

@@ -118,6 +118,9 @@ public final class FiredEvents {
                     org.bukkit.event.block.SignChangeEvent.class,
                     // ADR-039 T5: commands
                     org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
+                    // ADR-067: console, RCON and command blocks
+                    org.bukkit.event.server.ServerCommandEvent.class,
+                    org.bukkit.event.server.RemoteServerCommandEvent.class,
                     // ADR-041: completion of plugin commands
                     org.bukkit.event.server.TabCompleteEvent.class,
                     // ADR-039: hangings and object damage

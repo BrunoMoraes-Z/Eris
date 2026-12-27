@@ -69,7 +69,7 @@ class LuckPermsDifferentialTest {
     }
 
     /** LuckPerms without the drive fixture, whose scenarios change the bot's permissions. */
-    private static FixtureScript.Builder luckPermsOnly(String name) {
+    static FixtureScript.Builder luckPermsOnly(String name) {
         return FixtureScript.named(name)
                 .plugin(TestEnvironment.luckPermsPlugin())
                 .prepare((target, directory) -> seedLibraries(directory));

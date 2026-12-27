@@ -1,6 +1,6 @@
 # ADR-067: Pickup, mining, block destruction, server commands and login place
 
-- Status: Accepted as a design by `eris-architect`; contracts first; tracks B (blocks), P (pickups) and L (login and respawn) are implemented
+- Status: Accepted as a design by `eris-architect`; contracts first; tracks B (blocks), C (commands), P (pickups) and L (login and respawn) are implemented
 - Date: 2026-12-27
 - Relates to: ADR-009 (threads), ADR-016 (fake players), ADR-028 row 18 (pickup), ADR-030 (join teleport), ADR-031 (final cancel), ADR-034 (senders), ADR-039 (decisions at the action site), ADR-044 (player death), ADR-049 (`LiveStack`), ADR-065 (entities outside the world)
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133, event classes in the Paper API 1.21.1 jar, game facts in the NeoForge 21.1.268 patched sources, pack Mixins by a scan of the 76 jars of the test pack. Nothing was run. **[to verify]** marks what the implementer checks
@@ -36,7 +36,7 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 | `BlockHooks#damage()` | `handleBlockBreakAction`: `@Inject`, cancellable, at the second `isAir()` of the start branch, with the progress local. A value hook cannot leave the method. The site runs once per click, not per tick |
 | `InventoryHooks#pickup()` | the existing `ItemEntityPickupEvent.Pre` listener, plus `@WrapWithCondition` on `take` in `ItemEntity#playerTouch` for `flyAtPlayer(false)` |
 | `InventoryHooks#arrowPickup()` | `AbstractArrow#playerTouch`: `@ModifyExpressionValue` on `shakeTime`, the last test before `tryPickup`; a refusal answers 1. The stack goes in through `getPickupItem()` in `tryPickup` |
-| `CommandBridge#serverCommand()` | `@WrapOperation` on `performPrefixedCommand` in `handleConsoleInputs`, `runCommand` (its lambda **[to verify: its name]**) and `BaseCommandBlock#performCommand` |
+| `CommandBridge#serverCommand()` | `@WrapWithCondition` on `performPrefixedCommand` in `handleConsoleInputs`, `lambda$runCommand$3` (the same name in the compiled and the shipped server) and `BaseCommandBlock#performCommand`. An edited command is run by the handler; `@WrapOperation` would allocate the argument array of `Operation#call` on a command block that runs every tick |
 | `PlayerHooks#spawnLocation()` | `placeNewPlayer`, right after `setServerLevel` |
 | `PlayerBridge#latency()`, `respawn()` | direct calls, no Mixin except the death note below |
 
@@ -67,6 +67,8 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 
 - A cancelled command block keeps `successCount` at 0 and still notes its last run.
 - `Bukkit#dispatchCommand`, functions and mods do not fire the event.
+- A command the plugins left alone runs as the game holds it. A command block's `//label` therefore still does not run, where Paper, which strips a second slash later, runs `label`.
+- An edited command is not seen by another mod's wrapper of the same call; `CommandEvent` sees it, once, and so does the mod-block command log.
 - The text may hold a password and is never logged.
 
 **Login place**
