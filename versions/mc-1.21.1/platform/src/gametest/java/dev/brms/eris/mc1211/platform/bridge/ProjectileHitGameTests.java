@@ -35,6 +35,7 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BellBlockEntity;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
@@ -197,7 +198,9 @@ public final class ProjectileHitGameTests {
                     EntityType.ENDER_PEARL,
                     EntityType.POTION,
                     EntityType.EXPERIENCE_BOTTLE,
-                    EntityType.LLAMA_SPIT);
+                    EntityType.LLAMA_SPIT,
+                    EntityType.SMALL_FIREBALL,
+                    EntityType.WIND_CHARGE);
 
     @GameTest(template = "empty", batch = BATCH)
     public static void aRefusedBlockHitLandsWithoutTheReaction(GameTestHelper helper) {
@@ -258,6 +261,33 @@ public final class ProjectileHitGameTests {
         helper.assertBlockPresent(Blocks.AIR, FLOOR);
         helper.setBlock(FLOOR.below(), Blocks.AIR);
         clear(helper);
+        helper.succeed();
+    }
+
+    /** Shoots an arrow at the side of a bell and says whether it swung. */
+    private static boolean rings(GameTestHelper helper) {
+        helper.setBlock(FLOOR, Blocks.AIR);
+        helper.setBlock(FLOOR.below(), Blocks.STONE);
+        helper.setBlock(FLOOR, Blocks.BELL);
+        Projectile arrow = (Projectile) EntityType.ARROW.create(helper.getLevel());
+        Vec3 from = Vec3.atBottomCenterOf(helper.absolutePos(FLOOR)).add(0.0, 0.4, -2.0);
+        arrow.moveTo(from.x, from.y, from.z, 0.0F, 0.0F);
+        arrow.setDeltaMovement(0.0, 0.0, 0.9);
+        fly(arrow);
+        arrow.discard();
+        BellBlockEntity bell = (BellBlockEntity) helper.getBlockEntity(FLOOR);
+        return bell.shaking;
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusedHitDoesNotRingABell(GameTestHelper helper) {
+        clear(helper);
+        require(helper, rings(helper), "control: the bell did not ring");
+        try (Subscription plugin = hits(helper, event -> event.cancelled(true))) {
+            require(helper, !rings(helper), "the bell rang");
+        }
+        helper.setBlock(FLOOR, Blocks.AIR);
+        helper.setBlock(FLOOR.below(), Blocks.AIR);
         helper.succeed();
     }
 

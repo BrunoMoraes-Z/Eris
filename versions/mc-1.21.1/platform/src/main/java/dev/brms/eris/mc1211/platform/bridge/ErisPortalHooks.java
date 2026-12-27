@@ -91,19 +91,24 @@ final class ErisPortalHooks implements PortalHooks, PortalMixinSupport.Portals {
     @Override
     public PortalMixinSupport.Search nether(
             Entity entity, ServerLevel level, BlockPos exit, boolean toNether, WorldBorder border) {
-        int searchRadius = toNether ? SEARCH_NETHER : SEARCH;
+        // The radii stay unset, so that a mod's own reach the game, unless a plugin needs others.
         PortalMixinSupport.Search unchanged =
                 new PortalMixinSupport.Search(
                         level,
                         exit,
                         toNether,
                         border,
-                        new PortalMixinSupport.Scope(entity, searchRadius, CREATION, true));
+                        new PortalMixinSupport.Scope(
+                                entity,
+                                PortalMixinSupport.Scope.UNSET,
+                                PortalMixinSupport.Scope.UNSET,
+                                true));
         try {
             // ADR-016: a fake player never travels for plugins.
             if (entity instanceof FakePlayer || !travel.hasSubscribers()) {
                 return unchanged;
             }
+            int searchRadius = toNether ? SEARCH_NETHER : SEARCH;
             LocationRecord to =
                     new LocationRecord(
                             key(level),
@@ -136,6 +141,8 @@ final class ErisPortalHooks implements PortalHooks, PortalMixinSupport.Portals {
                                 .getWorldBorder()
                                 .clampToBounds(wanted.x(), wanted.y(), wanted.z());
             }
+            // In another world the radii the plugin saw hold, not those of the new direction.
+            boolean moved = destination != level;
             return new PortalMixinSupport.Search(
                     destination,
                     center,
@@ -143,8 +150,12 @@ final class ErisPortalHooks implements PortalHooks, PortalMixinSupport.Portals {
                     destination.getWorldBorder(),
                     new PortalMixinSupport.Scope(
                             entity,
-                            payload.searchRadius(),
-                            payload.creationRadius(),
+                            moved || payload.searchRadius() != searchRadius
+                                    ? payload.searchRadius()
+                                    : PortalMixinSupport.Scope.UNSET,
+                            moved || payload.creationRadius() != CREATION
+                                    ? payload.creationRadius()
+                                    : PortalMixinSupport.Scope.UNSET,
                             payload.canCreatePortal()));
         } catch (Throwable t) {
             failed("portal travel", t);

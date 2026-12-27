@@ -320,6 +320,19 @@ public final class ProjectilePotionGameTests {
                                                         List.of())))) {
             shatter(helper, Items.LINGERING_POTION, Potions.MUNDANE);
         }
+        onlyCloud(helper).discard();
+
+        // Effects a plugin took away leave an empty cloud too.
+        Consumer<LingeringSplash> emptied =
+                event -> event.cloud().areaEffectCloud().orElseThrow().setPotion(CloudPotion.EMPTY);
+        try (Subscription plugin = clouds(helper, emptied)) {
+            shatter(helper, Items.LINGERING_POTION, Potions.POISON);
+        }
+        require(helper, around(helper, AreaEffectCloud.class).isEmpty(), "emptied");
+        try (Subscription plugin =
+                clouds(helper, emptied.andThen(event -> event.allowEmptyCloud(true)))) {
+            shatter(helper, Items.LINGERING_POTION, Potions.POISON);
+        }
         onlyCloud(helper);
         clear(helper);
         helper.succeed();

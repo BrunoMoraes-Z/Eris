@@ -13,6 +13,7 @@ import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.OrderProbe;
 import dev.brms.eris.mc1211.platform.PluginService;
+import dev.brms.eris.mc1211.platform.PortalMixinSupport;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +31,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -202,12 +206,27 @@ public final class PortalGameTests {
 
         // Allowed: built once, and nothing stood there while the plugin was asked.
         boolean[] early = {false};
+        int[] radii = {0, 0};
         try (Subscription plugin =
-                creations(helper, event2 -> early[0] = portalNear(helper, pig))) {
+                creations(
+                        helper,
+                        event2 -> {
+                            early[0] = portalNear(helper, pig);
+                            // Nobody asked for other radii: a mod's own must reach the game.
+                            PortalMixinSupport.Scope scope =
+                                    PortalMixinSupport.scope(nether(helper));
+                            radii[0] = scope.searchRadius();
+                            radii[1] = scope.creationRadius();
+                        })) {
             result[0] = through(helper, pig);
         }
         require(helper, result[0] != null && !early[0], "allowed: early " + early[0]);
         require(helper, portalNear(helper, pig), "allowed: no portal");
+        require(
+                helper,
+                radii[0] == PortalMixinSupport.Scope.UNSET
+                        && radii[1] == PortalMixinSupport.Scope.UNSET,
+                "radii " + radii[0] + " " + radii[1]);
         helper.succeed();
     }
 
@@ -296,6 +315,34 @@ public final class PortalGameTests {
                     .getPortalDestination(helper.getLevel(), fake, at);
         }
         require(helper, seen.isEmpty(), "events " + seen.size());
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anItemEntityAsksToo(GameTestHelper helper) {
+        BlockPos at = helper.absolutePos(FLOOR).offset(8 * 4096, 4, 0);
+        ItemEntity item =
+                new ItemEntity(
+                        helper.getLevel(),
+                        at.getX(),
+                        at.getY(),
+                        at.getZ(),
+                        new ItemStack(Items.DIAMOND));
+        List<PortalTravel> seen = new ArrayList<>();
+        DimensionTransition result;
+        try (Subscription plugin =
+                travels(
+                        helper,
+                        event -> {
+                            seen.add(event);
+                            event.cancelled(true);
+                        })) {
+            result =
+                    ((NetherPortalBlock) Blocks.NETHER_PORTAL)
+                            .getPortalDestination(helper.getLevel(), item, at);
+        }
+        require(helper, result == null, "travelled");
+        require(helper, seen.get(0).entity().uuid().equals(item.getUUID()), "entity");
         helper.succeed();
     }
 

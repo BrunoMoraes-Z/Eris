@@ -21,6 +21,9 @@ public final class PortalMixinSupport {
 
     /** What the search on the other side is done with, set around it for {@code PortalForcer}. */
     public static final class Scope {
+        /** A radius nobody changed: what the game or a mod passes is used. */
+        public static final int UNSET = -1;
+
         private final Entity traveller;
         private final int searchRadius;
         private final int creationRadius;

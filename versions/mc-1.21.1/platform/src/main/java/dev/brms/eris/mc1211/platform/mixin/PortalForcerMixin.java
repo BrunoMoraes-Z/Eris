@@ -44,7 +44,9 @@ abstract class PortalForcerMixin {
             require = 1)
     private int eris$searchRadius(int radius) {
         PortalMixinSupport.Scope scope = PortalMixinSupport.scope(level);
-        return scope == null ? radius : scope.searchRadius();
+        return scope == null || scope.searchRadius() == PortalMixinSupport.Scope.UNSET
+                ? radius
+                : scope.searchRadius();
     }
 
     @Inject(method = "createPortal", at = @At("HEAD"), cancellable = true, require = 1)
@@ -71,8 +73,8 @@ abstract class PortalForcerMixin {
             Direction second,
             Operation<Iterable<BlockPos.MutableBlockPos>> original) {
         PortalMixinSupport.Scope scope = PortalMixinSupport.scope(level);
-        return original.call(
-                center, scope == null ? radius : scope.creationRadius(), first, second);
+        boolean unset = scope == null || scope.creationRadius() == PortalMixinSupport.Scope.UNSET;
+        return original.call(center, unset ? radius : scope.creationRadius(), first, second);
     }
 
     @WrapWithCondition(

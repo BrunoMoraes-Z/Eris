@@ -317,9 +317,7 @@ final class ErisProjectileHooks
             if (payload.cancelled()) {
                 return ProjectileMixinSupport.Cloud.CANCELLED;
             }
-            boolean empty =
-                    !hadEffects
-                            && !((AreaEffectCloudAccess) cloud).eris$potionContents().hasEffects();
+            boolean empty = !((AreaEffectCloudAccess) cloud).eris$potionContents().hasEffects();
             return cloud.isRemoved() || empty && !payload.allowEmptyCloud()
                     ? ProjectileMixinSupport.Cloud.EMPTY
                     : ProjectileMixinSupport.Cloud.ADD;

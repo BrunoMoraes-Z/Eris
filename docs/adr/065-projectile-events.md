@@ -1,6 +1,6 @@
 # ADR-065: Projectile hit, bow and potion events
 
-- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`, nothing is implemented
+- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`. Tracks H1 and H2 are implemented on the platform side, their bindings (H1b, H2b) are pending
 - Date: 2026-12-26
 - Relates to: ADR-016 (fake players), ADR-025 (shooter), ADR-031 (final cancel), ADR-039 (decisions at the action site), ADR-045 (projectiles that break blocks), ADR-048 (potion meta), ADR-049 (`LiveStack`), ADR-062 (thrown items, eggs)
 - Evidence: tags and sources as in ADR-064

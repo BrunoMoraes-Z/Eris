@@ -1,6 +1,6 @@
 # ADR-064: Portal and growth events
 
-- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`, nothing is implemented
+- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`. Track P1 is implemented on the platform side, its binding (P1b) is pending
 - Date: 2026-12-26
 - Relates to: ADR-016 (fake players), ADR-022 Amendment J (refused placements), ADR-028 and ADR-031 (mod veto, final cancel), ADR-030 (teleport gate), ADR-039 (decisions at the action site), ADR-058 (Multiverse)
 - Evidence: **[verified]** read in Paper 1.21.1 build 133 (its classes, decompiled locally), in the NeoForge 21.1.268 sources, or in GriefPrevention 16.18.5 and WorldGuard 7.0.12; **[scan]** the Mixins of the 76-mod pack; **[to verify]** at implementation. No server was run for this document.
