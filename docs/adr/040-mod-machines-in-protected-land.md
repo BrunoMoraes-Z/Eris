@@ -1,7 +1,7 @@
 # ADR-040: Mod machines in plugin-protected land, and a command that lists them
 
-- Status: Accepted; the owner approved the implementation. Design by `eris-architect`. Contracts landed, nothing implemented. The defaults under "Owner questions" were not confirmed one by one
-- Date: 2026-12-22, revised 2026-12-26 (a player's own action through a fake player, section 3a; reconciled with `main`; smaller tracks)
+- Status: Accepted; the owner approved the implementation. Design by `eris-architect`. Contracts landed; M1 and M2 implemented on `feature/machine-actors`, M2 to be changed by M2b. The defaults under "Owner questions" were not confirmed one by one
+- Date: 2026-12-22, revised 2026-12-26 (a player's own action through a fake player, section 3a; reconciled with `main`; smaller tracks), 2026-12-27 (section 6: an operator's machine keeps his command level, commands of mod blocks are logged)
 - Supersedes: ADR-016 (its default `SKIP` and its `ActorPolicy` API, which was never built). The bullet "player-driven hooks fire for real players only" of ADR-039 section 7 and its owner question 2 are superseded too; its world-driven rule stays. ADR-043 section 8, ADR-045 section 2, ADR-050, ADR-052 and ADR-062 keep their silence for a `FakePlayer` (section 4)
 - Relates to: ADR-008, ADR-014 (permissions), ADR-022 (block hooks), ADR-023 (command names), ADR-028 and ADR-031 (veto and finality), ADR-032 (`eris.toml`), ADR-039 (fire, buckets, hangings), ADR-042 (listener registry)
 - Evidence: **[verified]** read in the NeoForge 21.1.268 sources, in the bytecode of the pinned GriefPrevention 16.18.5, WorldGuard 7.0.12 and EssentialsX 2.21.0 jars, in the jars of ATM10 8.8 (468 jars), or, for Ars Nouveau, in the bytecode of `ars_nouveau-1.21.1-5.14.0.jar` of the test pack (SHA-256 equal to `mods.txt`). **[inferred]** follows from that and was not run. **[to verify]** is for the implementer. Behaviour is described, not copied (ADR-011).
@@ -16,7 +16,7 @@ The owner decided:
 2. A machine with no known owner is refused in protected land. The claim owner may allow it knowingly.
 3. A command lists the fake players of the installed mods.
 4. Item pipes stay as they are: they have no actor.
-5. A machine gains no rights through commands.
+5. A machine that an operator placed may run commands with his permission, and every command run by a mod block is logged. (Decided 2026-12-27. It reverses "a machine gains no rights through commands".)
 
 Reported on 2026-12-26: Ars Nouveau acts through a `FakePlayer` with the caster's UUID. When a player casts, that is his own action and must be judged with his rights.
 
@@ -73,7 +73,7 @@ So a machine of a player, or of an operator, that stands outside a claim can be 
 
 ### What an operator's identity gives a machine **[verified]**
 
-The game asks the operator list by the profile's UUID, so such a machine passes spawn protection and has the operator's level as a command source. It can run commands: a deployer that right-clicks a sign with a command runs it with the machine as the player. No class in ATM10 was found that runs commands in the name of its own fake player.
+The game asks the operator list by the profile's UUID, so such a machine passes spawn protection and has the operator's level as a command source. It can run commands: a deployer that right-clicks a sign with a command runs it with the machine as the player. No class in ATM10 was found that runs commands in the name of its own fake player. CC: Tweaked's command computer uses no fake player: its source has no entity, a `CommandSource` class of the mod and the mod's own permission level (read in 1.120.2).
 
 ### What the plugins do **[verified]**
 
@@ -144,7 +144,7 @@ A separate class, made per action or reused while the identity is unchanged, nev
 
 Price of `hasPermission = false`: trust given to a permission or a group (GP `[node]`, WG `g:group`) does not reach the machines of its members. They are trusted by UUID. GP's `/ignoreclaims` is stored per UUID, so while an administrator has it on, his machines ignore claims as well.
 
-**Elsewhere** (damager, shooter, TNT source, command sender) plugins get the same object instead of the owner. `getKiller()` answers null for a machine.
+**Elsewhere** (damager, shooter, TNT source) plugins get the same object instead of the owner; a command sender gets the view of section 6, item 4. `getKiller()` answers null for a machine.
 
 ### 3a. A player's own action through a fake player
 
@@ -226,10 +226,44 @@ M10: `@ModifyReturnValue` on `ServerLevel#mayInteract`, and a check in `BlockIte
 
 ### 6. Commands and operators
 
-1. The command gate asks no permission provider for a fake player (`CommandPermissions#decide`), as `eris:bridge` and `VanillaGate` already do. The command's own requirement decides.
-2. A plugin command run by a machine gets the machine object of section 3 as its sender, not the owner.
-3. **Proposed, owner question 3:** while a plugin runtime is open, a fake player's **own** command source has level 0 instead of the operator's (`@ModifyExpressionValue` on `getPermissionLevel` in `Entity#createCommandSourceStack`). A command sign keeps the fixed level 2 the game gives it for everybody. Without plugins nothing changes.
-4. What stays as in official NeoForge: spawn protection, and mods that ask the operator list themselves. Changing that would alter mods. Advice for the README: operators should not leave machines outside claims.
+Revised on 2026-12-27 by owner decision 5: a machine an operator placed may run commands with his permission, and commands run by mod blocks are logged. This replaces the level 0 rule of M2 (commit `b7958248`).
+
+**Permission**
+
+1. **The game's own rule decides, with or without plugins.** `EntityCommandSourceMixin` is removed and nothing takes its place. `ServerPlayer#getPermissionLevel` looks up the machine's UUID in the operator list each time a command source is built, so status is checked **when the command runs**, not when the machine was placed: `/deop` stops the machine at once, and the owner may be offline **[verified]**.
+2. **Level:** the one the operator has in `ops.json`. Only a machine that carries its owner's UUID can have it. One with a shared identity (`[IF]`, `[Minecraft]`) has level 0 even if an operator placed it, because nothing tells who did. A command sign keeps its fixed level 2 and a command computer the level its mod gives it.
+3. The command gate still asks no permission provider for a fake player (`CommandPermissions#decide`). "Operator" means the operator list: a grant or a wildcard in LuckPerms gives a machine nothing, and a denial there takes nothing from it.
+4. **Plugin commands.** The sender is still a machine object, never the owner's `Player`, but a separate view made for that command. Its `isOp` is `PermissionsBridge#isOp` for the machine's own UUID, asked at each call; `hasPermission` is the node's default for that status, or the status itself for an unregistered node. No provider and no attachment is asked. `isPermissionSet` stays false. The object that protection plugins get in events does **not** change (section 3): an operator's machine is still refused in a foreign claim. No `bridge-api` change.
+5. Spawn protection, and mods that ask the operator list themselves, stay as on official NeoForge.
+
+**Log**
+
+6. **What counts.** A command that reaches `Commands#performCommand`, parses, and was not cancelled, when its source is one of:
+   - a source whose entity is a `FakePlayer` (a deployer that clicks a command sign included);
+   - a source with no entity whose `CommandSource` is `CommandSource.NULL` or an object of a class from outside Minecraft, NeoForge and Eris. CC: Tweaked's command computer is this case **[verified]**; the game itself never gets here with `NULL` and no entity **[verified]**.
+
+   Not logged: vanilla command blocks, players, a player's click on a sign, the console, RCON, functions, and mod entities other than fake players. `/function` and `/execute ... run` are one line, the command as given.
+7. **Hook:** a NeoForge `CommandEvent` listener at `LOWEST`, without cancelled events, no Mixin. It skips the command when `Commands.getParseException` answers something, which includes a command the source may not use. The event comes before the execution, so a line says that the command was run, not that it succeeded.
+8. **Where:** the server log (console and `latest.log`), logger `eris`, `INFO`. No file of its own and no setting.
+
+   ```
+   Mod block ran a command: /time set day | Steve (069a79f4-44e9-4726-a5be-fca90e38aaf5) | level 4 | minecraft:overworld 120 64 -35
+   Mod block ran a command: /say hi | @ (dan200.computercraft.shared.computer.apis.CommandAPI$OutputReceiver) | level 2 | minecraft:overworld 8 70 12
+   Mod block repeated a command 1199 times in 60 s: /time set day | Steve (069a79f4-...) | minecraft:overworld 120 64 -35
+   Mod block commands not shown: 1140 in 60 s from Steve (069a79f4-...), last: /setblock 1 64 9 stone
+   ```
+
+   Name and UUID are those of section 2; without a fake player, the source's text name and the class of its `CommandSource`. World and position are the source's, `?` for a world that is null. The full arguments are written on purpose. Control characters and the colour code sign become `?` and a command is cut at 256 characters, because players choose these texts.
+9. **Volume.** Windows of 1200 ticks, starting with the first command:
+   - The same actor (UUID or class), world, block position and command is written once, at once; repeats are counted and give one line at the end of the window.
+   - An actor gets at most 60 different commands per window; the rest are counted and give one "not shown" line with the last command. This catches a machine whose arguments change every tick.
+   - At most 512 entries in total. When the table is full, new ones go into one "not shown" line for "other machines".
+   - Everything pending is written when the plugin runtime closes. So every command is either written or counted.
+10. **Without plugins** neither the listener nor its table exists: it is registered with the bridge and removed with it. No new output, and commands behave exactly as on official NeoForge.
+
+**Not seen by the log:** a mod that calls Brigadier's dispatcher directly (no event), and a mod block that runs commands as the server itself (it looks like the console). A mod that has no block but uses its own source, such as a chat bridge, is logged too.
+
+**Accepted risk:** a machine moved with its owner inside (see the facts) keeps an operator's command rights as well. No class in ATM10 was found that runs commands in the name of its own fake player, and official NeoForge has the same rule. Advice for the README: operators should not leave machines outside claims.
 
 ### 7. The list
 
@@ -279,6 +313,8 @@ Read once at start. The keys are added with their readers (ADR-032).
 | construction of a fake player | 5 us, plugins present only |
 | proof of section 3a, per entity tick, only while plugins are asked | 20 ns, 0 B |
 | proof of section 3a, per click of a real player | one volatile read, 0 B when nobody is asked |
+| command log, a command of anybody else | 50 ns, 0 B, plugins present only |
+| command log, a repeated command | 1 us, 0.5 KB, no output |
 
 **Provisional: nothing was measured.** The first accepted run is the baseline, and twice the baseline blocks a merge (as ADR-030). The worst case to measure is a digital miner with an inverted filter whose whole area is refused: at most +5 ms in any tick.
 
@@ -298,7 +334,9 @@ All additions are default methods and import only `java.*`, so the rules of ARCH
 |---|---|---|---|
 | **M1a** Machine in the binding | `paper-plugin-engineer` | `PlayerBridge#machine()` branch before every lookup by UUID in `ErisObjects.player`, `sender`, `entity`; a minimal offline `Player` without permissions, metadata or equality with the owner; `ACTING` answers the online player | nothing |
 | **M1b** Machine in the bridge | `neoforge-platform-engineer` | `McMachine` (its own class; `McPlayer` resolves by UUID and would act on the owner) and its branch in `wrap`, `ownerPlayer`, `entity`, `sender`, killers | M1a |
-| **M2** Commands | `neoforge-platform-engineer` | section 6 | M1b |
+| **M2** Commands | `neoforge-platform-engineer` | section 6, item 3 (its level 0 rule is replaced by M2b) | M1b |
+| **M2b** Operator level and log | `neoforge-platform-engineer` | section 6, items 1, 2 and 6 to 10: delete `EntityCommandSourceMixin`, its entry in `eris.mixins.json` and its sentence in `docs/PORTING.md`; rewrite the operator test of `MachineCommandGameTests` | M2 |
+| **M2c** Plugin command sender | `paper-plugin-engineer` | section 6, item 4: the view in `ErisObjects#sender` only | M1a |
 | **M3a** Machine `Player` | `paper-plugin-engineer` | the whole table of section 3 | M1a |
 | **M3b** Delivery | `paper-plugin-engineer` | listed plugins only, in `ErisPluginManager#dispatch` over the `HandlerList` (ADR-042; `EventBus` no longer dispatches); failure rule; `protection-plugins`; calls `ask` on enable and disable | M3a |
 | **M4** Asking, breaks | `neoforge-platform-engineer` | identity capture, break, memo, limit, rule 3 of section 3a, `exempt-mods` | M1b |
@@ -316,7 +354,9 @@ All additions are default methods and import only `java.*`, so the rules of ARCH
 ### Tests
 
 - **M1a, M3a, M3b unit (fake bridge):** an owned machine with its owner online is never his object, not equal in either direction, offline and without permissions; every row of section 3; `ACTING` is the online object; a listener of an unlisted plugin is not called; a thrower neither refuses nor trips and logs once; `ask` follows enable, disable and an empty list.
-- **M1b, M2 GameTest:** a fake player with an online player's UUID attacks, kills, primes TNT, shoots and runs a command: plugins never get that player's object; every `PlayerBridge` method called by reflection on the machine leaves the owner unchanged; an offline owner who joins afterwards gets his own object; one object that changes identity between two actions (Mekanism's form); an empty profile name; a provider that grants everything to the owner grants the machine nothing; an operator's machine runs no operator command, while a command sign still works; official behaviour without plugins.
+- **M1b, M2 GameTest:** a fake player with an online player's UUID attacks, kills, primes TNT, shoots and runs a command: plugins never get that player's object; every `PlayerBridge` method called by reflection on the machine leaves the owner unchanged; an offline owner who joins afterwards gets his own object; one object that changes identity between two actions (Mekanism's form); an empty profile name; a provider that grants everything to the owner grants the machine nothing; official behaviour without plugins.
+- **M2b GameTest:** an operator's machine runs `/setblock`, also with the owner offline; after `/deop` the next command is refused; a non-operator's and a shared machine are refused; a grant in a provider changes nothing. Log: one line for a fake player, a sign clicked by one, a mod `CommandSource` and `NULL` without an entity; none for a player, his sign click, a command block, the console, a refused or a cancelled command; 1200 equal commands give two lines, 1200 different ones 61; a full table, a line break in the command, a null world, and pending counts written at close; no listener without plugins.
+- **M2c unit:** the view follows `isOp` in both directions, ignores a provider's grant and denial, and is not the object an event listener gets, which still answers false.
 - **M4 to M6 GameTest:** each action refused and allowed, with block, tool and stack compared; edits ignored; a `LOWEST` mod cannot undo the refusal of an event posted through NeoForge's methods, and an event a mod posts itself leaves no record behind; both bounds, the memo's expiry and a changed block state; an allowed action is never limited; an exempt mod is not asked; 10 000 refused placements lose no item; a double break asks once, and not when the UUID, position, state or tick differs.
 - **M7 GameTest:** with `FakePlayerFactory.get(level, new GameProfile(uuid, ""))` in all cases: from the tick of the player's projectile and from his click, `ACTING`; from the tick of a projectile owned by the fake player, from a block entity, one tick later, for another UUID and after he left, not; a click that throws and a cancelled entity tick leave nothing behind; `MixinAudit` for each Mixin; no listener and 0 B while nobody is asked.
 - **M8:** the table against the real jars of the test pack (each UUID or its seed is in the class file); restart; the caps; two mods with one UUID; alias against a mod, a plugin and `/reload`.
@@ -345,13 +385,14 @@ All additions are default methods and import only `java.*`, so the rules of ARCH
 - **Machines without an owner stop working inside their own user's claim** until he trusts them, Industrial Foregoing above all. That follows from decision 2 and must be in the release notes and README.
 - Item loss with a contraption deployer in schematic mode, see section 4.
 - Plugins that log or count block changes do not see machines (as today).
-- Small Mixins (fake player constructor, command source, three for clicks, two for AE2), listed for `docs/PORTING.md`.
+- With plugins, the server log shows the commands of mod blocks with their full arguments.
+- Small Mixins (fake player constructor, three for clicks, two for AE2), listed for `docs/PORTING.md`.
 
 ## Owner questions (defaults applied)
 
 1. **Create drills and saws** give no player at all, so they still break blocks across a border. Default: leave them, say so in the README, and study a Create-specific hook after M11. It would treat them like a shared identity and refuse them in every claim, the owner's own included, until trusted.
 2. **A stolen machine keeps its owner's rights** in that owner's claim (cardboard box, minecart contraption). Default: accept, as FTB Chunks does, and advise against leaving machines outside claims. A pack can add machines to the tag `mekanism:cardboard_blacklist` and set `survivalContraptionPickup = false`. The alternative, refusing owned machines too, contradicts decision 1.
-3. **An operator's machine and commands** (section 6, item 3). Default: level 0 while plugins run. It closes the escalation the owner asked about, for operators as well as for permission plugins. No class in ATM10 was found that needs the level.
+3. **An operator's machine and commands.** Answered on 2026-12-27: it keeps the operator's level, and commands of mod blocks are logged (section 6).
 4. **Other claim plugins** (Lands, Towny, Residence and so on) are not asked until the operator adds them to `protection-plugins`, because none was tested. Default: keep, and say so in the README. Eris could also name likely ones in the default list untested.
 5. **A protection plugin that fails** on a machine's event lets the machine through, with a WARN. Default: keep, because refusing would stop every machine on the server when a plugin has a bug. The price is that protection against machines is then silently gone except for that line and `/eris status`.
 6. **An Ars Nouveau turret or rune** acts for whoever last wrote a spell into it, not for who placed it: the mod stores nobody else. Default: accept; that player chose what it does.
