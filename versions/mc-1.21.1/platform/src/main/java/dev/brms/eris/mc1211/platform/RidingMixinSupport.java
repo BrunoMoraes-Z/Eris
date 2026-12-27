@@ -34,12 +34,42 @@ public final class RidingMixinSupport {
     private static volatile Mount mount;
     private static volatile Dismount dismount;
 
+    /**
+     * How many refusals of one rider count in one server tick. More than the exits a player's
+     * clicks and the game ask for in a tick, and few enough to end a mod that asks again from
+     * inside its own call (two calls deep for each refusal).
+     */
+    public static final int REFUSALS_PER_TICK = 8;
+
     // Server thread only. The depth of the restore of a joining player's saved ride, and whether a
     // handler separated two of its parts.
     private static int restoring;
     private static boolean separated;
 
+    // Server thread only. Above 0 while the entities of a saved ride are loaded into the world.
+    private static int loading;
+
     private RidingMixinSupport() {}
+
+    /** Around the load of a joining player's saved ride, with or without a mount listener. */
+    public static void loadingSavedRide(int delta) {
+        loading += delta;
+    }
+
+    /**
+     * Whether the entity joining the world now is part of a saved ride: refusing its spawn would
+     * destroy it and its contents.
+     */
+    public static boolean loadingSavedRide() {
+        return loading > 0;
+    }
+
+    /** For a handler's own spawns: they are not part of the ride. Returns what to restore. */
+    public static int suspendSavedRide() {
+        int was = loading;
+        loading = 0;
+        return was;
+    }
 
     /** A new saved ride is about to be loaded. */
     public static void newSavedRide() {
@@ -140,10 +170,10 @@ public final class RidingMixinSupport {
      * together.
      */
     public static boolean cancellable(Entity rider, Entity mountEntity) {
-        // One refusal per rider and tick: a mod that asks again at once (AE2 spatial storage
-        // recurses until the rider is off) gets its way.
+        // A limit per rider and tick: a mod that asks again until the rider is off (AE2 spatial
+        // storage recurses) gets its way in the end.
         return !((RidingGuard) rider).eris$exitForced()
-                && !((RidingGuard) rider).eris$refusedIn(tick(rider))
+                && ((RidingGuard) rider).eris$refusals(tick(rider)) < REFUSALS_PER_TICK
                 && !((RidingGuard) mountEntity).eris$exitForced()
                 && stays(rider)
                 && stays(mountEntity)
@@ -192,7 +222,7 @@ public final class RidingMixinSupport {
     /** Whether a plugin's refusal kept this rider on in the current tick. */
     public static boolean refusedNow(Entity rider) {
         return rider.level() instanceof ServerLevel
-                && ((RidingGuard) rider).eris$refusedIn(tick(rider));
+                && ((RidingGuard) rider).eris$refusals(tick(rider)) > 0;
     }
 
     private static int tick(Entity entity) {

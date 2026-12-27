@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.brms.eris.mc1211.platform.PlatformHooks;
 import dev.brms.eris.mc1211.platform.RidingGuard;
 import dev.brms.eris.mc1211.platform.RidingMixinSupport;
 import java.util.function.Function;
@@ -43,15 +44,18 @@ abstract class PlayerListRidingMixin {
             Level level,
             Function<Entity, Entity> added,
             Operation<Entity> original) {
-        if (RidingMixinSupport.mount() == null) {
+        // Also without a listener: what an earlier join left must not keep this one's ride.
+        RidingMixinSupport.newSavedRide();
+        if (!PlatformHooks.LOGIN.active()) {
             return original.call(tag, level, added);
         }
-        RidingMixinSupport.newSavedRide();
+        RidingMixinSupport.loadingSavedRide(1);
         RidingMixinSupport.restoring(1);
         try {
             return original.call(tag, level, added);
         } finally {
             RidingMixinSupport.restoring(-1);
+            RidingMixinSupport.loadingSavedRide(-1);
         }
     }
 
@@ -86,7 +90,8 @@ abstract class PlayerListRidingMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;discard()V"),
             require = 2)
     private boolean eris$keepRide(Entity entity) {
-        return RidingMixinSupport.mount() == null || !RidingMixinSupport.keepSavedRide();
+        // Not the listener: one that unregistered itself while it took the ride apart still did.
+        return !RidingMixinSupport.keepSavedRide();
     }
 
     /** Target: {@code remove}, the logout. */

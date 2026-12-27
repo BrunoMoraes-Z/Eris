@@ -22,5 +22,6 @@ public interface RidingGuard {
     /** A plugin's refusal kept this rider on in the given server tick. */
     void eris$refused(int tick);
 
-    boolean eris$refusedIn(int tick);
+    /** How many refusals were honoured for this rider in the given server tick. */
+    int eris$refusals(int tick);
 }

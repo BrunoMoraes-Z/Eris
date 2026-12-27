@@ -15,6 +15,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * ADR-062 section 3: mounting and dismounting ({@code VehicleEnterEvent}, {@code EntityMountEvent},
@@ -35,8 +37,10 @@ abstract class EntityRidingMixin implements RidingGuard {
 
     @Unique private int eris$forced;
     @Unique private boolean eris$dismounting;
-    // The tick of the last honoured refusal, plus one so that 0 means none.
+    // The tick of the last honoured refusal, plus one so that 0 means none, and how many that tick
+    // had.
     @Unique private int eris$refusedTick;
+    @Unique private int eris$refusals;
 
     @Override
     public void eris$forcedExit(int delta) {
@@ -60,12 +64,16 @@ abstract class EntityRidingMixin implements RidingGuard {
 
     @Override
     public void eris$refused(int tick) {
-        eris$refusedTick = tick + 1;
+        if (eris$refusedTick != tick + 1) {
+            eris$refusedTick = tick + 1;
+            eris$refusals = 0;
+        }
+        eris$refusals++;
     }
 
     @Override
-    public boolean eris$refusedIn(int tick) {
-        return eris$refusedTick == tick + 1;
+    public int eris$refusals(int tick) {
+        return eris$refusedTick == tick + 1 ? eris$refusals : 0;
     }
 
     /**
@@ -123,6 +131,32 @@ abstract class EntityRidingMixin implements RidingGuard {
             original.call(rider);
         } finally {
             eris$forced--;
+        }
+    }
+
+    /**
+     * Target: right after the {@code stopRiding} call of {@code startRiding}. Reason: the dismount
+     * handlers may have removed one side or sent it to another world; the game would go on and
+     * mount across worlds. An {@code @Inject}, since a wrapper of the call cannot return from
+     * {@code startRiding}.
+     */
+    @Inject(
+            method = "startRiding(Lnet/minecraft/world/entity/Entity;Z)Z",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/world/entity/Entity;stopRiding()V",
+                            shift = At.Shift.AFTER),
+            cancellable = true,
+            require = 1)
+    private void eris$switched(
+            Entity target, boolean force, CallbackInfoReturnable<Boolean> result) {
+        if (RidingMixinSupport.dismount() == null) {
+            return;
+        }
+        Entity self = (Entity) (Object) this;
+        if (self.isRemoved() || target.isRemoved() || self.level() != target.level()) {
+            result.setReturnValue(false);
         }
     }
 
