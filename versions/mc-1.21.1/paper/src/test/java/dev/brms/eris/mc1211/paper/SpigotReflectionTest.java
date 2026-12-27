@@ -248,6 +248,39 @@ class SpigotReflectionTest {
                 .hasMessage(Base.class.getName());
     }
 
+    @Test
+    void theSupersetsLoadANameThatExistsAsWritten() throws Exception {
+        ReflectionIndexTesting.publish(index());
+        // The Spigot name of one class is also the name of another, as ParticleType's is.
+        ClassLoader both =
+                new ClassLoader(null) {
+                    @Override
+                    protected Class<?> findClass(String name) throws ClassNotFoundException {
+                        if (name.equals("net.minecraft.spigot.Base")) {
+                            return defineClass(name, emptyClass(name), 0, emptyClass(name).length);
+                        }
+                        throw new ClassNotFoundException(name);
+                    }
+                };
+        assertThat(SpigotReflection.loadClass(both, "net.minecraft.spigot.Base").getName())
+                .isEqualTo("net.minecraft.spigot.Base");
+        assertThat(SpigotReflection.forName("net.minecraft.spigot.Base", false, both).getName())
+                .isEqualTo("net.minecraft.spigot.Base");
+    }
+
+    private static byte[] emptyClass(String name) {
+        org.objectweb.asm.ClassWriter writer = new org.objectweb.asm.ClassWriter(0);
+        writer.visit(
+                org.objectweb.asm.Opcodes.V21,
+                org.objectweb.asm.Opcodes.ACC_PUBLIC,
+                name.replace('.', '/'),
+                null,
+                "java/lang/Object",
+                null);
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
     // ---- members ---------------------------------------------------------------------------
 
     @Test
