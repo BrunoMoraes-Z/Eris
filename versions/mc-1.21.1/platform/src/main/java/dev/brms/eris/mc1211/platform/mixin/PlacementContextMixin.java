@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.brms.eris.mc1211.platform.BoneMealSupport;
 import dev.brms.eris.mc1211.platform.PlacementFrames;
 import java.util.List;
 import net.minecraft.core.Direction;
@@ -67,14 +68,27 @@ abstract class PlacementContextMixin {
             require = 1)
     private static InteractionResult eris$recordUse(
             Item item, UseOnContext context, Operation<InteractionResult> original) {
+        BoneMealSupport.Use bone = BoneMealSupport.beginUse(context);
         PlacementFrames.Use use = PlacementFrames.beginUse(context);
-        if (use == null) {
+        if (use == null && bone == null) {
             return original.call(item, context);
         }
+        boolean done = false;
         try {
-            return original.call(item, context);
+            InteractionResult result = original.call(item, context);
+            if (bone != null) {
+                BoneMealSupport.useReturned(context);
+            }
+            done = true;
+            return result;
         } finally {
-            PlacementFrames.endUse(use);
+            if (use != null) {
+                PlacementFrames.endUse(use);
+            }
+            // A use that returned keeps its mark until the placement returns.
+            if (bone != null && !done) {
+                BoneMealSupport.endUse(context);
+            }
         }
     }
 
@@ -104,6 +118,34 @@ abstract class PlacementContextMixin {
     }
 
     /**
+     * Target: the {@code onBlockPlace} and {@code onMultiBlockPlace} calls of {@code
+     * CommonHooks#onPlaceItemIntoWorld}. Reason: ADR-064, a player's bone meal is asked about after
+     * NeoForge's event, from its capture; a refusal answers what a cancelled event does, so
+     * NeoForge reverts and keeps the item.
+     */
+    @ModifyExpressionValue(
+            method =
+                    "onPlaceItemIntoWorld(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;",
+            at = {
+                @At(
+                        value = "INVOKE",
+                        target =
+                                "Lnet/neoforged/neoforge/event/EventHooks;onBlockPlace(Lnet/minecraft/world/entity/Entity;Lnet/neoforged/neoforge/common/util/BlockSnapshot;Lnet/minecraft/core/Direction;)Z"),
+                @At(
+                        value = "INVOKE",
+                        target =
+                                "Lnet/neoforged/neoforge/event/EventHooks;onMultiBlockPlace(Lnet/minecraft/world/entity/Entity;Ljava/util/List;Lnet/minecraft/core/Direction;)Z")
+            },
+            require = 2,
+            order = ProtectionMixinPriority.VALUE_ORDER)
+    private static boolean eris$bonemeal(
+            boolean refused,
+            @Local(argsOnly = true) UseOnContext context,
+            @Local List<BlockSnapshot> snapshots) {
+        return BoneMealSupport.placementRefused(refused, context, snapshots);
+    }
+
+    /**
      * Target: the returns of {@code CommonHooks#onPlaceItemIntoWorld}. Reason: ends the frame,
      * after NeoForge has written the placement's count over the held stack.
      */
@@ -115,6 +157,7 @@ abstract class PlacementContextMixin {
     private static InteractionResult eris$exitPlacement(
             InteractionResult result, UseOnContext context) {
         PlacementFrames.pop(result, context);
+        BoneMealSupport.endUse(context);
         return result;
     }
 }
