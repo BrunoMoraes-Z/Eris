@@ -62,11 +62,11 @@ import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
  *
  * <ul>
  *   <li>spawn: {@code EntityJoinLevelEvent} at {@code LOW} (after mods at NORMAL), not for players,
- *       loaded entities, travellers between dimensions, empty item entities or item entities that
- *       NeoForge replaced (ADR-044); merge and despawn are {@link ErisItemHooks}; cancelling in the
- *       hook cancels the event. Registered with {@code receiveCanceled=true} (ADR-028): a
- *       mod-cancelled event reaches plugins that asked for it, as a {@code vetoed} payload whose
- *       outcome is never applied;
+ *       loaded entities, what a loading chunk brings, travellers between dimensions, empty item
+ *       entities or item entities that NeoForge replaced (ADR-044); merge and despawn are {@link
+ *       ErisItemHooks}; cancelling in the hook cancels the event. Registered with {@code
+ *       receiveCanceled=true} (ADR-028): a mod-cancelled event reaches plugins that asked for it,
+ *       as a {@code vetoed} payload whose outcome is never applied;
  *   <li>lightning (ADR-050): the same listener, instead of spawn, for every lightning bolt; the
  *       cause comes from the notes of {@link LightningMixinSupport};
  *   <li>death: {@link ErisDeathHooks}, and {@link ErisPlayerDeathHook} for a real player (ADR-044);
@@ -376,6 +376,11 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
             drop(event);
             return;
         }
+        // What a loading chunk brings is no spawn, as on Paper, and a handler run here that loads a
+        // chunk would hang the server (ADR-044).
+        if (RidingMixinSupport.chunkLoading()) {
+            return;
+        }
         Entity entity = event.getEntity();
         // Loaded entities and travellers between dimensions are no spawn (ADR-044).
         if (event.loadedFromDisk() || items.consumeTraveller(entity)) {
@@ -425,7 +430,10 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         }
         // Taken before any other exit: a note never outlives the decision it was made for.
         LightningMixinSupport.Source source = LightningMixinSupport.take(bolt);
-        if (!wanted || event.loadedFromDisk() || items.consumeTraveller(bolt)) {
+        if (!wanted
+                || RidingMixinSupport.chunkLoading()
+                || event.loadedFromDisk()
+                || items.consumeTraveller(bolt)) {
             return;
         }
         // The enchantment effect credits its player only after the bolt is added.

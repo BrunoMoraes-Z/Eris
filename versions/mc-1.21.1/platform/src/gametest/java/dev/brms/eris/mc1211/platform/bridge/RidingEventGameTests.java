@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.EntityDismount;
 import dev.brms.eris.bridge.EntityMount;
+import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.Subscription;
@@ -12,6 +13,7 @@ import dev.brms.eris.bridge.TeleportReason;
 import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.VehicleHooks;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
+import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.RidingMixinSupport;
@@ -37,6 +39,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
@@ -46,6 +49,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -521,30 +525,98 @@ public final class RidingEventGameTests {
         helper.succeed();
     }
 
-    /** A spawn handler runs inside the chunk load too: what it mounts there is not asked about. */
+    /** A join listener runs inside the chunk load too: what it mounts there is not asked about. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aSpawnHandlersMountDuringAChunkLoadIsNotAskedAbout(GameTestHelper helper) {
         Entity boat = add(helper, EntityType.BOAT);
         Entity pig = add(helper, EntityType.PIG);
         List<Entity> loaded = new ArrayList<>();
-        boolean[] mounted = new boolean[1];
-        try (Seen seen = new Seen(hooks(helper));
-                Subscription one =
-                        bridge(helper)
-                                .entityHooks()
-                                .spawn()
-                                .subscribe(e -> {
-                                    if (!mounted[0]) {
-                                        mounted[0] = true;
-                                        pig.startRiding(boat, true);
-                                    }
-                                })) {
+        Boolean[] mounted = new Boolean[1];
+        // A plugin spawn handler is not run there, a mod's join listener is.
+        Consumer<EntityJoinLevelEvent> mod =
+                e -> {
+                    if (mounted[0] == null && loaded.contains(e.getEntity())) {
+                        mounted[0] = pig.startRiding(boat, true);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, mod);
+        try (Seen seen = new Seen(hooks(helper))) {
             helper.getLevel().addWorldGenChunkEntities(chunkRide(helper).peek(loaded::add));
-            require(helper, pig.getVehicle() == boat, "the handler did not mount");
+            require(helper, Boolean.TRUE.equals(mounted[0]), "mounted: " + mounted[0]);
+            require(helper, pig.getVehicle() == boat, "the listener's mount did not hold");
             require(helper, seen.mounts.isEmpty(), "asked inside the chunk load");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mod);
         }
         discard(pig, boat);
         discard(loaded.toArray(Entity[]::new));
+        helper.succeed();
+    }
+
+    /**
+     * The entities of a newly generated chunk join while the chunk loads, where a handler that
+     * loads a chunk waits for itself: no spawn event, as on Paper. No mount or dismount listener,
+     * so only the spawn hook is on. The handler only records: a test that hung the server could not
+     * fail.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void entitiesOfANewChunkFireNoSpawnEvent(GameTestHelper helper) {
+        Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 4, 1)));
+        CompoundTag stack = new CompoundTag();
+        stack.putString("id", "minecraft:stone");
+        stack.putInt("count", 1);
+        CompoundTag item = saved("minecraft:item", at);
+        item.put("Item", stack);
+        List<Entity> loaded = new ArrayList<>();
+        List<UUID> spawned = new ArrayList<>();
+        Entity later;
+        try (Subscription one =
+                bridge(helper)
+                        .entityHooks()
+                        .spawn()
+                        .subscribe(e -> spawned.add(e.entity().uuid()))) {
+            Stream<Entity> chunk =
+                    Stream.concat(
+                            chunkRide(helper),
+                            EntityType.loadEntitiesRecursive(
+                                    List.of(saved("minecraft:cow", at), item), helper.getLevel()));
+            helper.getLevel().addWorldGenChunkEntities(chunk.peek(loaded::add));
+            require(helper, loaded.size() == 4, "loaded " + loaded);
+            for (Entity entity : loaded) {
+                require(helper, entity.isAddedToLevel(), "not in the world: " + entity);
+                require(helper, !spawned.contains(entity.getUUID()), "asked about " + entity);
+            }
+            // Afterwards spawns are asked about as usual.
+            later = add(helper, EntityType.COW);
+            require(helper, spawned.contains(later.getUUID()), "the hook stayed off");
+        }
+        discard(later);
+        discard(loaded.toArray(Entity[]::new));
+        helper.succeed();
+    }
+
+    /** A bolt a new chunk brings is no strike either, and what was noted for it is dropped. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aBoltOfANewChunkFiresNoStrike(GameTestHelper helper) {
+        LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(helper.getLevel());
+        bolt.moveTo(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 4, 1))));
+        bolt.setVisualOnly(true);
+        List<UUID> struck = new ArrayList<>();
+        try (Subscription one =
+                bridge(helper)
+                        .worldHooks()
+                        .lightning()
+                        .subscribe(e -> struck.add(e.bolt().uuid()))) {
+            LightningMixinSupport.note(bolt, LightningStrike.Cause.COMMAND);
+            helper.getLevel().addWorldGenChunkEntities(Stream.of(bolt));
+            require(helper, bolt.isAddedToLevel(), "the bolt is not in the world");
+            require(helper, !struck.contains(bolt.getUUID()), "asked about the bolt");
+            require(
+                    helper,
+                    LightningMixinSupport.take(bolt).cause() == LightningStrike.Cause.UNKNOWN,
+                    "the note outlived the join");
+        }
+        bolt.discard();
         helper.succeed();
     }
 
