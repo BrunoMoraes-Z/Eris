@@ -121,6 +121,7 @@ An edited `newState` of a snow golem trail is set by the handler, which then ans
 | Decorated pot | MEV on `mayBreak` | false (it writes the block twice) |
 | Powder snow | MEV on `mayInteract` in `entityInside` | false; Eris still clears the fire flag of the entity, Paper does not (known difference) |
 | Lily pad | WWC on `destroyBlock` | skipped |
+| Water bottle on fire, a candle or a campfire (added later: the fire goes without drops, so no other protection stops it) | `@WrapMethod` on `ThrownPotion#dowseFire`, asked only for those three blocks | that block stays lit |
 | Falling block, take-off | WWC on `setBlock` and on `addFreshEntity` in `FallingBlockEntity#fall`; the refusal is a `@Unique` flag on that entity, which the second reads | the block stays, the entity never enters the world |
 | Falling block, landing | MEV on the read of `cancelDrop` in `tick`. The handler repeats the game's own tests and fires only when the block would be placed | true: it vanishes **without a drop** |
 
@@ -169,7 +170,7 @@ Static scan of every Mixin class **[verified]**. The full ATM10 pack was not at 
 | `FarmBlock#turnToDirt` | Farmer's Delight (`@Inject` at the head) | No, runs later. It may keep the soil after plugins allowed the change |
 | `FallingBlockEntity#tick` | Architectury (at `onLand`), Lootr (wraps `setChanged`), Supplementaries (an argument of `getFluidState`) | No |
 | `PowderSnowBlock` | Curios, Artifacts (walking on it) | No |
-| `ThrownPotion#dowseFire` | Moonlight | Site left out |
+| `ThrownPotion#dowseFire` | Moonlight (`@Inject` at the tail, for its own lightable blocks) | Wrapped: a refusal skips it for a fire, candle or campfire block only |
 | `EnderMan`, `WitherBoss`, `Ravager`, `Silverfish`, `Rabbit`, `Fox`, `SnowGolem`, `BreakDoorGoal`, `RemoveBlockGoal`, `HarvestFarmland`, `TurtleEggBlock`, `TntBlock`, `ReplaceDisk`, `EventHooks`, `CommonHooks` | none found | |
 
 **Mod mobs.** 44 classes of the pack ask `canEntityGrief`; those that then write blocks directly fire nothing, on any hybrid. Reported are the callers of `onEntityDestroyBlock`, of `onFarmlandTrample` and of `FallingBlockEntity#fall`, and mobs that reuse the game's goals.
@@ -217,7 +218,7 @@ No subscriber: one volatile read per site, 0 B under C1 and C2, proved as in ADR
 ## Left out, and why
 
 - **Player tools that Paper also reports as `EntityChangeBlock`:** axe, shovel, honeycomb, eye of ender, water bottle on dirt, cake, picking cave vines, composter. Each starts with a right click that `PlayerInteract` already lets a plugin refuse.
-- **Not harmful, or only cosmetic:** lightning cleaning copper, bees growing crops and filling hives, turtles and frogs laying eggs, a splash potion putting out fire, candles and campfires, cobwebs of the weaving effect (its method names no entity on NeoForge).
+- **Not harmful, or only cosmetic:** lightning cleaning copper, bees growing crops and filling hives, turtles and frogs laying eggs, cobwebs of the weaving effect (its method names no entity on NeoForge).
 - **Steps with no lasting change, and hot:** big dripleaf, redstone ore, sculk sensor.
 - **Plates, tripwire, arrows on buttons, villagers opening doors:** the next slice. They need `PHYSICAL` for players at the same sites, or a stranger's cow is refused and the stranger is not, and they run for every touching entity. The contract already fits.
 - **Pitcher crops eaten by a ravager:** Paper fires nothing there either **[verified]**.

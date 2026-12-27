@@ -232,6 +232,8 @@
     "SilverfishMergeMixin",
     "SilverfishWakeUpMixin",
     "SnowGolemMixin",
+    "PowderSnowMeltMixin",
+    "ThrownPotionDouseMixin",
     "TurtleEggMixin",
     "WitherRoseMixin",
     "CakeBlockMixin",
