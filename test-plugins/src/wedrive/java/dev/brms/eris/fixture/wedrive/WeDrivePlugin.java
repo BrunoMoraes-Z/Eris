@@ -424,8 +424,7 @@ public final class WeDrivePlugin extends JavaPlugin implements Listener {
             varies[1] += !repeat && order ? 1 : 0;
             lines.add(repeat || order ? "?" : second.get(i));
         }
-        getLogger()
-                .info(name + " varies between runs=" + varies[0] + " with order=" + varies[1]);
+        getLogger().info(name + " varies between runs=" + varies[0] + " with order=" + varies[1]);
         try {
             Files.createDirectories(getDataFolder().toPath());
             Files.write(getDataFolder().toPath().resolve("regen-" + name + ".txt"), lines);

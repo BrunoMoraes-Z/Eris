@@ -128,7 +128,7 @@ The rows add up to 1234, not 1384: methods implemented only through a subtype ar
 | GriefPrevention 16.18.5 | 🟡 | Protection scenario matches |
 | ChestShop 3.12.2 | 🟡 | Shop scenario with real trades matches |
 | WorldGuard 7.0.12 | 🟡 | Scripted region run matches |
-| WorldEdit 7.3.9 | 🟡 | Vanilla blocks match; `//regen` does not work |
+| WorldEdit 7.3.9 | 🟡 | Vanilla blocks match, `//regen` too (up to 400 chunks); not tried with a real client |
 | FastAsyncWorldEdit 2.16.3 ➕ | ⬜ | Refused cleanly; needs the NMS adapter |
 | SkinsRestorer 15.12.7 | 🟡 | Applies skins, 2 documented differences (offline) |
 | ProtocolLib 5.3.0 | 🟡 | Listeners and rewrites match; no real NeoForge client yet |

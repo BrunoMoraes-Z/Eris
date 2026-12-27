@@ -31,8 +31,8 @@ tested = "7.3.9"
 nms = "on"
 identity = "off"
 facade-sensitive = false
-evidence = "WorldEditDifferentialTest: the Paperweight v1_21 adapter loads and edits, block entities, entities, biomes, a feature, a pasted chest minecart and //move into unloaded chunks match Paper build 133, apart from duplications only Paper has; WorldEditWatchdogTest."
-needs = "The full grant: the adapter is Spigot-mapped and calls Minecraft. Identity off (PaperLib would take paths Eris lacks) and no spigot-config (the adapter would write a field the stand-in lacks). Modded blocks have block types and states on demand (ADR-029), checked with a few mod containers, not with every mod block. //regen is not supported."
+evidence = "WorldEditDifferentialTest: the Paperweight v1_21 adapter loads and edits, block entities, entities, biomes, a feature, a pasted chest minecart and //move into unloaded chunks match Paper build 133, apart from duplications only Paper has, and //regen with //undo matches in the three dimensions; WorldEditWatchdogTest."
+needs = "The full grant: the adapter is Spigot-mapped and calls Minecraft. Identity off (PaperLib would take paths Eris lacks) and no spigot-config (the adapter would write a field the stand-in lacks). Modded blocks have block types and states on demand (ADR-029), checked with a few mod containers, not with every mod block. //regen works for up to 400 chunks at once (ADR-059)."
 verified = "2026-12-25"
 
 [[plugin]]

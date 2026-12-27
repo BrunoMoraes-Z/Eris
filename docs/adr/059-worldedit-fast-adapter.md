@@ -1,6 +1,6 @@
 # ADR-059: WorldEdit 7.3.9 with its v1_21 Paperweight adapter
 
-- Status: **Proposed** (design by `eris-architect`); tracks A, B, C and G (decision 8) implemented; track D measured; **the database verdict is `nms = "on"`**; the ADR-029 Amendment A prerequisites are in; track F (`//regen`) designed (decision 6), not started (see "Track D as measured", "Mod blocks with states on demand" and "Item in hand with the verdict on")
+- Status: **Proposed** (design by `eris-architect`); tracks A, B, C and G (decision 8) implemented; track D measured; **the database verdict is `nms = "on"`**; the ADR-029 Amendment A prerequisites are in; track F (`//regen`) implemented (decision 6, "Track F as built"); see also "Track D as measured", "Mod blocks with states on demand" and "Item in hand with the verdict on")
 - Date: 2026-12-25
 - Relates to: ADR-012 (facade, M5 row table), ADR-013 (class visibility), ADR-017 (remapper, joint acceptance with N2), ADR-020 (items), ADR-029 (Material extension, proposed), ADR-035 Amendment E (`SpigotConfig` marker), ADR-036 (compatibility database), ADR-055 (biome writes)
 - Amends when accepted: ADR-012 M5 item 5 (new rows) and its wrapper lifetime, ADR-013 (one more overlay name), ADR-036 item 9 (the WorldEdit verdict)
@@ -67,7 +67,7 @@ Not needed. **[bytecode]** `PaperLib.isPaper()` only selects the asynchronous ta
 3. **`Server#getTags`** for blocks and items, over a new `bridge-api` read `ItemBridge#tagKeys(String registryId)` returning the tag ids. Approved here; it is `@AnyThread` like `tagValues`, because Paper's `CraftServer#getTags` has no thread check **[bytecode]** and ADR-009 decision 2 says such reads never throw.
 4. **`org.spigotmc.WatchdogThread` in the facade**, with Paper's `instance`, `lastTick` and `tick()`. `tick()` moves the server's `nextTickTimeNanos` to now, which is what the vanilla watchdog compares. Served by exact name to full grants only. The architecture rule on class locations (profile `CB_BINDING`) exempts this one class by exact name, because plugins look it up under that name; every other rule of the profile still applies to it, and another class of `org.spigotmc` needs its own ADR. Before building it, check which other granted plugins probe that name.
 5. **The database entry becomes `nms = "on"`, `identity = "off"`, `spigot-config` absent, in the last step only**, in the change whose differential passes (ADR-036 item 3a). Consequences: the mapping download on first start and the server-wide facade, as for ProtocolLib. If the mapping file is unavailable the jar loads unremapped and WorldEdit falls back to its generic path, as today.
-6. **`//regen` is a separate, last track** (redesigned 2026-12-27; nothing of it has been run). WorldEdit builds a second `ServerLevel`, generates the selected chunks in it up to `FEATURES`, and copies the blocks. It stays unsupported (today: an error, no block changed) until the acceptance of track F passes.
+6. **`//regen` is a separate, last track** (redesigned 2026-12-27; nothing of it has been run). WorldEdit builds a second `ServerLevel`, generates the selected chunks in it up to `FEATURES`, and copies the blocks. See "Track F as built".
 
    **Why adding the missing members of row 8 is not enough** (read in the 7.3.9 bytecode and the NeoForge 21.1.268 sources):
    - *Hang after the command.* `WorldGenRegion#setBlock` calls `ServerLevel#onBlockStateChange`, which queues POI updates on the server. They run after the level is closed and wait for a read that its closed `IOWorker` never answers. A village or a bee nest is enough.
@@ -244,3 +244,37 @@ The encoding uses the game's component patch codec, the one that saves a player'
 - Paper's `tick()` only feeds its watchdog. Vanilla's watchdog reads the tick loop's own next tick time, so `tick()` also stops the server from reporting "Can't keep up!" and from catching up the ticks lost before the call.
 
 The acceptance run of track C is under "Track D as measured": the GameTest server runs no watchdog.
+
+## Track F as built
+
+Implemented as designed in decision 6: `RegenLevel` and `RegenShims` in the facade module (`dev.brms.eris.craftbukkit.regen`), the adapter edit `WorldEditRegen` with its own shape check in the binding, the two access transformer lines, and `FakePlayerFactory` in `ParentPolicy#FACADE_GAME_CLASSES`. `WorldEditRegenTest` (craftbukkit module) applies the edit to the pinned jar's remapped adapter; it is skipped without `local/cache/reobf.tiny`, which is not committed.
+
+Choices made while building, not in decision 6:
+
+- The limit is 400 chunks, counted over the bounding box of the selection, so that the check builds nothing (a long diagonal selection is refused earlier than its real chunk count). The player reads "Unable to regenerate chunks. Check console for details."; the reason is in the console.
+- The wait edit turns the one `return false` of the failed-chunk branch into `return true`; WorldEdit's own check then reports the failure.
+- `StructureCheck`, `StructureManager` and `EndDragonFight` still get the server's seed from the `ServerLevel` constructor. In the sources only locate-type lookups and the dragon fight read it; chunk generation up to `FEATURES` takes the level's seed.
+
+**Chunk limit** (2026-12-27, the development machine, the 76-mod pack, default `max-tick-time` 60000; a selection one block high, so the time is nearly all generation; the live chunks loaded first):
+
+| Chunks | Dimension | Server | `//regen` |
+|---|---|---|---|
+| 256 | overworld | first `//regen` since start | 14.8 s |
+| 400 | overworld | first `//regen` since start | 22.1 s |
+| 576 | overworld | warm | 32.4 s |
+| 400 | Twilight Forest | warm | 16.0 s |
+
+Half of `max-tick-time` is 30 s, so the limit is 400. A selection of full height also pays WorldEdit's writing, which feeds the watchdog while it places blocks (track C).
+
+**Against Paper** (`WorldEditDifferentialTest#regenIsTheSameInThreeDimensions`, build 133, a 32 by 32 selection per dimension, with and without a seed, `//undo` after each run: 0 differences to the state before). Two runs of the same selection were not enough to find the positions that depend on the generation order: the seeded overworld then differed from Paper in 127 positions (trees at a chunk border), stable on both servers. Each seed therefore also runs with a selection one chunk larger to the north-west and to the south-east; each server then changes 700 to 1,200 overworld positions on its own. A position that varies on either server is not compared (overworld 1,166 and 1,187 of 65,536; nether 151 and 109; end 0), and every other position is equal.
+
+**On the test pack** (same date, console-driven, not an automated test):
+
+- Selections of 8 by 8 chunks with a taiga village (20 beds and a bell before and after) and with bee nests (3 before, 2 after: features differ with the generation order), and one in `biomeswevegone:maple_taiga` whose blocks WorldEdit had not used, all completed. No error from a mod. A minute later the server ran at 20 TPS. `//undo` brought back a selection set to glass; `//regen -b` completed.
+- Twilight Forest regenerated (400 chunks).
+- Outside the selections, within two chunks of them: POI unchanged; blocks changed only as neighbour updates of WorldEdit's writes (leaf distance, vines, plants that lost their support and dropped items). A wait of the same length without `//regen` changed flowing lava and bee data.
+- `data/*.dat`: the only differences were the game time counters (`raids*.dat`, `tb_global_clock.dat`) and `random_sequences.dat`, whose block loot sequences advance when the writes break plants; the matching items lay in the selections.
+- The temporary folder was deleted (ModernFix in the pack). After a forced collection (`jcmd GC.class_histogram`) no `RegenLevel` was left, and the numbers of levels and chunk maps were those from before the first `//regen`.
+- The static Mixin scan is the one of decision 6 (constructors); no new scan of the other injections was made.
+
+**Not verified:** a real client running `//regen`; a mod that throws during generation; a chunk that fails to load on a running server (the edited wait is unit-tested); data a mod keeps for the whole server (no waystone was generated in the selections).

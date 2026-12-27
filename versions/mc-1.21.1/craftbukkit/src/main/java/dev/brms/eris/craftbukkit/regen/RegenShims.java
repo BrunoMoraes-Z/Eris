@@ -19,7 +19,7 @@ public final class RegenShims {
      * The most chunks {@code //regen} generates at once. The server stands still while it does and
      * the wait does not feed the watchdog: see ADR-059, "Track F as built", for the measurement.
      */
-    public static final int MAX_CHUNKS = 256;
+    public static final int MAX_CHUNKS = 400;
 
     private RegenShims() {}
 
