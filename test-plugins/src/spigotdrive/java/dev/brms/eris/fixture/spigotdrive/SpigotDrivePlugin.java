@@ -8,6 +8,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.LightningStrike;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -152,6 +153,9 @@ public final class SpigotDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void dieAndAnswer(Player player) {
+        // What the first death left on the ground must not count, nor be picked up.
+        player.getWorld().getEntitiesByClass(Item.class).forEach(Item::remove);
+        player.getInventory().clear();
         player.getInventory().addItem(new ItemStack(Material.STONE, 3));
         respawnInDeath = true;
         player.setHealth(0);
@@ -160,6 +164,17 @@ public final class SpigotDrivePlugin extends JavaPlugin implements Listener {
                         this,
                         () -> {
                             report("settled", player);
+                            // Wherever the three stones are now, there must be exactly three.
+                            int stone = 0;
+                            for (ItemStack stack : player.getInventory().getContents()) {
+                                stone += stack == null ? 0 : stack.getAmount();
+                            }
+                            for (Item item : player.getWorld().getEntitiesByClass(Item.class)) {
+                                if (item.getItemStack().getType() == Material.STONE) {
+                                    stone += item.getItemStack().getAmount();
+                                }
+                            }
+                            say("stone in all=" + stone);
                             player.sendMessage("sg: done");
                             say("done");
                         },

@@ -66,6 +66,7 @@ class SpigotApiDifferentialTest {
                         "teleport after respawn=",
                         "moved=",
                         "settled",
+                        "stone in all=",
                         "done",
                         "spawn event ErisMover",
                         "mover joined")) {
@@ -94,7 +95,10 @@ class SpigotApiDifferentialTest {
                             "strike false: effect=false silent=false",
                             "effect true: effect=true silent=false",
                             "timings=ok",
-                            "ping in range=true")) {
+                            "ping in range=true",
+                            "respawn reason=PLUGIN",
+                            "stone in all=3",
+                            "mover joined: world=NETHER")) {
                 assertThat(rows(side))
                         .as("%s on %s", text, side.target())
                         .anyMatch(row -> row.contains(text));

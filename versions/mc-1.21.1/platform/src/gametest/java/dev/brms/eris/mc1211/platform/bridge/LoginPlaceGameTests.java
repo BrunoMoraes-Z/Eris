@@ -272,6 +272,54 @@ public final class LoginPlaceGameTests {
         helper.succeed();
     }
 
+    /**
+     * A plugin sends the player far from where it logged out. As on Paper the saved boat is loaded
+     * at its saved position in the chosen world and mounting it takes the player there; nothing of
+     * it may be lost over the following ticks or a second logout.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 300)
+    public static void savedVehicleSurvivesAFarLoginPlace(GameTestHelper helper) {
+        GameProfile profile = profile();
+        String tag = profile.getName();
+        ServerLevel home = helper.getLevel();
+        ServerLevel nether = server(helper).getLevel(Level.NETHER);
+        ServerPlayer player = join(helper, profile, 0);
+        Vec3 spot = spot(helper);
+        Vec3 at = new Vec3(spot.x, 100, spot.z);
+        player.teleportTo(home, at.x, at.y, at.z, 0, 0);
+        ChestBoat boat = new ChestBoat(home, at.x, at.y, at.z);
+        boat.setNoGravity(true); // saved with the boat: it must not fall while the test waits
+        boat.setItem(0, named(tag + "a", Items.DIAMOND, 3));
+        boat.setItem(26, named(tag + "b", Items.STONE, 64));
+        require(helper, home.addFreshEntity(boat), "the boat was not added");
+        require(helper, player.startRiding(boat, true), "could not mount");
+        UUID boatId = boat.getUUID();
+        leave(player);
+
+        ServerPlayer back;
+        AtomicReference<LocationRecord> seen = new AtomicReference<>();
+        try (var move =
+                moveLogin(profile.getId(), in(nether, at.x + 4000, at.y, at.z + 4000), seen)) {
+            back = join(helper, profile, 0);
+        }
+        requireRide(helper, back, nether, boatId, tag);
+        helper.runAfterDelay(
+                40,
+                () -> {
+                    requireRide(helper, back, nether, boatId, tag);
+                    require(
+                            helper,
+                            Math.abs(back.getX() - at.x) < 2 && Math.abs(back.getZ() - at.z) < 2,
+                            "the rider is at " + back.position());
+                    require(helper, home.getEntity(boatId) == null, "a copy stayed at home");
+                    leave(back);
+                    ServerPlayer again = join(helper, profile, 0);
+                    requireRide(helper, again, nether, boatId, tag);
+                    leave(again);
+                    helper.succeed();
+                });
+    }
+
     private static void requireRide(
             GameTestHelper helper, ServerPlayer player, ServerLevel level, UUID id, String tag) {
         Entity vehicle = player.getVehicle();
