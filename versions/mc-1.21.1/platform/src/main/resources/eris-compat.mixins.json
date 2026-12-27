@@ -1,0 +1,25 @@
+{
+  "required": false,
+  "minVersion": "0.8.5",
+  "priority": 1000,
+  "package": "dev.brms.eris.mc1211.platform.compat",
+  "plugin": "dev.brms.eris.mc1211.platform.compat.CompatMixinPlugin",
+  "mixins": [
+    "CreateSneakWrenchMixin",
+    "CreateFactoryPanelMixin",
+    "CreateCopycatMaterialMixin",
+    "Ae2CableBusMixin",
+    "Ae2WrenchMixin",
+    "BackpackPickupMixin",
+    "CreateCartAssemblerWrenchMixin",
+    "CreateWrenchHandlerMixin",
+    "CreateWrenchPickupMixin",
+    "EnderIoWrenchMixin",
+    "MekanismDismantleMixin",
+    "PowahWrenchMixin",
+    "RefinedStorageDismantleMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

@@ -240,6 +240,22 @@ def prepareGameTestGrants = tasks.register('prepareGameTestGrants') {
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     dependsOn prepareGameTestPlugins, prepareGameTestGrants
 }
+// -Peris.gametest.mods=<directory of mod jars> runs the GameTests with those mods, for the tests of
+// the per-mod Mixins (ModToolGameTests). Without the property the mods directory of the GameTest
+// server is deleted, so that no run keeps the mods of an earlier one.
+def extraModsDir = providers.gradleProperty('eris.gametest.mods').orNull
+def gameTestMods = layout.projectDirectory.dir('run/gametest/mods')
+def prepareGameTestMods = extraModsDir == null
+        ? tasks.register('prepareGameTestMods', Delete) {
+            delete gameTestMods
+        }
+        : tasks.register('prepareGameTestMods', Sync) {
+            from(extraModsDir) { include '*.jar' }
+            into(gameTestMods)
+        }
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    dependsOn prepareGameTestMods
+}
 // A scope without GameTests skips the server: the GameTest server refuses an empty test set.
 tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     onlyIf('the scope has GameTests') { scopedMain == null || !scopedMain.isEmpty() }

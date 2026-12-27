@@ -138,6 +138,36 @@ public final class MiningGameTests {
         return hooks(helper).destroy().subscribe(handler);
     }
 
+    /** The loot of a silenced take-down is empty and can still be added to (ADR-067). */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void switchedOffLootIsEmptyForTheSilencedPlayerOnly(GameTestHelper helper) {
+        Bot bot = join(helper, scene(helper, 2));
+        ServerPlayer player = bot.player();
+        BlockPos pos = scene(helper, 4);
+        BlockState stone = Blocks.STONE.defaultBlockState();
+        ItemStack tool = new ItemStack(Items.IRON_PICKAXE);
+        dev.brms.eris.mc1211.platform.ModBreakSupport.silence(player);
+        List<ItemStack> silenced =
+                Block.getDrops(stone, helper.getLevel(), pos, null, player, tool);
+        require(
+                helper,
+                MixinAudit.isApplied("BlockLootDiscardMixin"),
+                "BlockLootDiscardMixin was not applied");
+        require(helper, silenced.isEmpty(), "loot while silenced: " + silenced);
+        silenced.add(ItemStack.EMPTY);
+        require(
+                helper,
+                !Block.getDrops(stone, helper.getLevel(), pos, null, null, tool).isEmpty(),
+                "another's loot is gone");
+        dev.brms.eris.mc1211.platform.ModBreakSupport.wrenching(null);
+        require(
+                helper,
+                !Block.getDrops(stone, helper.getLevel(), pos, null, player, tool).isEmpty(),
+                "still silenced");
+        leave(helper, bot);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void destroyRefusedLeavesTheBlockAndDropsNothing(GameTestHelper helper) {
         BlockPos pos = scene(helper, 2);
