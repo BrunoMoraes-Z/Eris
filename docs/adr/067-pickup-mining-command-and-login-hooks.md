@@ -1,6 +1,6 @@
 # ADR-067: Pickup, mining, block destruction, server commands and login place
 
-- Status: Accepted as a design by `eris-architect`; contracts first; track B (blocks) is implemented
+- Status: Accepted as a design by `eris-architect`; contracts first; tracks B (blocks) and P (pickups) are implemented
 - Date: 2026-12-27
 - Relates to: ADR-009 (threads), ADR-016 (fake players), ADR-028 row 18 (pickup), ADR-030 (join teleport), ADR-031 (final cancel), ADR-034 (senders), ADR-039 (decisions at the action site), ADR-044 (player death), ADR-049 (`LiveStack`), ADR-065 (entities outside the world)
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133, event classes in the Paper API 1.21.1 jar, game facts in the NeoForge 21.1.268 patched sources, pack Mixins by a scan of the 76 jars of the test pack. Nothing was run. **[to verify]** marks what the implementer checks
@@ -82,6 +82,12 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 - `onRespawnPosition` can only answer `DEATH` or `END_PORTAL`. The platform notes `PLUGIN` around the call, in a `finally`.
 - **A call during the death.** Eris asks `PlayerDeath` before the drops. A respawn there would copy the inventory to the new player while the old one still drops it. The platform notes the player while `ServerPlayer#die` runs and queues the respawn with `tell`; `execute` would run it at once on the server thread. Paper respawns inside the event. Known difference, on purpose: no item may be lost or doubled.
 - A call from inside the respawn event does nothing.
+
+## As implemented: pickups
+
+- The pickup delay is held only against the game's own `playerTouch`, which the Mixin marks on the item entity. A mod that posts `ItemEntityPickupEvent.Pre` itself is asked whatever the delay says; Ars Nouveau posts it that way, and a magnet that ignores the delay stays refusable.
+- The arrow hook is two Mixins (`AbstractArrow`, `ThrownTrident`): the trident's second way into the inventory gives the plugin's stack too.
+- **Open:** `Item#getItemStack()` is a copy during the events, so an edit without `setItemStack` is ignored (Paper: a live view). A live stack needs a payload contract.
 
 ## Contracts
 
