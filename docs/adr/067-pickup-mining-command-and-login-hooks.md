@@ -88,6 +88,7 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 - The pickup delay is held only against the game's own `playerTouch`, which the Mixin marks on the item entity. A mod that posts `ItemEntityPickupEvent.Pre` itself is asked whatever the delay says; Ars Nouveau posts it that way, and a magnet that ignores the delay stays refusable.
 - The arrow hook is two Mixins (`AbstractArrow`, `ThrownTrident`): the trident's second way into the inventory gives the plugin's stack too.
 - During the events `Item#getItemStack()` answers mirrors of one value with the rules of Paper's mirror (binding only, no contract): the second and third item event show only what fits, the count of the ground stack is restored after them, a zeroed or `AIR` stack destroys nothing there, and an edit is written to the entity after the last event.
+- A view a plugin keeps reads what became of the object, as Paper's mirror: it follows the entity's stack while that is still the same object, keeps its value once another stack is set or the entity is gone, and an arrow's is empty after an allowed pickup.
 - An equal stack set on the entity puts the game's own object back.
 - A replaced stack makes a mod's own post of the event answer `FALSE`, because the mod may hold the old object.
 

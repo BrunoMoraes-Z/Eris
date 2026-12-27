@@ -37,6 +37,21 @@ class PickupDifferentialTest {
                     "removed/pass",
                     "arrow/air",
                     "arrow/zero",
+                    "later/full",
+                    "later/partial",
+                    "later/pass",
+                    "later/passpartial",
+                    "later/attempt",
+                    "later/replaced",
+                    "later/laterset",
+                    "later/givenback",
+                    "type/pass",
+                    "type/partial",
+                    "amount/attemptpass",
+                    "amount/raise",
+                    "set/same",
+                    "set/edit",
+                    "arrow/kept",
                     "arrow/allowed",
                     "arrow/amount",
                     "arrow/cancel",
@@ -55,7 +70,7 @@ class PickupDifferentialTest {
                         .awaitConsole("drive enabled", "pickup: enabled")
                         .joinAndWalk(
                                 "ErisBot",
-                                Duration.ofMinutes(3),
+                                Duration.ofMinutes(6),
                                 "wg: welcome",
                                 "wg: scenario done");
         for (String id : CASES) {

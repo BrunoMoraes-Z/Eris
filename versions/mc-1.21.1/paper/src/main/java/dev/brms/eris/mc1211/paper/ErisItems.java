@@ -7,9 +7,11 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.ItemTypeInfo;
+import java.util.Collections;
 import java.util.Optional;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
@@ -88,13 +90,15 @@ public final class ErisItems {
 
     /**
      * The stack of an item entity while an event shows it (ADR-067): every read answers a mirror of
-     * one value, so an edit counts, as with Paper's mirror of the game's stack. Outside an event a
-     * read is a detached copy.
+     * the game object, so an edit counts, as on Paper. Outside an event a read is a detached copy.
      */
     final class HeldStack {
         private final EntityBridge entity;
         private final HeldStack outer;
-        private AtomicReference<ItemSnapshot> value;
+        // The object the entity held when the event began, and the one it holds now; the same one
+        // until a plugin sets another stack. Null until a plugin reads it.
+        private ShownObject original;
+        private ShownObject current;
         private ItemSnapshot seen;
         private boolean set;
         private int fits = -1;
@@ -105,42 +109,70 @@ public final class ErisItems {
         }
 
         /**
-         * From now on the stack shows only what fits, as Paper lowers the ground stack before the
-         * second and third pickup event. A stack already set on the entity is left as it is.
+         * From now on the first object shows only what fits, as Paper lowers the ground stack
+         * before the second and third pickup event.
          */
         void show(int count) {
             fits = count;
-            if (value != null && !set) {
-                value.set(value.get().withCount(count));
+            if (original != null) {
+                original.write(original.read().withCount(count));
             }
         }
 
         private ItemStack view() {
-            if (value == null) {
+            if (current == null) {
                 seen = entitySnapshot(entity);
-                value = new AtomicReference<>(fits >= 0 && !set ? seen.withCount(fits) : seen);
+                current = new ShownObject(server, entity, seen);
+                if (!set) {
+                    original = current;
+                    if (fits >= 0) {
+                        current.write(seen.withCount(fits));
+                    }
+                }
             }
-            return server.objects().mirror(new ShownStack(value));
+            return server.objects().mirror(new ShownStack(current));
+        }
+
+        private void replaced() {
+            current = null;
+            set = true;
         }
 
         /**
-         * Writes an edited stack to the entity; a stack nobody edited is never written, and one
-         * that was set on the entity stays as set.
+         * Ends an item event. Paper gives the first object its count back once something fit,
+         * unless the pickup goes on with another stack.
          *
-         * @param count the count the stack keeps whatever a plugin did to it, or -1 to keep the
-         *     edited one
+         * @param count that count, or -1 when the second event was not reached
+         * @param cancelled whether a plugin refused the pickup
          */
-        void release(int count) {
+        void release(int count, boolean cancelled) {
             held = outer;
-            if (value == null) {
-                return;
+            if (original != null && count >= 0 && (cancelled || !set)) {
+                original.write(original.read().withCount(count));
             }
-            ItemSnapshot now = value.get();
-            if (count >= 0 && !set) {
-                now = now.withCount(count);
+            write();
+            if (current != null) {
+                current.follow();
+                followers.add(current);
             }
-            if (!now.equals(seen)) {
-                bridge().setEntityItem(entity, now);
+        }
+
+        /**
+         * Ends an arrow event. The item of the event is in no world, so nothing follows it; an
+         * allowed pickup moves its stack into the inventory, which leaves the object empty.
+         */
+        void releaseArrow(boolean cancelled) {
+            held = outer;
+            write();
+            if (!cancelled && current != null) {
+                current.write(current.read().withCount(0));
+            }
+        }
+
+        /** A stack nobody edited is never written. */
+        private void write() {
+            if (current != null && !current.read().equals(seen)) {
+                bridge().setEntityItem(entity, current.read());
             }
         }
 
@@ -149,6 +181,9 @@ public final class ErisItems {
             held = outer;
         }
     }
+
+    // Objects that are still the stack of their entity; only as long as a plugin keeps a view.
+    private final Set<ShownObject> followers = Collections.newSetFromMap(new WeakHashMap<>());
 
     private ItemSnapshot entitySnapshot(EntityBridge entity) {
         return bridge().entityItem(entity).orElse(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
@@ -176,11 +211,21 @@ public final class ErisItems {
 
     /** {@code Item#setItemStack}. */
     public void entityStack(EntityBridge entity, ItemStack stack) {
-        bridge().setEntityItem(entity, snapshotOf(stack));
-        HeldStack open = held == null || !server.isPrimaryThread() ? null : heldFor(entity);
+        ItemSnapshot snapshot = snapshotOf(stack);
+        boolean main = server.isPrimaryThread();
+        if (main && !followers.isEmpty()) {
+            followers.removeIf(object -> {
+                if (!object.entity().uuid().equals(entity.uuid())) {
+                    return false;
+                }
+                object.leave();
+                return true;
+            });
+        }
+        bridge().setEntityItem(entity, snapshot);
+        HeldStack open = held == null || !main ? null : heldFor(entity);
         if (open != null) {
-            open.value = null;
-            open.set = true;
+            open.replaced();
         }
     }
 

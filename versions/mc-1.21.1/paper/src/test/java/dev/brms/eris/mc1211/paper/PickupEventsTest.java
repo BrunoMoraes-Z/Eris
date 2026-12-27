@@ -288,6 +288,61 @@ class PickupEventsTest {
     }
 
     @Test
+    void aKeptViewReadsWhatBecameOfTheStack() {
+        List<org.bukkit.inventory.ItemStack> kept = new ArrayList<>();
+        on(
+                EntityPickupItemEvent.class,
+                e -> {
+                    kept.add(e.getItem().getItemStack());
+                    e.setCancelled(true);
+                });
+        ItemPickup refused = pickup(10, 4);
+        var entity = (FakeItems.FakeItemEntity) refused.itemEntity();
+
+        bridge.inventoryHooks.pickup.fire(refused);
+
+        assertThat(kept.get(0).getAmount()).isEqualTo(10);
+        // The game changes the stack that stays on the ground: the view follows.
+        entity.stack = entity.stack.withCount(7);
+        assertThat(kept.get(0).getAmount()).isEqualTo(7);
+    }
+
+    @Test
+    void aViewTakenBeforeAStackWasSetKeepsTheFirstObject() {
+        List<org.bukkit.inventory.ItemStack> kept = new ArrayList<>();
+        on(
+                EntityPickupItemEvent.class,
+                e -> {
+                    kept.add(e.getItem().getItemStack());
+                    e.getItem().setItemStack(new org.bukkit.inventory.ItemStack(Material.STONE, 2));
+                    e.setCancelled(true);
+                });
+        ItemPickup pickup = pickup(10, 4);
+
+        bridge.inventoryHooks.pickup.fire(pickup);
+
+        assertThat(kept.get(0).getType()).isEqualTo(Material.DIAMOND);
+        assertThat(kept.get(0).getAmount()).isEqualTo(10);
+        assertThat(stackOf(pickup)).isEqualTo("2x minecraft:stone");
+    }
+
+    @Test
+    void aViewKeptFromAnAllowedArrowPickupIsEmpty() {
+        List<org.bukkit.inventory.ItemStack> kept = new ArrayList<>();
+        on(PlayerPickupItemEvent.class, e -> kept.add(e.getItem().getItemStack()));
+        var player = new FakeBridge.FakePlayer("Probe");
+        player.game = bridge;
+        ItemSnapshot one = ItemSnapshot.of("minecraft:arrow", 1);
+        var shown = new FakeItems.FakeItemEntity(bridge, one);
+
+        bridge.inventoryHooks.arrowPickup.fire(
+                new ArrowPickup(player, new FakeItems.FakeItemEntity(bridge, one), shown));
+
+        assertThat(kept.get(0).getAmount()).isZero();
+        assertThat(shown.stack.count()).isEqualTo(1); // the platform still gives it
+    }
+
+    @Test
     void anEditedAmountOfAnArrowsItemCounts() {
         on(PlayerPickupItemEvent.class, e -> e.getItem().getItemStack().setAmount(4));
         var player = new FakeBridge.FakePlayer("Probe");

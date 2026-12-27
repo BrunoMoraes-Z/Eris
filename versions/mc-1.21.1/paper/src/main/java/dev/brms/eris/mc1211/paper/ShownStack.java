@@ -4,20 +4,19 @@ package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LiveStack;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * The stack of an item entity as a pickup event shows it (ADR-067), with the rules of Paper's
- * mirror of a game stack: at count 0 it reads as empty and keeps its item, so a count brings it
- * back, and {@code setType(AIR)} only lets go of it (the {@link LiveStack} contract).
+ * One view of the stack of an item entity that a pickup event showed (ADR-067), with the rules of
+ * Paper's mirror of a game stack: at count 0 it reads as empty and keeps its item, so a count
+ * brings it back, and {@code setType(AIR)} only lets go of it (the {@link LiveStack} contract). All
+ * views of one {@link ShownObject} see each other's edits.
  */
 final class ShownStack implements LiveStack {
 
-    private AtomicReference<ItemSnapshot> value;
+    private ShownObject object;
 
-    /** Every view made over the same {@code value} sees the others' edits. */
-    ShownStack(AtomicReference<ItemSnapshot> value) {
-        this.value = value;
+    ShownStack(ShownObject object) {
+        this.object = object;
     }
 
     @Override
@@ -32,13 +31,13 @@ final class ShownStack implements LiveStack {
 
     @Override
     public ItemSnapshot get() {
-        ItemSnapshot now = value.get();
+        ItemSnapshot now = object.read();
         return now.isEmpty() ? ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0) : now;
     }
 
     @Override
     public void setCount(int count) {
-        value.set(value.get().withCount(Math.max(0, count)));
+        object.write(object.read().withCount(Math.max(0, count)));
     }
 
     @Override
@@ -46,12 +45,12 @@ final class ShownStack implements LiveStack {
         if (stack.isEmpty()) {
             setCount(0);
         } else {
-            value.set(stack);
+            object.write(stack);
         }
     }
 
     @Override
     public void detach() {
-        value = new AtomicReference<>(value.get());
+        object = object.copy();
     }
 }

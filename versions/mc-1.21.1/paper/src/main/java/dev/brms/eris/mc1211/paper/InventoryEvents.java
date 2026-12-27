@@ -426,7 +426,7 @@ final class InventoryEvents {
                 held.drop();
             } else {
                 // Paper restores the count of the ground stack once something fits.
-                held.release(secondPhase ? pickup.stack().count() : -1);
+                held.release(secondPhase ? pickup.stack().count() : -1, pickup.cancelled());
             }
         }
     }
@@ -508,7 +508,7 @@ final class InventoryEvents {
             pickup.cancelled(event.isCancelled());
         } finally {
             // Paper gives the player this very stack, so an edit of its count counts too.
-            held.release(-1);
+            held.releaseArrow(pickup.cancelled());
             // The item entity never enters a world: whatever a plugin linked to it is undone.
             pending.finish(pickup.itemEntity(), false);
             if (item instanceof ErisEntity own) {

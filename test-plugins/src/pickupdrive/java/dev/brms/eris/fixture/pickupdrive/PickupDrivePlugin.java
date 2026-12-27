@@ -288,6 +288,138 @@ public final class PickupDrivePlugin extends JavaPlugin implements Listener {
         arrow("arrow/air", () -> player = e -> e.getItem().getItemStack().setType(Material.AIR));
         arrow("arrow/zero", () -> player = e -> e.getItem().getItemStack().setAmount(0));
 
+        // A view a plugin keeps: what it reads a tick later.
+        later("later/full", Material.APPLE, 5, 0, false);
+        later("later/partial", Material.COBBLESTONE, 10, 60, false);
+        later("later/pass", Material.APPLE, 5, 0, true);
+        later("later/passpartial", Material.COBBLESTONE, 10, 60, true);
+        item(
+                "later/attempt",
+                Material.APPLE,
+                5,
+                0,
+                () ->
+                        attempt =
+                                e -> {
+                                    ItemStack kept = e.getItem().getItemStack();
+                                    e.setCancelled(true);
+                                    e.getItem().remove();
+                                    nextTick(() -> stored = kept.getAmount());
+                                });
+        item(
+                "later/replaced",
+                Material.COBBLESTONE,
+                10,
+                0,
+                () -> {
+                    fill(60);
+                    entity =
+                            e -> {
+                                ItemStack kept = e.getItem().getItemStack();
+                                e.setCancelled(true);
+                                e.getItem().setItemStack(new ItemStack(Material.DIAMOND, 2));
+                                nextTick(() -> stored = kept.getAmount());
+                            };
+                });
+        item(
+                "later/laterset",
+                Material.APPLE,
+                5,
+                0,
+                () ->
+                        entity =
+                                e -> {
+                                    ItemStack kept = e.getItem().getItemStack();
+                                    e.setCancelled(true);
+                                    e.getItem().setPickupDelay(200);
+                                    nextTick(() -> {
+                                        e.getItem()
+                                                .setItemStack(new ItemStack(Material.DIAMOND, 2));
+                                        stored = kept.getAmount();
+                                    });
+                                });
+        item(
+                "later/givenback",
+                Material.COBBLESTONE,
+                10,
+                0,
+                () -> {
+                    fill(60);
+                    entity =
+                            e -> {
+                                ItemStack kept = e.getItem().getItemStack();
+                                e.setCancelled(true);
+                                nextTick(() -> {
+                                    e.getItem().setItemStack(kept);
+                                    e.getItem().setPickupDelay(200);
+                                });
+                            };
+                });
+        item(
+                "type/pass",
+                Material.APPLE,
+                5,
+                0,
+                () -> player = e -> e.getItem().getItemStack().setType(Material.DIAMOND));
+        item(
+                "type/partial",
+                Material.COBBLESTONE,
+                10,
+                0,
+                () -> {
+                    fill(60);
+                    entity = e -> e.getItem().getItemStack().setType(Material.DIAMOND);
+                });
+        item(
+                "amount/attemptpass",
+                Material.COBBLESTONE,
+                10,
+                0,
+                () -> attempt = e -> e.getItem().getItemStack().setAmount(3));
+        item(
+                "amount/raise",
+                Material.APPLE,
+                5,
+                0,
+                () -> entity = e -> e.getItem().getItemStack().setAmount(20));
+        item(
+                "set/same",
+                Material.COBBLESTONE,
+                10,
+                0,
+                () -> {
+                    fill(60);
+                    entity =
+                            e -> {
+                                if (!once) {
+                                    once = true;
+                                    e.getItem().setItemStack(e.getItem().getItemStack());
+                                }
+                            };
+                });
+        item(
+                "set/edit",
+                Material.APPLE,
+                5,
+                0,
+                () -> {
+                    attempt = e -> e.getItem().setItemStack(new ItemStack(Material.DIAMOND, 4));
+                    entity = e -> e.getItem().getItemStack().setAmount(2);
+                });
+        steps.add(() -> {
+            reset();
+            player =
+                    e -> {
+                        ItemStack kept = e.getItem().getItemStack();
+                        nextTick(() -> stored = kept.getAmount());
+                    };
+        });
+        steps.add(() -> {
+            events.clear();
+            console("summon minecraft:arrow 200.5 " + (Y + 1.1) + " 200.5 {pickup:1b}");
+        });
+        steps.add(() -> report("arrow/kept"));
+
         arrow("arrow/allowed", () -> {});
         arrow("arrow/amount", () -> player = e -> e.getItem().getItemStack().setAmount(3));
         arrow("arrow/cancel", () -> player = e -> e.setCancelled(true));
@@ -310,6 +442,32 @@ public final class PickupDrivePlugin extends JavaPlugin implements Listener {
                     () -> console("rg flag -w world __global__ item-pickup allow"));
         }
         steps.add(() -> bot().sendMessage("wg: scenario done"));
+    }
+
+    private void nextTick(Runnable task) {
+        Bukkit.getScheduler().runTask(this, task);
+    }
+
+    private void later(String name, Material material, int count, int filled, boolean pass) {
+        item(
+                name,
+                material,
+                count,
+                0,
+                () -> {
+                    if (filled > 0) {
+                        fill(filled);
+                    }
+                    entity =
+                            e -> {
+                                ItemStack kept = e.getItem().getItemStack();
+                                if (!pass) {
+                                    e.setCancelled(true);
+                                    e.getItem().remove();
+                                }
+                                nextTick(() -> stored = kept.getAmount());
+                            };
+                });
     }
 
     private void fill(int first) {
