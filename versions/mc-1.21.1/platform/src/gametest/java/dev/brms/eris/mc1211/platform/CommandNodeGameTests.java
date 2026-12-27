@@ -85,8 +85,13 @@ public final class CommandNodeGameTests {
      * up by name.
      */
     private static ServerPlayer mockPlayer(GameTestHelper helper) {
+        return UnlistedPlayers.create(helper, UUID.randomUUID(), "eris-test-player");
+    }
+
+    /** A fake player: the command tree answers it as the game does at level 0. */
+    private static ServerPlayer machine(GameTestHelper helper) {
         return FakePlayerFactory.get(
-                helper.getLevel(), new GameProfile(UUID.randomUUID(), "eris-test-player"));
+                helper.getLevel(), new GameProfile(UUID.randomUUID(), "eris-test-machine"));
     }
 
     private static void require(GameTestHelper helper, boolean condition, String message) {
@@ -289,7 +294,9 @@ public final class CommandNodeGameTests {
         ServerPlayer player = mockPlayer(helper);
         List<CommandSourceStack> sources =
                 List.of(
-                        source(player, 0),
+                        // Level 0 is a mod machine: to a player who is no operator, Paper's
+                        // rule closes commands the game leaves open (ADR-014 F.3).
+                        source(machine(helper), 0),
                         source(player, 2),
                         source(player, 4),
                         server.createCommandSourceStack());
@@ -336,7 +343,9 @@ public final class CommandNodeGameTests {
             ServerPlayer player = mockPlayer(helper);
             List<CommandSourceStack> sources =
                     List.of(
-                            source(player, 0),
+                            // Level 0 is a mod machine: to a player who is no operator, Paper's
+                            // rule closes commands the game leaves open (ADR-014 F.3).
+                            source(machine(helper), 0),
                             source(player, 2),
                             source(player, 4),
                             server.createCommandSourceStack());

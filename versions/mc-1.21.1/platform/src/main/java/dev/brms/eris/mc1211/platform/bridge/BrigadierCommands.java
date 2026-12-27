@@ -247,6 +247,9 @@ final class BrigadierCommands implements CommandBridge {
         if (entity instanceof McPlayer player) {
             return player;
         }
+        if (entity instanceof McMachine machine) {
+            return machine;
+        }
         if (!(entity instanceof McEntity mapped) || mapped.handle() == null) {
             throw new IllegalArgumentException(
                     "Unsupported entity: " + entity.uuid() + " is not backed by a game entity");

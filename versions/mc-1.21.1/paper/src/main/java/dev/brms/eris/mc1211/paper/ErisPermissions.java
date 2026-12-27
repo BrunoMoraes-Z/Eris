@@ -200,6 +200,37 @@ final class ErisPermissions {
         return byDefault != null ? byDefault : permission.getDefault().getValue(op);
     }
 
+    // --- Without a provider (ADR-040 section 6, item 4) -----------------------------------
+
+    boolean isOperator(UUID uuid) {
+        return bridge.isOp(uuid);
+    }
+
+    /**
+     * The default of the node {@code name} for an operator or not: of the registered permission, or
+     * {@code op} itself for an unregistered node. No provider and no attachment is asked.
+     */
+    boolean byDefault(boolean op, String name) {
+        String key = name.toLowerCase(Locale.ROOT);
+        Permission registered = server.getPluginManager().getPermission(key);
+        Boolean expanded = defaults.get().value(op, key);
+        if (expanded != null) {
+            return expanded;
+        }
+        return registered != null ? registered.getDefault().getValue(op) : op;
+    }
+
+    /** As {@link #byDefault(boolean, String)}, with the object's own default when unregistered. */
+    boolean byDefault(boolean op, Permission permission) {
+        String key = permission.getName().toLowerCase(Locale.ROOT);
+        Boolean expanded = defaults.get().value(op, key);
+        if (expanded != null) {
+            return expanded;
+        }
+        Permission registered = server.getPluginManager().getPermission(key);
+        return (registered != null ? registered : permission).getDefault().getValue(op);
+    }
+
     // --- A replaced permissible (Amendment D.5) -------------------------------------------
 
     /**

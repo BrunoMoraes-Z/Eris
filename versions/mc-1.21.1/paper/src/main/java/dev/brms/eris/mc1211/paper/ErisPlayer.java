@@ -737,7 +737,9 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof OfflinePlayer player && bridge.uuid().equals(player.getUniqueId());
+        return other instanceof OfflinePlayer player
+                && !(player instanceof ErisMachinePlayer)
+                && bridge.uuid().equals(player.getUniqueId());
     }
 
     @Override
@@ -799,6 +801,10 @@ public class ErisPlayer extends UnsupportedPlayer {
             org.bukkit.inventory.Inventory inventory) {
         if (!(inventory instanceof ErisInventory erisInventory)) {
             throw new IllegalArgumentException("Only Eris inventories can be opened: " + inventory);
+        }
+        // The copy of a mod machine's inventory is nothing the game can open (ADR-040).
+        if (erisInventory.bridge() instanceof ErisMachineSlots) {
+            return null;
         }
         String title = erisInventory.title() == null ? "Chest" : erisInventory.title();
         server.objects().pin(erisInventory);

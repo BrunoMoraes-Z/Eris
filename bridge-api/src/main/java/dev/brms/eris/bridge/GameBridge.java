@@ -114,4 +114,13 @@ public interface GameBridge {
     /** Scoreboards (ADR-058). */
     @AnyThread
     Scoreboards scoreboards();
+
+    /**
+     * Mod machines acting as players (ADR-040). The default never asks plugins about a machine, so
+     * a bridge without the platform half keeps compiling.
+     */
+    @AnyThread
+    default MachineBridge machines() {
+        return MachineBridge.none();
+    }
 }

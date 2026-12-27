@@ -118,6 +118,10 @@ final class McScoreboards implements Scoreboards {
     }
 
     private ServerPlayer online(PlayerBridge player) {
+        // By UUID a machine would be its owner (ADR-040).
+        if (player.machine().isPresent()) {
+            return null;
+        }
         return McBossBars.read(
                 () -> bridge.server().getPlayerList().getPlayer(player.uuid()), null);
     }
