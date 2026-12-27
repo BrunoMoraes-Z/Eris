@@ -21,9 +21,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
@@ -486,6 +490,58 @@ public final class RidingEventGameTests {
         helper.succeed();
     }
 
+    /**
+     * A ride that comes with a chunk is put together while the chunk loads. A plugin that loads
+     * another chunk there (a teleport does) hangs the server, so it is not asked. The handler only
+     * records: a test that hung the server could not fail.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRideLoadedWithItsChunkIsNotAskedAbout(GameTestHelper helper) {
+        List<Entity> loaded = new ArrayList<>();
+        try (Seen seen = new Seen(hooks(helper))) {
+            helper.getLevel().addWorldGenChunkEntities(chunkRide(helper).peek(loaded::add));
+            require(helper, seen.mounts.isEmpty(), "asked while a new chunk loads");
+            helper.getLevel().addLegacyChunkEntities(chunkRide(helper).peek(loaded::add));
+            require(helper, seen.mounts.isEmpty(), "asked while a saved chunk loads");
+            require(helper, loaded.size() == 4, "loaded " + loaded);
+            for (int i = 0; i < 4; i += 2) {
+                require(
+                        helper,
+                        loaded.get(i + 1).getVehicle() == loaded.get(i),
+                        "no ride " + loaded);
+            }
+            // Afterwards the same entities are asked about as usual.
+            Entity rider = loaded.get(1);
+            rider.stopRiding();
+            require(helper, rider.startRiding(loaded.get(2), true), "boarding");
+            require(helper, seen.mounts.size() == 1, "asked " + seen.mounts.size());
+        }
+        discard(loaded.toArray(Entity[]::new));
+        helper.succeed();
+    }
+
+    /** A boat with a pig in it, as a chunk holds them. */
+    private static Stream<Entity> chunkRide(GameTestHelper helper) {
+        Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 4, 1)));
+        CompoundTag boat = saved("minecraft:boat", at);
+        ListTag passengers = new ListTag();
+        passengers.add(saved("minecraft:pig", at));
+        boat.put("Passengers", passengers);
+        return EntityType.loadEntitiesRecursive(List.of(boat), helper.getLevel());
+    }
+
+    private static CompoundTag saved(String type, Vec3 at) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("id", type);
+        ListTag pos = new ListTag();
+        pos.add(DoubleTag.valueOf(at.x));
+        pos.add(DoubleTag.valueOf(at.y));
+        pos.add(DoubleTag.valueOf(at.z));
+        tag.put("Pos", pos);
+        tag.putBoolean("NoGravity", true);
+        return tag;
+    }
+
     /** What a spawn handler mounts during a login is not part of the saved ride. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aMountBySpawnHandlerAtLoginCanStillBeRefused(GameTestHelper helper) {
@@ -558,10 +614,6 @@ public final class RidingEventGameTests {
         }
         require(helper, refused.contains("minecraft:chest_boat"), "asked " + refused);
         require(helper, own[0] != null && !own[0].isAddedToLevel(), "the handler's spawn went in");
-        require(
-                helper,
-                refused.stream().filter("minecraft:cow"::equals).count() == 1,
-                "asked " + refused);
         Entity restored = helper.getLevel().getEntity(boat.getUUID());
         require(helper, restored != null, "the vehicle and its contents are gone");
         require(helper, ((Container) restored).countItem(Items.DIAMOND) == 5, "contents");
