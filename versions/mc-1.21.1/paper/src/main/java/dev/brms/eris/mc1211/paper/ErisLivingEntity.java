@@ -524,8 +524,9 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
     }
 
     /**
-     * Paper keeps a field of its own for what is not a mob; the game has none, so changing the
-     * answer of such an entity is refused.
+     * Paper keeps a field of its own for what is not a mob; the game has none, so switching a
+     * player off is refused. For every other entity without a switch, and for one that is gone,
+     * this does nothing.
      */
     @Override
     public void setCanPickupItems(boolean pickUp) {
@@ -534,7 +535,7 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
                     erisServer(),
                     "LivingEntity#setCanPickupItems",
                     () -> living.setCanPickUpItems(pickUp));
-        } else if (pickUp != (living instanceof PlayerBridge)) {
+        } else if (!pickUp && living instanceof PlayerBridge) {
             throw new UnsupportedOperationException(
                     "Item pickup can only be switched for a mob on Eris");
         }

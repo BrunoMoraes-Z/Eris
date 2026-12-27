@@ -661,8 +661,6 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         LivingEntity living = living();
         if (living != null) {
             living.knockback(strength, directionX, directionZ);
-            // The motion goes to the client, as after a hit.
-            living.hurtMarked = true;
         }
     }
 
