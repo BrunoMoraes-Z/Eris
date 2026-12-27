@@ -325,6 +325,15 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.VehicleDamage(cart, Optional.empty(), 1));
             bridge.vehicleDestroy.fire(
                     new dev.brms.eris.bridge.VehicleDestroy(cart, Optional.of(player)));
+            // ADR-062: the lectern.
+            bridge.lecternTake.fire(
+                    new dev.brms.eris.bridge.LecternTake(
+                            player,
+                            new dev.brms.eris.bridge.BlockRef(
+                                    "minecraft:overworld",
+                                    new dev.brms.eris.bridge.BlockCoord(0, 63, 0)),
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:air", 0)));
+
             // ADR-062: riding. A boat is a Vehicle, so both events of each pair run.
             var ridden = new FakeWorlds.FakeEntity(bridge, "minecraft:boat", at);
             ridden.kind = dev.brms.eris.bridge.EntityKind.BOAT;

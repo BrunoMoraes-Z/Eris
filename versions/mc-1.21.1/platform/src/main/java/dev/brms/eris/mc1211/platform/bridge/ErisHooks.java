@@ -296,6 +296,11 @@ final class ErisHooks implements PlayerHooks {
     }
 
     @Override
+    public HookPoint<dev.brms.eris.bridge.LecternTake> lecternTake() {
+        return bridge.lecterns().lecternTake();
+    }
+
+    @Override
     public HookPoint<dev.brms.eris.bridge.EggThrow> eggThrow() {
         return bridge.eggs().eggThrow();
     }

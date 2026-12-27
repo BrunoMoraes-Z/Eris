@@ -14,12 +14,23 @@ import org.junit.jupiter.api.Test;
  * ADR-062 track V3: the mount and dismount events against the real WorldGuard 7.0.12 on Paper build
  * 133 and on Eris. The client right clicks boats and minecarts, the pig and the armor stand take
  * the player by a plugin call, and sneaking gets off; no driver calls an event. The fixture itself
- * refuses one entry and one exit.
+ * refuses one entry, one exit and one take of a lectern's book, the V5 case.
  */
 class RidingDifferentialTest {
 
     /** The WorldEdit line about its missing Bukkit adapter, which only Eris shows (ADR-012). */
     private static final String ADAPTER_NOTICE = "enginehub.org";
+
+    /**
+     * A known difference: Paper refuses a stranger's right click on the lectern when the screen
+     * opens, since its menu is a lectern inventory with the block as holder. Eris gives Bukkit a
+     * chest view for it, so WorldGuard only refuses the take that follows. The book stays on both.
+     */
+    private static boolean lecternOpening(String row) {
+        return row.startsWith("heard by ErisBot: Hey! Sorry, but you can't use that here.")
+                || row.startsWith("heard by ErisBot: Hey! Sorry, but you can't take that here.")
+                || row.startsWith("console: ride: lectern inside stranger: book");
+    }
 
     private static List<String> labels() {
         List<String> labels = new ArrayList<>();
@@ -38,6 +49,10 @@ class RidingDifferentialTest {
         labels.add("calls minecart added");
         labels.add("calls minecart refused");
         labels.add("calls minecart left");
+        for (String name :
+                new String[] {"lectern outside", "lectern keep", "lectern inside stranger"}) {
+            labels.add(name + ": book");
+        }
         return labels;
     }
 
@@ -55,7 +70,11 @@ class RidingDifferentialTest {
                                 "wg: welcome",
                                 "wg: scenario done");
         for (String label : labels()) {
-            script.awaitConsole(label, "ride: " + label + ":.*");
+            script.awaitConsole(
+                    label,
+                    label.startsWith("lectern")
+                            ? "ride: " + label + "=.*"
+                            : "ride: " + label + ":.*");
         }
         return script.stop().build();
     }
@@ -74,7 +93,11 @@ class RidingDifferentialTest {
         Result result = DifferentialRun.both(script());
         System.out.println(result.markdown());
         assertThat(result.failures()).isEmpty();
-        assertThat(rows(result.eris())).containsExactlyElementsOf(rows(result.reference()));
+        assertThat(rows(result.eris()).stream().filter(row -> !lecternOpening(row)).toList())
+                .containsExactlyElementsOf(
+                        rows(result.reference()).stream()
+                                .filter(row -> !lecternOpening(row))
+                                .toList());
         assertThat(QuietLog.ofErisRun(result.script().name(), List.of()))
                 .as("quiet Eris log")
                 .isEmpty();
@@ -88,7 +111,10 @@ class RidingDifferentialTest {
                         "keep-enter boat mounted: riding=none passengers=0 events=\\[enter boat.*cancelled=true riding=none\\]",
                         "keep-exit boat sneaked: riding=boat passengers=1.*",
                         "calls minecart refused: riding=minecart passengers=1.*",
-                        "calls minecart left: riding=none passengers=0.*"
+                        "calls minecart left: riding=none passengers=0.*",
+                        "lectern inside stranger: book=false .*has_book=true.*",
+                        "lectern outside: book=true .*events=\\[book writable_book.*cancelled=false\\]",
+                        "lectern keep: book=false .*has_book=true.*cancelled=true\\]"
                     }) {
                 assertThat(rows(side))
                         .as("%s on %s", pattern, side.target())

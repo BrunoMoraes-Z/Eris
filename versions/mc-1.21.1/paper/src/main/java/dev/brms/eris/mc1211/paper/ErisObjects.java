@@ -968,6 +968,8 @@ final class ErisObjects {
             case "BARREL" ->
                     new ErisBarrel(
                             block, data, placed, loot, pluginData(block, data, placed, held));
+            case "LECTERN" ->
+                    new ErisLectern(block, data, placed, pluginData(block, data, placed, held));
             case "DISPENSER" ->
                     new ErisDispenser(
                             block, data, placed, loot, pluginData(block, data, placed, held));

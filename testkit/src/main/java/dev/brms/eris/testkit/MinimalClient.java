@@ -63,6 +63,8 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_PLAYER_ACTION = 0x24;
     // Serverbound container_click, the 15th entry of the same table.
     private static final int PLAY_CONTAINER_CLICK = 0x0E;
+    // Serverbound container_button_click, one before it in the same 1.21.1 table.
+    private static final int PLAY_CONTAINER_BUTTON_CLICK = 0x0D;
     // Serverbound interact (an entity) in the same 1.21.1 GameProtocols table.
     private static final int PLAY_INTERACT = 0x16;
     // Serverbound use_item_on (right click on a block): 0x38 in the same 1.21.1 GameProtocols
@@ -588,6 +590,14 @@ public final class MinimalClient implements AutoCloseable {
                     null);
         }
 
+        /**
+         * A client that presses the button {@code button} of the open screen {@code window}. Kept
+         * in the {@code attack} field as a negative count, which a click never has.
+         */
+        public static Walk button(int window, int button) {
+            return attack(window, -1 - button);
+        }
+
         /** A client that sends the four front lines of the sign at {@code (x, y, z)}. */
         public static Walk sign(int x, int y, int z, String[] lines) {
             return new Walk(
@@ -891,6 +901,10 @@ public final class MinimalClient implements AutoCloseable {
             shiftClick(walk.shiftClickSlot(), chat);
             return;
         }
+        if (walk.attack() != null && walk.attack()[1] < 0) {
+            button(walk.attack()[0], -1 - walk.attack()[1], chat);
+            return;
+        }
         if (walk.attack() != null) {
             attack(walk.attack()[0], walk.attack()[1], chat);
             return;
@@ -973,6 +987,18 @@ public final class MinimalClient implements AutoCloseable {
             posY = y;
             Thread.sleep(50);
         }
+        drain(chat);
+    }
+
+    /** Play packet {@code container_button_click}, protocol 767: the window and the button. */
+    private void button(int window, int button, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeVarInt(data, window);
+        writeVarInt(data, button);
+        send(PLAY_CONTAINER_BUTTON_CLICK, bytes.toByteArray());
         drain(chat);
     }
 

@@ -635,6 +635,11 @@ public final class DifferentialRun {
                     Integer.parseInt(sign.group(3)),
                     sign.group(4).split("\\|", -1));
         }
+        Matcher button = FixtureScript.BUTTON_CUE.matcher(text);
+        if (button.find()) {
+            return MinimalClient.Walk.button(
+                    Integer.parseInt(button.group(1)), Integer.parseInt(button.group(2)));
+        }
         Matcher attack = FixtureScript.ATTACK_CUE.matcher(text);
         if (attack.find()) {
             return MinimalClient.Walk.attack(

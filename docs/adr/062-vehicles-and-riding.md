@@ -1,6 +1,6 @@
 # ADR-062: Vehicles and riding, with the lectern and egg events
 
-- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`; tracks V0 to V3 and the egg half of V5 are implemented, V4 and the lectern are not
+- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`; tracks V0 to V3 and V5 are implemented, V4 is not
 - Date: 2026-12-26
 - Relates to: ADR-016 (fake players), ADR-028 and ADR-031 (mod veto, final cancel), ADR-030 (movement), ADR-039 (decisions at the action site), ADR-045 (boats that break blocks), ADR-051 (passenger calls), ADR-057 sections 7 and 8 (kind by class, minecarts, horses)
 - Takes the vehicle part of the number ADR-047, which ADR-050 and ADR-051 reserved and nobody wrote
@@ -155,6 +155,11 @@ With a listener an egg uses two random numbers where the game uses one, as on Pa
 - A mod that moves a riding player with `ServerPlayer#changeDimension` leaves it riding, as in the game; nothing is asked.
 - Plugins compiled against the old `org.spigotmc.event.entity` mount and dismount events are not rewritten.
 - The Create seat of section 3 was not tried.
+
+### Lectern as implemented
+
+- The `Lectern` of the event has its block, location and a read-only one-slot inventory with the book. Any other lectern state is a `Lectern` too, but its `getInventory` and `getPage` are not implemented.
+- **Open difference:** Eris reports a lectern menu to Bukkit as a chest view without a holder, so a plugin that refuses the screen itself (WorldGuard does, for a stranger) does not refuse it here. The take is refused.
 
 ## Tracks
 

@@ -609,6 +609,7 @@ public final class PaperBinding implements AutoCloseable {
         gameplayEvents = new GameplayEvents(server, manager);
         hangingEvents = new HangingEvents(server, manager);
         vehicleEvents = new VehicleEvents(server, manager);
+        lecternEvents = new LecternEvents(server, manager);
         // ADR-050: one hook for both weather events, the handler picks by kind.
         WeatherEvents weatherEvents = new WeatherEvents(server, manager);
         lazy(
@@ -909,6 +910,7 @@ public final class PaperBinding implements AutoCloseable {
     private GameplayEvents gameplayEvents;
     private HangingEvents hangingEvents;
     private VehicleEvents vehicleEvents;
+    private LecternEvents lecternEvents;
     private EntityWorldEvents entityWorldEvents;
     private EggEvents eggEvents;
     private ItemEvents itemEvents;
@@ -1162,6 +1164,9 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.vehicle.VehicleDestroyEvent.class,
                 () -> vehicles.destroy().subscribe(vehicleEvents::onDestroy));
+        follow(
+                org.bukkit.event.player.PlayerTakeLecternBookEvent.class,
+                () -> server.bridge().hooks().lecternTake().subscribe(lecternEvents::onTake));
         // ADR-062: one hook each, the vehicle event and the entity event.
         followAny(
                 dev.brms.eris.bridge.EntityMount.class,
@@ -1263,6 +1268,7 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.hanging.HangingBreakEvent.class,
                     org.bukkit.event.vehicle.VehicleDamageEvent.class,
                     org.bukkit.event.vehicle.VehicleDestroyEvent.class,
+                    org.bukkit.event.player.PlayerTakeLecternBookEvent.class,
                     org.bukkit.event.vehicle.VehicleEnterEvent.class,
                     org.bukkit.event.vehicle.VehicleExitEvent.class,
                     org.bukkit.event.entity.EntityMountEvent.class,

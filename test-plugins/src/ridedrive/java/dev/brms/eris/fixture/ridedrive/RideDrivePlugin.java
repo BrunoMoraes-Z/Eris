@@ -21,6 +21,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.entity.EntityMountEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerTakeLecternBookEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.event.vehicle.VehicleExitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -123,6 +124,30 @@ public final class RideDrivePlugin extends JavaPlugin implements Listener {
                         + event.isCancelled());
     }
 
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void refuseBook(PlayerTakeLecternBookEvent event) {
+        if (refuse.equals("book")) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void book(PlayerTakeLecternBookEvent event) {
+        Location at = event.getLectern().getLocation();
+        org.bukkit.inventory.ItemStack book = event.getBook();
+        events.add(
+                "book "
+                        + (book == null ? "none" : book.getType().getKey().getKey())
+                        + " at "
+                        + at.getBlockX()
+                        + ","
+                        + at.getBlockZ()
+                        + " block="
+                        + event.getLectern().getBlock().getType().getKey().getKey()
+                        + " cancelled="
+                        + event.isCancelled());
+    }
+
     private static String name(Entity entity) {
         return entity == null ? "none" : entity.getType().getKey().getKey();
     }
@@ -168,6 +193,9 @@ public final class RideDrivePlugin extends JavaPlugin implements Listener {
         ride("keep-exit boat", "boat", OUTSIDE, z + 10, "exit");
         ride("keep-exit armor_stand", "armor_stand", OUTSIDE, z + 20, "exit");
         calls("calls minecart", OUTSIDE, z + 30);
+        lectern("lectern outside", OUTSIDE, z + 40, "");
+        lectern("lectern keep", OUTSIDE, z + 50, "book");
+        lectern("lectern inside stranger", INSIDE, z + 40, "");
         then(1, () -> bot.sendMessage("wg: scenario done"));
         later(40, this::run);
     }
@@ -266,6 +294,66 @@ public final class RideDrivePlugin extends JavaPlugin implements Listener {
                 () -> {
                     report(label + " sneaked");
                     refuse = "";
+                });
+    }
+
+    /** Screens opened so far: the client's window ids count up from one. */
+    private int windows;
+
+    private void lectern(String label, int x, int z, String refused) {
+        then(5, () -> bot.leaveVehicle());
+        then(5, () -> bot.teleport(new Location(world, 236.5, Y + 1, z + 0.5)));
+        then(10, () -> bot.sendMessage("wg: walk 237.5 " + (z + 0.5) + " ridedone"));
+        then(
+                10,
+                () ->
+                        bot.sendMessage(
+                                "wg: console setblock "
+                                        + x
+                                        + " "
+                                        + (Y + 1)
+                                        + " "
+                                        + z
+                                        + " minecraft:lectern[has_book=true]{Book:{id:\"minecraft:writable_book\",count:1}}"));
+        then(
+                10,
+                () -> {
+                    bot.getInventory().clear();
+                    bot.teleport(new Location(world, x - 1.5, Y + 1, z + 0.5, -90f, 30f));
+                });
+        then(
+                20,
+                () -> {
+                    events.clear();
+                    refuse = refused;
+                    bot.sendMessage("wg: use " + x + " " + (Y + 1) + " " + z + " 4");
+                });
+        then(
+                20,
+                () -> {
+                    // Server log only: the type is not part of what is compared here.
+                    getLogger().info(label + " view=" + bot.getOpenInventory().getType());
+                    // The take button is pressed for a stranger too: nothing but the refused right
+                    // click
+                    // keeps the book inside the region. A screen that did not open ignores it.
+                    bot.sendMessage("wg: button " + (windows + 1) + " 3");
+                    if (x != INSIDE) {
+                        windows++;
+                    }
+                });
+        then(
+                20,
+                () -> {
+                    bot.closeInventory();
+                    refuse = "";
+                    say(
+                            label
+                                    + ": book="
+                                    + bot.getInventory().contains(Material.WRITABLE_BOOK)
+                                    + " block="
+                                    + world.getBlockAt(x, Y + 1, z).getBlockData().getAsString()
+                                    + " events="
+                                    + events);
                 });
     }
 
