@@ -30,6 +30,7 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
@@ -96,6 +97,25 @@ class WorldEditRegenTest {
                 .singleElement()
                 .extracting(Type::getConstructorDescriptor)
                 .isEqualTo(WorldEditRegen.constructorDescriptor());
+    }
+
+    @Test
+    void everyPollOfTheWaitFeedsTheWatchdog() throws Exception {
+        MethodNode wait =
+                node(WorldEditRegen.apply(adapter())).methods.stream()
+                        .filter(method -> method.name.equals("lambda$regenForWorld$10"))
+                        .findFirst()
+                        .orElseThrow();
+        AbstractInsnNode first = wait.instructions.getFirst();
+        while (first.getOpcode() < 0) {
+            first = first.getNext();
+        }
+        assertThat(first)
+                .isInstanceOfSatisfying(
+                        MethodInsnNode.class,
+                        call ->
+                                assertThat(call.owner + "." + call.name + call.desc)
+                                        .isEqualTo(WorldEditRegen.SHIMS + ".feedWatchdog()V"));
     }
 
     @Test

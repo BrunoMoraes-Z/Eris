@@ -36,7 +36,7 @@ import org.objectweb.asm.tree.VarInsnNode;
  *       a {@code RegenLevel} in place of a {@code ServerLevel}, and opens and closes its temporary
  *       storage through {@code RegenShims}.
  *   <li>the wait for the chunks ends when one failed, so WorldEdit's own check reports it instead
- *       of waiting for ever.
+ *       of waiting for ever, and every poll of it feeds the watchdog for a limited time.
  *   <li>{@code regenForWorld} takes the WorldEdit state of a block from the adapter, which builds
  *       it on first use (ADR-029 A6), not from the table alone.
  * </ul>
@@ -214,7 +214,8 @@ final class WorldEditRegen {
 
     /**
      * {@code lambda$regenForWorld$10} answers "not done" when a chunk came back null. The first
-     * {@code return false} of it is that answer.
+     * {@code return false} of it is that answer. The poll also feeds the watchdog, since the server
+     * stands still for as long as the generation takes.
      */
     private static void failedChunkEndsTheWait(ClassNode node) {
         MethodNode wait = method(node, "lambda$regenForWorld$10", "(Ljava/util/List;)Z");
@@ -235,6 +236,7 @@ final class WorldEditRegen {
                 notDone != null && notDone.getNext().getOpcode() == Opcodes.IRETURN,
                 "the wait for the chunks has another shape");
         wait.instructions.set(notDone, new InsnNode(Opcodes.ICONST_1));
+        wait.instructions.insert(invokeStatic(SHIMS, "feedWatchdog", "()V"));
     }
 
     /**
