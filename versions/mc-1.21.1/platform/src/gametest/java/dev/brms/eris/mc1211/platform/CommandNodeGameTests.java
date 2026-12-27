@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.ParseResults;
@@ -46,6 +47,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.server.command.CommandHelper;
@@ -84,6 +86,12 @@ public final class CommandNodeGameTests {
      */
     private static ServerPlayer mockPlayer(GameTestHelper helper) {
         return UnlistedPlayers.create(helper, UUID.randomUUID(), "eris-test-player");
+    }
+
+    /** A fake player: the command tree answers it as the game does at level 0. */
+    private static ServerPlayer machine(GameTestHelper helper) {
+        return FakePlayerFactory.get(
+                helper.getLevel(), new GameProfile(UUID.randomUUID(), "eris-test-machine"));
     }
 
     private static void require(GameTestHelper helper, boolean condition, String message) {
@@ -286,7 +294,9 @@ public final class CommandNodeGameTests {
         ServerPlayer player = mockPlayer(helper);
         List<CommandSourceStack> sources =
                 List.of(
-                        source(player, 0),
+                        // Level 0 is a mod machine: to a player who is no operator, Paper's
+                        // rule closes commands the game leaves open (ADR-014 F.3).
+                        source(machine(helper), 0),
                         source(player, 2),
                         source(player, 4),
                         server.createCommandSourceStack());
@@ -333,7 +343,9 @@ public final class CommandNodeGameTests {
             ServerPlayer player = mockPlayer(helper);
             List<CommandSourceStack> sources =
                     List.of(
-                            source(player, 0),
+                            // Level 0 is a mod machine: to a player who is no operator, Paper's
+                            // rule closes commands the game leaves open (ADR-014 F.3).
+                            source(machine(helper), 0),
                             source(player, 2),
                             source(player, 4),
                             server.createCommandSourceStack());
@@ -394,11 +406,6 @@ public final class CommandNodeGameTests {
         Set<String> names = new HashSet<>();
         a.getChildren().forEach(child -> names.add(child.getName()));
         b.getChildren().forEach(child -> names.add(child.getName()));
-        if (path.isEmpty()) {
-            // Registered by the game only in a development run. A command without a requirement
-            // that Paper closes to a player who is no operator (ADR-014 F.3).
-            names.remove("test");
-        }
         for (String name : names) {
             CommandNode<CommandSourceStack> x = a.getChild(name);
             CommandNode<CommandSourceStack> y = b.getChild(name);
