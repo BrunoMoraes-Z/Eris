@@ -8,7 +8,9 @@ import dev.brms.eris.bridge.BlockSide;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityShootBow;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.LingeringSplash;
 import dev.brms.eris.bridge.LiveStack;
+import dev.brms.eris.bridge.PotionSplash;
 import dev.brms.eris.bridge.ProjectileHit;
 import dev.brms.eris.bridge.ProjectileHooks;
 import dev.brms.eris.bridge.ProjectileImpact;
@@ -17,6 +19,11 @@ import dev.brms.eris.mc1211.platform.PiercingIgnore;
 import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
 import dev.brms.eris.mc1211.platform.ProjectileMixinSupport;
 import dev.brms.eris.mc1211.platform.ProjectileNote;
+import dev.brms.eris.mc1211.platform.mixin.AreaEffectCloudAccess;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
@@ -25,10 +32,14 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.AreaEffectCloud;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -39,7 +50,11 @@ import net.neoforged.neoforge.common.util.FakePlayer;
  * plugin listens to its hook.
  */
 final class ErisProjectileHooks
-        implements ProjectileHooks, ProjectileMixinSupport.Hit, ProjectileMixinSupport.Bow {
+        implements ProjectileHooks,
+                ProjectileMixinSupport.Hit,
+                ProjectileMixinSupport.Bow,
+                ProjectileMixinSupport.Splash,
+                ProjectileMixinSupport.Lingering {
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
@@ -48,6 +63,10 @@ final class ErisProjectileHooks
     private final SimpleHookPoint<EntityShootBow> shootBow;
     private final ActivatingHookPoint<ProjectileHit> hitActive;
     private final ActivatingHookPoint<EntityShootBow> shootBowActive;
+    private final SimpleHookPoint<PotionSplash> splash;
+    private final SimpleHookPoint<LingeringSplash> lingering;
+    private final ActivatingHookPoint<PotionSplash> splashActive;
+    private final ActivatingHookPoint<LingeringSplash> lingeringActive;
     private final Set<String> failed = ConcurrentHashMap.newKeySet();
     // Guarded by this.
     private boolean closed;
@@ -60,6 +79,10 @@ final class ErisProjectileHooks
         this.shootBow = new SimpleHookPoint<>("entity.shootBow", logger);
         this.hitActive = new ActivatingHookPoint<>(hit, this::sync);
         this.shootBowActive = new ActivatingHookPoint<>(shootBow, this::sync);
+        this.splash = new SimpleHookPoint<>("entity.potionSplash", logger);
+        this.lingering = new SimpleHookPoint<>("entity.lingeringSplash", logger);
+        this.splashActive = new ActivatingHookPoint<>(splash, this::sync);
+        this.lingeringActive = new ActivatingHookPoint<>(lingering, this::sync);
     }
 
     @Override
@@ -72,12 +95,25 @@ final class ErisProjectileHooks
         return shootBowActive;
     }
 
+    @Override
+    public HookPoint<PotionSplash> potionSplash() {
+        return splashActive;
+    }
+
+    @Override
+    public HookPoint<LingeringSplash> lingeringSplash() {
+        return lingeringActive;
+    }
+
     private synchronized void sync() {
         if (closed) {
             return;
         }
         ProjectileMixinSupport.set(
-                hit.hasSubscribers() ? this : null, shootBow.hasSubscribers() ? this : null);
+                hit.hasSubscribers() ? this : null,
+                shootBow.hasSubscribers() ? this : null,
+                splash.hasSubscribers() ? this : null,
+                lingering.hasSubscribers() ? this : null);
         // A refused shot gets its ammunition back through the same record as a refused launch.
         PluginSpawnRefusal.armedForShots(shootBow.hasSubscribers());
     }
@@ -208,6 +244,93 @@ final class ErisProjectileHooks
         }
         McInventory held = McInventory.ofContainer(bridge, new SimpleContainer(weapon), null);
         return McLiveStack.inPlace(bridge, held, 0, weapon, weapon.getItem());
+    }
+
+    @Override
+    public ProjectileMixinSupport.Splashed splash(ThrownPotion potion, HitResult ray) {
+        try {
+            if (!server.isSameThread()) {
+                return ProjectileMixinSupport.Splashed.UNTOUCHED;
+            }
+            ProjectileImpact impact = impactOf(potion, ray);
+            if (impact == null) {
+                return ProjectileMixinSupport.Splashed.UNTOUCHED;
+            }
+            // The game's own rule of who gets how much.
+            Entity direct = ray instanceof EntityHitResult struck ? struck.getEntity() : null;
+            Map<LivingEntity, Double> fakes = new LinkedHashMap<>();
+            List<PotionSplash.Affected> affected = new ArrayList<>();
+            AABB reach = potion.getBoundingBox().inflate(4.0, 2.0, 4.0);
+            for (LivingEntity living :
+                    potion.level().getEntitiesOfClass(LivingEntity.class, reach)) {
+                double squared = potion.distanceToSqr(living);
+                if (!living.isAffectedByPotions() || squared >= 16.0) {
+                    continue;
+                }
+                double intensity = living == direct ? 1.0 : 1.0 - Math.sqrt(squared) / 4.0;
+                // ADR-016: plugins do not see a fake player, which keeps what the game gives it.
+                if (living instanceof FakePlayer) {
+                    fakes.put(living, intensity);
+                } else {
+                    affected.add(new PotionSplash.Affected(bridge.living(living), intensity));
+                }
+            }
+            PotionSplash payload = new PotionSplash(bridge.entity(potion), impact, affected);
+            splash.fire(payload);
+            if (payload.cancelled()) {
+                return new ProjectileMixinSupport.Splashed(true, null);
+            }
+            if (!payload.edited()) {
+                return ProjectileMixinSupport.Splashed.UNTOUCHED;
+            }
+            Map<LivingEntity, Double> wanted = new LinkedHashMap<>();
+            for (PotionSplash.Affected one : payload.affected()) {
+                if (((McEntity) one.entity()).live() instanceof LivingEntity living) {
+                    wanted.put(living, one.intensity());
+                }
+            }
+            wanted.putAll(fakes);
+            return new ProjectileMixinSupport.Splashed(false, wanted);
+        } catch (Throwable t) {
+            failed("potion splash", t);
+            return ProjectileMixinSupport.Splashed.UNTOUCHED;
+        }
+    }
+
+    @Override
+    public ProjectileMixinSupport.Cloud cloud(
+            ThrownPotion potion, HitResult ray, AreaEffectCloud cloud, boolean hadEffects) {
+        // What the game does without a listener: a cloud only for a potion with effects.
+        ProjectileMixinSupport.Cloud unasked =
+                hadEffects ? ProjectileMixinSupport.Cloud.ADD : ProjectileMixinSupport.Cloud.EMPTY;
+        McEntity wrapper = null;
+        try {
+            ProjectileImpact impact = impactOf(potion, ray);
+            if (!server.isSameThread() || impact == null) {
+                return unasked;
+            }
+            EntityBridge made = bridge.entity(cloud);
+            wrapper = (McEntity) made;
+            wrapper.hold(cloud);
+            LingeringSplash payload = new LingeringSplash(bridge.entity(potion), impact, made);
+            lingering.fire(payload);
+            if (payload.cancelled()) {
+                return ProjectileMixinSupport.Cloud.CANCELLED;
+            }
+            boolean empty =
+                    !hadEffects
+                            && !((AreaEffectCloudAccess) cloud).eris$potionContents().hasEffects();
+            return cloud.isRemoved() || empty && !payload.allowEmptyCloud()
+                    ? ProjectileMixinSupport.Cloud.EMPTY
+                    : ProjectileMixinSupport.Cloud.ADD;
+        } catch (Throwable t) {
+            failed("lingering splash", t);
+            return unasked;
+        } finally {
+            if (wrapper != null) {
+                wrapper.release();
+            }
+        }
     }
 
     private void failed(String what, Throwable t) {

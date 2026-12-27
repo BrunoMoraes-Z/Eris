@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.AreaEffectCloudBridge;
 import dev.brms.eris.bridge.BlockLoot;
 import dev.brms.eris.bridge.BoatBridge;
 import dev.brms.eris.bridge.ChunkCoord;
@@ -40,6 +41,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Leashable;
@@ -81,6 +83,7 @@ class McEntity implements EntityBridge {
     private final UUID uuid;
     private final String typeKey;
     private final EntityTraits.Traits traits;
+    private final boolean areaEffectCloud;
     private volatile WeakReference<Entity> ref;
     private volatile String lastWorldKey;
     private volatile int lastEntityId;
@@ -93,6 +96,7 @@ class McEntity implements EntityBridge {
         this.uuid = entity.getUUID();
         this.typeKey = typeKeyOf(entity.getType());
         this.traits = EntityTraits.of(entity.getClass());
+        this.areaEffectCloud = entity instanceof AreaEffectCloud;
         this.ref = new WeakReference<>(entity);
         this.lastWorldKey = worldKeyOf(entity);
         this.lastEntityId = entity.getId();
@@ -854,6 +858,11 @@ class McEntity implements EntityBridge {
         return traits.kind() == EntityKind.MINECART
                 ? Optional.of(new McMinecart(this))
                 : Optional.empty();
+    }
+
+    @Override
+    public final Optional<AreaEffectCloudBridge> areaEffectCloud() {
+        return areaEffectCloud ? Optional.of(new McAreaEffectCloud(this)) : Optional.empty();
     }
 
     @Override

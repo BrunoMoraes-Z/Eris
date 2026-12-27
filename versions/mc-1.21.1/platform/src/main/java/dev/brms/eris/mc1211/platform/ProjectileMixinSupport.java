@@ -2,9 +2,12 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import java.util.Map;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.HitResult;
 
@@ -45,8 +48,38 @@ public final class ProjectileMixinSupport {
                 float force);
     }
 
+    /**
+     * What plugins decided about a splash.
+     *
+     * @param intensities who gets how much when a plugin edited the list, else null: the game's own
+     */
+    public record Splashed(boolean cancelled, Map<LivingEntity, Double> intensities) {
+        public static final Splashed UNTOUCHED = new Splashed(false, null);
+    }
+
+    public interface Splash {
+        /** A splash potion that is not water is about to act on what is around it. */
+        Splashed splash(ThrownPotion potion, HitResult ray);
+    }
+
+    /** What becomes of the cloud of a lingering potion. */
+    public enum Cloud {
+        ADD,
+        /** A plugin refused it: neither cloud nor particles. */
+        CANCELLED,
+        /** It has no effect and nobody asked for an empty one: no cloud. */
+        EMPTY
+    }
+
+    public interface Lingering {
+        /** {@code cloud} is complete and in no world yet; {@code hadEffects} is the potion's. */
+        Cloud cloud(ThrownPotion potion, HitResult ray, AreaEffectCloud cloud, boolean hadEffects);
+    }
+
     private static volatile Hit hit;
     private static volatile Bow bow;
+    private static volatile Splash splash;
+    private static volatile Lingering lingering;
 
     private ProjectileMixinSupport() {}
 
@@ -58,9 +91,20 @@ public final class ProjectileMixinSupport {
         return bow;
     }
 
-    public static void set(Hit hitHandler, Bow bowHandler) {
+    public static Splash splash() {
+        return splash;
+    }
+
+    public static Lingering lingering() {
+        return lingering;
+    }
+
+    public static void set(
+            Hit hitHandler, Bow bowHandler, Splash splashHandler, Lingering lingeringHandler) {
         hit = hitHandler;
         bow = bowHandler;
+        splash = splashHandler;
+        lingering = lingeringHandler;
     }
 
     /** Switches off what {@code handler} still holds; a newer handler's switch stays. */
@@ -70,6 +114,12 @@ public final class ProjectileMixinSupport {
         }
         if (bow == handler) {
             bow = null;
+        }
+        if (splash == handler) {
+            splash = null;
+        }
+        if (lingering == handler) {
+            lingering = null;
         }
     }
 }

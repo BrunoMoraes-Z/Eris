@@ -43,6 +43,8 @@
     "AbstractArrowHitMixin",
     "AbstractSkeletonShotMixin",
     "IllusionerShotMixin",
+    "AreaEffectCloudAccess",
+    "ThrownPotionMixin",
     "FishingRodRefusalMixin",
     "ThrownEggMixin",
     "FallingBlockEntityMixin",
