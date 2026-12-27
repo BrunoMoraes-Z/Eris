@@ -41,9 +41,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.biome.Biome;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.UsernameCache;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.CommandEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -100,6 +102,11 @@ public final class ErisGameBridge implements GameBridge {
     private volatile boolean stopping;
     private final String minecraftVersion = SharedConstants.getCurrentVersion().getName();
 
+    // Commands of mod blocks, written to the server log while plugins run (ADR-040 section 6).
+    private final MachineCommandLog machineCommands;
+    private final Consumer<CommandEvent> machineCommandListener;
+    private final Consumer<ServerTickEvent.Post> machineCommandTickListener;
+
     public ErisGameBridge(MinecraftServer server, System.Logger logger) {
         this.server = server;
         this.logger = logger;
@@ -138,14 +145,24 @@ public final class ErisGameBridge implements GameBridge {
         this.scoreboards =
                 new McScoreboards(this, () -> worlds.find("minecraft:overworld").isPresent());
         NeoForge.EVENT_BUS.addListener(stoppingListener);
+        this.machineCommands = new MachineCommandLog(this, server::getTickCount);
+        this.machineCommandListener = machineCommands::command;
+        this.machineCommandTickListener = event -> machineCommands.tick();
         // Last: a constructor that throws must leave no Mixin handler behind.
         blocks.hooksImpl().install();
         commands.publishMinecraftNames();
+        // LOWEST and without cancelled events: the command that is really about to run (ADR-040).
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.LOWEST, false, CommandEvent.class, machineCommandListener);
+        NeoForge.EVENT_BUS.addListener(machineCommandTickListener);
     }
 
     /** Removes every NeoForge listener this bridge registered. */
     public void close() {
         BridgeReentry.reset();
+        NeoForge.EVENT_BUS.unregister(machineCommandListener);
+        NeoForge.EVENT_BUS.unregister(machineCommandTickListener);
+        machineCommands.flush();
         FinalVerdicts.logSummary();
         // Slots, count and counters: nothing may keep an event, level or entity after stop.
         FinalVerdicts.reset();

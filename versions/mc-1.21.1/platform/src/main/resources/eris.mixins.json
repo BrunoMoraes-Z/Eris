@@ -101,7 +101,6 @@
     "MinecartDispenseRefusalMixin",
     "ProjectileDispenseRefusalMixin",
     "EntityAccess",
-    "EntityCommandSourceMixin",
     "EntityPluginDataMixin",
     "EntityTrackingOriginMixin",
     "ExplosionFireMixin",
