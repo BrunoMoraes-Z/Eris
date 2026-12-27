@@ -442,7 +442,6 @@ public final class ErisGameBridge implements GameBridge {
         return ticks;
     }
 
-    /** The game mode, food and health hooks (ADR-043), shared by the player and entity hooks. */
     ErisLecternHooks lecterns() {
         return lecterns;
     }
@@ -459,6 +458,7 @@ public final class ErisGameBridge implements GameBridge {
         return playerActions;
     }
 
+    /** The game mode, food and health hooks (ADR-043), shared by the player and entity hooks. */
     ErisPlayerStateHooks playerStates() {
         return playerStates;
     }

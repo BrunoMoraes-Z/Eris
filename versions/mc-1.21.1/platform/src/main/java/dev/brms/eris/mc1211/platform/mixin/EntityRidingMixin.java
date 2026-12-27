@@ -35,7 +35,8 @@ abstract class EntityRidingMixin implements RidingGuard {
 
     @Unique private int eris$forced;
     @Unique private boolean eris$dismounting;
-    @Unique private boolean eris$restoring;
+    // The tick of the last honoured refusal, plus one so that 0 means none.
+    @Unique private int eris$refusedTick;
 
     @Override
     public void eris$forcedExit(int delta) {
@@ -58,13 +59,13 @@ abstract class EntityRidingMixin implements RidingGuard {
     }
 
     @Override
-    public void eris$restoring(boolean value) {
-        eris$restoring = value;
+    public void eris$refused(int tick) {
+        eris$refusedTick = tick + 1;
     }
 
     @Override
-    public boolean eris$restoring() {
-        return eris$restoring;
+    public boolean eris$refusedIn(int tick) {
+        return eris$refusedTick == tick + 1;
     }
 
     /**

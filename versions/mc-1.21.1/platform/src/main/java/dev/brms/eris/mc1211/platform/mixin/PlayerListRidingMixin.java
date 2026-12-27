@@ -2,14 +2,18 @@
 
 package dev.brms.eris.mc1211.platform.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.brms.eris.mc1211.platform.RidingGuard;
 import dev.brms.eris.mc1211.platform.RidingMixinSupport;
+import java.util.function.Function;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -20,6 +24,36 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(value = PlayerList.class, priority = ProtectionMixinPriority.VALUE)
 abstract class PlayerListRidingMixin {
+
+    /**
+     * Target: the load of the saved {@code RootVehicle} in {@code placeNewPlayer}, which already
+     * mounts the saved passengers. Reason: a refusal there separates the player from its ride as
+     * well.
+     */
+    @WrapOperation(
+            method = "placeNewPlayer",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/EntityType;loadEntityRecursive(Lnet/minecraft/nbt/CompoundTag;Lnet/minecraft/world/level/Level;Ljava/util/function/Function;)Lnet/minecraft/world/entity/Entity;"),
+            require = 1)
+    private Entity eris$loadRide(
+            CompoundTag tag,
+            Level level,
+            Function<Entity, Entity> added,
+            Operation<Entity> original) {
+        if (RidingMixinSupport.mount() == null) {
+            return original.call(tag, level, added);
+        }
+        RidingMixinSupport.newSavedRide();
+        RidingMixinSupport.restoring(1);
+        try {
+            return original.call(tag, level, added);
+        } finally {
+            RidingMixinSupport.restoring(-1);
+        }
+    }
 
     /** Target: both {@code startRiding} calls of {@code placeNewPlayer}. */
     @WrapOperation(
@@ -35,13 +69,24 @@ abstract class PlayerListRidingMixin {
         if (RidingMixinSupport.mount() == null) {
             return original.call(player, vehicle, force);
         }
-        RidingGuard guard = (RidingGuard) player;
-        guard.eris$restoring(true);
+        RidingMixinSupport.restoring(1);
         try {
             return original.call(player, vehicle, force);
         } finally {
-            guard.eris$restoring(false);
+            RidingMixinSupport.restoring(-1);
         }
+    }
+
+    /**
+     * Target: the {@code discard} calls of {@code placeNewPlayer}. Reason: a ride a plugin took
+     * apart while it was restored stays in the world, contents included.
+     */
+    @WrapWithCondition(
+            method = "placeNewPlayer",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;discard()V"),
+            require = 2)
+    private boolean eris$keepRide(Entity entity) {
+        return RidingMixinSupport.mount() == null || !RidingMixinSupport.keepSavedRide();
     }
 
     /** Target: {@code remove}, the logout. */

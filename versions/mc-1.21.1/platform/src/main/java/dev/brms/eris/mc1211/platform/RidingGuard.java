@@ -19,8 +19,8 @@ public interface RidingGuard {
 
     boolean eris$dismounting();
 
-    /** While the saved ride of a joining player is restored. */
-    void eris$restoring(boolean value);
+    /** A plugin's refusal kept this rider on in the given server tick. */
+    void eris$refused(int tick);
 
-    boolean eris$restoring();
+    boolean eris$refusedIn(int tick);
 }

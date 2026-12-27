@@ -34,7 +34,30 @@ public final class RidingMixinSupport {
     private static volatile Mount mount;
     private static volatile Dismount dismount;
 
+    // Server thread only. The depth of the restore of a joining player's saved ride, and whether a
+    // handler separated two of its parts.
+    private static int restoring;
+    private static boolean separated;
+
     private RidingMixinSupport() {}
+
+    /** A new saved ride is about to be loaded. */
+    public static void newSavedRide() {
+        separated = false;
+    }
+
+    /** Around the loading and boarding of a saved ride, its passengers included. */
+    public static void restoring(int delta) {
+        restoring += delta;
+    }
+
+    /**
+     * Whether the game must not discard the saved ride it could not put its player back on: a
+     * plugin took one part away from the other, and the parts stay where they are.
+     */
+    public static boolean keepSavedRide() {
+        return separated;
+    }
 
     public static Mount mount() {
         return mount;
@@ -76,6 +99,10 @@ public final class RidingMixinSupport {
     public static boolean mountRefused(Mount handler, Entity rider, Entity mountEntity) {
         ServerLevel level = (ServerLevel) rider.level();
         net.minecraft.world.level.Level mountLevel = mountEntity.level();
+        // While a saved ride is restored the game discards a vehicle its player cannot board, so a
+        // plugin's refusal is not honoured. What the handlers mount themselves is judged as usual.
+        int saved = restoring;
+        restoring = 0;
         boolean refused;
         boolean capturing = level.captureBlockSnapshots;
         level.captureBlockSnapshots = false;
@@ -83,17 +110,20 @@ public final class RidingMixinSupport {
             refused = handler.mountRefused(rider, mountEntity);
         } finally {
             level.captureBlockSnapshots = capturing;
+            restoring = saved;
         }
-        if (((RidingGuard) rider).eris$restoring()) {
-            // ADR-062: the game discards the saved vehicle, contents included, when a joining
-            // player cannot be put back on it, so this refusal is not honoured.
-            return false;
+        boolean apart =
+                rider.isRemoved()
+                        || mountEntity.isRemoved()
+                        || rider.level() != level
+                        || mountEntity.level() != mountLevel;
+        if (saved > 0) {
+            // Never a rider in one world and its mount in another.
+            apart |= rider.level() != mountEntity.level();
+            separated |= apart;
+            return apart;
         }
-        if (refused
-                || rider.isRemoved()
-                || mountEntity.isRemoved()
-                || rider.level() != level
-                || mountEntity.level() != mountLevel) {
+        if (refused || apart) {
             return true;
         }
         // The game tested for a loop before the handlers ran.
@@ -110,7 +140,10 @@ public final class RidingMixinSupport {
      * together.
      */
     public static boolean cancellable(Entity rider, Entity mountEntity) {
+        // One refusal per rider and tick: a mod that asks again at once (AE2 spatial storage
+        // recurses until the rider is off) gets its way.
         return !((RidingGuard) rider).eris$exitForced()
+                && !((RidingGuard) rider).eris$refusedIn(tick(rider))
                 && !((RidingGuard) mountEntity).eris$exitForced()
                 && stays(rider)
                 && stays(mountEntity)
@@ -144,10 +177,25 @@ public final class RidingMixinSupport {
         }
         // A handler may have removed one side or sent it away: keeping the ride then would leave a
         // ghost rider.
-        return refused
-                && cancellable
-                && cancellable(rider, mountEntity)
-                && rider.level() == level
-                && mountEntity.getPassengers().contains(rider);
+        boolean kept =
+                refused
+                        && cancellable
+                        && cancellable(rider, mountEntity)
+                        && rider.level() == level
+                        && mountEntity.getPassengers().contains(rider);
+        if (kept) {
+            guard.eris$refused(tick(rider));
+        }
+        return kept;
+    }
+
+    /** Whether a plugin's refusal kept this rider on in the current tick. */
+    public static boolean refusedNow(Entity rider) {
+        return rider.level() instanceof ServerLevel
+                && ((RidingGuard) rider).eris$refusedIn(tick(rider));
+    }
+
+    private static int tick(Entity entity) {
+        return ((ServerLevel) entity.level()).getServer().getTickCount();
     }
 }

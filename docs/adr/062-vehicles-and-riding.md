@@ -149,9 +149,11 @@ With a listener an egg uses two random numbers where the game uses one, as on Pa
 
 ### V3 as implemented
 
-- The game discards a saved vehicle, contents included, when a joining player cannot be put back on it. The mount event fires for that ride, but its cancel is **not honoured**. **Difference from Paper**, which discards the vehicle.
+- The game discards a saved vehicle, contents included, when a joining player cannot be put back on it. The mount events fire while the saved ride is restored, its passengers included, but their cancel is **not honoured**. **Difference from Paper**, which discards the vehicle.
+- A handler that separates two parts of a restored ride (removes one, or sends it to another world) leaves them apart, and the game's discard is skipped: the vehicle stays in the world.
+- **One refusal per rider and server tick.** A second exit of the same rider in that tick is not cancellable. AE2's spatial storage asks a passenger off and recurses until it is off; without the limit a refusal overflows the stack. **Difference from Paper**, which honours every cancel.
 - A logout, `unRide`, the switch inside `startRiding`, and a plugin teleport to another world are not cancellable. A same-world `Entity#teleport` whose exit is refused answers false and moves nothing.
-- As on Paper, a refused exit leaves the player sneaking, so it is asked again every tick while the key is held.
+- As on Paper, a refused exit leaves the player sneaking, so it is asked again every tick while the key is held, and its rider tick runs.
 - A mod that moves a riding player with `ServerPlayer#changeDimension` leaves it riding, as in the game; nothing is asked.
 - Plugins compiled against the old `org.spigotmc.event.entity` mount and dismount events are not rewritten.
 - The Create seat of section 3 was not tried.

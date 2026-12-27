@@ -6,6 +6,7 @@ import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.EntityDismount;
 import dev.brms.eris.bridge.EntityMount;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.TeleportReason;
 import dev.brms.eris.bridge.TeleportRequest;
@@ -13,6 +14,7 @@ import dev.brms.eris.bridge.VehicleHooks;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
+import dev.brms.eris.mc1211.platform.RidingGuard;
 import dev.brms.eris.mc1211.platform.RidingMixinSupport;
 import dev.brms.eris.mc1211.platform.TestModEntities;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -173,6 +175,7 @@ public final class RidingEventGameTests {
             require(helper, pig.getVehicle() == boat, "left " + pig.getVehicle());
             require(helper, boat.getPassengers().equals(List.of(pig)), "" + boat.getPassengers());
             require(helper, cart.getPassengers().isEmpty(), "" + cart.getPassengers());
+            nextTick(pig);
             ((Boat) boat).ejectPassengers();
             require(helper, pig.getVehicle() == boat, "ejected although refused");
         }
@@ -255,10 +258,21 @@ public final class RidingEventGameTests {
         try (Seen seen = new Seen(hooks(helper))) {
             seen.onDismount = e -> e.cancelled(true);
             player.setShiftKeyDown(true);
-            player.rideTick();
-            require(helper, player.isShiftKeyDown(), "the key was released");
-            player.rideTick();
-            require(helper, seen.dismounts.size() == 2, "asked " + seen.dismounts.size());
+            player.invulnerableTime = 20;
+            for (int tick = 1; tick <= 3; tick++) {
+                nextTick(player);
+                boat.setPos(boat.getX() + 1, boat.getY(), boat.getZ());
+                player.rideTick();
+                require(helper, player.isShiftKeyDown(), "the key was released");
+                require(helper, seen.dismounts.size() == tick, "asked " + seen.dismounts.size());
+                require(helper, player.getVehicle() == boat, "got off");
+                require(
+                        helper,
+                        Math.abs(player.getX() - boat.getX()) < 0.5,
+                        "left behind at " + player.getX() + ", boat " + boat.getX());
+            }
+            require(helper, player.invulnerableTime == 17, "not ticked: " + player.invulnerableTime);
+            nextTick(player);
             seen.onDismount = e -> {};
             player.rideTick();
             require(helper, player.getVehicle() == null && !player.isShiftKeyDown(), "stayed");
@@ -285,6 +299,169 @@ public final class RidingEventGameTests {
         require(helper, boat.getPassengers().isEmpty(), "" + boat.getPassengers());
         leave(helper, player);
         discard(boat);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSecondExitInTheSameTickCannotBeRefused(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity pig = add(helper, EntityType.PIG);
+        pig.startRiding(boat, true);
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> e.cancelled(true);
+            pig.stopRiding();
+            require(helper, pig.getVehicle() == boat, "the first refusal did not hold");
+            pig.stopRiding();
+            require(helper, pig.getVehicle() == null, "kept on twice in one tick");
+            require(helper, !seen.dismounts.get(1).cancellable(), "announced as cancellable");
+        }
+        discard(boat, pig);
+        helper.succeed();
+    }
+
+    /**
+     * AE2's {@code SpatialStorageHelper#teleportEntity} (19.2.20), as its bytecode runs: it asks a
+     * passenger off and recurses to the vehicle for as long as the passenger still rides.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModThatAsksUntilTheRiderIsOffEnds(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.CHEST_BOAT);
+        ((ContainerEntity) boat).setItem(0, new ItemStack(Items.DIAMOND, 5));
+        Entity pig = add(helper, EntityType.PIG);
+        pig.startRiding(boat, true);
+        int[] depth = {0};
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> e.cancelled(true);
+            spatialTeleport(boat, nether(helper), depth);
+        }
+        require(helper, depth[0] < 8, "depth " + depth[0]);
+        Entity there = nether(helper).getEntity(boat.getUUID());
+        require(helper, there != null, "the boat did not arrive");
+        require(helper, ((Container) there).countItem(Items.DIAMOND) == 5, "contents");
+        ((Container) there).clearContent();
+        Entity rider = nether(helper).getEntity(pig.getUUID());
+        if (rider != null) {
+            discard(rider);
+        }
+        discard(there);
+        helper.succeed();
+    }
+
+    private static Entity spatialTeleport(
+            Entity entity, net.minecraft.server.level.ServerLevel to, int[] depth) {
+        if (++depth[0] > 50) {
+            throw new IllegalStateException("recursion");
+        }
+        if (entity.level() == to) {
+            return entity;
+        }
+        if (entity.isPassenger()) {
+            return spatialTeleport(entity.getVehicle(), to, depth);
+        }
+        List<Entity> other = new ArrayList<>();
+        for (Entity passenger : entity.getPassengers()) {
+            passenger.stopRiding();
+            other.add(spatialTeleport(passenger, to, depth));
+        }
+        return entity.changeDimension(
+                new net.minecraft.world.level.portal.DimensionTransition(
+                        to,
+                        entity.position(),
+                        Vec3.ZERO,
+                        0,
+                        0,
+                        arrived -> other.forEach(o -> o.startRiding(arrived, true))));
+    }
+
+    /** A saved ride of two levels: the player on a pig in a chest boat. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusalWhileAStackedRideIsRestoredLosesNothing(GameTestHelper helper) {
+        for (boolean alsoThePlayer : new boolean[] {false, true}) {
+            UUID id = UUID.randomUUID();
+            Entity boat = add(helper, EntityType.CHEST_BOAT);
+            ((ContainerEntity) boat).setItem(0, new ItemStack(Items.DIAMOND, 5));
+            Entity pig = add(helper, EntityType.PIG);
+            require(helper, pig.startRiding(boat, true), "pig");
+            ServerPlayer player = join(helper, id, boat.position());
+            require(helper, player.startRiding(pig, true), "setup");
+            leave(helper, player);
+            require(helper, boat.isRemoved(), "the boat did not leave with its player");
+            try (Subscription one =
+                    hooks(helper)
+                            .mount()
+                            .subscribe(e -> {
+                                if (alsoThePlayer || !(e.rider() instanceof PlayerBridge)) {
+                                    e.cancelled(true);
+                                }
+                            })) {
+                ServerPlayer again = join(helper, id, boat.position());
+                Entity restored = helper.getLevel().getEntity(boat.getUUID());
+                Entity middle = helper.getLevel().getEntity(pig.getUUID());
+                require(helper, restored != null && middle != null, "a part is gone");
+                require(helper, middle.getVehicle() == restored, "the pig is off");
+                require(helper, again.getVehicle() == middle, "the player is off");
+                require(
+                        helper,
+                        ((Container) restored).countItem(Items.DIAMOND) == 5,
+                        "contents");
+                ((Container) restored).clearContent();
+                leave(helper, again);
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatSendsAJoiningPlayerAwayLeavesTheVehicle(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        UUID id = UUID.randomUUID();
+        Entity boat = add(helper, EntityType.CHEST_BOAT);
+        ((ContainerEntity) boat).setItem(0, new ItemStack(Items.DIAMOND, 5));
+        ServerPlayer player = join(helper, id, boat.position());
+        require(helper, player.startRiding(boat, true), "setup");
+        leave(helper, player);
+        LocationRecord there =
+                new LocationRecord(
+                        nether(helper).dimension().location().toString(),
+                        boat.getX(),
+                        80,
+                        boat.getZ(),
+                        0,
+                        0);
+        ServerPlayer again;
+        try (Subscription one =
+                hooks(helper)
+                        .mount()
+                        .subscribe(e -> e.rider()
+                                .teleport(
+                                        new TeleportRequest(
+                                                there, TeleportReason.PLUGIN, false, false)))) {
+            again = join(helper, id, boat.position());
+        }
+        require(helper, again.serverLevel() == nether(helper), "not sent away");
+        require(helper, again.getVehicle() == null, "rides across worlds");
+        Entity left = helper.getLevel().getEntity(boat.getUUID());
+        require(helper, left != null, "the vehicle was discarded");
+        require(helper, ((Container) left).countItem(Items.DIAMOND) == 5, "contents");
+        ((Container) left).clearContent();
+        left.discard();
+        leave(helper, again);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatRemovesTheSavedVehicleLeavesNoGhost(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        Entity boat = add(helper, EntityType.BOAT);
+        ServerPlayer player = join(helper, id, boat.position());
+        require(helper, player.startRiding(boat, true), "setup");
+        leave(helper, player);
+        ServerPlayer again;
+        try (Subscription one = hooks(helper).mount().subscribe(e -> e.mount().remove())) {
+            again = join(helper, id, boat.position());
+        }
+        require(helper, again.getVehicle() == null, "rides " + again.getVehicle());
+        leave(helper, again);
         helper.succeed();
     }
 
@@ -387,6 +564,11 @@ public final class RidingEventGameTests {
                 });
         discard(boat);
         helper.succeed();
+    }
+
+    /** Forgets the refusal of this tick, as the next server tick would. */
+    private static void nextTick(Entity rider) {
+        ((RidingGuard) rider).eris$refused(-1);
     }
 
     private static net.minecraft.server.level.ServerLevel nether(GameTestHelper helper) {
