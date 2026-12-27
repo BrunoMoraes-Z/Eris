@@ -266,6 +266,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.eventsdrive");
     }
 
+    /** The {@code getterdrive} fixture plugin: entity members read in fired events. */
+    public static Path getterDrivePlugin() {
+        return required("eris.test.fixture.getterdrive");
+    }
+
     /** The {@code projectiledrive} fixture plugin: projectiles, eggs and falling blocks. */
     public static Path projectileDrivePlugin() {
         return required("eris.test.fixture.projectiledrive");

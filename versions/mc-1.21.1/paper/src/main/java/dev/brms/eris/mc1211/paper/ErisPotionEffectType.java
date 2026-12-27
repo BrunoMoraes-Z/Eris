@@ -3,7 +3,6 @@
 package dev.brms.eris.mc1211.paper;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 import org.bukkit.Color;
@@ -36,6 +35,18 @@ final class ErisPotionEffectType extends PotionEffectType {
                                     + "slow_falling:B conduit_power:B dolphins_grace:B "
                                     + "bad_omen:N hero_of_the_village:B darkness:H trial_omen:N "
                                     + "raid_omen:N wind_charged:H weaving:H oozing:H infested:H")
+                            .split(" "));
+
+    /** The names of ids 1 to 33 in Paper's {@code CraftPotionEffectType#getName}, in order. */
+    private static final List<String> LEGACY_NAMES =
+            List.of(
+                    ("SPEED SLOW FAST_DIGGING SLOW_DIGGING INCREASE_DAMAGE HEAL HARM JUMP "
+                                    + "CONFUSION REGENERATION DAMAGE_RESISTANCE FIRE_RESISTANCE "
+                                    + "WATER_BREATHING INVISIBILITY BLINDNESS NIGHT_VISION "
+                                    + "HUNGER WEAKNESS POISON WITHER HEALTH_BOOST ABSORPTION "
+                                    + "SATURATION GLOWING LEVITATION LUCK UNLUCK SLOW_FALLING "
+                                    + "CONDUIT_POWER DOLPHINS_GRACE BAD_OMEN HERO_OF_THE_VILLAGE "
+                                    + "DARKNESS")
                             .split(" "));
 
     private final NamespacedKey key;
@@ -131,7 +142,9 @@ final class ErisPotionEffectType extends PotionEffectType {
 
     @Override
     public String getName() {
-        return key.getKey().toUpperCase(Locale.ROOT);
+        // As Paper: the pre-1.20.5 names, and the whole key for every later or modded effect.
+        int index = vanillaIndex();
+        return index >= 0 && index < LEGACY_NAMES.size() ? LEGACY_NAMES.get(index) : key.toString();
     }
 
     @Override

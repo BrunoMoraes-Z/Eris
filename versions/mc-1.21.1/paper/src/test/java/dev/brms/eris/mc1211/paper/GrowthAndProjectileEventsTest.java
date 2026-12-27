@@ -313,6 +313,14 @@ class GrowthAndProjectileEventsTest {
     }
 
     @Test
+    @SuppressWarnings("removal") // PotionEffectType#getName, which WorldGuard still calls
+    void anEffectIsNamedAsPaperNamesIt() {
+        assertThat(PotionEffectType.SLOWNESS.getName()).isEqualTo("SLOW");
+        assertThat(PotionEffectType.DARKNESS.getName()).isEqualTo("DARKNESS");
+        assertThat(PotionEffectType.TRIAL_OMEN.getName()).isEqualTo("minecraft:trial_omen");
+    }
+
+    @Test
     void aFallingBlocksDropAndAPigsSaddleAreReadAndWritten() {
         var objects = ((ErisServer) Bukkit.getServer()).objects();
         var fallingFake = new FakeWorlds.FakeFalling(bridge, HERE);
