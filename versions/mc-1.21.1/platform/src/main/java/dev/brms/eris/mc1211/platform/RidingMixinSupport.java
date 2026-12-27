@@ -49,6 +49,9 @@ public final class RidingMixinSupport {
     // Server thread only. Above 0 while the entities of a saved ride are loaded into the world.
     private static int loading;
 
+    // Server thread only. Above 0 while dismount handlers run.
+    private static int dismounts;
+
     // Server thread only. Counts the player packets that can cause an exit, while plugins listen.
     private static int packets;
 
@@ -188,6 +191,25 @@ public final class RidingMixinSupport {
     }
 
     /**
+     * Whether {@code rider} boarding {@code target} would close a loop the game cannot see. While
+     * dismount handlers run, the one leaving has no vehicle but is still on the passenger list, so
+     * the game's own test, which follows vehicles, lets its mount board it and then recurses
+     * without end. False, at no cost, outside those handlers.
+     */
+    public static boolean boardsOwnPassenger(Entity rider, Entity target) {
+        return dismounts > 0 && carries(rider, target);
+    }
+
+    private static boolean carries(Entity from, Entity wanted) {
+        for (Entity passenger : from.getPassengers()) {
+            if (passenger == wanted || carries(passenger, wanted)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Whether a refused exit can be honoured: nothing forces it and both sides can go on riding
      * together.
      */
@@ -222,9 +244,11 @@ public final class RidingMixinSupport {
         boolean capturing = level.captureBlockSnapshots;
         level.captureBlockSnapshots = false;
         boolean refused;
+        dismounts++;
         try {
             refused = handler.dismountRefused(rider, mountEntity, cancellable);
         } finally {
+            dismounts--;
             level.captureBlockSnapshots = capturing;
             guard.eris$dismounting(nested);
         }
@@ -235,7 +259,9 @@ public final class RidingMixinSupport {
                         && cancellable
                         && cancellable(rider, mountEntity)
                         && rider.level() == level
-                        && mountEntity.getPassengers().contains(rider);
+                        && mountEntity.getPassengers().contains(rider)
+                        // Restoring the ride must not close a loop.
+                        && !isVehicleOf(rider, mountEntity);
         if (kept) {
             guard.eris$refused(tick(rider), packets);
         }
