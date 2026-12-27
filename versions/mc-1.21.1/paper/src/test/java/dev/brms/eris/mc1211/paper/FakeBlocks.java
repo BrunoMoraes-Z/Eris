@@ -32,6 +32,16 @@ final class FakeBlocks implements BlockBridge {
     final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockDispense> dispenseHook =
             new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<BlockPlace> placeHook = new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockGrow> growHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockFade> fadeHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.LeavesDecay> decayHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.StructureGrow> structureHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockFertilize> fertilizeHook =
+            new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockIgnite> igniteHook =
             new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockBurn> burnHook =
@@ -309,6 +319,36 @@ final class FakeBlocks implements BlockBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.BlockBurn> burn() {
                 return burnHook;
+            }
+
+            @Override
+            public dev.brms.eris.bridge.GrowthHooks growth() {
+                return new dev.brms.eris.bridge.GrowthHooks() {
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.BlockGrow> grow() {
+                        return growHook;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.BlockFade> fade() {
+                        return fadeHook;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.LeavesDecay> leavesDecay() {
+                        return decayHook;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.StructureGrow> structure() {
+                        return structureHook;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.BlockFertilize> fertilize() {
+                        return fertilizeHook;
+                    }
+                };
             }
 
             @Override

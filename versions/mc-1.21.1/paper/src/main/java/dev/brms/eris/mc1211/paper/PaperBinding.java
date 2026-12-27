@@ -501,6 +501,7 @@ public final class PaperBinding implements AutoCloseable {
         return runtime;
     }
 
+    @SuppressWarnings("deprecation") // ProjectileCollideEvent, which Paper still fires
     private void subscribeHooks() {
         var hooks = server.bridge().hooks();
         subscriptions.add(hooks.join().subscribe(this::onJoin));
@@ -648,6 +649,51 @@ public final class PaperBinding implements AutoCloseable {
                 () -> entityState.target().subscribe(stateEvents::onTarget),
                 org.bukkit.event.entity.EntityTargetEvent.class,
                 org.bukkit.event.entity.EntityTargetLivingEntityEvent.class);
+        // ADR-064 and ADR-065. One subscription per hook, and the growth hooks strictly per event:
+        // the platform changes what the game fires for bone meal while structure or fertilize has a
+        // subscriber.
+        var growth = server.bridge().blocks().hooks().growth();
+        var growthEvents = new GrowthEvents(server, manager);
+        lazy(
+                () -> growth.grow().subscribe(growthEvents::onGrow),
+                org.bukkit.event.block.BlockGrowEvent.class);
+        lazy(
+                () -> growth.fade().subscribe(growthEvents::onFade),
+                org.bukkit.event.block.BlockFadeEvent.class);
+        lazy(
+                () -> growth.leavesDecay().subscribe(growthEvents::onLeavesDecay),
+                org.bukkit.event.block.LeavesDecayEvent.class);
+        var structureEvents = new StructureEvents(server, manager);
+        lazy(
+                () -> growth.structure().subscribe(structureEvents::onStructure),
+                org.bukkit.event.world.StructureGrowEvent.class);
+        lazy(
+                () -> growth.fertilize().subscribe(structureEvents::onFertilize),
+                org.bukkit.event.block.BlockFertilizeEvent.class);
+        var projectiles = entityHooks.projectiles();
+        var projectileEvents = new ProjectileEvents(server, manager);
+        lazy(
+                () -> projectiles.hit().subscribe(projectileEvents::onHit),
+                org.bukkit.event.entity.ProjectileHitEvent.class,
+                com.destroystokyo.paper.event.entity.ProjectileCollideEvent.class);
+        lazy(
+                () -> projectiles.shootBow().subscribe(projectileEvents::onShootBow),
+                org.bukkit.event.entity.EntityShootBowEvent.class);
+        lazy(
+                () -> projectiles.potionSplash().subscribe(projectileEvents::onPotionSplash),
+                org.bukkit.event.entity.PotionSplashEvent.class);
+        lazy(
+                () -> projectiles.lingeringSplash().subscribe(projectileEvents::onLingeringSplash),
+                org.bukkit.event.entity.LingeringPotionSplashEvent.class);
+        var portals = worldHooks.portals();
+        var portalEvents = new PortalEvents(server, manager);
+        lazy(
+                () -> portals.travel().subscribe(portalEvents::onTravel),
+                org.bukkit.event.player.PlayerPortalEvent.class,
+                org.bukkit.event.entity.EntityPortalEvent.class);
+        lazy(
+                () -> portals.create().subscribe(portalEvents::onCreate),
+                org.bukkit.event.world.PortalCreateEvent.class);
         entityWorldEvents = new EntityWorldEvents(server, manager);
         eggEvents = new EggEvents(server, manager);
         manager.onRegistration(this::listenerRegistered);

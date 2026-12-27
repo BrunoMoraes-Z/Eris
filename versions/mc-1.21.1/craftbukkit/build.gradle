@@ -254,6 +254,10 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
                     ';minus=org.bukkit.entity.Projectile' +
                     ';delegate=org.bukkit.entity.EnderPearl;accessor=typedDelegate',
+            'CraftAreaEffectCloudBase=org.bukkit.entity.AreaEffectCloud' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
+                    ';delegate=org.bukkit.entity.AreaEffectCloud;accessor=cloudDelegate',
             'CraftThrownPotionBase=org.bukkit.entity.ThrownPotion' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +

@@ -195,6 +195,16 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
                 info.icon());
     }
 
+    static dev.brms.eris.bridge.EffectInfo info(org.bukkit.potion.PotionEffect effect) {
+        return new dev.brms.eris.bridge.EffectInfo(
+                effect.getType().getKey().asString(),
+                effect.isInfinite() ? -1 : effect.getDuration(),
+                effect.getAmplifier(),
+                effect.isAmbient(),
+                effect.hasParticles(),
+                effect.hasIcon());
+    }
+
     @Override
     public java.util.Collection<org.bukkit.potion.PotionEffect> getActivePotionEffects() {
         java.util.List<org.bukkit.potion.PotionEffect> result = new java.util.ArrayList<>();
@@ -231,14 +241,7 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
             throw new IllegalArgumentException("effect");
         }
         AsyncGuard.catchOp(erisServer(), "effect add");
-        return living.addEffect(
-                new dev.brms.eris.bridge.EffectInfo(
-                        effect.getType().getKey().asString(),
-                        effect.isInfinite() ? -1 : effect.getDuration(),
-                        effect.getAmplifier(),
-                        effect.isAmbient(),
-                        effect.hasParticles(),
-                        effect.hasIcon()));
+        return living.addEffect(info(effect));
     }
 
     @Override

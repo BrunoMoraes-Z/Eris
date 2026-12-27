@@ -261,6 +261,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.fluidprobe");
     }
 
+    /** The {@code eventsdrive} fixture plugin: growth, portal and projectile events. */
+    public static Path eventsDrivePlugin() {
+        return required("eris.test.fixture.eventsdrive");
+    }
+
     /** The {@code projectiledrive} fixture plugin: projectiles, eggs and falling blocks. */
     public static Path projectileDrivePlugin() {
         return required("eris.test.fixture.projectiledrive");

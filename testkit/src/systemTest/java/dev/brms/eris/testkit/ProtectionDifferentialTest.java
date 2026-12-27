@@ -205,6 +205,43 @@ class ProtectionDifferentialTest {
         assertThat(Integer.parseInt(bottoms.group(1))).as("bare claim").isGreaterThan(-57);
     }
 
+    /**
+     * The events of ADR-064 and ADR-065 across the border of an administrative claim, with every
+     * action done by the game: a dispenser's bone meal on a sapling and on grass, and the arrow and
+     * the splash potion of a player who has no trust there.
+     */
+    @Test
+    void griefPreventionGuardsItsBorderAgainstGrowthAndProjectiles() throws Exception {
+        FixtureScript.Builder script =
+                EventScripts.drive("protection-events", "griefprevention")
+                        .plugin(TestEnvironment.vaultPlugin())
+                        .plugin(TestEnvironment.essentialsPlugin())
+                        .plugin(TestEnvironment.griefPreventionPlugin());
+        Result result =
+                DifferentialRun.both(
+                        EventScripts.script(
+                                script,
+                                List.of(
+                                        "tree at the border",
+                                        "tree far from the border",
+                                        "grass at the border",
+                                        "chorus inside",
+                                        "splash inside",
+                                        "chorus outside",
+                                        "splash outside")));
+        EventScripts.requireSame(result);
+        EventScripts.requireOnBoth(
+                result,
+                "tree at the border: root=SPRUCE_SAPLING crossed=false",
+                "tree far from the border: root=SPRUCE_LOG",
+                "grass at the border: west=false east=false",
+                "chorus inside: flower=CHORUS_FLOWER",
+                "chorus outside: flower=AIR",
+                "splash inside: poisoned=false",
+                "splash outside: poisoned=true");
+        requireAQuietLog(result);
+    }
+
     @Test
     void griefPreventionDecidesTheSameOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(griefPrevention(false));

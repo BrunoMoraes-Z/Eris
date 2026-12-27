@@ -326,6 +326,64 @@ class FiredEventsTest {
             bridge.vehicleDestroy.fire(
                     new dev.brms.eris.bridge.VehicleDestroy(cart, Optional.of(player)));
 
+            // ADR-064: growth, trees, bone meal and portals.
+            var coord = new dev.brms.eris.bridge.BlockCoord(0, 63, 0);
+            bridge.blocks.growHook.fire(
+                    new dev.brms.eris.bridge.BlockGrow(
+                            "minecraft:overworld", coord, () -> "minecraft:wheat[age=1]"));
+            bridge.blocks.fadeHook.fire(
+                    new dev.brms.eris.bridge.BlockFade(
+                            "minecraft:overworld", coord, () -> "minecraft:water"));
+            bridge.blocks.decayHook.fire(
+                    new dev.brms.eris.bridge.LeavesDecay("minecraft:overworld", coord));
+            var changes =
+                    new dev.brms.eris.bridge.BlockChanges(
+                            java.util.List.of(coord), i -> "minecraft:oak_log");
+            bridge.blocks.structureHook.fire(
+                    new dev.brms.eris.bridge.StructureGrow(
+                            "minecraft:overworld",
+                            coord,
+                            Optional.of("minecraft:oak"),
+                            true,
+                            Optional.of(player),
+                            changes));
+            bridge.blocks.fertilizeHook.fire(
+                    new dev.brms.eris.bridge.BlockFertilize(
+                            "minecraft:overworld", coord, Optional.of(player), changes, false));
+            var nether = new LocationRecord("minecraft:the_nether", 1, 65, 1, 0, 0);
+            bridge.portalTravel.fire(
+                    new dev.brms.eris.bridge.PortalTravel(
+                            player, at, nether, TeleportReason.NETHER_PORTAL, 128, 16));
+            bridge.portalTravel.fire(
+                    dev.brms.eris.bridge.PortalTravel.throughModPortal(item, at, nether));
+            bridge.portalCreate.fire(
+                    new dev.brms.eris.bridge.PortalCreate(
+                            dev.brms.eris.bridge.PortalCreate.Reason.FIRE,
+                            "minecraft:overworld",
+                            Optional.empty(),
+                            changes));
+
+            // ADR-065: projectiles.
+            var shot = new FakeWorlds.FakeEntity(bridge, "minecraft:arrow", at);
+            var thrown = new FakeWorlds.FakeEntity(bridge, "minecraft:potion", at);
+            var impact = dev.brms.eris.bridge.ProjectileImpact.onEntity(zombie);
+            bridge.projectileHit.fire(new dev.brms.eris.bridge.ProjectileHit(shot, impact));
+            var bows = bridge.items.createContainer(9);
+            bows.set(0, dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bow", 1));
+            bridge.shootBow.fire(
+                    new dev.brms.eris.bridge.EntityShootBow(
+                            zombie,
+                            bows.live(0),
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:arrow", 1),
+                            shot,
+                            false,
+                            0.8f));
+            bridge.potionSplash.fire(
+                    new dev.brms.eris.bridge.PotionSplash(thrown, impact, java.util.List.of()));
+            bridge.lingeringSplash.fire(
+                    new dev.brms.eris.bridge.LingeringSplash(
+                            thrown, impact, new FakeWorlds.FakeCloud(bridge, at)));
+
             // Projectiles and eggs.
             var arrow =
                     new FakeWorlds.FakeEntity(

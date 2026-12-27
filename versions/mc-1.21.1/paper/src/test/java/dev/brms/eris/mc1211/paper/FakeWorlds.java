@@ -1738,6 +1738,45 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     /** A living entity of the fake game. */
+    /** An area effect cloud; only its potion and radius are kept. */
+    static final class FakeCloud extends FakeEntity {
+        dev.brms.eris.bridge.CloudPotion potion = dev.brms.eris.bridge.CloudPotion.EMPTY;
+        float radius = 3;
+
+        FakeCloud(FakeBridge game, LocationRecord at) {
+            super(game, "minecraft:area_effect_cloud", at);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.AreaEffectCloudBridge> areaEffectCloud() {
+            return Optional.of(
+                    (dev.brms.eris.bridge.AreaEffectCloudBridge)
+                            java.lang.reflect.Proxy.newProxyInstance(
+                                    FakeCloud.class.getClassLoader(),
+                                    new Class<?>[] {
+                                        dev.brms.eris.bridge.AreaEffectCloudBridge.class
+                                    },
+                                    (proxy, method, args) ->
+                                            switch (method.getName()) {
+                                                case "potion" -> potion;
+                                                case "setPotion" -> {
+                                                    potion =
+                                                            (dev.brms.eris.bridge.CloudPotion)
+                                                                    args[0];
+                                                    yield null;
+                                                }
+                                                case "radius" -> radius;
+                                                case "setRadius" -> {
+                                                    radius = (Float) args[0];
+                                                    yield null;
+                                                }
+                                                default ->
+                                                        throw new UnsupportedOperationException(
+                                                                method.getName());
+                                            }));
+        }
+    }
+
     static class FakeLiving extends FakeEntity implements LivingEntityBridge {
         @Override
         public boolean isGliding() {

@@ -1,6 +1,6 @@
 # ADR-065: Projectile hit, bow and potion events
 
-- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`. Tracks H1 and H2 are implemented on the platform side, their bindings (H1b, H2b) are pending
+- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`. Tracks H1 and H2 are implemented, with their bindings (H1b, H2b)
 - Date: 2026-12-26
 - Relates to: ADR-016 (fake players), ADR-025 (shooter), ADR-031 (final cancel), ADR-039 (decisions at the action site), ADR-045 (projectiles that break blocks), ADR-048 (potion meta), ADR-049 (`LiveStack`), ADR-062 (thrown items, eggs)
 - Evidence: tags and sources as in ADR-064
@@ -65,6 +65,13 @@ An unedited splash is left to the game's own code. For an edited one the values 
 - `AreaEffectCloudApply`, which WorldGuard uses for damage, is not part of this.
 - **Entities outside the world.** The arrow and the cloud are not in a world while plugins see them. The platform must hold on to the object for the event, as `EntitySpawn` does, and the binding uses its `PendingSpawns`.
 - The binding needs `ThrownPotion#getEffects` and `getPotionMeta`, which throw today. GriefPrevention and WorldGuard call `getEffects` in the event. The item's meta (ADR-048) has the data, so no contract is needed.
+
+## As implemented in the bindings
+
+- `ProjectileCollideEvent` seeds the cancelled state of `ProjectileHitEvent`; either one alone works.
+- A splash is written back only when the entities or intensities differ from what the game computed.
+- `ThrownPotion#getEffects` and `getPotionMeta` work; `setItem`, `setPotionMeta` and `splash` still throw.
+- `AreaEffectCloud`: the particle methods throw, and `getColor` answers a colour that was set, else the game's colour of a potion without effects. The mix of effect colours is not computed, because `PotionEffectType#getColor` has no data source yet.
 
 ## Contracts
 
