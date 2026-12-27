@@ -42,6 +42,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayer;
 
 /** A living entity: the entity members plus health, with the same thread contract. */
 class McLivingEntity extends McEntity implements LivingEntityBridge {
@@ -71,7 +72,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public void setGliding(boolean gliding) {
         bridge.requireMainThread("entity state change");
-        if (live() instanceof LivingEntity living) {
+        if (writable() instanceof LivingEntity living) {
             ((EntityAccess) living).eris$setSharedFlag(FLAG_FALL_FLYING, gliding);
         }
     }
@@ -84,7 +85,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public void setSwimming(boolean swimming) {
         bridge.requireMainThread("entity state change");
-        if (live() instanceof LivingEntity living) {
+        if (writable() instanceof LivingEntity living) {
             living.setSwimming(swimming);
         }
     }
@@ -105,7 +106,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public void setAge(int age) {
         bridge.requireMainThread("entity age");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity instanceof AgeableMob ageable) {
             ageable.setAge(age);
         } else if (entity instanceof Zombie zombie) {
@@ -122,6 +123,15 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
 
     McLivingEntity(ErisGameBridge bridge, LivingEntity entity) {
         super(bridge, entity);
+    }
+
+    McLivingEntity(ErisGameBridge bridge, LivingEntity entity, java.util.UUID uuid) {
+        super(bridge, entity, uuid);
+    }
+
+    /** The object a change goes to; see {@link McEntity#writable}. */
+    private LivingEntity writableLiving() {
+        return writable() instanceof LivingEntity living ? living : null;
     }
 
     private LivingEntity living() {
@@ -144,7 +154,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setHealth(double health) {
         bridge.requireMainThread("entity health");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living == null || !living.isAlive()) {
             return;
         }
@@ -190,7 +200,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final boolean addEffect(EffectInfo info) {
         bridge.requireMainThread("entity effect");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         var holder = effect(info.key());
         if (living == null || holder.isEmpty()) {
             return false;
@@ -213,7 +223,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final boolean removeEffect(String key) {
         bridge.requireMainThread("entity effect");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         var holder = effect(key);
         return living != null && holder.isPresent() && living.removeEffect(holder.get());
     }
@@ -243,7 +253,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setEquipment(EquipmentSlotKind slot, ItemSnapshot stack) {
         bridge.requireMainThread("entity equipment");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living != null) {
             net.minecraft.world.item.ItemStack made = bridge.itemCodec().toStack(stack);
             // A player's equipment is its inventory lists, written past any limit: the one of
@@ -265,7 +275,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setDropChance(EquipmentSlotKind slot, float chance) {
         bridge.requireMainThread("entity equipment");
-        if (living() instanceof Mob mob) {
+        if (writableLiving() instanceof Mob mob) {
             mob.setDropChance(slot(slot), chance);
         }
     }
@@ -279,7 +289,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setRemainingAir(int ticks) {
         bridge.requireMainThread("entity air");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living != null) {
             living.setAirSupply(ticks);
         }
@@ -294,7 +304,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void damage(double amount, EntityBridge source) {
         bridge.requireMainThread("entity damage");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living == null) {
             return;
         }
@@ -339,7 +349,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
             if (!(target instanceof McEntity wrapper)) {
                 throw new IllegalArgumentException("Not a platform entity: " + target);
             }
-            if (!(wrapper.handle() instanceof LivingEntity living)) {
+            if (!(wrapper.writableHandle() instanceof LivingEntity living)) {
                 // Collected, or not a living entity: nothing a Mob could hold.
                 return;
             }
@@ -368,7 +378,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setAi(boolean ai) {
         bridge.requireMainThread("mob AI");
-        if (handle() instanceof Mob mob) {
+        if (writableHandle() instanceof Mob mob) {
             mob.setNoAi(!ai);
         }
     }
@@ -408,7 +418,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setAbsorption(double amount) {
         bridge.requireMainThread("entity health");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living != null) {
             living.setAbsorptionAmount((float) amount);
         }
@@ -417,7 +427,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void heal(double amount, HealthRegain.Cause cause) {
         bridge.requireMainThread("entity health");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living == null) {
             return;
         }
@@ -439,7 +449,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void damage(double amount, DamageRequest source) {
         bridge.requireMainThread("entity damage");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living == null) {
             return;
         }
@@ -476,7 +486,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setNoDamageTicks(int ticks) {
         bridge.requireMainThread("entity damage ticks");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living != null) {
             living.invulnerableTime = ticks;
             // CraftPlayer also ends the spawn protection with it.
@@ -501,7 +511,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setLastDamage(double amount) {
         bridge.requireMainThread("entity damage");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living != null) {
             living.lastHurt = (float) amount;
         }
@@ -510,7 +520,10 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final Optional<PlayerBridge> killer() {
         LivingEntity living = living();
-        return living != null && living.lastHurtByPlayer instanceof ServerPlayer player
+        return living != null
+                        && living.lastHurtByPlayer instanceof ServerPlayer player
+                        // getKiller() answers null for a mod machine (ADR-040 section 3).
+                        && !(bridge.machineActors() && player instanceof FakePlayer)
                 ? Optional.of(bridge.ownerPlayer(player))
                 : Optional.empty();
     }
@@ -518,7 +531,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setKiller(PlayerBridge player) {
         bridge.requireMainThread("entity killer");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living == null) {
             return;
         }
@@ -538,7 +551,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final boolean clearEffects() {
         bridge.requireMainThread("entity effect");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         return living != null && living.removeAllEffects();
     }
 
@@ -626,7 +639,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void setRemoveWhenFarAway(boolean remove) {
         bridge.requireMainThread("mob persistence");
-        if (living() instanceof Mob mob) {
+        if (writableLiving() instanceof Mob mob) {
             mob.persistenceRequired = !remove;
         }
     }
@@ -639,7 +652,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final boolean setCanPickUpItems(boolean pickUp) {
         bridge.requireMainThread("mob pickup");
-        if (living() instanceof Mob mob) {
+        if (writableLiving() instanceof Mob mob) {
             mob.setCanPickUpLoot(pickUp);
             return true;
         }
@@ -649,7 +662,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void swing(boolean offHand) {
         bridge.requireMainThread("entity swing");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living != null) {
             living.swing(offHand ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND, true);
         }
@@ -658,7 +671,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void attack(EntityBridge target) {
         bridge.requireMainThread("entity attack");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         Entity victim = nativeEntity(target);
         if (living == null || victim == null) {
             return;
@@ -673,7 +686,7 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public final void knockback(double strength, double directionX, double directionZ) {
         bridge.requireMainThread("entity knockback");
-        LivingEntity living = living();
+        LivingEntity living = writableLiving();
         if (living != null) {
             living.knockback(strength, directionX, directionZ);
         }

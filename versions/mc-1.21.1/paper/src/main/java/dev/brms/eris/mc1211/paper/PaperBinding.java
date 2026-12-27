@@ -522,6 +522,9 @@ public final class PaperBinding implements AutoCloseable {
                 () -> hooks.changedWorld().subscribe(this::onChangedWorld),
                 PlayerChangedWorldEvent.class);
         lazy(() -> hooks.respawn().subscribe(this::onRespawn), PlayerRespawnEvent.class);
+        lazy(
+                () -> hooks.spawnLocation().subscribe(this::onSpawnLocation),
+                org.spigotmc.event.player.PlayerSpawnLocationEvent.class);
         // WorldInitEvent comes from the same hook, just before the load event (ADR-059).
         lazy(
                 () -> worldHooks.load().subscribe(this::onWorldLoad),
@@ -1360,8 +1363,29 @@ public final class PaperBinding implements AutoCloseable {
                         com.google.common.collect.ImmutableSet.builder());
         manager.callEvent(event);
         Location chosen = event.getRespawnLocation();
-        if (!chosen.equals(target)) {
+        if (!chosen.equals(server.objects().location(respawn.location()))) {
             respawn.location(server.objects().record(chosen));
+        }
+    }
+
+    private void onSpawnLocation(dev.brms.eris.bridge.PlayerSpawnLocation spawn) {
+        if (!manager.hasListeners(org.spigotmc.event.player.PlayerSpawnLocationEvent.class)) {
+            return;
+        }
+        // admit, not player(): nobody lists this player yet.
+        var event =
+                new org.spigotmc.event.player.PlayerSpawnLocationEvent(
+                        server.objects().admit(spawn.player()),
+                        server.objects().location(spawn.location()));
+        manager.callEvent(event);
+        Location chosen = event.getSpawnLocation();
+        if (chosen == null || chosen.getWorld() == null) {
+            return;
+        }
+        // Compared as records: a handler may change the Location it was given.
+        var record = server.objects().record(chosen);
+        if (!record.equals(spawn.location())) {
+            spawn.location(record);
         }
     }
 

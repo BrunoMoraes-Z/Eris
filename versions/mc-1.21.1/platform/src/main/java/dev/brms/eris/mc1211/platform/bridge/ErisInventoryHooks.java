@@ -302,7 +302,10 @@ final class ErisInventoryHooks
         if (top == null) {
             return;
         }
-        String title = bridge.wrap(player).openTitleFor(event.getContainer());
+        String title =
+                bridge.wrap(player) instanceof McPlayer known
+                        ? known.openTitleFor(event.getContainer())
+                        : "Container";
         InventoryOpen payload = new InventoryOpen(bridge.wrap(player), top, title);
         open.fire(payload);
         if (payload.cancelled()) {

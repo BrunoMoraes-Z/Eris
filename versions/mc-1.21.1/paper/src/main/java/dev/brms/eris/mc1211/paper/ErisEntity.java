@@ -561,7 +561,7 @@ public class ErisEntity extends UnsupportedEntity {
         if (equals(passenger)) {
             throw new IllegalArgumentException("Entity cannot ride itself.");
         }
-        if (!(passenger instanceof ErisEntity other)) {
+        if (!(passenger instanceof ErisEntity other) || passenger instanceof ErisMachinePlayer) {
             return false;
         }
         AsyncGuard.catchOp(server, "entity set passenger");
@@ -581,6 +581,9 @@ public class ErisEntity extends UnsupportedEntity {
             throw new IllegalArgumentException("Entity cannot ride itself.");
         }
         ErisEntity other = (ErisEntity) passenger;
+        if (other instanceof ErisMachinePlayer) {
+            return false;
+        }
         AsyncGuard.catchOp(server, "entity add passenger");
         return mountable(bridge) && mountable(other.bridge) && ride(other.bridge, true);
     }
@@ -683,7 +686,9 @@ public class ErisEntity extends UnsupportedEntity {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof Entity entity && bridge.uuid().equals(entity.getUniqueId());
+        return other instanceof Entity entity
+                && !(entity instanceof ErisMachinePlayer)
+                && bridge.uuid().equals(entity.getUniqueId());
     }
 
     @Override

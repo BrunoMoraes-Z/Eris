@@ -69,6 +69,7 @@ import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
  * An entity by UUID (ADR-009 decision 8). It holds a weak reference to the game object it last saw
@@ -99,11 +100,24 @@ class McEntity implements EntityBridge {
     private volatile int lastEntityId;
     // Only for an entity of WorldBridge#createEntity, until it is added: no world holds it yet.
     private Entity unadded;
+    // A mod's fake player (ADR-040): its UUID may be a player's, so it is never looked up or
+    // compared by it, and plugins change nothing of it.
+    private final boolean machine;
 
     McEntity(ErisGameBridge bridge, Entity entity) {
+        this(bridge, entity, entity.getUUID(), false);
+    }
+
+    /** As the other constructor, for a machine whose identity is not the game object's UUID. */
+    McEntity(ErisGameBridge bridge, Entity entity, UUID uuid) {
+        this(bridge, entity, uuid, true);
+    }
+
+    private McEntity(ErisGameBridge bridge, Entity entity, UUID uuid, boolean machine) {
         this.bridge = bridge;
         this.server = bridge.server();
-        this.uuid = entity.getUUID();
+        this.uuid = uuid;
+        this.machine = machine;
         this.typeKey = typeKeyOf(entity.getType());
         this.traits = EntityTraits.of(entity.getClass());
         this.areaEffectCloud = entity instanceof AreaEffectCloud;
@@ -153,7 +167,8 @@ class McEntity implements EntityBridge {
         if (cached != null && !cached.isRemoved()) {
             return cached;
         }
-        if (!server.isSameThread()) {
+        if (machine || !server.isSameThread()) {
+            // By UUID a machine would turn into its owner.
             return null;
         }
         Entity found = bridge.findEntity(uuid, lastWorldKey);
@@ -163,8 +178,18 @@ class McEntity implements EntityBridge {
         return found;
     }
 
+    /** The object a change goes to: none for a machine (ADR-040 section 3). */
+    final Entity writable() {
+        return machine ? null : live();
+    }
+
+    /** As {@link #writable}, over {@link #handle}. */
+    final Entity writableHandle() {
+        return machine ? null : handle();
+    }
+
     /** The cached object even if removed: for last-known values only. */
-    private Entity lastSeen() {
+    final Entity lastSeen() {
         return ref.get();
     }
 
@@ -175,7 +200,7 @@ class McEntity implements EntityBridge {
 
     @Override
     public final void retainWrapper(Object wrapper) {
-        Entity entity = live();
+        Entity entity = writable();
         if (entity != null) {
             EntityPluginDataCarrier carrier = (EntityPluginDataCarrier) entity;
             // Looked up far more often than it changes: no write for a slot that is right.
@@ -231,7 +256,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setVelocity(Vec3d velocity) {
         bridge.requireMainThread("entity velocity");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity != null) {
             // The block collision scan covers the whole movement, so a huge Y would freeze the
             // server. Paper clamps that scan to the world height; here the velocity is held to it.
@@ -274,7 +299,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setCustomName(String legacyText) {
         bridge.requireMainThread("entity custom name");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity != null) {
             entity.setCustomName(
                     legacyText == null || legacyText.isEmpty() ? null : Texts.legacy(legacyText));
@@ -314,8 +339,13 @@ class McEntity implements EntityBridge {
     @Override
     public final boolean teleport(TeleportRequest request) {
         bridge.requireMainThread("teleport");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity == null || !entity.isAlive()) {
+            return false;
+        }
+        // A player that is not in the world yet (the login place event) cannot be moved, as on
+        // Paper.
+        if (entity instanceof ServerPlayer player && player.connection == null) {
             return false;
         }
         Optional<ServerLevel> destination = bridge.levelOf(request.to().worldKey());
@@ -405,6 +435,10 @@ class McEntity implements EntityBridge {
         LocationRecord to = request.to();
         ChunkCoord chunk = to.chunk();
         CompletableFuture<Boolean> result = new CompletableFuture<>();
+        if (machine) {
+            result.complete(false);
+            return result;
+        }
         Optional<McWorld> world = bridge.mcWorlds().find(to.worldKey());
         if (world.isEmpty() || bridge.isStopping()) {
             result.complete(false);
@@ -440,7 +474,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setFireTicks(int ticks) {
         bridge.requireMainThread("entity fire ticks");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity != null) {
             entity.setRemainingFireTicks(ticks);
         }
@@ -455,7 +489,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setFreezeTicks(int ticks) {
         bridge.requireMainThread("entity freeze ticks");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity != null) {
             entity.setTicksFrozen(ticks);
         }
@@ -470,7 +504,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setPortalCooldown(int ticks) {
         bridge.requireMainThread("entity portal cooldown");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity != null) {
             entity.setPortalCooldown(ticks);
         }
@@ -491,7 +525,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setFallDistance(float distance) {
         bridge.requireMainThread("entity fall distance");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity != null) {
             entity.fallDistance = distance;
         }
@@ -512,7 +546,7 @@ class McEntity implements EntityBridge {
     @Override
     public final boolean ejectPassengers() {
         bridge.requireMainThread("entity eject");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity == null || !entity.isVehicle()) {
             return false;
         }
@@ -546,7 +580,9 @@ class McEntity implements EntityBridge {
 
     @Override
     public final Optional<UUID> shooterUuid() {
+        // A machine's UUID may be a player's: better no shooter than the owner (ADR-040).
         return live() instanceof Projectile projectile
+                        && !(bridge.machineActors() && projectile.cachedOwner instanceof FakePlayer)
                 ? Optional.ofNullable(projectile.ownerUUID)
                 : Optional.empty();
     }
@@ -554,7 +590,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setOwner(UUID owner) {
         bridge.requireMainThread("entity owner");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity instanceof TamableAnimal animal) {
             // Paper's CraftTameableAnimal#setOwner: tame state first, the target is dropped, then
             // the owner (a null owner untames and clears).
@@ -585,7 +621,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setTamed(boolean tamed) {
         bridge.requireMainThread("entity tamed state");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity instanceof TamableAnimal animal) {
             animal.setTame(tamed, true);
             if (!tamed) {
@@ -600,7 +636,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setShooter(UUID shooter) {
         bridge.requireMainThread("projectile shooter");
-        if (live() instanceof Projectile projectile) {
+        if (writable() instanceof Projectile projectile) {
             DispenserSources.remove(projectile);
             Entity owner = shooter == null ? null : bridge.findEntity(shooter, lastWorldKey);
             if (owner != null) {
@@ -643,8 +679,8 @@ class McEntity implements EntityBridge {
     @Override
     public final boolean startRiding(EntityBridge vehicle, boolean force) {
         bridge.requireMainThread("entity riding");
-        Entity rider = live();
-        Entity mount = vehicle instanceof McEntity wrapper ? wrapper.live() : null;
+        Entity rider = writable();
+        Entity mount = vehicle instanceof McEntity wrapper ? wrapper.writable() : null;
         // The game does not compare the worlds; Paper does.
         // live() may answer a removed player.
         return rider != null
@@ -658,7 +694,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void stopRiding() {
         bridge.requireMainThread("entity dismount");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity != null) {
             entity.stopRiding();
         }
@@ -697,7 +733,7 @@ class McEntity implements EntityBridge {
     public final boolean setLootTable(String key) {
         bridge.requireMainThread("entity loot");
         ResourceKey<LootTable> table = lootTableKey(key);
-        Entity entity = live();
+        Entity entity = writable();
         if (entity instanceof Mob mob) {
             mob.lootTable = table;
             return true;
@@ -716,7 +752,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setLootSeed(long seed) {
         bridge.requireMainThread("entity loot");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity instanceof Mob mob) {
             mob.lootTableSeed = seed;
         } else if (entity instanceof ContainerEntity container) {
@@ -750,12 +786,17 @@ class McEntity implements EntityBridge {
 
     @Override
     public final boolean equals(Object other) {
-        return other instanceof McEntity entity && entity.uuid.equals(uuid);
+        // A machine is equal to itself only, never to its owner, in both directions.
+        return this == other
+                || !machine
+                        && other instanceof McEntity entity
+                        && !entity.machine
+                        && entity.uuid.equals(uuid);
     }
 
     @Override
     public final int hashCode() {
-        return uuid.hashCode();
+        return machine ? System.identityHashCode(this) : uuid.hashCode();
     }
 
     /**
@@ -790,7 +831,7 @@ class McEntity implements EntityBridge {
         // Paper's PaperLeashable#setLeashHolder (ADR-027 fact 9). Only public game methods run, so
         // a mod that watches the leash sees the change; no canBeLeashed, type or distance check.
         // The handle even when removed: Paper writes to whatever the wrapper holds.
-        if (!(handle() instanceof Leashable leashable)) {
+        if (!(writableHandle() instanceof Leashable leashable)) {
             return false;
         }
         if (holder == null) {
@@ -852,7 +893,7 @@ class McEntity implements EntityBridge {
         bridge.requireMainThread("entity persistent data");
         // Parsed before the entity is looked up: bad bytes are refused even when it is gone.
         CompoundTag values = EntityPluginData.parse(nbt);
-        Entity entity = handle();
+        Entity entity = writableHandle();
         if (entity != null) {
             EntityPluginData.replace(entity, values);
         }
@@ -1022,7 +1063,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setTicksLived(int ticks) {
         bridge.requireMainThread("entity age");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity != null) {
             entity.tickCount = ticks;
         }
@@ -1050,7 +1091,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setFlag(EntityFlag flag, boolean on) {
         bridge.requireMainThread("entity state change");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity == null) {
             return;
         }
@@ -1066,7 +1107,7 @@ class McEntity implements EntityBridge {
     @Override
     public final void setSneaking(boolean sneaking) {
         bridge.requireMainThread("entity state change");
-        Entity entity = live();
+        Entity entity = writable();
         if (entity != null) {
             entity.setShiftKeyDown(sneaking);
         }
@@ -1082,14 +1123,14 @@ class McEntity implements EntityBridge {
     @Override
     public final boolean addScoreboardTag(String tag) {
         bridge.requireMainThread("entity scoreboard tags");
-        Entity entity = live();
+        Entity entity = writable();
         return entity != null && entity.addTag(tag);
     }
 
     @Override
     public final boolean removeScoreboardTag(String tag) {
         bridge.requireMainThread("entity scoreboard tags");
-        Entity entity = live();
+        Entity entity = writable();
         return entity != null && entity.removeTag(tag);
     }
 }

@@ -63,8 +63,12 @@ public class ErisProjectile extends UnsupportedProjectile {
     @Override
     public void setShooter(ProjectileSource shooter) {
         // Paper (AbstractProjectile#setShooter): an entity of the server sets the owner, anything
-        // else clears it, and the field keeps the object that was given either way.
-        UUID id = shooter instanceof ErisEntity entity ? entity.getUniqueId() : null;
+        // else clears it, and the field keeps the object that was given either way. A machine is no
+        // entity of the server: its UUID is its owner's (ADR-040).
+        UUID id =
+                shooter instanceof ErisEntity entity && !(entity instanceof ErisMachinePlayer)
+                        ? entity.getUniqueId()
+                        : null;
         source = shooter;
         AsyncGuard.run(server, "Projectile#setShooter", () -> bridge.setShooter(id));
     }

@@ -173,7 +173,9 @@ public final class ErisOfflinePlayer extends UnsupportedOfflinePlayer {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof OfflinePlayer player && getUniqueId().equals(player.getUniqueId());
+        return other instanceof OfflinePlayer player
+                && !(player instanceof ErisMachinePlayer)
+                && getUniqueId().equals(player.getUniqueId());
     }
 
     @Override

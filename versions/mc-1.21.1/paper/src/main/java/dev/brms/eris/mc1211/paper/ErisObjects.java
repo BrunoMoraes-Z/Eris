@@ -8,6 +8,7 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.MachineIdentity;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.WorldBridge;
@@ -59,6 +60,10 @@ final class ErisObjects {
     private final ConcurrentHashMap<UUID, PlayerBridge> bridges = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ErisWorld> worlds = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, EntityRef> entities = new ConcurrentHashMap<>();
+    // Machine wrappers by the identity of their bridge object, never by UUID (ADR-040). The value
+    // holds its key, so both are weak.
+    private final java.util.concurrent.ConcurrentMap<PlayerBridge, Player> machines =
+            new com.google.common.collect.MapMaker().weakKeys().weakValues().makeMap();
     private final ReferenceQueue<Entity> collected = new ReferenceQueue<>();
 
     private static final class EntityRef extends WeakReference<Entity> {
@@ -96,8 +101,15 @@ final class ErisObjects {
      * alive and nothing has to forget it. Paper's late callers get the player's own {@code
      * CraftPlayer}, whose permissible was cleared on disconnect; a permission check by UUID answers
      * the same here, through the bridge.
+     *
+     * <p>A mod machine (ADR-040) never reaches a lookup by UUID: it gets an object of its own,
+     * unless the platform proved that the player himself is acting.
      */
     Player player(PlayerBridge player) {
+        MachineIdentity machine = player.machine().orElse(null);
+        if (machine != null) {
+            return machine(player, machine);
+        }
         Player known = players.get(player.uuid());
         if (known != null) {
             return known;
@@ -108,11 +120,30 @@ final class ErisObjects {
         return admit(player);
     }
 
+    private Player machine(PlayerBridge player, MachineIdentity identity) {
+        if (identity.kind() == MachineIdentity.Kind.ACTING) {
+            Player online = players.get(identity.uuid());
+            if (online != null) {
+                return online;
+            }
+            // The player's own bridge object, never the machine's, which must not be cached.
+            PlayerBridge real = bridge.player(identity.uuid()).orElse(null);
+            if (real != null && real.machine().isEmpty()) {
+                return player(real);
+            }
+        }
+        return machines.computeIfAbsent(
+                player, key -> new ErisMachinePlayer(server, key, identity));
+    }
+
     /**
      * Wraps and caches a player the binding knows is entering: at login (not yet in the player
      * list) and at join. Whoever admits a player forgets it again at quit or on a refused login.
      */
     Player admit(PlayerBridge player) {
+        if (player.machine().isPresent()) {
+            return player(player);
+        }
         return players.computeIfAbsent(
                 player.uuid(),
                 id -> {
@@ -190,12 +221,23 @@ final class ErisObjects {
         if (player instanceof ErisPlayer own) {
             return own.bridge();
         }
+        // By UUID a machine would be its owner.
+        if (player instanceof ErisMachinePlayer) {
+            return null;
+        }
         return player == null ? null : bridges.get(player.getUniqueId());
     }
 
     /** Whether a player is currently wrapped (admitted and not yet forgotten). */
     boolean isWrapped(UUID uuid) {
         return players.containsKey(uuid);
+    }
+
+    private final Set<String> ignoredMachineWrites = ConcurrentHashMap.newKeySet();
+
+    /** Whether this is the first change of {@code plugin} to a machine's player that is ignored. */
+    boolean firstIgnoredMachineWrite(String plugin) {
+        return ignoredMachineWrites.add(plugin);
     }
 
     /** The wrapper of a world, created on first use and unique per dimension key. */
@@ -1087,13 +1129,16 @@ final class ErisObjects {
 
     /**
      * The stack in a player's hand as an event hands it out: the live object, as Paper's mirror
-     * (ADR-049), or {@code null} for an empty hand.
+     * (ADR-049), or {@code null} for an empty hand. Of a mod machine it is a copy: a plugin's edits
+     * do not reach the machine (ADR-040).
      */
     ErisItemStack heldView(dev.brms.eris.bridge.PlayerBridge player, boolean offHand) {
-        return view(
-                player.inventory(),
-                offHand ? ErisPlayerInventory.OFF_HAND : player.heldSlot(),
-                false);
+        int slot = offHand ? ErisPlayerInventory.OFF_HAND : player.heldSlot();
+        if (player.machine().isPresent()) {
+            dev.brms.eris.bridge.ItemSnapshot held = player.inventory().peek(slot);
+            return held.isEmpty() ? null : itemStack(held);
+        }
+        return view(player.inventory(), slot, false);
     }
 
     /** The stack in a hand: never null, and for an empty slot a stack that is in no slot. */
@@ -1318,6 +1363,11 @@ final class ErisObjects {
      */
     CommandSender sender(CommandSenderBridge sender) {
         if (sender instanceof PlayerBridge playerBridge) {
+            MachineIdentity machine = playerBridge.machine().orElse(null);
+            if (machine != null && machine.kind() != MachineIdentity.Kind.ACTING) {
+                // A view for this command only, with the operator list's answer (ADR-040).
+                return new ErisMachineSender(server, playerBridge, machine);
+            }
             return player(playerBridge);
         }
         if (sender == bridge.console()) {
@@ -1352,7 +1402,7 @@ final class ErisObjects {
     void showBossBar(PlayerBridge player, BossBar bar) {
         UUID uuid = player.uuid();
         // A queued call may run after the quit, when nothing would hide the bar again.
-        if (!isWrapped(uuid) || bridge.player(uuid).isEmpty()) {
+        if (player.machine().isPresent() || !isWrapped(uuid) || bridge.player(uuid).isEmpty()) {
             return;
         }
         BossBarImplementation.get(bar, ErisBossBarImplementation.class).show(server, player);
@@ -1361,6 +1411,9 @@ final class ErisObjects {
 
     /** Hides an Adventure bar. Server thread. */
     void hideBossBar(PlayerBridge player, BossBar bar) {
+        if (player.machine().isPresent()) {
+            return;
+        }
         Set<BossBar> active = bossBars.get(player.uuid());
         if (active != null && active.remove(bar)) {
             BossBarImplementation.get(bar, ErisBossBarImplementation.class).hide(player);

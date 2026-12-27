@@ -55,7 +55,6 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -101,8 +100,7 @@ public final class SameNameCommandGameTests {
     }
 
     private static ServerPlayer player(GameTestHelper helper) {
-        return FakePlayerFactory.get(
-                helper.getLevel(), new GameProfile(UUID.randomUUID(), "eris-same-name"));
+        return UnlistedPlayers.create(helper, UUID.randomUUID(), "eris-same-name");
     }
 
     private static CommandSourceStack opSource(ServerPlayer player) {
@@ -577,8 +575,7 @@ public final class SameNameCommandGameTests {
     }
 
     private static ServerPlayer named(GameTestHelper helper, String name) {
-        return FakePlayerFactory.get(
-                helper.getLevel(), new GameProfile(UUID.nameUUIDFromBytes(name.getBytes()), name));
+        return UnlistedPlayers.create(helper, UUID.nameUUIDFromBytes(name.getBytes()), name);
     }
 
     /**

@@ -737,7 +737,9 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof OfflinePlayer player && bridge.uuid().equals(player.getUniqueId());
+        return other instanceof OfflinePlayer player
+                && !(player instanceof ErisMachinePlayer)
+                && bridge.uuid().equals(player.getUniqueId());
     }
 
     @Override
@@ -799,6 +801,10 @@ public class ErisPlayer extends UnsupportedPlayer {
             org.bukkit.inventory.Inventory inventory) {
         if (!(inventory instanceof ErisInventory erisInventory)) {
             throw new IllegalArgumentException("Only Eris inventories can be opened: " + inventory);
+        }
+        // The copy of a mod machine's inventory is nothing the game can open (ADR-040).
+        if (erisInventory.bridge() instanceof ErisMachineSlots) {
+            return null;
         }
         String title = erisInventory.title() == null ? "Chest" : erisInventory.title();
         server.objects().pin(erisInventory);
@@ -2397,6 +2403,17 @@ public class ErisPlayer extends UnsupportedPlayer {
                     return bridge.address().orElse(null);
                 }
 
+                @Override
+                public int getPing() {
+                    return bridge.latency();
+                }
+
+                /** Not guarded by Paper; off the server thread it runs on the next tick. */
+                @Override
+                public void respawn() {
+                    AsyncGuard.run(server, "Player.Spigot#respawn", bridge::respawn);
+                }
+
                 /** As {@code CraftPlayer$2} of build 133: the online players not seen. */
                 @Override
                 public java.util.Set<Player> getHiddenPlayers() {
@@ -2410,6 +2427,11 @@ public class ErisPlayer extends UnsupportedPlayer {
                     return java.util.Collections.unmodifiableSet(hidden);
                 }
             };
+
+    @Override
+    public int getPing() {
+        return bridge.latency();
+    }
 
     @Override
     public Player.Spigot spigot() {

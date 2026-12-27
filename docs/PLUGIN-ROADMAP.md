@@ -373,10 +373,11 @@ Jar `ProtocolLib.jar` 5.3.0, sha256 `a91028876b974f870e1ac90cb433a1a4cb06930a39f
 | `entity.CraftEntity` | `getHandle` by name (version probe) | `MinecraftReflection#getMinecraftPackage` (pre-1.17 only) | yes |
 | `CraftWorld` | `getHandle()` returning `ServerLevel`; and a **field of type `CraftWorld` on `net.minecraft.world.level.Level`** (`getWorldConverter`); a no-argument **`Level#getWorld()`** by name (`getWorldKeys`) | `BukkitConverters` | `getHandle` yes; the `Level` members **emulated for ProtocolLib** (ADR-012, amendment of 2026-12-23). Paper adds `private final CraftWorld world` and `public CraftWorld getWorld()` to `Level`; no member is added to a game class. With the grant, `NmsShimRewriter` redirects ProtocolLib's reflective calls to the facade, which appends both members of `LevelMembers` for `Level` and returns handles that take the level. Tested by `ProtocolLibWorldsDifferentialTest` against Paper build 133 |
 | `inventory.CraftItemStack` | static `asNMSCopy`, `asCraftMirror` (and `asBukkitCopy` by contract) | `MinecraftReflection`, `BukkitConverters`, `MinecraftGenerator` | yes, but see blocker B2 |
-| `util.CraftMagicNumbers` | static `Material <- Block`, `Block <- Material`, `getBlock(Material)` | `BukkitConverters`, `WrappedBlockData` | `getBlock(Material)`, `getMaterial(Block)` yes |
+| `util.CraftMagicNumbers` | static `Material <- Block`, `Block <- Material`, `getBlock(Material)` | `BukkitConverters`, `WrappedBlockData` | `getBlock(Material)`, `getMaterial(Block)` yes; `toLegacyData(BlockState)` and `getBlock(Material, byte)` present but refusing (`WrappedBlockData` needs them to initialise, ADR-018 Amendment F) |
 | `block.data.CraftBlockData` | non-static no-argument method returning `BlockState` | `WrappedBlockData`, `WrappedParticle` | yes (`getState`) |
 | `util.CraftChatMessage` | static `fromString(String, boolean)` bound by name, initializer of `WrappedChatComponent` | `WrappedChatComponent` | **added in N3-b** (`fromString` x3) |
-| `CraftParticle`, `CraftSound`, `potion.CraftPotionEffectType`, `advancement.CraftAdvancement`, `inventory.CraftMerchantRecipe` | `getCraftBukkitClass` only on the particle, sound, effect, advancement and trade converters | `WrappedParticle`, `BukkitConverters` | **no** (off the chat and PlayerInfo path; each fails the evidence rule until a target plugin needs its converter) |
+| `CraftParticle`, `CraftSound`, `potion.CraftPotionEffectType`, `inventory.CraftMerchantRecipe` | `getCraftBukkitClass` on the particle, sound, effect and trade converters | `WrappedParticle`, `BukkitConverters` | **added** (ADR-018 Amendment F); reading offers back (`MerchantOffer#asBukkit`) still fails |
+| `advancement.CraftAdvancement` | `getCraftBukkitClass` on the advancement converter | `BukkitConverters` | **no** (fails on Paper too; no `Server#getAdvancement`) |
 
 No `io.papermc.paper.adventure`/`PaperAdventure` class is looked up by name; the only Paper names are the Folia probes (`io.papermc.paper.threadedregions.*`), which are absent on Eris as on non-Folia Paper.
 
@@ -440,7 +441,7 @@ Numbers were reassigned when the ADRs were written (earlier draft: 011 CB, 012 v
 | **013** | Plugin class visibility of Minecraft (amends 007) | Per-plugin NMS grant, `ParentPolicy` overlay | Proposed; implemented in N1, architect sign-off pending |
 | **014** | Bidirectional permission bridge | Providers, priority, handler wiring | Accepted (requirement), spike in M1 |
 | **015** | Modded content and world naming | Key-based parallel API, `world`/`world_nether`/`world_the_end`, `namespace_path` | Accepted |
-| **016** | Fake player and machine event policy | `ActorPolicy`, safe default `SKIP` | Accepted (requirement), API before M4 |
+| **016** | Fake player and machine event policy | `ActorPolicy`, safe default `SKIP` | Superseded by ADR-040 |
 | **017** | Plugin remapper | Mappings source, per-jar stage, cache, sunset | Accepted; L1 |
 | 018 | Packet access and Netty pipeline | `PacketBridge` vs raw channel | Reserved; before N3 |
 | 019 | PDC storage format | tag key, portability | Reserved; before M5 |
@@ -491,7 +492,7 @@ Total to "F5 list works excluding ProtocolLib and NMS adapters" (M0-M5): about 2
 |---|---|---|---|
 | 1 | Material enum vs modded content | Key-based parallel API first (`NamespacedKey`/`ItemType`); enum extension, mandatory, brought forward on 2026-12-25, ADR-029 Amendment A (accepted; track 1 implemented) | ADR-015, ADR-029 |
 | 2 | World naming | `world`, `world_nether`, `world_the_end`; modded `namespace_path` | ADR-015 |
-| 3 | Fake players and machines | Plugins decide through an `ActorPolicy` API; safe default `SKIP`; zero cost without subscribers | ADR-016 |
+| 3 | Fake players and machines | Protection plugins decide; owned machines have their player's rights, shared identities are refused by default; unchanged without a protection plugin | ADR-040 |
 | 4 | Licence and clean-room line | Delegated; tiered policy decided | ADR-011 (lawyer items below) |
 | 5 | Reference Paper in CI | Yes, pinned 1.21.1 jar downloaded at test time, never shipped | G10, ADR-011 |
 | 6 | NMS/CraftBukkit timing | As early as possible: tracks N0-N2 start with M1; ProtocolLib (N3) remains the late stretch | ADR-012, ADR-013, section 3.1 |

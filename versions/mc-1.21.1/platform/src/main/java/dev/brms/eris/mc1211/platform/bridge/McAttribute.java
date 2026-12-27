@@ -84,9 +84,15 @@ final class McAttribute implements AttributeBridge {
         return living == null ? null : living.getAttribute(attribute);
     }
 
+    /** As {@link #instance}, for a change: none on a mod machine (ADR-040 section 3). */
+    private AttributeInstance writableInstance(String operation) {
+        AttributeInstance found = instance(operation);
+        return owner.writable() == null ? null : found;
+    }
+
     @Override
     public void setBaseValue(double value) {
-        AttributeInstance instance = instance("attribute value");
+        AttributeInstance instance = writableInstance("attribute value");
         if (instance != null) {
             instance.setBaseValue(value);
         }
@@ -116,7 +122,7 @@ final class McAttribute implements AttributeBridge {
         if (id == null) {
             throw new IllegalArgumentException("Not a resource location: " + modifier.key());
         }
-        AttributeInstance instance = instance("attribute modifier");
+        AttributeInstance instance = writableInstance("attribute modifier");
         if (instance == null) {
             return;
         }
@@ -136,7 +142,7 @@ final class McAttribute implements AttributeBridge {
     @Override
     public boolean removeModifier(String modifierKey) {
         ResourceLocation id = ResourceLocation.tryParse(modifierKey);
-        AttributeInstance instance = instance("attribute modifier");
+        AttributeInstance instance = writableInstance("attribute modifier");
         return id != null && instance != null && instance.removeModifier(id);
     }
 }

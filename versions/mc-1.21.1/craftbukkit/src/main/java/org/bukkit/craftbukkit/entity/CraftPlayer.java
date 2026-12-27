@@ -161,6 +161,7 @@ public class CraftPlayer extends CraftHumanEntity implements Player {
     @Override
     public boolean equals(Object other) {
         return other instanceof org.bukkit.OfflinePlayer player
+                && !(player instanceof dev.brms.eris.mc1211.paper.ErisMachinePlayer)
                 && getUniqueId().equals(player.getUniqueId());
     }
 

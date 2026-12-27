@@ -57,7 +57,7 @@ Option (c), in phases A and B; `PacketBridge` stays deferred until a plugin need
 1. T0 spike and pipeline dump (below), run first: on a granted-plugin loader, `setAccessible` on `Connection.channel` and `ServerConnectionListener.channels`, `Lookup.IMPL_LOOKUP` via Unsafe, ByteBuddy `INJECTION` into the game classes' package, and a dump of handler names per phase (LOGIN, CONFIGURATION, PLAY) on ATM10. If a step fails, the cause is recorded here and the corresponding mitigation (an ADR amendment) is decided before more code; the gate is the spike, not the plan.
 2. The accessor of decision 1.
 3. `CraftChatMessage` in the facade (`versions/mc-1.21.1/craftbukkit`), exactly the members ProtocolLib binds plus the ones its `ComponentParser`/`WrappedChatComponent` use: `fromString(String, boolean)` returning `Component[]`, and the sibling methods that the call-site list from the real jar names (generated with the N2 call-site tool, not guessed).
-4. The other five Craft classes (`CraftParticle`, `CraftSound`, `CraftPotionEffectType`, `CraftAdvancement`, `CraftMerchantRecipe`) are **not** added now.
+4. The other five Craft classes (`CraftParticle`, `CraftSound`, `CraftPotionEffectType`, `CraftAdvancement`, `CraftMerchantRecipe`) are **not** added now. (Changed by Amendment F.)
 
 **Evidence rule for every facade addition (same bar as the M5 rule, 5a-5e).** A class or member joins the facade only when (a) a plugin in `local/cache` or the roadmap calls it, shown by a call-site report of the pinned jar (class, member, descriptor, caller); (b) the Paper body is read with `javap -c` on the pinned build and cited in the Javadoc; (c) the body uses only vanilla, NeoForge or facade code, fires no event Paper does not fire and adds no Mixin naming a Bukkit type; (d) a unit test and a facade test cover it; (e) it is listed in the README table and ROADMAP. For ProtocolLib, (a) holds for `CraftChatMessage.fromString` (initializer path); the other five fail (a) today and wait for a call-site report from a ProtocolLib feature that a target plugin uses.
 
@@ -470,3 +470,26 @@ Ruling of `eris-architect` on two defects found while implementing E.2 (`86e1a19
 4. On a real event loop: kick 1 cancelled, kick 2 queued 4 s later with the server thread blocked. The channel is still open 2 s after kick 2 and closed within 7 s of it, with the reason of kick 2. It fails on `86e1a19`.
 5. On a real event loop: the `original` of kick 1 blocks the server thread, and kick 2 is queued from another thread more than 5 s after kick 1. The channel closes within 7 s of kick 2, with the reason of kick 2, while the server thread is still blocked. On `86e1a19` it does not close.
 6. `aCancelledDisconnectLeavesTheConnectionUsable` stays and also expects the WARN. `whileADisconnectWaitsNothingElseStarts` is unchanged.
+
+## Amendment F (2026-12-27): the particle, sound, effect and trade converters
+
+Pending `eris-architect` review. Replaces decision 2.4 for four classes.
+
+**Reproduced** with `ProtocolLibConvertersDifferentialTest` (ProtocolLib 5.3.0, granted probe): on Paper build 133 the particle, sound, effect and trade converters answer; on Eris each threw `Failed to find CraftBukkit class`, with no fallback.
+
+**Added** to the facade, static methods with the Paper signatures: `CraftParticle`, `CraftSound`, `potion.CraftPotionEffectType`, `inventory.CraftMerchantRecipe` (`fromBukkit`, `toMinecraft`).
+
+**`WrappedBlockData`.** The same test showed that ProtocolLib's `WrappedBlockData` failed to initialise on Eris (`ExceptionInInitializerError`), so block-change wrappers and block particles read back did not work: it looks up `CraftMagicNumbers#toLegacyData(BlockState)` and `#getBlock(Material, byte)`, which the facade lacked. Both are now present and **throw** `UnsupportedOperationException`, because Eris has no pre-1.13 data tables; `getData()` and `createData(Material, int)` therefore fail, the rest of the wrapper works.
+
+**Evidence rule.** Item (a) is **not** met: a constant-pool scan of the other cached service plugins found no use of these ProtocolLib wrappers. They are added because they are part of ProtocolLib's public API, which dependent plugins call, and the failure was reproduced. Items (b) to (d) hold.
+
+**Differences from Paper.**
+- `CraftParticle` and `CraftPotionEffectType` hold statics only; in Paper they are also the registry values, so a cast of an effect type to `CraftPotionEffectType` still fails.
+- `toMinecraft()` makes a new offer each time, and the vanilla offer has no `ignoreDiscounts`.
+- A recipe without experience reward (the API default) goes through `MerchantOffer.CODEC`, the only public way to make such an offer. The codec validates and Paper's direct construction does not, so an empty result or an over-sized count is expected to throw on Eris only (expected, not tested).
+- The **read** half of the trade converter still fails: it calls `MerchantOffer#asBukkit`, a CraftBukkit-added member. A reflective carrier like `LevelMembers` would serve it; that extends the 2026-12-23 ruling of ADR-012 beyond `Level` and needs `eris-architect`.
+
+**Not added.**
+- `advancement.CraftAdvancement`: the converter fails on Paper too (ProtocolLib wants a constructor Paper no longer has), and Eris has no `Server#getAdvancement`.
+- `CraftRegistry`, `boss.CraftBossBar`: found in the Adventure copies shaded by EssentialsX, PlaceholderAPI and ChestShop. None holds the grant, so none can see any CraftBukkit class; Adventure then uses the Bukkit API. With a grant it also falls back (`MinecraftComponentSerializer` reports unsupported without `CraftRegistry`). Adding `CraftRegistry` would move a granted plugin's messages from the Bukkit API to packets, which needs its own client-side test.
+

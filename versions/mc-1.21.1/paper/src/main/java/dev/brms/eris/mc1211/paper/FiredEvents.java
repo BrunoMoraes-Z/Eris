@@ -64,6 +64,7 @@ public final class FiredEvents {
                     PlayerTeleportEvent.class,
                     PlayerChangedWorldEvent.class,
                     PlayerRespawnEvent.class,
+                    org.spigotmc.event.player.PlayerSpawnLocationEvent.class,
                     // ADR-044: item entities
                     org.bukkit.event.entity.ItemSpawnEvent.class,
                     org.bukkit.event.entity.ItemMergeEvent.class,
