@@ -6,6 +6,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.craftbukkit.CraftServer;
@@ -39,6 +40,20 @@ public final class CraftMagicNumbers {
         }
         return BuiltInRegistries.BLOCK.get(
                 ResourceLocation.parse(server().items().keyOf(material)));
+    }
+
+    /**
+     * The pre-1.13 data byte of a state. Eris has no flattening tables, so this refuses; the method
+     * is here because ProtocolLib's {@code WrappedBlockData} looks it up (build 133 signature) when
+     * the class initialises and fails altogether without it.
+     */
+    public static byte toLegacyData(BlockState state) {
+        throw new UnsupportedOperationException("Legacy block data is not supported in Eris");
+    }
+
+    /** The state of a material and a pre-1.13 data byte; refused like {@link #toLegacyData}. */
+    public static BlockState getBlock(Material material, byte data) {
+        throw new UnsupportedOperationException("Legacy block data is not supported in Eris");
     }
 
     /** The material of a game item; the placeholder for a modded item, air for none. */

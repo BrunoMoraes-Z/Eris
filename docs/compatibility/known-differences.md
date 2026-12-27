@@ -30,7 +30,8 @@
 
 **Spigot layer (2026-12-27).**
 
-- `Player.Spigot#respawn` and `#getPing` (and `Player#getPing`) still throw `UnsupportedOperationException`; `PlayerSpawnLocationEvent` is never fired. All three need new platform support.
+- `Player.Spigot#respawn` called while the player is still dying, from `PlayerDeathEvent` for example, runs after the death is finished, not inside the event as on Paper, so no item is lost or doubled. It does nothing while the player is leaving, where Paper would still respawn.
+- `PlayerSpawnLocationEvent`: the handler cannot teleport or message the player, who has no connection yet. As on Paper a saved vehicle is loaded into the chosen world at its saved position, and mounting it moves the player there. A chosen world that is not loaded keeps the game's place.
 - As on Paper build 133, `World.Spigot`'s `isSilent` argument is ignored and `LightningStrike.Spigot#isSilent` is always `false`.
 - `Player.Spigot#getRawAddress` answers `Connection#getRemoteAddress`; Paper answers the socket's raw address. The two differ only if something rewrites the remote address behind a proxy (not checked on Eris).
 

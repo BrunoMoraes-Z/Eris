@@ -20,19 +20,24 @@ class SpigotApiDifferentialTest {
 
     private static FixtureScript.ClientAction session() {
         return port -> {
-            try (MinimalClient client =
-                    MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
-                MinimalClient.JoinResult result = client.join("127.0.0.1", port, "ErisBot");
-                if (!result.joined()) {
-                    return List.of("refused: " + result.disconnectReason());
-                }
-                List<String> rows = new ArrayList<>();
-                client.play(List.of("sg: done"), Duration.ofMinutes(2), text -> null).stream()
-                        .filter(text -> text.contains("sg: "))
-                        .forEach(rows::add);
-                return rows;
-            }
+            List<String> rows = new ArrayList<>();
+            rows.addAll(play(port, "ErisBot", "sg: done"));
+            rows.addAll(play(port, "ErisMover", "sg: moved"));
+            return rows;
         };
+    }
+
+    private static List<String> play(int port, String name, String until) throws Exception {
+        try (MinimalClient client =
+                MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
+            MinimalClient.JoinResult result = client.join("127.0.0.1", port, name);
+            if (!result.joined()) {
+                return List.of("refused: " + result.disconnectReason());
+            }
+            return client.play(List.of(until), Duration.ofMinutes(2), text -> null).stream()
+                    .filter(text -> text.contains("sg: "))
+                    .toList();
+        }
     }
 
     private static FixtureScript script() {
@@ -51,7 +56,20 @@ class SpigotApiDifferentialTest {
                         "effect false:",
                         "timings=",
                         "spawn location event=",
-                        "done")) {
+                        "spawn event ErisBot",
+                        "ping in range=",
+                        "ping same=",
+                        "alive respawn=",
+                        "dead=",
+                        "respawn reason=",
+                        "after respawn",
+                        "teleport after respawn=",
+                        "moved=",
+                        "settled",
+                        "stone in all=",
+                        "done",
+                        "spawn event ErisMover",
+                        "mover joined")) {
             script.awaitConsole(label, "sg: " + label + ".*");
         }
         return script.stop().build();
@@ -76,7 +94,11 @@ class SpigotApiDifferentialTest {
                             "sg: broadcast two",
                             "strike false: effect=false silent=false",
                             "effect true: effect=true silent=false",
-                            "timings=ok")) {
+                            "timings=ok",
+                            "ping in range=true",
+                            "respawn reason=PLUGIN",
+                            "stone in all=3",
+                            "mover joined: world=NETHER")) {
                 assertThat(rows(side))
                         .as("%s on %s", text, side.target())
                         .anyMatch(row -> row.contains(text));
