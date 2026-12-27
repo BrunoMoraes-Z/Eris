@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.paper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import dev.brms.eris.bridge.ArrowPickup;
+import dev.brms.eris.bridge.ItemPickup;
+import dev.brms.eris.bridge.ItemSnapshot;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import org.bukkit.Bukkit;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.player.PlayerAttemptPickupItemEvent;
+import org.bukkit.event.player.PlayerPickupArrowEvent;
+import org.bukkit.event.player.PlayerPickupItemEvent;
+import org.bukkit.plugin.Plugin;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The pickup events of ADR-067 over a fake bridge: order, conditions and what is written back. */
+@SuppressWarnings("deprecation") // PlayerPickupItemEvent
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class PickupEventsTest {
+
+    private final FakeBridge bridge = new FakeBridge();
+    private final Listener marker = new Listener() {};
+    private PaperBinding binding;
+    private Plugin plugin;
+
+    @BeforeAll
+    void start(@TempDir Path tmp) throws Exception {
+        Path plugins = tmp.resolve("plugins");
+        Files.createDirectories(plugins);
+        Files.copy(
+                PaperBindingEndToEndTest.fixtureJar("hello"),
+                plugins.resolve("hello.jar"),
+                StandardCopyOption.REPLACE_EXISTING);
+        binding =
+                new PaperBinding(
+                        bridge,
+                        getClass().getClassLoader(),
+                        plugins,
+                        System.getLogger("eris-test"));
+        binding.start();
+        plugin = Bukkit.getPluginManager().getPlugin("Hello");
+    }
+
+    @AfterEach
+    void forgetListeners() {
+        HandlerList.unregisterAll(marker);
+        binding.reconcileHooks();
+    }
+
+    @AfterAll
+    void stop() {
+        binding.close();
+    }
+
+    private <E extends Event> void on(Class<E> type, Consumer<E> handler) {
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        type,
+                        marker,
+                        EventPriority.NORMAL,
+                        (listener, event) -> {
+                            if (type.isInstance(event)) {
+                                handler.accept(type.cast(event));
+                            }
+                        },
+                        plugin);
+    }
+
+    private ItemPickup pickup(int count, int fits) {
+        var player = new FakeBridge.FakePlayer("Probe");
+        player.game = bridge;
+        ItemSnapshot stack = ItemSnapshot.of("minecraft:diamond", count);
+        return new ItemPickup(
+                player, new FakeItems.FakeItemEntity(bridge, stack), stack, fits, false);
+    }
+
+    private List<String> recordAll() {
+        List<String> seen = new ArrayList<>();
+        on(PlayerAttemptPickupItemEvent.class, e -> seen.add("attempt " + e.getRemaining()));
+        on(PlayerPickupItemEvent.class, e -> seen.add("player " + e.getRemaining()));
+        on(EntityPickupItemEvent.class, e -> seen.add("entity " + e.getRemaining()));
+        return seen;
+    }
+
+    @Test
+    void theThreeEventsFireInPapersOrderWithTheRemaining() {
+        List<String> seen = recordAll();
+        ItemPickup pickup = pickup(10, 4);
+
+        bridge.inventoryHooks.pickup.fire(pickup);
+
+        assertThat(seen).containsExactly("attempt 6", "player 6", "entity 6");
+        assertThat(pickup.cancelled()).isFalse();
+        assertThat(pickup.flyAtPlayer()).isTrue();
+    }
+
+    @Test
+    void withoutRoomOnlyTheAttemptFires() {
+        List<String> seen = recordAll();
+
+        bridge.inventoryHooks.pickup.fire(pickup(10, 0));
+
+        assertThat(seen).containsExactly("attempt 10");
+    }
+
+    @Test
+    void aCancelledAttemptEndsItAndFliesOnlyWhenAsked() {
+        List<String> seen = recordAll();
+        on(PlayerAttemptPickupItemEvent.class, e -> e.setCancelled(true));
+        ItemPickup quiet = pickup(2, 2);
+        bridge.inventoryHooks.pickup.fire(quiet);
+        assertThat(seen).containsExactly("attempt 0");
+        assertThat(quiet.cancelled()).isTrue();
+        assertThat(quiet.flyAtPlayer()).isFalse();
+
+        on(PlayerAttemptPickupItemEvent.class, e -> e.setFlyAtPlayer(true));
+        ItemPickup flying = pickup(2, 2);
+        bridge.inventoryHooks.pickup.fire(flying);
+        assertThat(flying.cancelled()).isTrue();
+        assertThat(flying.flyAtPlayer()).isTrue();
+    }
+
+    @Test
+    void thePlayerEventsFlyAtPlayerReplacesTheAttemptsEvenWithoutAListener() {
+        on(PlayerAttemptPickupItemEvent.class, e -> e.setFlyAtPlayer(false));
+        ItemPickup onlyAttempt = pickup(1, 1);
+        bridge.inventoryHooks.pickup.fire(onlyAttempt);
+        assertThat(onlyAttempt.flyAtPlayer()).isTrue();
+
+        ItemPickup noRoom = pickup(1, 0);
+        bridge.inventoryHooks.pickup.fire(noRoom);
+        assertThat(noRoom.flyAtPlayer()).isFalse();
+
+        on(PlayerPickupItemEvent.class, e -> e.setFlyAtPlayer(false));
+        ItemPickup refused = pickup(1, 1);
+        bridge.inventoryHooks.pickup.fire(refused);
+        assertThat(refused.flyAtPlayer()).isFalse();
+        assertThat(refused.cancelled()).isFalse();
+    }
+
+    @Test
+    void aCancelOfThePlayerEventEndsItAndOfTheEntityEventNeverFlies() {
+        List<String> seen = recordAll();
+        on(
+                PlayerPickupItemEvent.class,
+                e -> {
+                    e.setCancelled(true);
+                    e.setFlyAtPlayer(true);
+                });
+        ItemPickup byPlayer = pickup(1, 1);
+        bridge.inventoryHooks.pickup.fire(byPlayer);
+        assertThat(seen).containsExactly("attempt 0", "player 0");
+        assertThat(byPlayer.cancelled()).isTrue();
+        assertThat(byPlayer.flyAtPlayer()).isTrue();
+
+        HandlerList.unregisterAll(marker);
+        on(EntityPickupItemEvent.class, e -> e.setCancelled(true));
+        ItemPickup byEntity = pickup(1, 1);
+        bridge.inventoryHooks.pickup.fire(byEntity);
+        assertThat(byEntity.cancelled()).isTrue();
+        assertThat(byEntity.flyAtPlayer()).isFalse();
+    }
+
+    @Test
+    void anArrowPickupReachesAListenerOfTheSharedListAndCanBeCancelled() {
+        assertThat(bridge.inventoryHooks.arrowPickup.hasSubscribers()).isFalse();
+        assertThat(bridge.inventoryHooks.pickup.hasSubscribers()).isFalse();
+        List<Event> seen = new ArrayList<>();
+        on(
+                PlayerPickupItemEvent.class,
+                e -> {
+                    seen.add(e);
+                    e.setCancelled(true);
+                });
+        assertThat(bridge.inventoryHooks.arrowPickup.hasSubscribers()).isTrue();
+        assertThat(bridge.inventoryHooks.pickup.hasSubscribers()).isTrue();
+
+        var player = new FakeBridge.FakePlayer("Probe");
+        player.game = bridge;
+        var shown = new FakeItems.FakeItemEntity(bridge, ItemSnapshot.of("minecraft:arrow", 1));
+        var arrow = new FakeItems.FakeItemEntity(bridge, ItemSnapshot.of("minecraft:arrow", 1));
+        ArrowPickup payload = new ArrowPickup(player, arrow, shown);
+        bridge.inventoryHooks.arrowPickup.fire(payload);
+
+        assertThat(seen).hasSize(1);
+        assertThat(seen.get(0)).isInstanceOf(PlayerPickupArrowEvent.class);
+        PlayerPickupArrowEvent event = (PlayerPickupArrowEvent) seen.get(0);
+        assertThat(event.getArrow().getUniqueId()).isEqualTo(arrow.uuid());
+        assertThat(event.getItem().getItemStack().getAmount()).isEqualTo(1);
+        assertThat(payload.cancelled()).isTrue();
+
+        HandlerList.unregisterAll(marker);
+        binding.reconcileHooks();
+        assertThat(bridge.inventoryHooks.arrowPickup.hasSubscribers()).isFalse();
+        assertThat(bridge.inventoryHooks.pickup.hasSubscribers()).isFalse();
+    }
+}

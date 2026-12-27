@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.ArrowPickup;
 import dev.brms.eris.bridge.ClickKind;
 import dev.brms.eris.bridge.HeldSlotChange;
 import dev.brms.eris.bridge.InventoryClick;
@@ -14,8 +15,8 @@ import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.ItemSnapshot;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Item;
-import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
@@ -25,8 +26,11 @@ import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryPickupItemEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerAttemptPickupItemEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
+import org.bukkit.event.player.PlayerPickupArrowEvent;
+import org.bukkit.event.player.PlayerPickupItemEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
@@ -393,18 +397,93 @@ final class InventoryEvents {
         }
     }
 
+    /**
+     * The three events of a pickup, in Paper's order and with its rules (ADR-067): the attempt
+     * always, the other two only when something fits, each after the previous one let it pass.
+     */
+    @SuppressWarnings("deprecation") // PlayerPickupItemEvent, which plugins still listen to
     void onPickup(ItemPickup pickup) {
-        if (!manager.wants(org.bukkit.event.entity.EntityPickupItemEvent.class, pickup.vetoed())) {
+        boolean vetoed = pickup.vetoed();
+        boolean attempt = manager.wants(PlayerAttemptPickupItemEvent.class, vetoed);
+        boolean playerPickup =
+                pickup.fits() > 0 && manager.wants(PlayerPickupItemEvent.class, vetoed);
+        boolean entityPickup =
+                pickup.fits() > 0
+                        && manager.wants(
+                                org.bukkit.event.entity.EntityPickupItemEvent.class, vetoed);
+        if (!attempt && !playerPickup && !entityPickup) {
             return;
         }
-        LivingEntity player = (LivingEntity) server.objects().player(pickup.player());
+        Player player = server.objects().player(pickup.player());
         Item item = server.objects().itemEntity(pickup.itemEntity());
-        var event = new org.bukkit.event.entity.EntityPickupItemEvent(player, item, 0);
-        manager.dispatch(event, pickup.vetoed());
-        if (pickup.vetoed()) {
-            return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
+        int remaining = pickup.remaining();
+        boolean fly = true;
+        // ADR-028: nothing a plugin writes is applied to a mod-vetoed event.
+        if (attempt) {
+            var event = new PlayerAttemptPickupItemEvent(player, item, remaining);
+            manager.dispatch(event, vetoed);
+            fly = event.getFlyAtPlayer();
+            if (event.isCancelled()) {
+                refuse(pickup, fly);
+                return;
+            }
         }
-        pickup.cancelled(event.isCancelled());
+        if (pickup.fits() > 0) {
+            fly = true; // Paper's second event always runs here, and its answer replaces the first
+        }
+        if (playerPickup) {
+            var event = new PlayerPickupItemEvent(player, item, remaining);
+            manager.dispatch(event, vetoed);
+            fly = event.getFlyAtPlayer();
+            if (event.isCancelled()) {
+                refuse(pickup, fly);
+                return;
+            }
+        }
+        if (entityPickup) {
+            var event = new org.bukkit.event.entity.EntityPickupItemEvent(player, item, remaining);
+            manager.dispatch(event, vetoed);
+            if (event.isCancelled()) {
+                refuse(pickup, false);
+                return;
+            }
+        }
+        if (!vetoed) {
+            pickup.flyAtPlayer(fly);
+        }
+    }
+
+    private static void refuse(ItemPickup pickup, boolean fly) {
+        if (!pickup.vetoed()) {
+            pickup.cancelled(true);
+            pickup.flyAtPlayer(fly); // after cancelled(), which resets it
+        }
+    }
+
+    /**
+     * {@code PlayerPickupArrowEvent}; its handler list is {@code PlayerPickupItemEvent}'s, so a
+     * listener of the latter receives it too, as on Paper.
+     */
+    void onArrowPickup(ArrowPickup pickup) {
+        if (!manager.hasListeners(PlayerPickupArrowEvent.class)) {
+            return;
+        }
+        Player player = server.objects().player(pickup.player());
+        Item item = server.objects().itemEntity(pickup.itemEntity());
+        AbstractArrow arrow = server.objects().arrow(pickup.arrow());
+        PendingSpawns pending = server.objects().pendingSpawns();
+        pending.begin(pickup.itemEntity());
+        try {
+            var event = new PlayerPickupArrowEvent(player, item, arrow);
+            manager.callEvent(event);
+            pickup.cancelled(event.isCancelled());
+        } finally {
+            // The item entity never enters a world: whatever a plugin linked to it is undone.
+            pending.finish(pickup.itemEntity(), false);
+            if (item instanceof ErisEntity own) {
+                own.notAdded();
+            }
+        }
     }
 
     void onHeld(HeldSlotChange change) {

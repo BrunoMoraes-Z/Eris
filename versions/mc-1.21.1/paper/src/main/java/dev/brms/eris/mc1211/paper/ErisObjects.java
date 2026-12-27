@@ -353,6 +353,16 @@ final class ErisObjects {
                 : facade.newAreaEffectCloud(server, entity);
     }
 
+    /**
+     * The wrapper of a projectile that can be picked up. A mod's arrow has no typed wrapper, so it
+     * is shown as an arrow rather than have the event skipped.
+     */
+    org.bukkit.entity.AbstractArrow arrow(EntityBridge entity) {
+        return entity(entity) instanceof org.bukkit.entity.AbstractArrow arrow
+                ? arrow
+                : new ErisArrow(server, entity);
+    }
+
     /** The wrapper of a dropped item; a mod's own item entity type is one too. */
     org.bukkit.entity.Item itemEntity(EntityBridge entity) {
         if (entity(entity) instanceof org.bukkit.entity.Item item) {

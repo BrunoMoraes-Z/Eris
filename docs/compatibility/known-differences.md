@@ -22,6 +22,16 @@
 - Paper ends an insta-mine silently when `PlayerInteractEvent` denied the item; Eris breaks the block.
 - `BlockDamageAbortEvent` is not fired.
 
+**Picking up (ADR-067, 2026-12-27).**
+
+- During the pickup events the stack on the ground keeps its full count (Paper lowers it to the part that fits). A plugin that cancels and stores `getItem().getItemStack()` itself must subtract `getRemaining()`, or it stores more than on Paper while the rest stays.
+- `Item#getItemStack()` is a copy: an edit of it (`setAmount`, a changed meta) without `setItemStack` is ignored, where Paper's stack is a live view.
+- A player with infinite materials and a full inventory is asked (NeoForge takes the item from the ground even when nothing fits).
+- A mod that posts `ItemEntityPickupEvent.Pre` itself (a magnet) is asked whatever the item's pickup delay says.
+- A mod that stores items although the inventory is full is asked through `PlayerAttemptPickupItemEvent` only; Supplementaries' quiver takes arrows before `PlayerPickupArrowEvent`; a mod projectile that replaces `playerTouch` or `tryPickup` is not covered.
+- A stack a plugin put on an arrow's event item that only partly fits is taken in part and the rest is lost, as on Paper.
+- A mod's arrow is shown to plugins as an `Arrow`.
+
 **Spigot layer (2026-12-27).**
 
 - `Player.Spigot#respawn` and `#getPing` (and `Player#getPing`) still throw `UnsupportedOperationException`; `PlayerSpawnLocationEvent` is never fired. All three need new platform support.
