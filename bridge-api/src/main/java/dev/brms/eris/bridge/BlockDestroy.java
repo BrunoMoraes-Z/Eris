@@ -12,8 +12,10 @@ import java.util.function.IntSupplier;
  * instead. A block that is already air fires nothing. As in Paper's event, nobody is named as the
  * breaker.
  *
- * <p>A cancel leaves the block and its block entity untouched: no effect, no drops, and the caller
- * is told that nothing was destroyed.
+ * <p>When the caller asked for drops, a cancel leaves the block and its block entity untouched: no
+ * effect, no drops, and the caller is told that nothing was destroyed. When it did not, a cancel
+ * and a switch to drops are both ignored (ADR-067): such a caller, a wrench for example, usually
+ * hands out the items itself, so either would double them. The effect still follows the handlers.
  *
  * <p>Not {@link Vetoable}: NeoForge has no event here. Main-thread confined: a handler must not
  * retain the instance.
@@ -80,7 +82,10 @@ public final class BlockDestroy {
         this.playEffect = playEffect;
     }
 
-    /** Whether the block drops items and experience; a handler may switch either way. */
+    /**
+     * Whether the block drops items and experience; at first what the caller asked for. A handler
+     * may switch drops off; switching them on is ignored when the caller asked for none.
+     */
     public boolean dropItems() {
         return dropItems;
     }
@@ -89,7 +94,7 @@ public final class BlockDestroy {
         this.dropItems = dropItems;
     }
 
-    /** The experience to drop; it counts only while {@link #dropItems()} is true. */
+    /** The experience to drop; it counts only if the block drops, see {@link #dropItems()}. */
     public int exp() {
         if (!expRead) {
             exp = expReader.getAsInt();
@@ -112,6 +117,7 @@ public final class BlockDestroy {
         return expEdited;
     }
 
+    /** Whether a handler refused the destroy; ignored when the caller asked for no drops. */
     public boolean cancelled() {
         return cancelled;
     }
