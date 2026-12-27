@@ -485,6 +485,44 @@ public final class RidingEventGameTests {
         helper.succeed();
     }
 
+    /** A mod's refusal is the game's own behaviour, with no plugin and with a passive one. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSneakRefusedByAModIsAskedOnceAsInTheGame(GameTestHelper helper) {
+        for (boolean plugin : new boolean[] {false, true}) {
+            Entity boat = add(helper, EntityType.BOAT);
+            ServerPlayer player = join(helper, UUID.randomUUID(), boat.position());
+            require(helper, player.startRiding(boat, true), "setup");
+            int[] asked = {0};
+            Consumer<EntityMountEvent> mod =
+                    e -> {
+                        if (e.getEntityMounting() == player && e.isDismounting()) {
+                            asked[0]++;
+                            e.setCanceled(true);
+                        }
+                    };
+            NeoForge.EVENT_BUS.addListener(EntityMountEvent.class, mod);
+            Seen seen = plugin ? new Seen(hooks(helper)) : null;
+            try {
+                player.setShiftKeyDown(true);
+                for (int tick = 0; tick < 3; tick++) {
+                    player.rideTick();
+                }
+                require(helper, asked[0] == 1, "asked " + asked[0]);
+                require(helper, !player.isShiftKeyDown(), "the key stayed down");
+                require(helper, player.getVehicle() == boat, "got off");
+                require(helper, seen == null || seen.dismounts.isEmpty(), "plugins were asked");
+            } finally {
+                NeoForge.EVENT_BUS.unregister(mod);
+                if (seen != null) {
+                    seen.close();
+                }
+            }
+            leave(helper, player);
+            boat.discard();
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void aLeavingPlayerAlwaysGetsOff(GameTestHelper helper) {
         Entity boat = add(helper, EntityType.BOAT);
