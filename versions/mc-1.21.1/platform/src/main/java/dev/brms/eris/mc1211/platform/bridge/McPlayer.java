@@ -50,6 +50,27 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
                         eventId, BlockPos.containing(at.x(), at.y(), at.z()), data, false));
     }
 
+    private volatile int lastLatency;
+
+    @Override
+    public int latency() {
+        // Not live(): off the server thread it answers nothing for a dead player, who is removed
+        // from the world after a second but stays connected.
+        if (lastSeen() instanceof ServerPlayer player && player.connection != null) {
+            lastLatency = player.connection.latency();
+        }
+        return lastLatency;
+    }
+
+    @Override
+    public void respawn() {
+        bridge.requireMainThread("player respawn");
+        ServerPlayer player = server.getPlayerList().getPlayer(uuid());
+        if (player != null) {
+            bridge.playerHooks().respawn(player);
+        }
+    }
+
     /** Set once per server run: the first self-respawn names the plugin that asked for it. */
     private static final java.util.concurrent.atomic.AtomicBoolean REFRESH_ANNOUNCED =
             new java.util.concurrent.atomic.AtomicBoolean();

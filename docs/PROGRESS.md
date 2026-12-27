@@ -27,7 +27,7 @@ Coverage and events: `paperCoverageReport` on `main` at 62c4e536. Test results a
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 31.4% of the methods |
 | 📜 Paper API | 🟡 | 29.8% of the whole API, 27.3% of the events |
-| 🚰 Spigot API | 🟡 | 35 of 37 methods; `getPing`, `respawn` and `PlayerSpawnLocationEvent` open |
+| 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 30 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
 | 📡 Packets (ProtocolLib) | 🟡 | Works in tests; no real NeoForge client yet |
@@ -47,7 +47,7 @@ Coverage and events: `paperCoverageReport` on `main` at 62c4e536. Test results a
 | 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1357 / 4315 (31.4%) | 106 / 261 |
 | 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 0 / 68 |
 | 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 4 / 73 |
-| 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `███████████████████░` 35 / 37 (94.6%) | 0 / 1 |
+| 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `████████████████████` 37 / 37 (100%) | 1 / 1 |
 
 ¹ Includes the members Paper added to Bukkit interfaces. These rows also credit members implemented through a subtype, so they add up to the total; the higher Bukkit and Paper figures than before come from that change of counting.
 

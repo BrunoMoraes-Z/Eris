@@ -447,4 +447,14 @@ final class McMachine extends McLivingEntity implements PlayerBridge, StackSende
 
     @Override
     public void setProfileProperties(List<ProfileProperty> properties, String origin) {}
+
+    @Override
+    public int latency() {
+        return 0; // no client behind it
+    }
+
+    @Override
+    public void respawn() {
+        // A machine does not die as a player does.
+    }
 }

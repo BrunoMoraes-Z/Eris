@@ -807,6 +807,7 @@ final class FakeBridge implements GameBridge {
     final FakeHook<PlayerChat> chat = new FakeHook<>();
     final FakeHook<PlayerChangedWorld> changedWorld = new FakeHook<>();
     final FakeHook<PlayerRespawn> respawn = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.PlayerSpawnLocation> spawnLocation = new FakeHook<>();
     final FakeHook<PlayerPreLogin> preLogin = new FakeHook<>();
     final FakeHook<PlayerLogin> login = new FakeHook<>();
     final FakeHook<PlayerKick> kick = new FakeHook<>();
@@ -1084,6 +1085,11 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<PlayerRespawn> respawn() {
                 return respawn;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.PlayerSpawnLocation> spawnLocation() {
+                return spawnLocation;
             }
 
             @Override

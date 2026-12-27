@@ -189,7 +189,7 @@ class McEntity implements EntityBridge {
     }
 
     /** The cached object even if removed: for last-known values only. */
-    private Entity lastSeen() {
+    final Entity lastSeen() {
         return ref.get();
     }
 
@@ -341,6 +341,11 @@ class McEntity implements EntityBridge {
         bridge.requireMainThread("teleport");
         Entity entity = writable();
         if (entity == null || !entity.isAlive()) {
+            return false;
+        }
+        // A player that is not in the world yet (the login place event) cannot be moved, as on
+        // Paper.
+        if (entity instanceof ServerPlayer player && player.connection == null) {
             return false;
         }
         Optional<ServerLevel> destination = bridge.levelOf(request.to().worldKey());
