@@ -37,6 +37,12 @@ public interface PlayerHooks {
     @AnyThread
     HookPoint<PlayerLogin> login();
 
+    /** A real player is about to be placed in the world; the place may be changed (ADR-067). */
+    @AnyThread
+    default HookPoint<PlayerSpawnLocation> spawnLocation() {
+        return HookPoint.none();
+    }
+
     /** Before the game disconnects a player in the world; may cancel the kick. */
     @AnyThread
     HookPoint<PlayerKick> kick();

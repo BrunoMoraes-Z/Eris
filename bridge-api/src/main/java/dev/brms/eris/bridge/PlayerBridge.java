@@ -467,4 +467,32 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     default void spawnParticles(ParticleBurst burst) {
         throw new UnsupportedOperationException("PlayerBridge#spawnParticles");
     }
+
+    // --- ADR-067: the defaults throw until the platform implements them ------------------------
+
+    /**
+     * The connection's round trip time in milliseconds, as the game last measured it (racy
+     * snapshot; Bukkit {@code getPing}). 0 before the first measurement and while the player has no
+     * connection yet, during {@link PlayerLogin} and {@link PlayerSpawnLocation}. After the player
+     * left, the last value stays.
+     */
+    @AnyThread
+    default int latency() {
+        throw new UnsupportedOperationException("PlayerBridge#latency");
+    }
+
+    /**
+     * Respawns a dead player as if the player had pressed the button, with {@link
+     * RespawnCause#PLUGIN}. It does nothing when the player is alive, has left or is respawning
+     * already. A hardcore world does not make the player a spectator here, as on Paper.
+     *
+     * <p>When this returns the player lives, and a teleport right after it works. The one exception
+     * is a call while the game still handles this player's death, for example from {@link
+     * PlayerDeath}: the respawn then waits until that death is finished, so no drop is lost or
+     * doubled, and it is dropped when the player is no longer dead or has left by then.
+     */
+    @MainThread
+    default void respawn() {
+        throw new UnsupportedOperationException("PlayerBridge#respawn");
+    }
 }

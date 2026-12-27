@@ -68,6 +68,21 @@ public interface BlockHooks {
         return HookPoint.none();
     }
 
+    /**
+     * The game is about to destroy a block, for example one that lost its support (ADR-067). Every
+     * source, mods included.
+     */
+    @AnyThread
+    default HookPoint<BlockDestroy> destroy() {
+        return HookPoint.none();
+    }
+
+    /** A real player starts to mine a block (ADR-067). */
+    @AnyThread
+    default HookPoint<BlockDamage> damage() {
+        return HookPoint.none();
+    }
+
     /** Growing, fading and bone meal (ADR-064). Default: hooks that never fire. */
     @AnyThread
     default GrowthHooks growth() {

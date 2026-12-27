@@ -9,8 +9,9 @@ package dev.brms.eris.bridge;
  * (verified in 21.1.268), so no Mixin is needed. Not cancellable: vanilla cannot refuse a respawn.
  * {@code PlayerRespawnEvent} of NeoForge fires after the respawn and cannot change the location, so
  * it is not used for this hook. {@link RespawnCause#END_PORTAL} is the event's {@code
- * fromEndFight}, {@link RespawnCause#DEATH} every other case. Confined to the main thread like
- * {@link PlayerChat}.
+ * fromEndFight}, {@link RespawnCause#PLUGIN} a respawn that {@link PlayerBridge#respawn()} started
+ * (ADR-067), {@link RespawnCause#DEATH} every other case. Confined to the main thread like {@link
+ * PlayerChat}.
  */
 public final class PlayerRespawn {
 

@@ -38,6 +38,15 @@ public interface CommandBridge {
         throw new UnsupportedOperationException("ADR-034 track 2");
     }
 
+    /**
+     * The console, RCON or a command block is about to run a command (ADR-067). Main thread.
+     * Commands that go through {@link #dispatch} do not fire it.
+     */
+    @AnyThread
+    default HookPoint<ServerCommand> serverCommand() {
+        return HookPoint.none();
+    }
+
     /** Who owns the root label, overlay (ADR-023) and namespaced labels included. */
     @MainThread
     default CommandOwner ownerOf(String label) {
