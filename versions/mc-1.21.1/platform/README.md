@@ -165,7 +165,7 @@ bottle fires no splash.
 | `NetherPortalBlockMixin`, `PortalForcerMixin` | `getPortalDestination`, `createPortal` | nether travel; the portal built on the other side |
 | `EndPortalBlockMixin` | `getPortalDestination` | the End platform and End travel |
 | `PortalFireEventMixin` | `EventHooks#onTrySpawnPortal` | a frame lit by fire |
-| `EntityPortalCauseMixin` | `Entity#handlePortal` | nothing: notes the cause of the teleport that follows |
+| `EntityPortalMixin` | `Entity#handlePortal` | a mod's portal to another dimension; notes the cause of the teleport that follows any portal |
 
 ## Entities that change blocks (ADR-045)
 

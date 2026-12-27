@@ -70,7 +70,17 @@ public final class PortalMixinSupport {
     /** One block write the portal builder held back. */
     public record Write(BlockPos pos, BlockState state, int flags) {}
 
+    /** A mod's portal was asked about; a null transition keeps the entity where it is. */
+    public record ModTravel(DimensionTransition transition) {}
+
     public interface Portals {
+        /**
+         * A portal that is none of the game's three answered {@code transition}.
+         *
+         * @return null when no plugin was asked: the travel is none of this hook's
+         */
+        ModTravel mod(Entity entity, ServerLevel from, DimensionTransition transition);
+
         /** A search for the exit of a nether portal is about to start. */
         Search nether(
                 Entity entity,
@@ -104,6 +114,7 @@ public final class PortalMixinSupport {
     private static volatile Causes causes;
     // Server thread only.
     private static Scope scope;
+    private static boolean asked;
 
     private PortalMixinSupport() {}
 
@@ -131,6 +142,15 @@ public final class PortalMixinSupport {
         if (causes == handler) {
             causes = null;
         }
+    }
+
+    /** Whether the nether or End hook asked the plugins since the flag was last reset. */
+    public static boolean asked() {
+        return asked;
+    }
+
+    public static void asked(boolean value) {
+        asked = value;
     }
 
     /** Sets the scope and answers the one to {@link #restore} afterwards. */

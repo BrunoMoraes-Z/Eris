@@ -106,7 +106,7 @@ Step 2 is needed: WorldGuard sets the root block to air inside the event when it
 
 ### 4. Mod portals (owner decision)
 
-The owner wants `PlayerPortalEvent` from mod portals too, where that is safe. The contract allows it: `PortalTravel#throughModPortal`, with cause `UNKNOWN`. The platform side is not implemented.
+The owner wants `PlayerPortalEvent` from mod portals too, where that is safe. The contract allows it: `PortalTravel#throughModPortal`, with cause `UNKNOWN`. The platform side is implemented; the binding is pending.
 
 **Paper is no model here [verified].** `callPortalEvent` has two callers, the nether and the End portal block, and only the three vanilla portal blocks implement `Portal`. Another portal would fire neither event. Its code still names the values: `EntityPortalEvent` gets `PortalType.CUSTOM` for any cause that is not one of the three portals, although nothing on Paper reaches that branch, and `PlayerPortalEvent` carries the cause it is given. The binding therefore uses `TeleportCause.UNKNOWN` for a player and `PortalType.CUSTOM` for an entity.
 

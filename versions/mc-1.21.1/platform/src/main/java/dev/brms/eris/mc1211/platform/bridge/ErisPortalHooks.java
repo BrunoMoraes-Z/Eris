@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -125,6 +126,7 @@ final class ErisPortalHooks implements PortalHooks, PortalMixinSupport.Portals {
                             TeleportReason.NETHER_PORTAL,
                             searchRadius,
                             CREATION);
+            PortalMixinSupport.asked(true);
             travel.fire(payload);
             if (payload.cancelled()) {
                 return new PortalMixinSupport.Search(level, exit, toNether, border, null);
@@ -186,6 +188,7 @@ final class ErisPortalHooks implements PortalHooks, PortalMixinSupport.Portals {
                             TeleportReason.END_PORTAL,
                             0,
                             0);
+            PortalMixinSupport.asked(true);
             travel.fire(payload);
             if (payload.cancelled()) {
                 return null;
@@ -206,6 +209,57 @@ final class ErisPortalHooks implements PortalHooks, PortalMixinSupport.Portals {
         } catch (Throwable t) {
             failed("end portal travel", t);
             return transition;
+        }
+    }
+
+    @Override
+    public PortalMixinSupport.ModTravel mod(
+            Entity entity, ServerLevel from, DimensionTransition transition) {
+        try {
+            MinecraftServer server = from.getServer();
+            ServerLevel arrival = transition.newLevel();
+            // Only a change of dimension the game is about to make; ADR-016: no fake player.
+            if (entity instanceof FakePlayer
+                    || !travel.hasSubscribers()
+                    || !server.isSameThread()
+                    || arrival.dimension() == from.dimension()
+                    || !server.isLevelEnabled(arrival)
+                    || !entity.canChangeDimensions(from, arrival)) {
+                return null;
+            }
+            Vec3 pos = transition.pos();
+            LocationRecord to =
+                    new LocationRecord(
+                            key(arrival),
+                            pos.x,
+                            pos.y,
+                            pos.z,
+                            transition.yRot(),
+                            transition.xRot());
+            PortalTravel payload =
+                    PortalTravel.throughModPortal(bridge.entity(entity), location(entity), to);
+            travel.fire(payload);
+            if (payload.cancelled()) {
+                return new PortalMixinSupport.ModTravel(null);
+            }
+            LocationRecord wanted = payload.to();
+            ServerLevel level = bridge.levelOf(wanted.worldKey()).orElse(null);
+            if (wanted.equals(to) || level == null) {
+                return new PortalMixinSupport.ModTravel(transition);
+            }
+            // The mod's callback after the move was written for another place.
+            return new PortalMixinSupport.ModTravel(
+                    new DimensionTransition(
+                            level,
+                            new Vec3(wanted.x(), wanted.y(), wanted.z()),
+                            transition.speed(),
+                            wanted.yaw(),
+                            wanted.pitch(),
+                            transition.missingRespawnBlock(),
+                            DimensionTransition.PLACE_PORTAL_TICKET));
+        } catch (Throwable t) {
+            failed("mod portal travel", t);
+            return null;
         }
     }
 

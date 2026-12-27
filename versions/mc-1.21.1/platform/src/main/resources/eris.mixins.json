@@ -50,7 +50,7 @@
     "EndPortalBlockMixin",
     "PortalFireEventMixin",
     "PortalShapeAccess",
-    "EntityPortalCauseMixin",
+    "EntityPortalMixin",
     "PortalProcessorAccess",
     "OrderProbePortalMixin",
     "FishingRodRefusalMixin",

@@ -29,6 +29,7 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -39,8 +40,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EndPortalBlock;
 import net.minecraft.world.level.block.NetherPortalBlock;
+import net.minecraft.world.level.block.Portal;
 import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.apache.logging.log4j.LogManager;
@@ -146,7 +152,7 @@ public final class PortalGameTests {
                     "PortalForcerMixin",
                     "EndPortalBlockMixin",
                     "PortalFireEventMixin",
-                    "EntityPortalCauseMixin"
+                    "EntityPortalMixin"
                 }) {
             require(helper, MixinAudit.isApplied(mixin), mixin);
         }
@@ -343,6 +349,227 @@ public final class PortalGameTests {
         }
         require(helper, result == null, "travelled");
         require(helper, seen.get(0).entity().uuid().equals(item.getUUID()), "entity");
+        helper.succeed();
+    }
+
+    /** A mod's portal block: it answers one place and counts what runs after the move. */
+    private static final class ModPortal implements Portal {
+        private final ServerLevel destination;
+        private final Vec3 place;
+        int after;
+
+        ModPortal(ServerLevel destination, Vec3 place) {
+            this.destination = destination;
+            this.place = place;
+        }
+
+        @Override
+        public DimensionTransition getPortalDestination(
+                ServerLevel level, Entity entity, BlockPos pos) {
+            return new DimensionTransition(
+                    destination, place, Vec3.ZERO, 0.0F, 0.0F, false, moved -> after++);
+        }
+    }
+
+    /** A portal that leads high into the Nether, above the test's own position. */
+    private static ModPortal toNether(GameTestHelper helper, int slot) {
+        BlockPos at = helper.absolutePos(FLOOR).offset(slot * 4096, 0, 0);
+        return new ModPortal(nether(helper), new Vec3(at.getX() / 8, 100, at.getZ() / 8));
+    }
+
+    private static void step(Entity entity, Portal portal) {
+        entity.setAsInsidePortal(portal, entity.blockPosition());
+        entity.baseTick();
+    }
+
+    private static Entity arrived(ServerLevel level, Entity entity) {
+        return level.getEntity(entity.getUUID());
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModPortalCanBeRefusedOrLeftAlone(GameTestHelper helper) {
+        ModPortal portal = toNether(helper, 9);
+        Pig refused = traveller(helper, 9);
+        List<PortalTravel> seen = new ArrayList<>();
+        try (Subscription plugin =
+                travels(
+                        helper,
+                        event -> {
+                            seen.add(event);
+                            event.cancelled(true);
+                        })) {
+            step(refused, portal);
+        }
+        require(helper, seen.size() == 1, "events " + seen.size());
+        PortalTravel event = seen.get(0);
+        require(helper, event.reason() == TeleportReason.UNKNOWN, "reason");
+        require(helper, event.to().worldKey().equals("minecraft:the_nether"), "to");
+        require(helper, event.searchRadius() == 0 && !event.canCreatePortal(), "radii");
+        require(helper, !refused.isRemoved() && portal.after == 0, "refused: it travelled");
+        require(helper, refused.isOnPortalCooldown(), "no cooldown");
+
+        Pig allowed = traveller(helper, 9);
+        try (Subscription plugin = travels(helper, seen::add)) {
+            step(allowed, portal);
+        }
+        require(helper, allowed.isRemoved() && portal.after == 1, "unedited: the callback");
+        Entity copy = arrived(nether(helper), allowed);
+        if (copy != null) {
+            copy.discard();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModPortalCanBeRedirected(GameTestHelper helper) {
+        ModPortal portal = toNether(helper, 10);
+        Pig pig = traveller(helper, 10);
+        double x = pig.getX() + 32;
+        ServerLevel end = helper.getLevel().getServer().getLevel(Level.END);
+        // Taken at its join: the chunk it arrives in is not loaded yet for a lookup.
+        List<Entity> joined = new ArrayList<>();
+        Consumer<EntityJoinLevelEvent> arrival =
+                event -> {
+                    if (event.getEntity().getUUID().equals(pig.getUUID())) {
+                        joined.add(event.getEntity());
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(arrival);
+        try (Subscription plugin =
+                travels(
+                        helper,
+                        event ->
+                                event.to(
+                                        new LocationRecord(
+                                                "minecraft:the_end",
+                                                x,
+                                                90,
+                                                pig.getZ(),
+                                                30.0F,
+                                                0.0F)))) {
+            step(pig, portal);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(arrival);
+        }
+        require(helper, pig.isRemoved(), "it did not travel");
+        require(helper, portal.after == 0, "the mod's callback ran for another place");
+        require(helper, joined.size() == 1 && joined.get(0).level() == end, "joined " + joined);
+        Entity copy = joined.get(0);
+        require(helper, Math.abs(copy.getX() - x) < 0.01, "at " + copy.position());
+        require(helper, copy.getYRot() == 30.0F, "rotation " + copy.getYRot());
+        copy.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void onlyAModPortalToAnotherDimensionIsAsked(GameTestHelper helper) {
+        List<PortalTravel> seen = new ArrayList<>();
+        Pig pig = traveller(helper, 11);
+        ModPortal near = new ModPortal(helper.getLevel(), pig.position().add(3.0, 0.0, 0.0));
+        try (Subscription plugin = travels(helper, seen::add)) {
+            step(pig, near);
+        }
+        require(helper, seen.isEmpty() && near.after == 1, "same dimension " + seen.size());
+
+        // A vanilla nether portal asks in its own hook, once.
+        Pig through = traveller(helper, 12);
+        try (Subscription plugin = travels(helper, seen::add)) {
+            step(through, (NetherPortalBlock) Blocks.NETHER_PORTAL);
+        }
+        require(helper, seen.size() == 1, "nether portal asked " + seen.size());
+        require(helper, seen.get(0).reason() == TeleportReason.NETHER_PORTAL, "reason");
+        Entity copy = arrived(nether(helper), through);
+        if (copy != null) {
+            copy.discard();
+        }
+
+        // An item entity asks like any other.
+        BlockPos at = helper.absolutePos(FLOOR).offset(13 * 4096, 4, 0);
+        ItemEntity item =
+                new ItemEntity(
+                        helper.getLevel(),
+                        at.getX(),
+                        at.getY(),
+                        at.getZ(),
+                        new ItemStack(Items.DIAMOND));
+        try (Subscription plugin =
+                travels(
+                        helper,
+                        event -> {
+                            seen.add(event);
+                            event.cancelled(true);
+                        })) {
+            step(item, toNether(helper, 13));
+        }
+        require(helper, seen.size() == 2 && !item.isRemoved(), "item " + seen.size());
+        require(helper, seen.get(1).entity().uuid().equals(item.getUUID()), "entity");
+
+        // A mod may still refuse, later than the plugins.
+        Pig vetoed = traveller(helper, 14);
+        ModPortal portal = toNether(helper, 14);
+        Consumer<EntityTravelToDimensionEvent> veto =
+                event -> {
+                    if (event.getEntity() == vetoed) {
+                        event.setCanceled(true);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(veto);
+        try (Subscription plugin = travels(helper, seen::add)) {
+            step(vetoed, portal);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(veto);
+        }
+        require(helper, seen.size() == 3, "asked before the mod " + seen.size());
+        require(helper, !vetoed.isRemoved() && portal.after == 0, "the mod's veto");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPlayerThroughAModPortalAndOutOfTheEnd(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(
+                        new GameProfile(id, "eris-q-" + id.toString().substring(0, 8)), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        helper.getLevel().getServer(),
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        ServerLevel end = helper.getLevel().getServer().getLevel(Level.END);
+        List<String> order = new ArrayList<>();
+        try {
+            player.setGameMode(GameType.CREATIVE);
+            Consumer<EntityTeleport> teleported = event -> order.add("teleport " + event.reason());
+            try (Subscription travel =
+                            travels(helper, event -> order.add("travel " + event.reason()));
+                    Subscription teleport =
+                            bridge(helper)
+                                    .entityHooks()
+                                    .teleport()
+                                    .subscribe(teleported, () -> false)) {
+                step(player, toNether(helper, 15));
+            }
+            require(helper, player.serverLevel() == nether(helper), "not in the Nether");
+            require(
+                    helper,
+                    order.equals(List.of("travel UNKNOWN", "teleport UNKNOWN")),
+                    "order " + order);
+
+            player.teleportTo(end, 100.0, 60.0, 0.0, 0.0F, 0.0F);
+            player.setPortalCooldown(0);
+            order.clear();
+            try (Subscription travel = travels(helper, event -> order.add("travel"))) {
+                step(player, (EndPortalBlock) Blocks.END_PORTAL);
+            }
+            require(helper, player.serverLevel() != end, "still in the End");
+            require(helper, order.isEmpty(), "leaving the End " + order);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
         helper.succeed();
     }
 
