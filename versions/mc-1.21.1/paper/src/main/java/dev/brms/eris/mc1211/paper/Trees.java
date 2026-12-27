@@ -42,4 +42,39 @@ final class Trees {
                 };
         return "minecraft:" + path;
     }
+
+    /**
+     * The {@code TreeType} of a growing feature: the table of Paper's {@code
+     * TreeGrower#setTreeType} and {@code FungusBlock} (build 133, {@code javap -c}). Every other
+     * key is {@code TREE}: Paper stays silent there, and a mod's tree would grow into a claim.
+     */
+    static TreeType type(String featureKey) {
+        return switch (featureKey) {
+            case "minecraft:huge_red_mushroom" -> TreeType.RED_MUSHROOM;
+            case "minecraft:huge_brown_mushroom" -> TreeType.BROWN_MUSHROOM;
+            case "minecraft:jungle_tree" -> TreeType.COCOA_TREE;
+            case "minecraft:jungle_tree_no_vine" -> TreeType.SMALL_JUNGLE;
+            case "minecraft:pine" -> TreeType.TALL_REDWOOD;
+            case "minecraft:spruce" -> TreeType.REDWOOD;
+            case "minecraft:acacia" -> TreeType.ACACIA;
+            case "minecraft:birch", "minecraft:birch_bees_005" -> TreeType.BIRCH;
+            case "minecraft:super_birch_bees_0002" -> TreeType.TALL_BIRCH;
+            case "minecraft:swamp_oak" -> TreeType.SWAMP;
+            case "minecraft:fancy_oak", "minecraft:fancy_oak_bees_005" -> TreeType.BIG_TREE;
+            case "minecraft:jungle_bush" -> TreeType.JUNGLE_BUSH;
+            case "minecraft:dark_oak" -> TreeType.DARK_OAK;
+            case "minecraft:mega_spruce" -> TreeType.MEGA_REDWOOD;
+            case "minecraft:mega_pine" -> TreeType.MEGA_PINE;
+            case "minecraft:mega_jungle_tree" -> TreeType.JUNGLE;
+            case "minecraft:azalea_tree" -> TreeType.AZALEA;
+            case "minecraft:mangrove" -> TreeType.MANGROVE;
+            case "minecraft:tall_mangrove" -> TreeType.TALL_MANGROVE;
+            case "minecraft:cherry", "minecraft:cherry_bees_005" -> TreeType.CHERRY;
+            case "minecraft:crimson_fungus", "minecraft:crimson_fungus_planted" ->
+                    TreeType.CRIMSON_FUNGUS;
+            case "minecraft:warped_fungus", "minecraft:warped_fungus_planted" ->
+                    TreeType.WARPED_FUNGUS;
+            default -> TreeType.TREE;
+        };
+    }
 }

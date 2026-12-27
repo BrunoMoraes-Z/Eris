@@ -648,6 +648,27 @@ public final class PaperBinding implements AutoCloseable {
                 () -> entityState.target().subscribe(stateEvents::onTarget),
                 org.bukkit.event.entity.EntityTargetEvent.class,
                 org.bukkit.event.entity.EntityTargetLivingEntityEvent.class);
+        // ADR-064. One subscription per hook, and the growth hooks strictly per event:
+        // the platform changes what the game fires for bone meal while structure or fertilize has a
+        // subscriber.
+        var growth = server.bridge().blocks().hooks().growth();
+        var growthEvents = new GrowthEvents(server, manager);
+        lazy(
+                () -> growth.grow().subscribe(growthEvents::onGrow),
+                org.bukkit.event.block.BlockGrowEvent.class);
+        lazy(
+                () -> growth.fade().subscribe(growthEvents::onFade),
+                org.bukkit.event.block.BlockFadeEvent.class);
+        lazy(
+                () -> growth.leavesDecay().subscribe(growthEvents::onLeavesDecay),
+                org.bukkit.event.block.LeavesDecayEvent.class);
+        var structureEvents = new StructureEvents(server, manager);
+        lazy(
+                () -> growth.structure().subscribe(structureEvents::onStructure),
+                org.bukkit.event.world.StructureGrowEvent.class);
+        lazy(
+                () -> growth.fertilize().subscribe(structureEvents::onFertilize),
+                org.bukkit.event.block.BlockFertilizeEvent.class);
         entityWorldEvents = new EntityWorldEvents(server, manager);
         eggEvents = new EggEvents(server, manager);
         manager.onRegistration(this::listenerRegistered);

@@ -1174,6 +1174,7 @@ final class FakeBridge implements GameBridge {
             public HookPoint<dev.brms.eris.bridge.LightningStrike> lightning() {
                 return lightning;
             }
+
         };
     }
 

@@ -326,6 +326,30 @@ class FiredEventsTest {
             bridge.vehicleDestroy.fire(
                     new dev.brms.eris.bridge.VehicleDestroy(cart, Optional.of(player)));
 
+            // ADR-064: growth, trees, bone meal and portals.
+            var coord = new dev.brms.eris.bridge.BlockCoord(0, 63, 0);
+            bridge.blocks.growHook.fire(
+                    new dev.brms.eris.bridge.BlockGrow(
+                            "minecraft:overworld", coord, () -> "minecraft:wheat[age=1]"));
+            bridge.blocks.fadeHook.fire(
+                    new dev.brms.eris.bridge.BlockFade(
+                            "minecraft:overworld", coord, () -> "minecraft:water"));
+            bridge.blocks.decayHook.fire(
+                    new dev.brms.eris.bridge.LeavesDecay("minecraft:overworld", coord));
+            var changes =
+                    new dev.brms.eris.bridge.BlockChanges(
+                            java.util.List.of(coord), i -> "minecraft:oak_log");
+            bridge.blocks.structureHook.fire(
+                    new dev.brms.eris.bridge.StructureGrow(
+                            "minecraft:overworld",
+                            coord,
+                            Optional.of("minecraft:oak"),
+                            true,
+                            Optional.of(player),
+                            changes));
+            bridge.blocks.fertilizeHook.fire(
+                    new dev.brms.eris.bridge.BlockFertilize(
+                            "minecraft:overworld", coord, Optional.of(player), changes, false));
             // Projectiles and eggs.
             var arrow =
                     new FakeWorlds.FakeEntity(
