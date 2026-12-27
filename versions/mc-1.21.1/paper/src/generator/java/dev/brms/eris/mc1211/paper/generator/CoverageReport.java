@@ -84,7 +84,10 @@ public final class CoverageReport {
     private static final List<String> ROOT_PACKAGES =
             List.of("org/bukkit/", "io/papermc/", "com/destroystokyo/paper/", "org/spigotmc/");
 
-    /** Events Spigot added under {@code org.spigotmc} that the API has since moved. */
+    /**
+     * Events that lived under {@code org.spigotmc}: the {@code RENAMES} table of Paper's {@code
+     * Commodore} (build 133) maps the old names to these.
+     */
     private static final List<String> SPIGOT_ORIGIN_EVENTS =
             List.of(
                     "org.bukkit.event.entity.EntityDismountEvent",

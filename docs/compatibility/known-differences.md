@@ -19,6 +19,8 @@
 - As on Paper build 133, `World.Spigot`'s `isSilent` argument is ignored and `LightningStrike.Spigot#isSilent` is always `false`.
 - `Player.Spigot#getRawAddress` answers `Connection#getRemoteAddress`; Paper answers the socket's raw address. The two differ only if something rewrites the remote address behind a proxy (not checked on Eris).
 
+- Open: Paper rewrites plugins that name the old `org.spigotmc.event.entity.EntityMountEvent` and `EntityDismountEvent` (`Commodore`); Eris's rewriter does not, so such a plugin fails to load those classes. Neither event is fired yet.
+
 **Kept by owner decision: `op` and `whitelist add` before a first join, offline mode.**
 
 - In offline mode, `op` or `whitelist add` for a player who has never joined keeps NeoForge behaviour, which lowercases the name (and asks Mojang for premium names).
