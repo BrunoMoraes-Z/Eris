@@ -47,6 +47,8 @@
     "MushroomBlockMixin",
     "GrowFeatureNoteMixin",
     "ExperienceOrbHoldMixin",
+    "ArrowAccess",
+    "PigAccess",
     "BiomeAccess",
     "BoatAccess",
     "BlockEntityDataPacketMixin",

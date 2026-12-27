@@ -8,11 +8,12 @@ import java.util.Optional;
 import java.util.OptionalInt;
 
 /**
- * The potion of an area effect cloud (ADR-065), the game's {@code PotionContents}.
+ * The potion of an area effect cloud (ADR-065) or of an arrow, the game's {@code PotionContents}.
  *
  * @param potionKey the registry key of the base potion, for example {@code minecraft:long_poison}
  *     or a mod's own; empty when it has none
- * @param color the colour set on it as {@code 0xRRGGBB}; empty when it follows from the effects
+ * @param color the colour set on it, handed to the game as it is: {@code 0xRRGGBB} from a cloud,
+ *     ARGB or -1 (none) from an arrow; empty when it follows from the effects
  * @param customEffects the effects besides those of the base potion, immutable
  */
 public record CloudPotion(

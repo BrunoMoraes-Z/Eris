@@ -351,4 +351,16 @@ public interface LivingEntityBridge extends EntityBridge {
     default boolean isRiptiding() {
         throw new UnsupportedOperationException("LivingEntityBridge#isRiptiding");
     }
+
+    /** Whether a pig wears a saddle; {@code false} for any other entity. */
+    @AnyThread
+    default boolean isSaddled() {
+        throw new UnsupportedOperationException("LivingEntityBridge#isSaddled");
+    }
+
+    /** Puts a saddle on a pig or takes it off; no item is made or used. */
+    @MainThread
+    default void setSaddled(boolean saddled) {
+        throw new UnsupportedOperationException("LivingEntityBridge#setSaddled");
+    }
 }

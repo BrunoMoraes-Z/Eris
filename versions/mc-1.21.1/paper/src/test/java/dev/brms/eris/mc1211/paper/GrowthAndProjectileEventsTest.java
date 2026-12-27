@@ -28,9 +28,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.PortalType;
 import org.bukkit.TreeType;
+import org.bukkit.entity.Arrow;
+import org.bukkit.entity.FallingBlock;
+import org.bukkit.entity.Pig;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -44,6 +48,9 @@ import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.event.world.StructureGrowEvent;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.potion.PotionType;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -273,6 +280,52 @@ class GrowthAndProjectileEventsTest {
         bridge.potionSplash.fire(edited);
         assertThat(edited.edited()).isTrue();
         assertThat(edited.affected()).containsExactly(new PotionSplash.Affected(zombie, 0.25));
+    }
+
+    @Test
+    void anArrowsPotionIsReadAndEditedAsPapers() {
+        var fake = new FakeWorlds.FakeArrow(bridge, HERE);
+        Arrow arrow = (Arrow) ((ErisServer) Bukkit.getServer()).objects().entity(fake);
+        assertThat(arrow.getBasePotionType()).isNull();
+        assertThat(arrow.getCustomEffects()).isEmpty();
+        assertThat(arrow.getColor()).isNull();
+
+        arrow.setBasePotionType(PotionType.POISON);
+        PotionEffect slow = new PotionEffect(PotionEffectType.SLOWNESS, 200, 1);
+        assertThat(arrow.addCustomEffect(slow, false)).isTrue();
+        assertThat(arrow.addCustomEffect(slow, false)).isFalse();
+        assertThat(arrow.addCustomEffect(slow, true)).isTrue();
+        assertThat(arrow.getBasePotionType()).isEqualTo(PotionType.POISON);
+        assertThat(arrow.hasCustomEffects()).isTrue();
+        assertThat(arrow.hasCustomEffect(PotionEffectType.SLOWNESS)).isTrue();
+        assertThat(arrow.getCustomEffects()).hasSize(1);
+
+        arrow.setColor(Color.RED);
+        assertThat(arrow.getColor()).isEqualTo(Color.RED);
+        arrow.setBasePotionType(null);
+        assertThat(arrow.getBasePotionType()).isNull();
+        assertThat(arrow.getCustomEffects()).hasSize(1);
+
+        assertThat(arrow.removeCustomEffect(PotionEffectType.SLOWNESS)).isTrue();
+        assertThat(arrow.removeCustomEffect(PotionEffectType.SLOWNESS)).isFalse();
+        arrow.clearCustomEffects();
+        assertThat(arrow.hasCustomEffects()).isFalse();
+    }
+
+    @Test
+    void aFallingBlocksDropAndAPigsSaddleAreReadAndWritten() {
+        var objects = ((ErisServer) Bukkit.getServer()).objects();
+        var fallingFake = new FakeWorlds.FakeFalling(bridge, HERE);
+        FallingBlock falling = (FallingBlock) objects.entity(fallingFake);
+        assertThat(falling.getDropItem()).isTrue();
+        falling.setDropItem(false);
+        assertThat(fallingFake.drops).isFalse();
+
+        var pigFake = new FakeWorlds.FakeLiving(bridge, "minecraft:pig", HERE);
+        Pig pig = (Pig) objects.entity(pigFake);
+        assertThat(pig.hasSaddle()).isFalse();
+        pig.setSaddle(true);
+        assertThat(pig.hasSaddle()).isTrue();
     }
 
     @Test
