@@ -2983,6 +2983,11 @@ public final class NoPluginAllocationGameTests {
         }
 
         @Override
+        public void forget(net.minecraft.world.entity.LivingEntity entity) {
+            sink = new Object();
+        }
+
+        @Override
         public int decide(ServerPlayer player, int proposed, net.minecraft.world.item.ItemStack i) {
             sink = new Object();
             return UNCHANGED;
@@ -3048,6 +3053,9 @@ public final class NoPluginAllocationGameTests {
                             net.neoforged.neoforge.event.entity.living.LivingHealEvent event) {
                         look.run();
                     }
+
+                    @Override
+                    public void forget(net.minecraft.world.entity.LivingEntity entity) {}
                 };
         dev.brms.eris.mc1211.platform.PlayerStateMixinSupport.set(null, handler, handler);
         try {

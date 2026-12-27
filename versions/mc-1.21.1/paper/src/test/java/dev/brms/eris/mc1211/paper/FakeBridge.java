@@ -97,6 +97,12 @@ final class FakeBridge implements GameBridge {
     }
 
     static final class FakePlayer extends FakeWorlds.FakeLiving implements PlayerBridge {
+        /** A player has no pickup switch of its own. */
+        @Override
+        public java.util.Optional<Boolean> canPickUpItems() {
+            return java.util.Optional.empty();
+        }
+
         @Override
         public void playLevelEvent(LocationRecord at, int eventId, int data) {
             levelEvents.add(new LevelEvent(at, eventId, data, -1));
