@@ -11,10 +11,11 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-062 track V3: the mount and dismount events against the real WorldGuard 7.0.12 on Paper build
- * 133 and on Eris. The client right clicks boats and minecarts, the pig and the armor stand take
- * the player by a plugin call, and sneaking gets off; no driver calls an event. The fixture itself
- * refuses one entry, one exit and one take of a lectern's book, the V5 case.
+ * ADR-062 tracks V3 to V5 and ADR-030 slice 2: the mount and dismount events against the real
+ * WorldGuard 7.0.12 on Paper build 133 and on Eris. The client right clicks boats and minecarts,
+ * the pig and the armor stand take the player by a plugin call, and sneaking gets off; no driver
+ * calls an event. The fixture itself refuses one entry, one exit and one take of a lectern's book,
+ * the V5 case.
  */
 class RidingDifferentialTest {
 
@@ -53,6 +54,8 @@ class RidingDifferentialTest {
                 new String[] {"lectern outside", "lectern keep", "lectern inside stranger"}) {
             labels.add(name + ": book");
         }
+        labels.add("entry cart: outside");
+        labels.add("entry boat: outside");
         return labels;
     }
 
@@ -72,7 +75,7 @@ class RidingDifferentialTest {
         for (String label : labels()) {
             script.awaitConsole(
                     label,
-                    label.startsWith("lectern")
+                    label.startsWith("lectern") || label.startsWith("entry")
                             ? "ride: " + label + "=.*"
                             : "ride: " + label + ":.*");
         }
@@ -113,6 +116,8 @@ class RidingDifferentialTest {
                         "calls minecart refused: riding=minecart passengers=1.*",
                         "calls minecart left: riding=none passengers=0.*",
                         "lectern inside stranger: book=false .*has_book=true.*",
+                        "entry cart: outside=false vehicleOutside=true moved=true playerMoved=false",
+                        "entry boat: outside=true vehicleOutside=true moved=true playerMoved=true",
                         "lectern outside: book=true .*events=\\[book writable_book.*cancelled=false\\]",
                         "lectern keep: book=false .*has_book=true.*cancelled=true\\]"
                     }) {

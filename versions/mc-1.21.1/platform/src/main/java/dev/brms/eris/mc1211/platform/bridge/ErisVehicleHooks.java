@@ -10,6 +10,7 @@ import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.VehicleDamage;
 import dev.brms.eris.bridge.VehicleDestroy;
 import dev.brms.eris.bridge.VehicleHooks;
+import dev.brms.eris.bridge.VehicleMove;
 import dev.brms.eris.mc1211.platform.RidingMixinSupport;
 import dev.brms.eris.mc1211.platform.VehicleMixinSupport;
 import java.util.Optional;
@@ -40,6 +41,7 @@ final class ErisVehicleHooks
     private final SimpleHookPoint<EntityDismount> dismountHook;
     private final ActivatingHookPoint<EntityMount> mountActive;
     private final ActivatingHookPoint<EntityDismount> dismountActive;
+    private final ErisVehicleMoves moves;
     private final Set<String> failures = ConcurrentHashMap.newKeySet();
     // Guarded by this.
     private boolean closed;
@@ -51,6 +53,7 @@ final class ErisVehicleHooks
         this.destroyHook = new SimpleHookPoint<>("entity.vehicleDestroy", logger);
         this.damageActive = new ActivatingHookPoint<>(damageHook, this::sync);
         this.destroyActive = new ActivatingHookPoint<>(destroyHook, this::sync);
+        this.moves = new ErisVehicleMoves(bridge, logger);
         this.mountHook = new SimpleHookPoint<>("entity.mount", logger);
         this.dismountHook = new SimpleHookPoint<>("entity.dismount", logger);
         this.mountActive = new ActivatingHookPoint<>(mountHook, this::sync);
@@ -77,6 +80,11 @@ final class ErisVehicleHooks
         return dismountActive;
     }
 
+    @Override
+    public HookPoint<VehicleMove> move() {
+        return moves.move();
+    }
+
     private synchronized void sync() {
         if (closed) {
             return;
@@ -93,6 +101,7 @@ final class ErisVehicleHooks
         closed = true;
         VehicleMixinSupport.clear(this);
         RidingMixinSupport.clear(this);
+        moves.close();
     }
 
     private void failed(String what, Throwable t) {

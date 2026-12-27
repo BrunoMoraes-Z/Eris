@@ -10,6 +10,7 @@ import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import java.util.Set;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -31,6 +32,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *       {@code PlayerMoveEvent} must be able to cancel or rewrite it. {@code MixinExtras} cannot
  *       return from the enclosing method, which a cancel needs to skip the fall-damage tail exactly
  *       as Paper does, so this is an {@code @Inject}.
+ *   <li>{@code handleMoveVehicle}, before the chunk tracking call: the same event for a driven
+ *       vehicle (ADR-030 slice 2).
  *   <li>{@code teleport(DDDFFSet)}: a {@code @WrapMethod} so a plugin's decision comes after every
  *       mod event (G1), and a {@code TAIL} inject that resets the last-reported position.
  *   <li>The vanilla correction teleports ("moved wrongly", "moved too quickly", sleeping,
@@ -92,11 +95,56 @@ abstract class ServerGamePacketListenerImplMoveMixin {
                 || ((LivingEntityAccess) p).eris$isImmobile()) {
             return false;
         }
-        double x = packet.getX(p.getX());
-        double y = packet.getY(p.getY());
-        double z = packet.getZ(p.getZ());
-        float yaw = packet.getYRot(p.getYRot());
-        float pitch = packet.getXRot(p.getXRot());
+        return eris$decide(
+                p,
+                packet.getX(p.getX()),
+                packet.getY(p.getY()),
+                packet.getZ(p.getZ()),
+                packet.getYRot(p.getYRot()),
+                packet.getXRot(p.getXRot()));
+    }
+
+    /**
+     * Target: the chunk tracking call of {@code handleMoveVehicle}, after the vehicle's position
+     * was accepted. Reason: Paper fires {@code PlayerMoveEvent} for a driven vehicle there, with
+     * the packet's position, and protection plugins rely on it for riders of animals and boats.
+     */
+    @Inject(
+            method = "handleMoveVehicle",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/level/ServerChunkCache;move(Lnet/minecraft/server/level/ServerPlayer;)V"),
+            cancellable = true,
+            require = 1)
+    private void eris$drive(ServerboundMoveVehiclePacket packet, CallbackInfo ci) {
+        // A shell, as eris$move.
+        if (!PlatformHooks.MOVE.active()) {
+            return;
+        }
+        if (eris$driveSlow(packet)) {
+            ci.cancel();
+        }
+    }
+
+    /** Returns true when the rest of the packet's handling must be skipped. */
+    @Unique
+    private boolean eris$driveSlow(ServerboundMoveVehiclePacket packet) {
+        ServerPlayer p = this.player;
+        if (!p.server.isSameThread()
+                || p instanceof FakePlayer
+                || ((LivingEntityAccess) p).eris$isImmobile()) {
+            return false;
+        }
+        return eris$decide(
+                p, packet.getX(), packet.getY(), packet.getZ(), packet.getYRot(), packet.getXRot());
+    }
+
+    /** Paper's threshold, last position and verdict, shared by both packets. */
+    @Unique
+    private boolean eris$decide(
+            ServerPlayer p, double x, double y, double z, float yaw, float pitch) {
         ServerLevel level = p.serverLevel();
         int generation = MoveSupport.generation();
         if (!eris$seeded || eris$generation != generation || eris$level != level) {

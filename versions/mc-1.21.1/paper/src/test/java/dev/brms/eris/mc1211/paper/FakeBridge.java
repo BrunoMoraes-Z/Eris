@@ -830,6 +830,7 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.VehicleDamage> vehicleDamage = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.VehicleDestroy> vehicleDestroy = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityMount> entityMount = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.VehicleMove> vehicleMove = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityDismount> entityDismount = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ObjectDamage> objectDamage = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityBlockChange> changeBlock = new FakeHook<>();
@@ -1265,6 +1266,11 @@ final class FakeBridge implements GameBridge {
                     @Override
                     public HookPoint<dev.brms.eris.bridge.VehicleDestroy> destroy() {
                         return vehicleDestroy;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.VehicleMove> move() {
+                        return vehicleMove;
                     }
 
                     @Override

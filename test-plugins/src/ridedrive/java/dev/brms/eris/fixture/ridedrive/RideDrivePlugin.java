@@ -21,9 +21,11 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.entity.EntityMountEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerTakeLecternBookEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.event.vehicle.VehicleExitEvent;
+import org.bukkit.event.vehicle.VehicleMoveEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
@@ -148,6 +150,25 @@ public final class RideDrivePlugin extends JavaPlugin implements Listener {
                         + event.isCancelled());
     }
 
+    /** Movement events while the bot rides: only whether there was any, their number is timing. */
+    private boolean vehicleMoved;
+
+    private boolean riderMoved;
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void rode(VehicleMoveEvent event) {
+        if (event.getVehicle().getPassengers().contains(bot)) {
+            vehicleMoved = true;
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void drove(PlayerMoveEvent event) {
+        if (event.getPlayer().isInsideVehicle()) {
+            riderMoved = true;
+        }
+    }
+
     private static String name(Entity entity) {
         return entity == null ? "none" : entity.getType().getKey().getKey();
     }
@@ -196,6 +217,14 @@ public final class RideDrivePlugin extends JavaPlugin implements Listener {
         lectern("lectern outside", OUTSIDE, z + 40, "");
         lectern("lectern keep", OUTSIDE, z + 50, "book");
         lectern("lectern inside stranger", INSIDE, z + 40, "");
+        then(10, () -> bot.setOp(true));
+        then(10, () -> bot.performCommand("/pos1 262," + (Y - 1) + ",180"));
+        then(10, () -> bot.performCommand("/pos2 272," + (Y + 10) + ",300"));
+        then(10, () -> bot.performCommand("rg define noentry"));
+        then(10, () -> bot.performCommand("rg flag noentry entry deny"));
+        then(80, () -> bot.setOp(false));
+        entry("entry cart", "minecart", 186);
+        entry("entry boat", "boat", 198);
         then(1, () -> bot.sendMessage("wg: scenario done"));
         later(40, this::run);
     }
@@ -355,6 +384,70 @@ public final class RideDrivePlugin extends JavaPlugin implements Listener {
                                     + " events="
                                     + events);
                 });
+    }
+
+    /** A ride from x 252 towards the region that starts at x 262. */
+    private void entry(String label, String type, int z) {
+        then(
+                5,
+                () -> {
+                    bot.leaveVehicle();
+                    if (staged != null) {
+                        staged.remove();
+                    }
+                });
+        then(5, () -> bot.teleport(new Location(world, 236.5, Y + 1, z + 0.5)));
+        then(10, () -> bot.sendMessage("wg: walk 237.5 " + (z + 0.5) + " ridedone"));
+        then(
+                10,
+                () -> {
+                    if (type.equals("minecart")) {
+                        for (int x = 248; x <= 270; x++) {
+                            world.getBlockAt(x, Y + 1, z).setType(Material.RAIL);
+                        }
+                    }
+                    bot.teleport(new Location(world, 250.5, Y + 1, z + 0.5, -90f, 0f));
+                });
+        then(
+                10,
+                () -> {
+                    staged =
+                            world.spawnEntity(
+                                    new Location(world, 252.5, Y + 1, z + 0.5),
+                                    EntityType.valueOf(type.toUpperCase(java.util.Locale.ROOT)));
+                });
+        then(10, () -> say(label + ": added=" + staged.addPassenger(bot)));
+        then(
+                20,
+                () -> {
+                    vehicleMoved = false;
+                    riderMoved = false;
+                    if (type.equals("minecart")) {
+                        staged.setVelocity(new org.bukkit.util.Vector(0.4, 0, 0));
+                    } else {
+                        bot.sendMessage(
+                                "wg: drive 252.5 "
+                                        + (Y + 1)
+                                        + " "
+                                        + (z + 0.5)
+                                        + " 270.5 "
+                                        + (z + 0.5));
+                    }
+                });
+        then(120, () -> {});
+        then(
+                1,
+                () ->
+                        say(
+                                label
+                                        + ": outside="
+                                        + (bot.getLocation().getX() < 262)
+                                        + " vehicleOutside="
+                                        + (staged.getLocation().getX() < 263)
+                                        + " moved="
+                                        + vehicleMoved
+                                        + " playerMoved="
+                                        + riderMoved));
     }
 
     private void calls(String label, int x, int z) {

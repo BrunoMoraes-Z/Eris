@@ -1165,6 +1165,9 @@ public final class PaperBinding implements AutoCloseable {
                 org.bukkit.event.vehicle.VehicleDestroyEvent.class,
                 () -> vehicles.destroy().subscribe(vehicleEvents::onDestroy));
         follow(
+                org.bukkit.event.vehicle.VehicleMoveEvent.class,
+                () -> vehicles.move().subscribe(vehicleEvents::onMove));
+        follow(
                 org.bukkit.event.player.PlayerTakeLecternBookEvent.class,
                 () -> server.bridge().hooks().lecternTake().subscribe(lecternEvents::onTake));
         // ADR-062: one hook each, the vehicle event and the entity event.
@@ -1271,6 +1274,7 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.player.PlayerTakeLecternBookEvent.class,
                     org.bukkit.event.vehicle.VehicleEnterEvent.class,
                     org.bukkit.event.vehicle.VehicleExitEvent.class,
+                    org.bukkit.event.vehicle.VehicleMoveEvent.class,
                     org.bukkit.event.entity.EntityMountEvent.class,
                     org.bukkit.event.entity.EntityDismountEvent.class,
                     org.bukkit.event.player.PlayerInteractEvent.class,

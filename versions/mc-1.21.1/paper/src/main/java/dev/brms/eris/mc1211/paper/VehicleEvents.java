@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.EntityDismount;
 import dev.brms.eris.bridge.EntityMount;
 import dev.brms.eris.bridge.VehicleDamage;
 import dev.brms.eris.bridge.VehicleDestroy;
+import dev.brms.eris.bridge.VehicleMove;
 import java.util.Optional;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
@@ -17,6 +18,7 @@ import org.bukkit.event.vehicle.VehicleDamageEvent;
 import org.bukkit.event.vehicle.VehicleDestroyEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
 import org.bukkit.event.vehicle.VehicleExitEvent;
+import org.bukkit.event.vehicle.VehicleMoveEvent;
 
 /**
  * The Bukkit events behind the vehicle and riding hooks (ADR-062), as Paper's {@code
@@ -103,6 +105,18 @@ final class VehicleEvents {
         if (event.isCancelled()) {
             hook.cancelled(true);
         }
+    }
+
+    void onMove(VehicleMove hook) {
+        if (!manager.hasListeners(VehicleMoveEvent.class)
+                || !(server.objects().entity(hook.vehicle()) instanceof Vehicle vehicle)) {
+            return;
+        }
+        manager.callEvent(
+                new VehicleMoveEvent(
+                        vehicle,
+                        server.objects().location(hook.from()),
+                        server.objects().location(hook.to())));
     }
 
     private Entity attacker(Optional<EntityBridge> attacker) {

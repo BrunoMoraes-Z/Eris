@@ -15,6 +15,7 @@
     "BlockAttachedEntityMixin",
     "VehicleEntityMixin",
     "BoatMixin",
+    "VehiclePlaceMixin",
     "LecternMenuMixin",
     "LecternBlockEntityMixin",
     "EntityRidingMixin",

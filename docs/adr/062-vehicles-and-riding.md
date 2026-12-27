@@ -1,6 +1,6 @@
 # ADR-062: Vehicles and riding, with the lectern and egg events
 
-- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`; tracks V0 to V3 and V5 are implemented, V4 is not
+- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`; tracks V0 to V5 are implemented
 - Date: 2026-12-26
 - Relates to: ADR-016 (fake players), ADR-028 and ADR-031 (mod veto, final cancel), ADR-030 (movement), ADR-039 (decisions at the action site), ADR-045 (boats that break blocks), ADR-051 (passenger calls), ADR-057 sections 7 and 8 (kind by class, minecarts, horses)
 - Takes the vehicle part of the number ADR-047, which ADR-050 and ADR-051 reserved and nobody wrote
@@ -131,7 +131,7 @@ With a listener an egg uses two random numbers where the game uses one, as on Pa
 **Gaps that stay:**
 
 1. A rider carried by a mod entity that is not a `VehicleEntity` (a Create train) enters a region without an event. No Bukkit event fits.
-2. **Region entry on a horse, pig or other client-driven animal.** On Paper this is `PlayerMoveEvent` from `handleMoveVehicle`: slice 2 of ADR-030, still not built. Boats and carts are covered by V4. WorldGuard's entry flags are complete only with both.
+2. **Region entry on a horse, pig or other client-driven animal** is `PlayerMoveEvent` from `handleMoveVehicle`, as on Paper (slice 2 of ADR-030). The differential drives a boat; no animal was driven.
 3. `AbstractHorse` is not a Bukkit type on Eris yet (ADR-057 track 5 step 4), nor is `Strider`. Until then they fire `EntityMount` but not `VehicleEnter`, and WorldGuard's exit check, which needs a tamed vehicle, does nothing.
 4. A mod that removes its vehicle by itself fires no destroy event. The flying carpet goes back into the inventory on a crouching click; plugins see only `PlayerInteractEntityEvent`, where GriefPrevention does test `instanceof Vehicle`.
 5. A mod vehicle that replaces `hurt` without calling the original fires nothing. None was found in the pack by reading the carpet and the cannon boat; the others were only scanned.
@@ -160,6 +160,12 @@ With a listener an egg uses two random numbers where the game uses one, as on Pa
 
 - The `Lectern` of the event has its block, location and a read-only one-slot inventory with the book. Any other lectern state is a `Lectern` too, but its `getInventory` and `getPage` are not implemented.
 - **Open difference:** Eris reports a lectern menu to Bukkit as a chest view without a holder, so a plugin that refuses the screen itself (WorldGuard does, for a stranger) does not refuse it here. The take is refused.
+
+### Move as implemented
+
+- The listener is `ErisVehicleMoves`; the last place of a boat or mod vehicle is on the entity (`VehiclePlaceMixin`).
+- Budget measurement (GameTest `theListenerStaysCheap`, one run in the shared GameTest JVM with another build running on the machine): 100 moving carts and 5000 other entities, empty handler, **0.051 ms** per tick more than without the listener, against the target of 0.05 ms; a second run on a quieter machine read **0.036 ms**. Posts for vehicles at rest and other entities allocate the same with and without it. The first run was taken before the world key was cached. Neither is a separate JVM, so the figure is indicative; the listener stays.
+- `PlayerMoveEvent` for a driven vehicle (gap 2 below) is slice 2 of ADR-030, built with this track.
 
 ## Tracks
 

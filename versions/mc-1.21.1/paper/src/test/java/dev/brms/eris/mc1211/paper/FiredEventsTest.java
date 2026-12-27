@@ -325,6 +325,9 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.VehicleDamage(cart, Optional.empty(), 1));
             bridge.vehicleDestroy.fire(
                     new dev.brms.eris.bridge.VehicleDestroy(cart, Optional.of(player)));
+            bridge.vehicleMove.fire(
+                    new dev.brms.eris.bridge.VehicleMove(cart, cart.location(), cart.location()));
+
             // ADR-062: the lectern.
             bridge.lecternTake.fire(
                     new dev.brms.eris.bridge.LecternTake(

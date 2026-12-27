@@ -158,6 +158,7 @@ public final class FiredEvents {
                     org.bukkit.event.player.PlayerTakeLecternBookEvent.class,
                     org.bukkit.event.vehicle.VehicleEnterEvent.class,
                     org.bukkit.event.vehicle.VehicleExitEvent.class,
+                    org.bukkit.event.vehicle.VehicleMoveEvent.class,
                     org.bukkit.event.entity.EntityMountEvent.class,
                     org.bukkit.event.entity.EntityDismountEvent.class,
                     // ADR-064: growth
