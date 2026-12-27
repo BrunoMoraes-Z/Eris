@@ -22,7 +22,9 @@ import org.bukkit.NamespacedKey;
  *
  * <p>Known difference from Paper: only the registries of items, blocks and enchantments have
  * content; the others (biomes, sounds' newer forms, villager types, ...) are empty until their
- * milestone.
+ * milestone. The effect registry also answers the old effect names (for example {@code
+ * minecraft:slow}), because Paper renames them inside {@code getByName} and Eris does not reroute
+ * that call.
  */
 @SuppressWarnings({"cast", "deprecation", "rawtypes", "removal", "unchecked"})
 final class ErisRegistry extends UnsupportedRegistry {
@@ -33,10 +35,14 @@ final class ErisRegistry extends UnsupportedRegistry {
     private final ConcurrentHashMap<String, Keyed> entries = new ConcurrentHashMap<>();
     private volatile Set<String> keys;
 
+    /** The mob effect registry also answers the old names of the effects. */
+    private final boolean factoryIsForEffects;
+
     ErisRegistry(ErisServer server, String registryId, Function<String, Keyed> factory) {
         this.serverOrNull = server;
         this.registryId = registryId;
         this.factory = factory;
+        this.factoryIsForEffects = "minecraft:mob_effect".equals(registryId);
     }
 
     static ErisRegistry empty() {
@@ -78,6 +84,9 @@ final class ErisRegistry extends UnsupportedRegistry {
     @Override
     public Keyed get(NamespacedKey key) {
         String id = key.asString();
+        if (factoryIsForEffects && !keys().contains(id)) {
+            id = ErisPotionEffectType.currentKey(id);
+        }
         if (!keys().contains(id)) {
             return null;
         }

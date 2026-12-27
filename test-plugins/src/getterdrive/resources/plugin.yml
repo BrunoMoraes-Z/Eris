@@ -1,0 +1,5 @@
+name: GetterDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.getterdrive.GetterDrivePlugin
+api-version: '1.21'
+description: Eris fixture that makes the game fire events whose entities protection plugins read.

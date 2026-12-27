@@ -1777,7 +1777,67 @@ final class FakeWorlds implements WorldDirectory {
         }
     }
 
+    /** An arrow; only its potion and colour are kept. */
+    static final class FakeArrow extends FakeEntity {
+        dev.brms.eris.bridge.CloudPotion potion = dev.brms.eris.bridge.CloudPotion.EMPTY;
+        int color = -1;
+
+        FakeArrow(FakeBridge game, LocationRecord at) {
+            super(game, "minecraft:arrow", at);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.CloudPotion> arrowPotion() {
+            return Optional.of(potion);
+        }
+
+        @Override
+        public void setArrowPotion(dev.brms.eris.bridge.CloudPotion value) {
+            game.requireMain("arrow potion");
+            potion = value;
+            color = value.color().orElse(-1);
+        }
+
+        @Override
+        public int arrowColor() {
+            return color;
+        }
+    }
+
+    /** A falling block; only its drop flag is kept. */
+    static final class FakeFalling extends FakeEntity {
+        boolean drops = true;
+
+        FakeFalling(FakeBridge game, LocationRecord at) {
+            super(game, "minecraft:falling_block", at);
+        }
+
+        @Override
+        public boolean dropsItem() {
+            return drops;
+        }
+
+        @Override
+        public void setDropsItem(boolean value) {
+            game.requireMain("falling block drop");
+            drops = value;
+        }
+    }
+
     static class FakeLiving extends FakeEntity implements LivingEntityBridge {
+        volatile boolean saddled;
+
+        @Override
+        public boolean isSaddled() {
+            return saddled;
+        }
+
+        @Override
+        public void setSaddled(boolean value) {
+            game.requireMain("entity state change");
+            saddled = value;
+        }
+
         @Override
         public boolean isGliding() {
             return gliding;
