@@ -129,6 +129,11 @@ class FacadeAgeableTest {
             {"minecraft:ender_pearl", EntityShape.PROJECTILE, org.bukkit.entity.EnderPearl.class},
             {"minecraft:potion", EntityShape.PROJECTILE, org.bukkit.entity.ThrownPotion.class},
             {
+                "minecraft:area_effect_cloud",
+                EntityShape.PLAIN,
+                org.bukkit.entity.AreaEffectCloud.class
+            },
+            {
                 "minecraft:experience_bottle",
                 EntityShape.PROJECTILE,
                 org.bukkit.entity.ThrownExpBottle.class

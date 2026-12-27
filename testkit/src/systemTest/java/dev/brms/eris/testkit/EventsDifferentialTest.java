@@ -27,6 +27,11 @@ class EventsDifferentialTest {
                     "tree unfertilized",
                     "grass fertilized",
                     "grass refused",
+                    "tree unprotected",
+                    "player meal",
+                    "player meal refused",
+                    "player tree",
+                    "player tree refused",
                     "arrow breaks chorus",
                     "chorus kept",
                     "arrow hurts",
@@ -65,6 +70,11 @@ class EventsDifferentialTest {
                 "tree unfertilized: root=SPRUCE_SAPLING",
                 "grass fertilized: plants=true .*fertilize GRASS_BLOCK",
                 "grass refused: plants=false",
+                "tree unprotected: root=SPRUCE_LOG crossed=true",
+                "player meal: plants=true .*fertilize GRASS_BLOCK player=true",
+                "player meal refused: plants=false .*fertilize GRASS_BLOCK player=true",
+                "player tree: root=SPRUCE_LOG .*structure REDWOOD bonemeal=true player=true",
+                "player tree refused: root=SPRUCE_SAPLING .*structure REDWOOD bonemeal=true",
                 "arrow breaks chorus: flower=AIR",
                 "chorus kept: flower=CHORUS_FLOWER",
                 "arrow hurts: hurt=true",
@@ -81,6 +91,10 @@ class EventsDifferentialTest {
                 "item travels: items=0",
                 "player stays: world=NORMAL .*player portal NETHER_PORTAL",
                 "item stays out of the End: items=1");
+        // Bone meal that fires the fertilize event is no placement, as on Paper.
+        assertThat(EventScripts.rows(result.eris()))
+                .filteredOn(row -> row.contains("ev: player "))
+                .noneMatch(row -> row.contains("place "));
         // A refused shot launches nothing.
         assertThat(EventScripts.rows(result.eris()))
                 .filteredOn(row -> row.contains("ev: skeleton refused"))

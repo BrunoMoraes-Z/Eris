@@ -30,6 +30,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockFadeEvent;
 import org.bukkit.event.block.BlockFertilizeEvent;
 import org.bukkit.event.block.BlockGrowEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.LeavesDecayEvent;
 import org.bukkit.event.entity.EntityPortalEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
@@ -299,6 +300,67 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         boneMeal(x, () -> false, 2);
     }
 
+    /** Bone meal in the hand of the bot, with real right clicks. */
+    private void playerMeals() {
+        for (String[] use :
+                new String[][] {{"player meal", ""}, {"player meal refused", "fertilize"}}) {
+            step(
+                    use[0],
+                    use[1],
+                    80,
+                    () -> {
+                        for (int x = -1; x <= 1; x++) {
+                            for (int z = -1; z <= 1; z++) {
+                                set(x, 0, z, "grass_block");
+                            }
+                        }
+                        holdBoneMeal();
+                        after(20, () -> click(0));
+                    },
+                    () -> {
+                        watch();
+                        return "plants=" + any(-1, 1, type -> type == Material.SHORT_GRASS);
+                    });
+        }
+        for (String[] use :
+                new String[][] {{"player tree", ""}, {"player tree refused", "structure"}}) {
+            step(
+                    use[0],
+                    use[1],
+                    300,
+                    () -> {
+                        set(0, 0, 0, "dirt");
+                        set(0, 1, 0, "spruce_sapling[stage=1]");
+                        holdBoneMeal();
+                        after(20, () -> clickUntilGrown(24));
+                    },
+                    () -> {
+                        watch();
+                        return "root=" + block(0, 1, 0).getType();
+                    });
+        }
+    }
+
+    private void holdBoneMeal() {
+        bot.setGameMode(GameMode.SURVIVAL);
+        bot.getInventory().setHeldItemSlot(0);
+        bot.getInventory().setItem(0, new ItemStack(Material.BONE_MEAL, 64));
+        bot.teleport(new Location(world, x0 - 1.5, Y + 1, z0 + 0.5, -90f, 30f));
+    }
+
+    /** Has the client right click the top of the block at (0, y, 0). */
+    private void click(int y) {
+        bot.sendMessage("wg: use " + x0 + " " + (Y + y) + " " + z0 + " 1");
+    }
+
+    private void clickUntilGrown(int left) {
+        if (left == 0 || block(0, 1, 0).getType() != Material.SPRUCE_SAPLING) {
+            return;
+        }
+        click(1);
+        after(10, () -> clickUntilGrown(left - 1));
+    }
+
     private String owner() {
         java.util.UUID id = bot.getUniqueId();
         long most = id.getMostSignificantBits();
@@ -430,6 +492,17 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
                 () -> chorus(0),
                 () -> "flower=" + block(0, 2, 0).getType());
         step("chorus kept", "hit", 60, () -> chorus(0), () -> "flower=" + block(0, 2, 0).getType());
+        step(
+                "tree unprotected",
+                "",
+                420,
+                () -> sapling(-2),
+                () ->
+                        "root="
+                                + block(-2, 1, 0).getType()
+                                + " crossed="
+                                + any(0, 4, type -> type == Material.SPRUCE_LEAVES));
+        playerMeals();
         arrowCowStep("arrow hurts", "", 0);
         arrowCowStep("arrow passes", "hit", 0);
         for (String[] shot :
@@ -673,6 +746,11 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
 
     private boolean refusing(String what) {
         return scenario.equals("events") && refused.equals(what);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlace(BlockPlaceEvent event) {
+        note(event.getBlock().getLocation(), "place " + event.getBlock().getType());
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

@@ -362,4 +362,23 @@ class GrowthAndProjectileEventsTest {
                         0,
                         PortalType.CUSTOM);
     }
+
+    /** Create asks a portal for an entity that is in no world. */
+    @Test
+    void aTravellerInNoWorldIsStillAnEntityInTheEvent() {
+        var cart = new FakeWorlds.FakeEntity(bridge, "minecraft:minecart", HERE);
+        bridge.worlds.world("minecraft:overworld").entities.remove(cart);
+        assertThat(bridge.worlds.world("minecraft:overworld").entity(cart.uuid())).isEmpty();
+        List<Object> seen = new ArrayList<>();
+        listen(
+                EntityPortalEvent.class,
+                event -> {
+                    seen.add(event.getEntity().getType());
+                    seen.add(event.getEntity().getLocation().getBlockY());
+                    seen.add(event.getFrom().getBlockY());
+                });
+        bridge.portalTravel.fire(PortalTravel.throughModPortal(cart, HERE, THERE));
+
+        assertThat(seen).containsExactly(org.bukkit.entity.EntityType.MINECART, 65, 65);
+    }
 }
