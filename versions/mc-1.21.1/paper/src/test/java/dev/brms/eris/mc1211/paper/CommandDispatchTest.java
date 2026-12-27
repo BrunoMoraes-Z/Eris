@@ -231,7 +231,8 @@ class CommandDispatchTest {
         assertThat(wrapped.getName()).isEqualTo("Rcon");
         assertThat(wrapped.isOp()).isTrue();
         wrapped.sendMessage("hi");
-        assertThat(rcon.messages).containsExactly("hi");
+        // RCON gets the text as it is and a line break, as a literal component.
+        assertThat(rcon.messages).singleElement().asString().startsWith("json:").contains("hi\\n");
         assertThat(server.dispatchCommand(wrapped, "tp a")).isTrue();
         assertThat(bridge.dispatched.get(0)[0]).isSameAs(rcon);
 
@@ -263,8 +264,13 @@ class CommandDispatchTest {
             wrapped.spigot().sendMessage(red);
             wrapped.spigot().sendMessage(red, new net.md_5.bungee.api.chat.TextComponent("!"));
             assertThat(sender.messages).hasSize(2);
-            assertThat(sender.messages.get(0)).isEqualTo("\u00a7chi");
-            assertThat(sender.messages.get(1)).startsWith("\u00a7chi").endsWith("!");
+            if (kind == dev.brms.eris.bridge.SenderKind.RCON) {
+                assertThat(sender.messages.get(0)).contains("\u00a7chi\\n");
+                assertThat(sender.messages.get(1)).contains("\u00a7chi").contains("!\\n");
+            } else {
+                assertThat(sender.messages.get(0)).isEqualTo("\u00a7chi");
+                assertThat(sender.messages.get(1)).startsWith("\u00a7chi").endsWith("!");
+            }
         }
         // As Paper's CraftEntity: dropped, not refused.
         ((CommandSender) zombie()).spigot().sendMessage(red);

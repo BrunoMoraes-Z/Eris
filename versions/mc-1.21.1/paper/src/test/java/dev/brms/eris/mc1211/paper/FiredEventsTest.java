@@ -148,6 +148,7 @@ class FiredEventsTest {
                             player, at, new LocationRecord("minecraft:overworld", 2, 65, 1, 0, 0)));
             bridge.changedWorld.fire(new PlayerChangedWorld(player, "minecraft:the_nether"));
             bridge.respawn.fire(new PlayerRespawn(player, at, RespawnCause.DEATH, false, false));
+            bridge.spawnLocation.fire(new dev.brms.eris.bridge.PlayerSpawnLocation(player, at));
 
             // M3: the item and inventory hooks.
             player.game = bridge;
@@ -179,6 +180,9 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.ItemDrop(player, dropped, dropped.stack));
             bridge.inventoryHooks.pickup.fire(
                     new dev.brms.eris.bridge.ItemPickup(player, dropped, dropped.stack));
+            var stuck = new FakeItems.FakeItemEntity(bridge, dropped.stack);
+            bridge.inventoryHooks.arrowPickup.fire(
+                    new dev.brms.eris.bridge.ArrowPickup(player, stuck, dropped));
             bridge.inventoryHooks.held.fire(new dev.brms.eris.bridge.HeldSlotChange(player, 0, 1));
 
             // M3 blocks half: the block hooks.
@@ -262,6 +266,17 @@ class FiredEventsTest {
             bridge.blocks.formHook.fire(
                     new dev.brms.eris.bridge.BlockForm(
                             "minecraft:overworld", fireAt, () -> "minecraft:stone"));
+            bridge.serverCommandHook.fire(
+                    new dev.brms.eris.bridge.ServerCommand(bridge.console(), "list"));
+            bridge.serverCommandHook.fire(
+                    new dev.brms.eris.bridge.ServerCommand(
+                            new FakeBridge.FakeSender("Rcon") {
+                                @Override
+                                public dev.brms.eris.bridge.SenderKind kind() {
+                                    return dev.brms.eris.bridge.SenderKind.RCON;
+                                }
+                            },
+                            "list"));
             bridge.blocks.destroyHook.fire(
                     new dev.brms.eris.bridge.BlockDestroy(
                             new dev.brms.eris.bridge.BlockRef("minecraft:overworld", fireAt),
@@ -340,6 +355,25 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.VehicleDamage(cart, Optional.empty(), 1));
             bridge.vehicleDestroy.fire(
                     new dev.brms.eris.bridge.VehicleDestroy(cart, Optional.of(player)));
+            bridge.vehicleMove.fire(
+                    new dev.brms.eris.bridge.VehicleMove(cart, cart.location(), cart.location()));
+
+            // ADR-062: the lectern.
+            bridge.lecternTake.fire(
+                    new dev.brms.eris.bridge.LecternTake(
+                            player,
+                            new dev.brms.eris.bridge.BlockRef(
+                                    "minecraft:overworld",
+                                    new dev.brms.eris.bridge.BlockCoord(0, 63, 0)),
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:air", 0)));
+
+            // ADR-062: riding. A boat is a Vehicle, so both events of each pair run.
+            var ridden = new FakeWorlds.FakeEntity(bridge, "minecraft:boat", at);
+            ridden.kind = dev.brms.eris.bridge.EntityKind.BOAT;
+            var rider = new FakeWorlds.FakeLiving(bridge, "minecraft:pig", at);
+            bridge.entityMount.fire(new dev.brms.eris.bridge.EntityMount(rider, ridden));
+            bridge.entityDismount.fire(
+                    new dev.brms.eris.bridge.EntityDismount(rider, ridden, true));
 
             // ADR-064: growth, trees, bone meal and portals.
             var coord = new dev.brms.eris.bridge.BlockCoord(0, 63, 0);

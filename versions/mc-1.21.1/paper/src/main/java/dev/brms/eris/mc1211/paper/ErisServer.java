@@ -534,11 +534,8 @@ public class ErisServer extends UnsupportedServer {
                     failure);
             throw failure;
         }
-        // Only the sender of a command a machine runs may run another (ADR-040 section 6): the
-        // player that events hand out for a machine runs none.
-        if (sender instanceof ErisMachinePlayer machine
-                && !(machine instanceof ErisMachineSender)) {
-            machine.ignored();
+        // ADR-040 section 6: a machine dispatches only while it is an operator's.
+        if (refusesDispatch(sender)) {
             return false;
         }
         // SimpleCommandMap#dispatch: StringUtils.split(line, ' ') drops empty words, the label is
@@ -580,12 +577,20 @@ public class ErisServer extends UnsupportedServer {
     /** Runs a line the game owns as {@code sender} (the wrappers of the command map). */
     boolean dispatchToGame(CommandSender sender, String line) {
         // As in dispatchCommand: the command map is another way to run a line as a machine.
-        if (sender instanceof ErisMachinePlayer machine
-                && !(machine instanceof ErisMachineSender)) {
-            machine.ignored();
+        if (refusesDispatch(sender)) {
             return false;
         }
         return bridge.commands().dispatch(toBridge(sender), line);
+    }
+
+    private boolean refusesDispatch(CommandSender sender) {
+        if (!MachineGate.refuses(sender)) {
+            return false;
+        }
+        if (sender instanceof ErisMachinePlayer machine) {
+            machine.ignored();
+        }
+        return true;
     }
 
     private void requireMappable(CommandSender sender) {
@@ -600,7 +605,7 @@ public class ErisServer extends UnsupportedServer {
         if (sender instanceof ErisPlayer player) {
             return player.bridge();
         }
-        if (sender instanceof ErisMachineSender machine) {
+        if (sender instanceof ErisMachineCommandSender machine) {
             return machine.bridge();
         }
         if (sender instanceof ErisConsoleSender console) {

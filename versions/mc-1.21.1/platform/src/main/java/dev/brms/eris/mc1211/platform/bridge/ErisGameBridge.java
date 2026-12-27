@@ -74,6 +74,7 @@ public final class ErisGameBridge implements GameBridge {
     private final ErisPlayerActionHooks playerActions;
     private final ErisShearFishHooks shearFish;
     private final ErisEggHooks eggs;
+    private final ErisLecternHooks lecterns;
     private final ErisHooks hooks;
     private final ErisWorldHooks worldHooks;
     private final ErisEntityHooks entityHooks;
@@ -118,6 +119,7 @@ public final class ErisGameBridge implements GameBridge {
         this.playerActions = new ErisPlayerActionHooks(this, logger);
         this.shearFish = new ErisShearFishHooks(this, logger);
         this.eggs = new ErisEggHooks(this, logger);
+        this.lecterns = new ErisLecternHooks(this, logger);
         this.hooks = new ErisHooks(this, logger);
         this.worldHooks = new ErisWorldHooks(this, logger);
         this.entityHooks = new ErisEntityHooks(this, worldHooks.lightningHook(), logger);
@@ -178,6 +180,7 @@ public final class ErisGameBridge implements GameBridge {
         playerActions.close();
         shearFish.close();
         eggs.close();
+        lecterns.close();
         worldHooks.close();
         inventoryHooks.unregister();
         blocks.hooksImpl().close();
@@ -286,6 +289,10 @@ public final class ErisGameBridge implements GameBridge {
         if (existing != null) {
             existing.refresh(player);
         }
+    }
+
+    ErisHooks playerHooks() {
+        return hooks;
     }
 
     MinecraftServer server() {
@@ -438,16 +445,26 @@ public final class ErisGameBridge implements GameBridge {
         }
         clientStates.forget(player.getUUID());
         visibility.forgetViewer(player.getUUID());
-        players.remove(player.getUUID());
+        McPlayer left = players.remove(player.getUUID());
+        if (left != null) {
+            left.latency(); // the last value stays after the player left
+        }
     }
 
     void forget(UUID uuid) {
         players.remove(uuid);
     }
 
-    /** The bridge sender for a command source: the player, the console or the source itself. */
+    /**
+     * The bridge sender for a command source: the player, the console or the source itself. A
+     * machine gets an object made for this command, which keeps the source (ADR-040 section 6, item
+     * 4d).
+     */
     public CommandSenderBridge sender(CommandSourceStack source) {
         if (source.getEntity() instanceof ServerPlayer player) {
+            if (player instanceof FakePlayer fake && machineActors) {
+                return machine(fake).forCommand(fake, source);
+            }
             return wrap(player);
         }
         // `/execute as <entity>` keeps the console as the origin but makes the entity the sender.
@@ -513,7 +530,10 @@ public final class ErisGameBridge implements GameBridge {
         return ticks;
     }
 
-    /** The game mode, food and health hooks (ADR-043), shared by the player and entity hooks. */
+    ErisLecternHooks lecterns() {
+        return lecterns;
+    }
+
     ErisEggHooks eggs() {
         return eggs;
     }
@@ -526,6 +546,7 @@ public final class ErisGameBridge implements GameBridge {
         return playerActions;
     }
 
+    /** The game mode, food and health hooks (ADR-043), shared by the player and entity hooks. */
     ErisPlayerStateHooks playerStates() {
         return playerStates;
     }

@@ -242,6 +242,8 @@ public final class NoPluginAllocationGameTests {
         dev.brms.eris.mc1211.platform.HopperMixinSupport.set(null, null);
         var typed = CommandMixinSupport.typed();
         CommandMixinSupport.set(null);
+        var serverCommands = CommandMixinSupport.server();
+        CommandMixinSupport.setServer(null);
         var worldChange = EntityWorldMixinSupport.change();
         var worldUse = EntityWorldMixinSupport.use();
         var worldForm = EntityWorldMixinSupport.form();
@@ -266,13 +268,20 @@ public final class NoPluginAllocationGameTests {
         PlacementFrames.listen(placements, false);
         dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(null);
         dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
+        boolean pickupItems = dev.brms.eris.mc1211.platform.PickupMixinSupport.items();
+        var pickupArrows = dev.brms.eris.mc1211.platform.PickupMixinSupport.arrows();
+        dev.brms.eris.mc1211.platform.PickupMixinSupport.items(false);
+        dev.brms.eris.mc1211.platform.PickupMixinSupport.arrows(null);
         dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(null);
         PlatformHooks.MOVE.setActive(false);
         PlatformHooks.TELEPORT.setActive(false);
         return () -> {
             CommandMixinSupport.set(typed);
+            CommandMixinSupport.setServer(serverCommands);
             dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler(tracker);
             dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(inventory);
+            dev.brms.eris.mc1211.platform.PickupMixinSupport.items(pickupItems);
+            dev.brms.eris.mc1211.platform.PickupMixinSupport.arrows(pickupArrows);
             dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(blockDrops);
             PlatformHooks.MOVE.setActive(move);
             PlatformHooks.TELEPORT.setActive(teleport);
@@ -713,6 +722,98 @@ public final class NoPluginAllocationGameTests {
             dev.brms.eris.mc1211.platform.ItemMixinSupport.set(null, null, null);
             dev.brms.eris.mc1211.platform.DeathMixinSupport.set(null);
             dev.brms.eris.mc1211.platform.DeathMixinSupport.setPlayers(null);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /** ADR-067: the hooks on the two {@code playerTouch} paths, which run every tick. */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void pickupHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        ServerPlayer player = player(helper);
+        try {
+            var level = helper.getLevel();
+            var entity =
+                    new net.minecraft.world.entity.item.ItemEntity(
+                            level,
+                            0,
+                            0,
+                            0,
+                            new net.minecraft.world.item.ItemStack(
+                                    net.minecraft.world.item.Items.STONE));
+            var arrow = net.minecraft.world.entity.EntityType.ARROW.create(level);
+            var held = entity.getItem();
+            var type = net.minecraft.world.entity.item.ItemEntity.class;
+            var arrows = net.minecraft.world.entity.projectile.AbstractArrow.class;
+            var start = merged(type, "eris$startTouch");
+            var stack = merged(type, "eris$replacedStack");
+            var fly = merged(type, "eris$flyAtPlayer");
+            var asking = merged(arrows, "eris$pickingUp");
+            var forget = merged(arrows, "eris$forget");
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "start",
+                    () -> {
+                        var same =
+                                (net.minecraft.world.entity.item.ItemEntity)
+                                        start.invokeExact(entity, entity);
+                        intSink = same == entity ? 1 : 0;
+                    });
+            calls.put(
+                    "stack",
+                    () -> {
+                        var same =
+                                (net.minecraft.world.item.ItemStack)
+                                        stack.invokeExact(entity, held);
+                        intSink = same == held ? 1 : 0;
+                    });
+            calls.put(
+                    "fly",
+                    () ->
+                            intSink =
+                                    (boolean)
+                                                    fly.invokeExact(
+                                                            entity,
+                                                            (net.minecraft.world.entity.player
+                                                                            .Player)
+                                                                    player,
+                                                            (net.minecraft.world.entity.Entity)
+                                                                    entity,
+                                                            1)
+                                            ? 1
+                                            : 0);
+            calls.put(
+                    "arrow",
+                    () ->
+                            intSink =
+                                    (int)
+                                            asking.invoke(
+                                                    arrow,
+                                                    0,
+                                                    (net.minecraft.world.entity.player.Player)
+                                                            player));
+            calls.put("forget", () -> intSink = (boolean) forget.invoke(arrow, true) ? 1 : 0);
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC pickup "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
             restore.run();
         }
         helper.succeed();
@@ -1945,6 +2046,49 @@ public final class NoPluginAllocationGameTests {
         } finally {
             CommandMixinSupport.set(null);
             helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-067: a command block may run every tick, so the site of {@code ServerCommandEvent},
+     * measured on the merged method alone, with no plugin allocates 0 B. The control installs a
+     * handler that allocates one 16 B object. Run also with C1 only.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void serverCommandHookAllocatesNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        try {
+            var commands = helper.getLevel().getServer().getCommands();
+            var source = helper.getLevel().getServer().createCommandSourceStack();
+            var block =
+                    new net.minecraft.world.level.block.entity.CommandBlockEntity(
+                                    helper.absolutePos(new net.minecraft.core.BlockPos(1, 2, 1)),
+                                    net.minecraft.world.level.block.Blocks.COMMAND_BLOCK
+                                            .defaultBlockState())
+                            .getCommandBlock();
+            var hook =
+                    merged(net.minecraft.world.level.BaseCommandBlock.class, "eris$blockCommand");
+            HookCall call =
+                    () -> {
+                        intSink = (boolean) hook.invoke(block, commands, source, "/help") ? 1 : 0;
+                    };
+            long idle = smallestRound(call);
+            System.out.println(
+                    "ERIS-ALLOC command block idle bytes=" + idle + "/" + PER_CALL_SAMPLES);
+            CommandMixinSupport.setServer((runner, who, command, commandBlock) -> {
+                sink = new Object();
+                return true;
+            });
+            long control = smallestRound(call) / PER_CALL_SAMPLES;
+            System.out.println("ERIS-ALLOC command block control bytes/call=" + control);
+            if (idle != 0 || control != 16) {
+                helper.fail("command block: idle " + idle + " B, control " + control + " B/call");
+            }
+        } finally {
+            CommandMixinSupport.setServer(null);
             restore.run();
         }
         helper.succeed();

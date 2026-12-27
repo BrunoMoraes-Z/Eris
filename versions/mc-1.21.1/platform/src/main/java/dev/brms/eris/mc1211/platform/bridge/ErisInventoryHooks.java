@@ -2,6 +2,8 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.ArrowPickup;
+import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.HeldSlotChange;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.HorseBridge;
@@ -17,6 +19,7 @@ import dev.brms.eris.bridge.InventoryPickup;
 import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.mc1211.platform.PickupMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.HorseInventoryMenuAccess;
 import java.util.List;
 import java.util.Optional;
@@ -28,10 +31,12 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.HorseInventoryMenu;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
@@ -42,10 +47,13 @@ import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
  * {@code LOW} priority (after mods at {@code NORMAL}); each listener exits at once when its hook
  * has no subscriber. The click and held-slot hooks are fired by Mixins through {@link #fireClick}
  * and {@link #fireHeld}, which also check {@code hasSubscribers()} first. The hopper hooks of
- * ADR-039 are {@link ErisHopperHooks}, with switches of their own.
+ * ADR-039 are {@link ErisHopperHooks}, with switches of their own. The pickup hooks of ADR-067 add
+ * the Mixins of {@link PickupMixinSupport}.
  */
 final class ErisInventoryHooks
-        implements InventoryHooks, dev.brms.eris.mc1211.platform.InventoryMixinSupport.Handler {
+        implements InventoryHooks,
+                dev.brms.eris.mc1211.platform.InventoryMixinSupport.Handler,
+                PickupMixinSupport.ArrowHandler {
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
@@ -58,6 +66,7 @@ final class ErisInventoryHooks
     private final SimpleHookPoint<ItemDrop> drop;
     private final SimpleHookPoint<ItemPickup> pickup;
     private final SimpleHookPoint<HeldSlotChange> held;
+    private final SimpleHookPoint<ArrowPickup> arrowPickup;
     private final ErisHopperHooks hoppers;
     private final ActivatingHookPoint<InventoryOpen> openHook;
     private final ActivatingHookPoint<InventoryClose> closeHook;
@@ -67,6 +76,7 @@ final class ErisInventoryHooks
     private final ActivatingHookPoint<ItemDrop> dropHook;
     private final ActivatingHookPoint<ItemPickup> pickupHook;
     private final ActivatingHookPoint<HeldSlotChange> heldHook;
+    private final ActivatingHookPoint<ArrowPickup> arrowPickupHook;
     private final Consumer<PlayerContainerEvent.Open> openListener = this::onOpen;
     private final Consumer<PlayerContainerEvent.Close> closeListener = this::onClose;
     private final Consumer<ItemTossEvent> tossListener = this::onToss;
@@ -91,6 +101,7 @@ final class ErisInventoryHooks
         this.drop = new SimpleHookPoint<>("item.drop", logger);
         this.pickup = new SimpleHookPoint<>("item.pickup", logger);
         this.held = new SimpleHookPoint<>("inventory.held", logger);
+        this.arrowPickup = new SimpleHookPoint<>("item.arrowPickup", logger);
         this.hoppers = new ErisHopperHooks(bridge, logger);
         this.openHook = new ActivatingHookPoint<>(open, this::sync);
         this.closeHook = new ActivatingHookPoint<>(close, this::sync);
@@ -100,6 +111,7 @@ final class ErisInventoryHooks
         this.dropHook = new ActivatingHookPoint<>(drop, this::sync);
         this.pickupHook = new ActivatingHookPoint<>(pickup, this::sync);
         this.heldHook = new ActivatingHookPoint<>(held, this::sync);
+        this.arrowPickupHook = new ActivatingHookPoint<>(arrowPickup, this::sync);
     }
 
     /**
@@ -131,6 +143,8 @@ final class ErisInventoryHooks
                         pickup.hasSubscribers(),
                         ItemEntityPickupEvent.Pre.class,
                         pickupListener);
+        PickupMixinSupport.items(pickup.hasSubscribers());
+        PickupMixinSupport.arrows(arrowPickup.hasSubscribers() ? this : null);
         boolean mixins =
                 click.hasSubscribers()
                         || drag.hasSubscribers()
@@ -162,6 +176,8 @@ final class ErisInventoryHooks
         closed = true;
         hoppers.close();
         dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
+        PickupMixinSupport.items(false);
+        PickupMixinSupport.arrows(null);
         if (openOn) {
             NeoForge.EVENT_BUS.unregister(openListener);
         }
@@ -222,6 +238,11 @@ final class ErisInventoryHooks
     @Override
     public HookPoint<ItemPickup> pickup() {
         return pickupHook;
+    }
+
+    @Override
+    public HookPoint<ArrowPickup> arrowPickup() {
+        return arrowPickupHook;
     }
 
     @Override
@@ -394,11 +415,16 @@ final class ErisInventoryHooks
     }
 
     private void onPickupImpl(ItemEntityPickupEvent.Pre event) {
+        ItemEntity item = event.getItemEntity();
+        PickupMixinSupport.Touch touch = (PickupMixinSupport.Touch) item;
+        boolean ownTouch = (touch.eris$touch() & PickupMixinSupport.TOUCHING) != 0;
+        if (ownTouch) {
+            touch.eris$touch(0);
+        }
         // ADR-028 row 18: Pre is a Result-style event (not cancellable). A pickup the game or a mod
         // already refused (setCanPickup(FALSE)) is NOT relayed, not even to cancel-aware plugins:
-        // it is retried every tick for every item in range, and Paper does not fire
-        // EntityPickupItemEvent for a refused pickup either (a pickupDelay > 0 skips every pickup
-        // event in ItemEntity#playerTouch). TRUE (force) and DEFAULT still reach plugins, and a
+        // it is retried every tick for every item in range, and Paper does not fire its pickup
+        // events for a refused pickup either. TRUE (force) and DEFAULT still reach plugins, and a
         // plugin cancel on them stays a setCanPickup(FALSE) that a LOWEST mod may undo.
         if (event.canPickup() == TriState.FALSE || !pickup.hasSubscribers()) {
             return;
@@ -406,18 +432,97 @@ final class ErisInventoryHooks
         if (!(event.getPlayer() instanceof ServerPlayer player) || !onServerThread(event)) {
             return;
         }
-        ItemEntity item = event.getItemEntity();
+        net.minecraft.world.item.ItemStack stack = item.getItem();
+        // ADR-067: NeoForge posts Pre before the game tests the pickup delay, Paper fires nothing
+        // during it. Only the game's own touch is held to the delay: a forced pickup ignores it,
+        // and a mod that posts Pre itself (a magnet) may take the item whatever the delay says.
+        if (stack.isEmpty()
+                || ownTouch && event.canPickup() != TriState.TRUE && item.hasPickUpDelay()) {
+            return;
+        }
+        int count = stack.getCount();
         ItemPickup payload =
                 new ItemPickup(
                         bridge.wrap(player),
                         bridge.entity(item),
-                        bridge.itemCodec().snapshot(item.getItem()));
+                        bridge.itemCodec().snapshot(stack),
+                        PickupMixinSupport.room(player, stack),
+                        false);
         pickup.fire(payload);
+        // An equal stack set on the entity changes nothing: the game's own object goes back, so
+        // that nobody who read it before the event is left holding a copy.
+        if (item.getItem() != stack
+                && net.minecraft.world.item.ItemStack.matches(item.getItem(), stack)) {
+            item.setItem(stack);
+        }
+        int flags = item.getItem() == stack ? 0 : PickupMixinSupport.REPLACED;
         if (payload.cancelled()) {
-            event.setCanPickup(TriState.FALSE);
-            if (VetoSettings.inventory) {
-                FinalVerdicts.record(event, FinalVerdicts.DENY_PICKUP);
+            deny(event);
+            if (payload.flyAtPlayer() && !item.isRemoved()) {
+                player.take(item, count);
             }
+        } else if (!ownTouch && flags == PickupMixinSupport.REPLACED) {
+            // A mod that posts Pre itself may have read the stack before (Advanced Peripherals'
+            // glasses do) and would take the old one while the new one stays: a duplicate. Its
+            // pickup is denied; the game's own touch then gives the new stack.
+            deny(event);
+        } else if (!payload.flyAtPlayer()) {
+            flags |= PickupMixinSupport.NO_FLY;
+        }
+        if (ownTouch) {
+            touch.eris$touch(flags);
+        }
+    }
+
+    private static void deny(ItemEntityPickupEvent.Pre event) {
+        event.setCanPickup(TriState.FALSE);
+        if (VetoSettings.inventory) {
+            FinalVerdicts.record(event, FinalVerdicts.DENY_PICKUP);
+        }
+    }
+
+    /** Called by the arrow Mixin once the projectile may be touched; false refuses the pickup. */
+    @Override
+    public boolean pickingUp(
+            Player player, AbstractArrow arrow, net.minecraft.world.item.ItemStack stack) {
+        try {
+            return pickingUpImpl(player, arrow, stack);
+        } catch (Throwable t) {
+            failed("arrowPickup", t);
+            return true;
+        }
+    }
+
+    private boolean pickingUpImpl(
+            Player player, AbstractArrow arrow, net.minecraft.world.item.ItemStack stack) {
+        if (!arrowPickup.hasSubscribers()
+                || !(player instanceof ServerPlayer serverPlayer)
+                || player instanceof FakePlayer
+                || !server.isSameThread()
+                || stack.isEmpty()
+                || PickupMixinSupport.room(player, stack) == 0) {
+            return true;
+        }
+        // Paper's event shows an item entity with the stack, which is never added to the world.
+        ItemEntity shown =
+                new ItemEntity(
+                        arrow.level(), arrow.getX(), arrow.getY(), arrow.getZ(), stack, 0, 0, 0);
+        EntityBridge made = bridge.entity(shown);
+        McEntity wrapper = (McEntity) made;
+        wrapper.hold(shown);
+        try {
+            ArrowPickup payload =
+                    new ArrowPickup(bridge.wrap(serverPlayer), bridge.entity(arrow), made);
+            arrowPickup.fire(payload);
+            if (payload.cancelled()) {
+                return false;
+            }
+            if (shown.getItem() != stack) {
+                ((PickupMixinSupport.ArrowTouch) arrow).eris$replacement(shown.getItem());
+            }
+            return true;
+        } finally {
+            wrapper.release();
         }
     }
 

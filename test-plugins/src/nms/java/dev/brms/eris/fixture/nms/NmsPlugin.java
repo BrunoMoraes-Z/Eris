@@ -75,6 +75,11 @@ public final class NmsPlugin extends JavaPlugin implements Listener {
             // After the join is complete and the chunks around the spawn are loaded.
             getServer().getScheduler().runTaskLater(this, () -> MachineProbe.run(player), 60L);
         }
+        if (player.getName().equals("SenderOwner")) {
+            getServer()
+                    .getScheduler()
+                    .runTaskLater(this, () -> MachineSenderProbe.start(this, player), 60L);
+        }
         // The permission probe below replaces the permissible: a GameTest that needs the server's
         // own permissions joins under this name.
         if (player.getName().startsWith("Guest")) {

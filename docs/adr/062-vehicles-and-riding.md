@@ -1,6 +1,6 @@
 # ADR-062: Vehicles and riding, with the lectern and egg events
 
-- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`; tracks V0 to V2 and the egg half of V5 are implemented, V3, V4 and the lectern are not
+- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`; tracks V0 to V5 are implemented
 - Date: 2026-12-26
 - Relates to: ADR-016 (fake players), ADR-028 and ADR-031 (mod veto, final cancel), ADR-030 (movement), ADR-039 (decisions at the action site), ADR-045 (boats that break blocks), ADR-051 (passenger calls), ADR-057 sections 7 and 8 (kind by class, minecarts, horses)
 - Takes the vehicle part of the number ADR-047, which ADR-050 and ADR-051 reserved and nobody wrote
@@ -131,7 +131,7 @@ With a listener an egg uses two random numbers where the game uses one, as on Pa
 **Gaps that stay:**
 
 1. A rider carried by a mod entity that is not a `VehicleEntity` (a Create train) enters a region without an event. No Bukkit event fits.
-2. **Region entry on a horse, pig or other client-driven animal.** On Paper this is `PlayerMoveEvent` from `handleMoveVehicle`: slice 2 of ADR-030, still not built. Boats and carts are covered by V4. WorldGuard's entry flags are complete only with both.
+2. **Region entry on a horse, pig or other client-driven animal** is `PlayerMoveEvent` from `handleMoveVehicle`, as on Paper (slice 2 of ADR-030). The differential drives a boat; a driven pig is covered by a GameTest only.
 3. `AbstractHorse` is not a Bukkit type on Eris yet (ADR-057 track 5 step 4), nor is `Strider`. Until then they fire `EntityMount` but not `VehicleEnter`, and WorldGuard's exit check, which needs a tamed vehicle, does nothing.
 4. A mod that removes its vehicle by itself fires no destroy event. The flying carpet goes back into the inventory on a crouching click; plugins see only `PlayerInteractEntityEvent`, where GriefPrevention does test `instanceof Vehicle`.
 5. A mod vehicle that replaces `hurt` without calling the original fires nothing. None was found in the pack by reading the carpet and the cannon boat; the others were only scanned.
@@ -146,6 +146,28 @@ With a listener an egg uses two random numbers where the game uses one, as on Pa
 ### Egg as implemented (2026-12-26)
 
 `PlayerEggThrowEvent` and, for the same eggs, `ThrownEggHatchEvent` (the exclusion below is lifted for it). Paper also fires the latter for eggs with no player behind them (dispensers, mobs); `EggThrow.player` is non-null, so those stay silent until the contract allows it.
+
+### V3 as implemented
+
+- The game discards a saved vehicle, contents included, when a joining player cannot be put back on it. The mount events fire while the saved ride is restored, its passengers included, but their cancel is **not honoured**. **Difference from Paper**, which discards the vehicle.
+- A plugin's refusal of the **spawn** of a saved ride's entities is not honoured either, with or without a mount listener: the game would drop the vehicle and its contents. The spawn event still fires, and what its handler spawns itself can be refused. **Difference from Paper**, which fires the event with reason `MOUNT` and discards a refused vehicle.\n- A handler that separates two parts of a restored ride (removes one, or sends it to another world) leaves them apart, and the game's discard is skipped: the vehicle stays in the world.
+- **Eight refusals per rider, server tick and player packet** (`RidingMixinSupport.REFUSALS_PER_TICK`). A later exit of the same rider in that budget is not cancellable; each interact, use item, use item on block and player command packet starts a new one. AE2's spatial storage asks a passenger off and recurses until it is off; without a limit a refusal overflows the stack. The limit leaves room for a second exit from the game or from a player's click (a lead on a mob in a boat). **Difference from Paper**, which honours every cancel. Clicking again, also many times in one tick, therefore does not get round the refusal.
+- A logout, `unRide`, the switch inside `startRiding`, and a plugin teleport to another world are not cancellable. A same-world `Entity#teleport` whose exit is refused answers false and moves nothing.
+- As on Paper, a refused exit leaves the player sneaking, so it is asked again every tick while the key is held, and its rider tick runs.
+- A mod that moves a riding player with `ServerPlayer#changeDimension` leaves it riding, as in the game; nothing is asked.
+- Plugins compiled against the old `org.spigotmc.event.entity` mount and dismount events are not rewritten.
+- The Create seat of section 3 was not tried.
+
+### Lectern as implemented
+
+- The `Lectern` of the event has its block, location and a read-only one-slot inventory with the book. `Block#getState` of a lectern stays a plain tile state, not a `Lectern`: its contents are not implemented, and a holder that throws would break plugins that read any holder.
+- **Open difference:** Eris reports a lectern menu to Bukkit as a chest view without a holder, so a plugin that refuses the screen itself (WorldGuard does, for a stranger) does not refuse it here. The take is refused.
+
+### Move as implemented
+
+- The listener is `ErisVehicleMoves`; the last place of a boat or mod vehicle is on the entity (`VehiclePlaceMixin`).
+- Budget measurement (GameTest `theListenerStaysCheap`, one run in the shared GameTest JVM with another build running on the machine): 100 moving carts and 5000 other entities, empty handler, **0.051 ms** per tick more than without the listener, against the target of 0.05 ms; a second run, after the world key was cached, read **0.036 ms**. Posts for vehicles at rest and other entities allocate the same with and without it. Neither ran in a separate JVM and the machine was shared, so both are indicative only; the listener stays.
+- `PlayerMoveEvent` for a driven vehicle (gap 2 below) is slice 2 of ADR-030, built with this track.
 
 ## Tracks
 

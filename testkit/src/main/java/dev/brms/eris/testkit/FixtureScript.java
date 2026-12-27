@@ -140,6 +140,18 @@ public record FixtureScript(
      */
     public static final Pattern SHIFT_CLICK_CUE = Pattern.compile("^wg: shiftclick (\\d+)\\s*$");
 
+    /**
+     * {@code wg: drive <x> <y> <z> <toX> <toZ>}: the client, riding, drives its vehicle from the
+     * one position to the other in steps of a quarter block a tick.
+     */
+    public static final Pattern DRIVE_CUE =
+            Pattern.compile(
+                    "^wg: drive (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?)"
+                            + " (-?\\d+(?:\\.\\d+)?) (-?\\d+(?:\\.\\d+)?)\\s*$");
+
+    /** {@code wg: button <window> <button>}: a button of the open screen, such as a lectern's. */
+    public static final Pattern BUTTON_CUE = Pattern.compile("^wg: button (\\d+) (\\d+)\\s*$");
+
     /** {@code wg: attack <entity id> <times>}: left clicks on one entity, a tick apart. */
     public static final Pattern ATTACK_CUE = Pattern.compile("^wg: attack (\\d+) (\\d+)\\s*$");
 

@@ -236,6 +236,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.miningdrive");
     }
 
+    /** The {@code pickupdrive} fixture plugin: the pickup events (ADR-067). */
+    public static Path pickupDrivePlugin() {
+        return required("eris.test.fixture.pickupdrive");
+    }
+
     /** The {@code spigotdrive} fixture plugin: calls the Spigot layer of the API. */
     public static Path spigotDrivePlugin() {
         return required("eris.test.fixture.spigotdrive");
@@ -289,6 +294,11 @@ public final class TestEnvironment {
     /** The {@code vehicledrive} fixture plugin: boats and minecarts broken or kept (ADR-062). */
     public static Path vehicleDrivePlugin() {
         return required("eris.test.fixture.vehicledrive");
+    }
+
+    /** The {@code ridedrive} fixture plugin: mounting and getting off (ADR-062). */
+    public static Path rideDrivePlugin() {
+        return required("eris.test.fixture.ridedrive");
     }
 
     /** The {@code hangingdrive} fixture plugin: stages hangings, stands and crystals (ADR-039). */

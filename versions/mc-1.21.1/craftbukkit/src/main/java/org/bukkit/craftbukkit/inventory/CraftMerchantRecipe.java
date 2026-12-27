@@ -77,9 +77,7 @@ public class CraftMerchantRecipe extends MerchantRecipe {
         MerchantOffer offer =
                 new MerchantOffer(
                         cost(ingredients.get(0)),
-                        ingredients.size() > 1
-                                ? Optional.of(cost(ingredients.get(1)))
-                                : Optional.empty(),
+                        second(ingredients).map(CraftMerchantRecipe::cost),
                         CraftItemStack.asNMSCopy(getResult()),
                         getUses(),
                         getMaxUses(),
@@ -88,6 +86,16 @@ public class CraftMerchantRecipe extends MerchantRecipe {
                         getDemand());
         offer.setSpecialPriceDiff(getSpecialPrice());
         return hasExperienceReward() ? offer : withoutReward(offer, registries());
+    }
+
+    /**
+     * The second ingredient that asks for something. An empty one is no second ingredient: the game
+     * has no cost of nothing, and its codec refuses one.
+     */
+    static Optional<ItemStack> second(List<ItemStack> ingredients) {
+        return ingredients.size() > 1
+                ? Optional.ofNullable(ingredients.get(1)).filter(stack -> !stack.isEmpty())
+                : Optional.empty();
     }
 
     private static ItemCost cost(ItemStack ingredient) {

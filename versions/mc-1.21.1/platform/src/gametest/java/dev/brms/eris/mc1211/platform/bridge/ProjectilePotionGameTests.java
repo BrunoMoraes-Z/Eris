@@ -13,6 +13,8 @@ import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
+import dev.brms.eris.mc1211.platform.mixin.AreaEffectCloudAccess;
+import dev.brms.eris.mc1211.platform.mixin.ArrowAccess;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -131,6 +133,64 @@ public final class ProjectilePotionGameTests {
         for (String mixin : new String[] {"ThrownPotionMixin", "AreaEffectCloudAccess"}) {
             require(helper, MixinAudit.isApplied(mixin), mixin);
         }
+        helper.succeed();
+    }
+
+    /** What the bridge form cannot express survives a write of the effects it left as they were. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void writingAPotionKeepsTheEffectsItDidNotChange(GameTestHelper helper) {
+        clear(helper);
+        MobEffectInstance hidden =
+                new MobEffectInstance(
+                        MobEffects.POISON,
+                        100,
+                        1,
+                        false,
+                        true,
+                        true,
+                        new MobEffectInstance(MobEffects.POISON, 900));
+        hidden.getCures().clear();
+        MobEffectInstance changed = new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 200);
+        PotionContents contents =
+                new PotionContents(
+                        Optional.of(Potions.SWIFTNESS), Optional.empty(), List.of(hidden, changed));
+        AreaEffectCloud cloud = helper.spawn(EntityType.AREA_EFFECT_CLOUD, FLOOR.above());
+        cloud.setPotionContents(contents);
+        Arrow arrow = helper.spawn(EntityType.ARROW, FLOOR.above(2));
+        ((ArrowAccess) arrow).eris$setPotionContents(contents);
+
+        AreaEffectCloudBridge asCloud =
+                bridge(helper).entity(cloud).areaEffectCloud().orElseThrow();
+        EntityBridge asArrow = bridge(helper).entity(arrow);
+        for (boolean onCloud : new boolean[] {true, false}) {
+            CloudPotion read = onCloud ? asCloud.potion() : asArrow.arrowPotion().orElseThrow();
+            EffectInfo speed = read.customEffects().get(1);
+            CloudPotion edited =
+                    new CloudPotion(
+                            read.potionKey(),
+                            read.color(),
+                            List.of(
+                                    read.customEffects().get(0),
+                                    new EffectInfo(speed.key(), 50, 0, false, true, true)));
+            if (onCloud) {
+                asCloud.setPotion(edited);
+            } else {
+                asArrow.setArrowPotion(edited);
+            }
+            PotionContents written =
+                    onCloud
+                            ? ((AreaEffectCloudAccess) cloud).eris$potionContents()
+                            : ((ArrowAccess) arrow).eris$potionContents();
+            // customEffects() answers copies; getAllEffects() has the instances, the base first.
+            List<MobEffectInstance> all = new ArrayList<>();
+            written.getAllEffects().forEach(all::add);
+            require(helper, all.stream().anyMatch(e -> e == hidden), "rebuilt: " + all);
+            List<MobEffectInstance> now = written.customEffects();
+            require(helper, now.size() == 2, "" + now);
+            require(helper, now.get(1).getDuration() == 50, "not written: " + now.get(1));
+        }
+        cloud.discard();
+        arrow.discard();
         helper.succeed();
     }
 

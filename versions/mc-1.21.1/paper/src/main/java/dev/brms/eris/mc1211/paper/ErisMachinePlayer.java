@@ -42,11 +42,14 @@ import org.bukkit.plugin.Plugin;
  * meets an {@code UnsupportedOperationException} on a machine that it would not meet on a player: a
  * listener that throws lets the machine through.
  *
+ * <p>No command is dispatched as this object ({@link MachineGate}). A command that a machine runs
+ * has a sender of its own, {@link ErisMachineCommandSender}.
+ *
  * <p>It is not a {@code CraftPlayer} with the CraftBukkit facade.
  */
 @SuppressWarnings({"unchecked", "deprecation", "removal", "rawtypes"}) // erased stubs
 @org.bukkit.configuration.serialization.SerializableAs("Player")
-public sealed class ErisMachinePlayer extends UnsupportedPlayer permits ErisMachineSender {
+public final class ErisMachinePlayer extends UnsupportedPlayer {
 
     private final ErisServer server;
     private final PlayerBridge bridge;
@@ -821,7 +824,20 @@ public sealed class ErisMachinePlayer extends UnsupportedPlayer permits ErisMach
                 public java.net.InetSocketAddress getRawAddress() {
                     return null;
                 }
+
+                @Override
+                public int getPing() {
+                    return 0;
+                }
+
+                @Override
+                public void respawn() {}
             };
+
+    @Override
+    public int getPing() {
+        return 0;
+    }
 
     @Override
     public Player.Spigot spigot() {

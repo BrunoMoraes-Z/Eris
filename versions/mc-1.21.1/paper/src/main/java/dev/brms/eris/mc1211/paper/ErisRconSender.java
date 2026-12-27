@@ -7,6 +7,9 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedRconSender;
 import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TranslatableComponent;
+import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Server;
 import org.bukkit.permissions.Permission;
 import org.bukkit.permissions.PermissionAttachment;
@@ -58,29 +61,51 @@ final class ErisRconSender extends UnsupportedRconSender {
         return Component.text(getName());
     }
 
+    /**
+     * Paper's {@code CraftRemoteConsoleCommandSender} answers with the text as it is, colour codes
+     * included, and a line break after each message (build 133). Parsed into styles, the codes
+     * would be lost: the game's remote console keeps only the plain string.
+     */
     @Override
     public void sendMessage(String message) {
-        SenderSupport.send(bridge, message);
+        bridge.sendComponent(
+                GsonComponentSerializer.gson().serialize(Component.text(message + "\n")));
     }
 
     @Override
     public void sendMessage(String... messages) {
-        SenderSupport.send(bridge, messages);
+        for (String message : messages) {
+            sendMessage(message);
+        }
     }
 
     @Override
     public void sendMessage(UUID sender, String message) {
-        SenderSupport.send(bridge, sender, message);
+        sendMessage(message);
     }
 
     @Override
     public void sendMessage(UUID sender, String... messages) {
-        SenderSupport.send(bridge, messages);
+        sendMessage(messages);
     }
 
+    /**
+     * As legacy text, like Paper. A component with a translation keeps the game's way instead,
+     * which resolves it (colours are then lost): the serializer here would answer with the key.
+     */
     @Override
     public void sendMessage(Component message) {
-        SenderSupport.send(bridge, message);
+        if (translates(message)) {
+            bridge.sendComponent(
+                    GsonComponentSerializer.gson().serialize(message.append(Component.text("\n"))));
+        } else {
+            sendMessage(LegacyComponentSerializer.legacySection().serialize(message));
+        }
+    }
+
+    private static boolean translates(Component message) {
+        return message instanceof TranslatableComponent
+                || message.children().stream().anyMatch(ErisRconSender::translates);
     }
 
     @Override

@@ -60,6 +60,12 @@ public final class PlatformHooks {
      */
     public static final Hook DOMESTICATION = new Hook();
 
+    /**
+     * The notes a plugin's respawn needs (ADR-067): on while plugins run, because a plugin may ask
+     * to respawn without listening to anything.
+     */
+    public static final Hook RESPAWN = new Hook();
+
     private PlatformHooks() {}
 
     /** Whether any hook is active. */

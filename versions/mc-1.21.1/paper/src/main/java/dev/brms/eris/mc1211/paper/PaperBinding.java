@@ -22,6 +22,8 @@ import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.ProfileProperty;
+import dev.brms.eris.bridge.SenderKind;
+import dev.brms.eris.bridge.ServerCommand;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.WorldLoad;
 import dev.brms.eris.bridge.WorldUnload;
@@ -49,6 +51,7 @@ import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -70,6 +73,8 @@ import org.bukkit.event.player.PlayerLoginEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.server.RemoteServerCommandEvent;
+import org.bukkit.event.server.ServerCommandEvent;
 import org.bukkit.event.server.ServerLoadEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
@@ -522,6 +527,9 @@ public final class PaperBinding implements AutoCloseable {
                 () -> hooks.changedWorld().subscribe(this::onChangedWorld),
                 PlayerChangedWorldEvent.class);
         lazy(() -> hooks.respawn().subscribe(this::onRespawn), PlayerRespawnEvent.class);
+        lazy(
+                () -> hooks.spawnLocation().subscribe(this::onSpawnLocation),
+                org.spigotmc.event.player.PlayerSpawnLocationEvent.class);
         // WorldInitEvent comes from the same hook, just before the load event (ADR-059).
         lazy(
                 () -> worldHooks.load().subscribe(this::onWorldLoad),
@@ -546,6 +554,29 @@ public final class PaperBinding implements AutoCloseable {
         itemEvents = new ItemEvents(server, manager);
         deathEvents = new DeathEvents(server, manager, logger);
         lazy(() -> entityHooks.itemMerge().subscribe(itemEvents::onMerge), ItemMergeEvent.class);
+        // ADR-067: the three pickup events and the arrow's. PlayerPickupArrowEvent is registered in
+        // PlayerPickupItemEvent's list, so one subscription serves both hooks.
+        lazy(
+                () -> {
+                    var inventory = server.bridge().inventoryHooks();
+                    Subscription items =
+                            inventory
+                                    .pickup()
+                                    .subscribe(
+                                            pickup -> inventoryEvents.onPickup(pickup),
+                                            this::pickupWantsCancelled);
+                    Subscription arrows =
+                            inventory
+                                    .arrowPickup()
+                                    .subscribe(pickup -> inventoryEvents.onArrowPickup(pickup));
+                    return () -> {
+                        items.close();
+                        arrows.close();
+                    };
+                },
+                org.bukkit.event.entity.EntityPickupItemEvent.class,
+                org.bukkit.event.player.PlayerPickupItemEvent.class,
+                org.bukkit.event.player.PlayerAttemptPickupItemEvent.class);
         lazy(
                 () -> entityHooks.itemDespawn().subscribe(itemEvents::onDespawn),
                 ItemDespawnEvent.class);
@@ -609,6 +640,7 @@ public final class PaperBinding implements AutoCloseable {
         gameplayEvents = new GameplayEvents(server, manager);
         hangingEvents = new HangingEvents(server, manager);
         vehicleEvents = new VehicleEvents(server, manager);
+        lecternEvents = new LecternEvents(server, manager);
         // ADR-050: one hook for both weather events, the handler picks by kind.
         WeatherEvents weatherEvents = new WeatherEvents(server, manager);
         lazy(
@@ -909,6 +941,7 @@ public final class PaperBinding implements AutoCloseable {
     private GameplayEvents gameplayEvents;
     private HangingEvents hangingEvents;
     private VehicleEvents vehicleEvents;
+    private LecternEvents lecternEvents;
     private EntityWorldEvents entityWorldEvents;
     private EggEvents eggEvents;
     private ItemEvents itemEvents;
@@ -986,16 +1019,6 @@ public final class PaperBinding implements AutoCloseable {
                                                 manager.hasCancelAwareListeners(
                                                         org.bukkit.event.player.PlayerDropItemEvent
                                                                 .class)));
-        follow(
-                org.bukkit.event.entity.EntityPickupItemEvent.class,
-                () ->
-                        hooks.pickup()
-                                .subscribe(
-                                        inventoryEvents::onPickup,
-                                        () ->
-                                                manager.hasCancelAwareListeners(
-                                                        org.bukkit.event.entity
-                                                                .EntityPickupItemEvent.class)));
         follow(
                 org.bukkit.event.player.PlayerItemHeldEvent.class,
                 () ->
@@ -1081,6 +1104,12 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.block.BlockDamageEvent.class,
                 () -> blockHooks.damage().subscribe(blockEvents::onDamage));
+        // ADR-067: console, RCON and command blocks; the two events have their own handler lists.
+        followAny(
+                org.bukkit.event.server.ServerCommandEvent.class,
+                () -> server.bridge().commands().serverCommand().subscribe(this::onServerCommand),
+                org.bukkit.event.server.ServerCommandEvent.class,
+                org.bukkit.event.server.RemoteServerCommandEvent.class);
         // ADR-039: commands. PlayerCommand is not Vetoable: mods decide later, in CommandEvent.
         follow(
                 org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
@@ -1169,6 +1198,23 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.vehicle.VehicleDestroyEvent.class,
                 () -> vehicles.destroy().subscribe(vehicleEvents::onDestroy));
+        follow(
+                org.bukkit.event.vehicle.VehicleMoveEvent.class,
+                () -> vehicles.move().subscribe(vehicleEvents::onMove));
+        follow(
+                org.bukkit.event.player.PlayerTakeLecternBookEvent.class,
+                () -> server.bridge().hooks().lecternTake().subscribe(lecternEvents::onTake));
+        // ADR-062: one hook each, the vehicle event and the entity event.
+        followAny(
+                dev.brms.eris.bridge.EntityMount.class,
+                () -> vehicles.mount().subscribe(vehicleEvents::onMount),
+                org.bukkit.event.vehicle.VehicleEnterEvent.class,
+                org.bukkit.event.entity.EntityMountEvent.class);
+        followAny(
+                dev.brms.eris.bridge.EntityDismount.class,
+                () -> vehicles.dismount().subscribe(vehicleEvents::onDismount),
+                org.bukkit.event.vehicle.VehicleExitEvent.class,
+                org.bukkit.event.entity.EntityDismountEvent.class);
         // ADR-062 section 5: one hook, both egg events.
         followAny(
                 dev.brms.eris.bridge.EggThrow.class,
@@ -1193,6 +1239,15 @@ public final class PaperBinding implements AutoCloseable {
                 dev.brms.eris.bridge.EntityBlockForm.class,
                 () -> entityWorld.formBlock().subscribe(entityWorldEvents::onForm),
                 org.bukkit.event.block.BlockFormEvent.class);
+    }
+
+    @SuppressWarnings("deprecation") // PlayerPickupItemEvent, which plugins still listen to
+    private boolean pickupWantsCancelled() {
+        return manager.hasCancelAwareListeners(org.bukkit.event.entity.EntityPickupItemEvent.class)
+                || manager.hasCancelAwareListeners(
+                        org.bukkit.event.player.PlayerPickupItemEvent.class)
+                || manager.hasCancelAwareListeners(
+                        org.bukkit.event.player.PlayerAttemptPickupItemEvent.class);
     }
 
     /** Like {@link #follow(Class, Supplier)}, for one hook that feeds several Bukkit events. */
@@ -1229,7 +1284,6 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.inventory.InventoryDragEvent.class,
                     org.bukkit.event.inventory.InventoryCreativeEvent.class,
                     org.bukkit.event.player.PlayerDropItemEvent.class,
-                    org.bukkit.event.entity.EntityPickupItemEvent.class,
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     org.bukkit.event.inventory.InventoryMoveItemEvent.class,
                     org.bukkit.event.inventory.InventoryPickupItemEvent.class,
@@ -1248,6 +1302,8 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.player.PlayerBucketEmptyEvent.class,
                     org.bukkit.event.player.PlayerBucketFillEvent.class,
                     org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
+                    org.bukkit.event.server.ServerCommandEvent.class,
+                    org.bukkit.event.server.RemoteServerCommandEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,
                     org.bukkit.event.player.PlayerInteractAtEntityEvent.class,
                     org.bukkit.event.entity.EntityDamageEvent.class,
@@ -1261,6 +1317,12 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.hanging.HangingBreakEvent.class,
                     org.bukkit.event.vehicle.VehicleDamageEvent.class,
                     org.bukkit.event.vehicle.VehicleDestroyEvent.class,
+                    org.bukkit.event.player.PlayerTakeLecternBookEvent.class,
+                    org.bukkit.event.vehicle.VehicleEnterEvent.class,
+                    org.bukkit.event.vehicle.VehicleExitEvent.class,
+                    org.bukkit.event.vehicle.VehicleMoveEvent.class,
+                    org.bukkit.event.entity.EntityMountEvent.class,
+                    org.bukkit.event.entity.EntityDismountEvent.class,
                     org.bukkit.event.player.PlayerInteractEvent.class,
                     // EntityBreakDoorEvent shares this handler list.
                     org.bukkit.event.entity.EntityChangeBlockEvent.class,
@@ -1335,8 +1397,29 @@ public final class PaperBinding implements AutoCloseable {
                         com.google.common.collect.ImmutableSet.builder());
         manager.callEvent(event);
         Location chosen = event.getRespawnLocation();
-        if (!chosen.equals(target)) {
+        if (!chosen.equals(server.objects().location(respawn.location()))) {
             respawn.location(server.objects().record(chosen));
+        }
+    }
+
+    private void onSpawnLocation(dev.brms.eris.bridge.PlayerSpawnLocation spawn) {
+        if (!manager.hasListeners(org.spigotmc.event.player.PlayerSpawnLocationEvent.class)) {
+            return;
+        }
+        // admit, not player(): nobody lists this player yet.
+        var event =
+                new org.spigotmc.event.player.PlayerSpawnLocationEvent(
+                        server.objects().admit(spawn.player()),
+                        server.objects().location(spawn.location()));
+        manager.callEvent(event);
+        Location chosen = event.getSpawnLocation();
+        if (chosen == null || chosen.getWorld() == null) {
+            return;
+        }
+        // Compared as records: a handler may change the Location it was given.
+        var record = server.objects().record(chosen);
+        if (!record.equals(spawn.location())) {
+            spawn.location(record);
         }
     }
 
@@ -1602,6 +1685,30 @@ public final class PaperBinding implements AutoCloseable {
             command.cancelled(true);
         } else if (!event.getMessage().equals(command.message())) {
             command.message(event.getMessage());
+        }
+    }
+
+    /**
+     * {@code ServerCommandEvent}, or {@code RemoteServerCommandEvent} for RCON, which a listener of
+     * the former never sees, as on Paper. The command text is never logged.
+     */
+    private void onServerCommand(ServerCommand command) {
+        boolean remote = command.sender().kind() == SenderKind.RCON;
+        Class<? extends Event> type =
+                remote ? RemoteServerCommandEvent.class : ServerCommandEvent.class;
+        if (!manager.hasListeners(type)) {
+            return;
+        }
+        CommandSender sender = server.objects().sender(command.sender());
+        ServerCommandEvent event =
+                remote
+                        ? new RemoteServerCommandEvent(sender, command.command())
+                        : new ServerCommandEvent(sender, command.command());
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            command.cancelled(true);
+        } else {
+            command.command(event.getCommand());
         }
     }
 

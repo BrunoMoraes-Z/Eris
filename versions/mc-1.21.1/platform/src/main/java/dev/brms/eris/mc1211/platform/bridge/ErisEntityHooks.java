@@ -26,6 +26,7 @@ import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
 import dev.brms.eris.mc1211.platform.PortalMixinSupport;
+import dev.brms.eris.mc1211.platform.RidingMixinSupport;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -387,8 +388,17 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
             return;
         }
         EntitySpawn payload = new EntitySpawn(bridge.entity(entity), false, mod, item);
-        spawn.fire(payload);
-        if (!mod && payload.cancelled()) {
+        // The saved ride of a joining player: the game would destroy a refused part, contents
+        // included, so the plugin is told and its refusal is not honoured.
+        int saved = RidingMixinSupport.suspendSavedRide();
+        int restoring = RidingMixinSupport.suspendRestoring();
+        try {
+            spawn.fire(payload);
+        } finally {
+            RidingMixinSupport.loadingSavedRide(saved);
+            RidingMixinSupport.restoring(restoring);
+        }
+        if (!mod && payload.cancelled() && saved == 0) {
             event.setCanceled(true);
             PluginSpawnRefusal.mark(entity);
             if (VetoSettings.entities) {

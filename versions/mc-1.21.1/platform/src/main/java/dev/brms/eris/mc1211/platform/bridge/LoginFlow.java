@@ -75,6 +75,7 @@ public final class LoginFlow {
         installed = hooks;
         dev.brms.eris.mc1211.platform.PlatformHooks.LOGIN.setActive(true);
         dev.brms.eris.mc1211.platform.PlatformHooks.KICK.setActive(true);
+        dev.brms.eris.mc1211.platform.PlatformHooks.RESPAWN.setActive(true);
     }
 
     static synchronized void uninstall(ErisHooks hooks) {
@@ -83,6 +84,19 @@ public final class LoginFlow {
         boolean open = installed != null;
         dev.brms.eris.mc1211.platform.PlatformHooks.LOGIN.setActive(open);
         dev.brms.eris.mc1211.platform.PlatformHooks.KICK.setActive(open);
+        dev.brms.eris.mc1211.platform.PlatformHooks.RESPAWN.setActive(open);
+        syncLines();
+    }
+
+    /**
+     * The join and quit line switches: on while any open bridge has a subscriber, so that a second
+     * bridge never turns off what the first still wants.
+     */
+    static synchronized void syncLines() {
+        dev.brms.eris.mc1211.platform.PlatformHooks.JOIN.setActive(
+                pick(ErisHooks::joinHook) != null);
+        dev.brms.eris.mc1211.platform.PlatformHooks.QUIT.setActive(
+                pick(ErisHooks::quitHook) != null);
     }
 
     /** Marks the kick that {@code run} performs as a plugin kick; server thread only. */

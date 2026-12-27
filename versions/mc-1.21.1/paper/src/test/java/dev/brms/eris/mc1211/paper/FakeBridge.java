@@ -35,6 +35,7 @@ import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.ProfileBridge;
 import dev.brms.eris.bridge.ServerInfoBridge;
+import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.TickSource;
 import dev.brms.eris.bridge.WorldDirectory;
@@ -807,6 +808,7 @@ final class FakeBridge implements GameBridge {
     final FakeHook<PlayerChat> chat = new FakeHook<>();
     final FakeHook<PlayerChangedWorld> changedWorld = new FakeHook<>();
     final FakeHook<PlayerRespawn> respawn = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.PlayerSpawnLocation> spawnLocation = new FakeHook<>();
     final FakeHook<PlayerPreLogin> preLogin = new FakeHook<>();
     final FakeHook<PlayerLogin> login = new FakeHook<>();
     final FakeHook<PlayerKick> kick = new FakeHook<>();
@@ -829,6 +831,9 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.HangingBreak> hangingBreak = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.VehicleDamage> vehicleDamage = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.VehicleDestroy> vehicleDestroy = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityMount> entityMount = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.VehicleMove> vehicleMove = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.EntityDismount> entityDismount = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ObjectDamage> objectDamage = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityBlockChange> changeBlock = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EntityBlockUse> useBlock = new FakeHook<>();
@@ -843,6 +848,7 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.EntityShear> shear = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.PlayerFish> fish = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.EggThrow> eggThrow = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.LecternTake> lecternTake = new FakeHook<>();
     final FakeHook<EntityDeath> entityDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.PlayerDeath> playerDeath = new FakeHook<>();
     final FakeHook<dev.brms.eris.bridge.ItemMerge> itemMerge = new FakeHook<>(); // ADR-044
@@ -964,9 +970,19 @@ final class FakeBridge implements GameBridge {
     /** When false, {@code senderOf} keeps the contract default (unsupported). */
     volatile boolean supportsSenderOf = true;
 
+    /** The console, RCON and command block hook of ADR-067. */
+    final SimpleHookPoint<dev.brms.eris.bridge.ServerCommand> serverCommandHook =
+            new SimpleHookPoint<>("command.server", System.getLogger("fake"));
+
     @Override
     public CommandBridge commands() {
         return new CommandBridge() {
+            @Override
+            public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.ServerCommand>
+                    serverCommand() {
+                return serverCommandHook;
+            }
+
             @Override
             public Subscription register(
                     String name, List<String> aliases, CommandHandler handler) {
@@ -1087,6 +1103,11 @@ final class FakeBridge implements GameBridge {
             }
 
             @Override
+            public HookPoint<dev.brms.eris.bridge.PlayerSpawnLocation> spawnLocation() {
+                return spawnLocation;
+            }
+
+            @Override
             public HookPoint<PlayerPreLogin> preLogin() {
                 return preLogin;
             }
@@ -1134,6 +1155,11 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.BedLeave> bedLeave() {
                 return bedLeave;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.LecternTake> lecternTake() {
+                return lecternTake;
             }
 
             @Override
@@ -1257,6 +1283,21 @@ final class FakeBridge implements GameBridge {
                     @Override
                     public HookPoint<dev.brms.eris.bridge.VehicleDestroy> destroy() {
                         return vehicleDestroy;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.VehicleMove> move() {
+                        return vehicleMove;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityMount> mount() {
+                        return entityMount;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.EntityDismount> dismount() {
+                        return entityDismount;
                     }
                 };
             }

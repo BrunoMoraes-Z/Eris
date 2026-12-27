@@ -14,8 +14,11 @@ import dev.brms.eris.bridge.CommandHandler;
 import dev.brms.eris.bridge.CommandOwner;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.ServerCommand;
 import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.mc1211.platform.Slf4jSystemLogger;
 import dev.brms.eris.mc1211.platform.command.CommandPolicy;
 import dev.brms.eris.mc1211.platform.command.ErisRootNode;
 import dev.brms.eris.mc1211.platform.command.PluginRequirement;
@@ -108,6 +111,7 @@ final class BrigadierCommands implements CommandBridge {
     private final Map<CommandDispatcher<CommandSourceStack>, Installed> installed =
             new WeakHashMap<>();
     private final Object lock = new Object();
+    private final ServerCommands serverCommands;
     // Set by close(): nothing is published after the overlay was withdrawn.
     private volatile boolean closed;
     private final CommandPolicy policy;
@@ -129,6 +133,7 @@ final class BrigadierCommands implements CommandBridge {
             CommandPolicy policy) {
         this.server = server;
         this.senders = senders;
+        this.serverCommands = new ServerCommands(senders, new Slf4jSystemLogger("eris"));
         this.policy = policy;
         // LOWEST: Brigadier merges a node onto an existing one of the same name and keeps the
         // existing `requires`, so Eris must see every mod's literal first and then leave it alone.
@@ -366,7 +371,13 @@ final class BrigadierCommands implements CommandBridge {
         return new McProxiedSender(caller, callee);
     }
 
+    @Override
+    public HookPoint<ServerCommand> serverCommand() {
+        return serverCommands.hook();
+    }
+
     void close() {
+        serverCommands.close();
         NeoForge.EVENT_BUS.unregister(listener);
         NeoForge.EVENT_BUS.unregister(reloadListener);
         live.clear();

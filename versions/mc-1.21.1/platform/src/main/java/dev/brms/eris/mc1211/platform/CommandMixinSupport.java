@@ -2,14 +2,16 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.FutureChain;
 import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
- * Entry of the typed-command Mixin into the bridge (ADR-039 section 6). The hook switch is one
- * volatile handler field, null unless a plugin listens. A command text may hold a password: nothing
- * here logs it.
+ * Entry of the command Mixins into the bridge: typed commands (ADR-039 section 6) and those of the
+ * console, RCON and command blocks (ADR-067). Each switch is one volatile handler field, null
+ * unless a plugin listens. A command text may hold a password: nothing here logs it.
  */
 public final class CommandMixinSupport {
 
@@ -25,7 +27,21 @@ public final class CommandMixinSupport {
         boolean runsTyped(ServerPlayer player, String command, FutureChain chain);
     }
 
+    /** The console, RCON or a command block, just before the game runs its command (ADR-067). */
+    public interface Server {
+        /**
+         * Whether the game should go on and run {@code command} as it is. False when a plugin
+         * cancelled it, or replaced it: the handler has then run the replacement itself.
+         *
+         * @param command the text as the game holds it, a command block's with its slash
+         * @param commandBlock whether a command block or command minecart runs it
+         */
+        boolean runsServer(
+                Commands commands, CommandSourceStack source, String command, boolean commandBlock);
+    }
+
     private static volatile Typed typed;
+    private static volatile Server server;
 
     private CommandMixinSupport() {}
 
@@ -41,6 +57,22 @@ public final class CommandMixinSupport {
     public static void clear(Typed handler) {
         if (typed == handler) {
             typed = null;
+        }
+    }
+
+    /** Null unless a plugin listens. */
+    public static Server server() {
+        return server;
+    }
+
+    public static void setServer(Server handler) {
+        server = handler;
+    }
+
+    /** Switches off what {@code handler} still holds; a newer handler's switch stays. */
+    public static void clearServer(Server handler) {
+        if (server == handler) {
+            server = null;
         }
     }
 

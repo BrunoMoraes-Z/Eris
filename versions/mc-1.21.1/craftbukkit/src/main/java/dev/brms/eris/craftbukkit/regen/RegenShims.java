@@ -3,11 +3,14 @@
 package dev.brms.eris.craftbukkit.regen;
 
 import java.io.IOException;
+import java.time.Duration;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerChunkCache;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import org.bukkit.Bukkit;
+import org.bukkit.craftbukkit.CraftServer;
 
 /**
  * The calls of the edited WorldEdit adapter that Paper has and NeoForge does not (ADR-059 decision
@@ -16,12 +19,51 @@ import net.neoforged.neoforge.common.util.FakePlayerFactory;
 public final class RegenShims {
 
     /**
-     * The most chunks {@code //regen} generates at once. The server stands still while it does and
-     * the wait does not feed the watchdog: see ADR-059, "Track F as built", for the measurement.
+     * The most chunks {@code //regen} generates at once. The server stands still while it does: see
+     * ADR-059, "Track F as built", for the measurement.
      */
     public static final int MAX_CHUNKS = 400;
 
+    /**
+     * How long the wait for the generation feeds the watchdog. A wait that never ends is a hang of
+     * the server, which the watchdog must still catch, {@code max-tick-time} after this.
+     */
+    static final long FEED_LIMIT_NANOS = Duration.ofMinutes(5).toNanos();
+
+    // Server thread only: WorldEdit runs //regen and its wait on it.
+    private static boolean generating;
+    private static long startedAt;
+
     private RegenShims() {}
+
+    /**
+     * Called on every poll of WorldEdit's wait for the generated chunks: keeps the watchdog from
+     * taking a legal {@code //regen} for a hang, for at most {@link #FEED_LIMIT_NANOS}.
+     */
+    public static void feedWatchdog() {
+        feed(System.nanoTime(), RegenShims::tickServer);
+    }
+
+    static void begin(long now) {
+        generating = true;
+        startedAt = now;
+    }
+
+    static void end() {
+        generating = false;
+    }
+
+    static void feed(long now, Runnable tick) {
+        if (generating && now - startedAt < FEED_LIMIT_NANOS) {
+            tick.run();
+        }
+    }
+
+    private static void tickServer() {
+        if (Bukkit.getServer() instanceof CraftServer server) {
+            server.erisTickWatchdog();
+        }
+    }
 
     /**
      * Refuses a selection whose bounding box spans more than {@link #MAX_CHUNKS} chunks, before
@@ -44,6 +86,9 @@ public final class RegenShims {
     /** Paper's {@code createAccess(String, ResourceKey)}: NeoForge's has no dimension argument. */
     public static LevelStorageSource.LevelStorageAccess createAccess(
             LevelStorageSource source, String name, ResourceKey<?> dimension) throws IOException {
+        // The first thing a doRegen does with its level: the watchdog clock of its wait starts
+        // here.
+        begin(System.nanoTime());
         return source.createAccess(name);
     }
 
@@ -54,6 +99,7 @@ public final class RegenShims {
      * @param save ignored: the level is temporary
      */
     public static void close(ServerChunkCache chunks, boolean save) throws IOException {
+        end();
         try {
             chunks.getLightEngine().close();
             chunks.chunkMap.close();

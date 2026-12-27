@@ -6,7 +6,10 @@
 
 **Current stage:**
 
-- 110 of 403 fire.
+- 122 of 403 fire.
+- Picking up (ADR-067, `PlayerAttemptPickupItemEvent`, `PlayerPickupItemEvent`, `PlayerPickupArrowEvent`): items and arrows are compared with Paper build 133, WorldGuard's `item-pickup` flag included, by `PickupDifferentialTest`. `EntityPickupItemEvent` now fires only when something fits and never during the pickup delay.
+- Server commands (ADR-067, `ServerCommandEvent`, `RemoteServerCommandEvent`): the console, RCON and command blocks, cancel and edit, are compared with Paper build 133 and LuckPerms by `ServerCommandDifferentialTest`; command minecarts are covered by GameTests only. Commands of plugins, functions and mods fire neither.
+- Login place (ADR-067, `PlayerSpawnLocationEvent`): fires at every login of a real player and may move it to another world, compared with Paper build 133 by `SpigotApiDifferentialTest` together with `Spigot#respawn` and the reason `PLUGIN`.
 - Destroying and mining (ADR-067, `BlockDestroyEvent`, `BlockDamageEvent`): a block destroyed without a player (a torch or sign that lost its support, or any `Level#destroyBlock`, mods included) and the start of mining are compared with Paper build 133 by `BlockDestroyDamageDifferentialTest`.
 - Known differences: a destroy inside a tree or fungus growth trial is not asked (the whole growth is); an experience amount no plugin set is rolled when the block drops; Paper also ends an insta-mine silently when `PlayerInteractEvent` denied the item, Eris does not; `BlockDamageAbortEvent` does not fire.
 - Projectile launch, egg throw and egg hatch (real players) fire.
@@ -14,6 +17,7 @@
 - Known differences: states a plugin adds to a tree or fertilize list and edits to `PortalCreateEvent` states are ignored; a `FIRE` portal names no player; water bottles fire no splash event; a mod portal reports cause `UNKNOWN` or type `CUSTOM`.
 - Open from review: removing the arrow in `EntityShootBowEvent` without cancelling logs a warning and costs durability (Paper: neither); a portal trip to a level a mod created without announcing it is cancelled when a portal listener exists.
 - Vehicle damage and destruction (ADR-062, `VehicleDamageEvent`, `VehicleDestroyEvent`) are compared with Paper build 133, WorldGuard and GriefPrevention by `VehicleEventDifferentialTest`.
+- Riding, vehicle movement and the lectern (ADR-062, `VehicleEnterEvent`, `VehicleExitEvent`, `VehicleMoveEvent`, `EntityMountEvent`, `EntityDismountEvent`, `PlayerTakeLecternBookEvent`, and `PlayerMoveEvent` for a driven vehicle) are compared with Paper build 133 and WorldGuard by `RidingDifferentialTest`. Eris does not refuse opening a lectern that WorldGuard refuses on Paper; taking the book is refused.
 - Placements of several blocks (ADR-022 Amendment I, `BlockMultiPlaceEvent`: beds, doors, area tools) are compared with Paper build 133 and WorldGuard by `WorldGuardDifferentialTest`.
 - Mobs changing blocks (ADR-045, `EntityChangeBlockEvent`, `EntityBreakDoorEvent`, `EntityInteractEvent`, `EntityBlockFormEvent`, and `PlayerInteractEvent(PHYSICAL)` for farmland and turtle eggs) are compared with Paper build 133 by `MobGriefingDifferentialTest`.
 - Mob targets (ADR-052: `EntityTargetEvent`, `EntityTargetLivingEntityEvent`) are compared with Paper, GriefPrevention's lure mark included, by `EntityStateDifferentialTest`; the brain mobs' give-up reasons, the experience orb, the wither's side heads and the allay's item target do not fire yet.

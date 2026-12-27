@@ -16,13 +16,19 @@ import dev.brms.eris.mc1211.platform.ErisPlatform;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -36,9 +42,13 @@ import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.CommandEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -155,7 +165,9 @@ public final class MachineGameTests {
             require(helper, bridge.entity(fake) == machine, "as an attacker or killer");
             require(helper, bridge.ownerPlayer(fake) == machine, "as an owner");
             CommandSenderBridge sender = bridge.sender(fake.createCommandSourceStack());
-            require(helper, sender == machine, "as a command sender");
+            require(helper, sender != machine, "a command gets an object of its own");
+            require(helper, ((PlayerBridge) sender).machine().isPresent(), "a machine");
+            require(helper, sender.name().equals(machine.name()), "the same identity");
             require(
                     helper,
                     bridge.commands().senderOf((EntityBridge) machine) == machine,
@@ -165,6 +177,99 @@ public final class MachineGameTests {
             leave(helper, owner);
         }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aSignClickedByAMachineKeepsItsLevelForWhatItDispatches(
+            GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        UUID id = UUID.randomUUID();
+        GameProfile owner = new GameProfile(id, "Signer");
+        var players = server(helper).getPlayerList();
+        BlockPos at = helper.absolutePos(new BlockPos(1, 2, 1));
+        BlockPos stone = helper.absolutePos(new BlockPos(1, 4, 1));
+        List<CommandSourceStack> sources = new ArrayList<>();
+        Consumer<CommandEvent> capture =
+                event -> sources.add(event.getParseResults().getContext().getSource());
+        NeoForge.EVENT_BUS.addListener(capture);
+        try {
+            // An operator of level 4: the sign's command has level 2 all the same.
+            players.getOps().add(new ServerOpListEntry(owner, 4, false));
+            FakePlayer fake = FakePlayerFactory.get(helper.getLevel(), owner);
+            helper.getLevel().setBlockAndUpdate(at, Blocks.OAK_SIGN.defaultBlockState());
+            SignBlockEntity sign = (SignBlockEntity) helper.getLevel().getBlockEntity(at);
+            sign.updateText(
+                    text ->
+                            text.setMessage(
+                                    0,
+                                    Component.literal("x")
+                                            .withStyle(style ->
+                                                    style.withClickEvent(
+                                                            new ClickEvent(
+                                                                    ClickEvent.Action.RUN_COMMAND,
+                                                                    "say signed")))),
+                    true);
+            sign.executeClickCommandsIfPresent(fake, helper.getLevel(), at, true);
+            require(helper, sources.size() == 1, "the sign's command: " + sources.size());
+            CommandSourceStack clicked = sources.get(0);
+
+            CommandSenderBridge sender = bridge.sender(clicked);
+            CommandSenderBridge again = bridge.sender(clicked);
+            require(helper, sender != again, "one object for one command");
+            require(helper, sender.hasPermission("any.node"), "the level of an operator");
+
+            sources.clear();
+            String line =
+                    "setblock "
+                            + stone.getX()
+                            + " "
+                            + stone.getY()
+                            + " "
+                            + stone.getZ()
+                            + " minecraft:stone";
+            require(helper, bridge.commands().dispatch(sender, line), "dispatched");
+            require(helper, helper.getLevel().getBlockState(stone).is(Blocks.STONE), "it ran");
+            CommandSourceStack dispatched = sources.get(0);
+            require(helper, dispatched.hasPermission(2), "level 2");
+            require(helper, !dispatched.hasPermission(3), "not the operator's level");
+            require(helper, dispatched.getEntity() == fake, "the same entity");
+            require(helper, dispatched.getLevel() == clicked.getLevel(), "the same world");
+            require(
+                    helper,
+                    dispatched.getPosition().equals(clicked.getPosition()),
+                    "the same position");
+
+            require(
+                    helper,
+                    !bridge.sender(clicked.withPermission(1)).hasPermission("any.node"),
+                    "a source of level 1");
+
+            // The object events use: no rights and no command, by no way round.
+            PlayerBridge event = bridge.wrap(fake);
+            require(helper, !event.hasPermission("any.node"), "the event object holds nothing");
+            require(
+                    helper,
+                    refuses(() -> bridge.commands().dispatch(event, "say no")),
+                    "the event object dispatches nothing");
+            require(
+                    helper,
+                    refuses(() -> bridge.commands().proxied(bridge.console(), event)),
+                    "nor through a proxy");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(capture);
+            players.deop(owner);
+            bridge.close();
+        }
+        helper.succeed();
+    }
+
+    private static boolean refuses(Runnable action) {
+        try {
+            action.run();
+            return false;
+        } catch (IllegalArgumentException expected) {
+            return true;
+        }
     }
 
     @GameTest(template = "empty")

@@ -63,6 +63,10 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_PLAYER_ACTION = 0x24;
     // Serverbound container_click, the 15th entry of the same table.
     private static final int PLAY_CONTAINER_CLICK = 0x0E;
+    // Serverbound move_vehicle in the same 1.21.1 table.
+    private static final int PLAY_MOVE_VEHICLE = 0x1E;
+    // Serverbound container_button_click, one before it in the same 1.21.1 table.
+    private static final int PLAY_CONTAINER_BUTTON_CLICK = 0x0D;
     // Serverbound interact (an entity) in the same 1.21.1 GameProtocols table.
     private static final int PLAY_INTERACT = 0x16;
     // Serverbound use_item_on (right click on a block): 0x38 in the same 1.21.1 GameProtocols
@@ -588,6 +592,35 @@ public final class MinimalClient implements AutoCloseable {
                     null);
         }
 
+        /**
+         * A client driving its vehicle from {@code (x, y, z)} towards {@code (toX, toZ)}. Kept in
+         * the {@code shoot} field as five numbers, where a shot has two.
+         */
+        public static Walk drive(double x, double y, double z, double toX, double toZ) {
+            float[] path = {(float) x, (float) y, (float) z, (float) toX, (float) toZ};
+            return new Walk(
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    path,
+                    null,
+                    false,
+                    null,
+                    null);
+        }
+
+        /**
+         * A client that presses the button {@code button} of the open screen {@code window}. Kept
+         * in the {@code attack} field as a negative count, which a click never has.
+         */
+        public static Walk button(int window, int button) {
+            return attack(window, -1 - button);
+        }
+
         /** A client that sends the four front lines of the sign at {@code (x, y, z)}. */
         public static Walk sign(int x, int y, int z, String[] lines) {
             return new Walk(
@@ -891,8 +924,16 @@ public final class MinimalClient implements AutoCloseable {
             shiftClick(walk.shiftClickSlot(), chat);
             return;
         }
+        if (walk.attack() != null && walk.attack()[1] < 0) {
+            button(walk.attack()[0], -1 - walk.attack()[1], chat);
+            return;
+        }
         if (walk.attack() != null) {
             attack(walk.attack()[0], walk.attack()[1], chat);
+            return;
+        }
+        if (walk.shoot() != null && walk.shoot().length == 5) {
+            drive(walk.shoot(), chat);
             return;
         }
         if (walk.shoot() != null) {
@@ -973,6 +1014,52 @@ public final class MinimalClient implements AutoCloseable {
             posY = y;
             Thread.sleep(50);
         }
+        drain(chat);
+    }
+
+    /**
+     * Play packet {@code move_vehicle}, protocol 767: position and look, a quarter block a tick.
+     * Stops early when the server moves the player, as a client stops driving when it is put off.
+     */
+    private void drive(float[] path, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        double x = path[0];
+        double z = path[2];
+        double dx = path[3] - x;
+        double dz = path[4] - z;
+        int steps = (int) Math.ceil(Math.hypot(dx, dz) / 0.25);
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        int moved = positionPackets;
+        for (int i = 1; i <= steps && positionPackets == moved; i++) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            DataOutputStream data = new DataOutputStream(bytes);
+            data.writeDouble(x + dx * i / steps);
+            data.writeDouble(path[1]);
+            data.writeDouble(z + dz * i / steps);
+            data.writeFloat(yaw);
+            data.writeFloat(0);
+            send(PLAY_MOVE_VEHICLE, bytes.toByteArray());
+            Thread.sleep(50);
+            while (in.available() > 0) {
+                String text = handlePlay(read());
+                if (text != null) {
+                    chat.add(text);
+                }
+            }
+        }
+        drain(chat);
+    }
+
+    /** Play packet {@code container_button_click}, protocol 767: the window and the button. */
+    private void button(int window, int button, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        writeVarInt(data, window);
+        writeVarInt(data, button);
+        send(PLAY_CONTAINER_BUTTON_CLICK, bytes.toByteArray());
         drain(chat);
     }
 

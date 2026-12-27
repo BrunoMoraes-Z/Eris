@@ -64,6 +64,7 @@ public final class FiredEvents {
                     PlayerTeleportEvent.class,
                     PlayerChangedWorldEvent.class,
                     PlayerRespawnEvent.class,
+                    org.spigotmc.event.player.PlayerSpawnLocationEvent.class,
                     // ADR-044: item entities
                     org.bukkit.event.entity.ItemSpawnEvent.class,
                     org.bukkit.event.entity.ItemMergeEvent.class,
@@ -78,6 +79,9 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.InventoryCreativeEvent.class,
                     org.bukkit.event.player.PlayerDropItemEvent.class,
                     org.bukkit.event.entity.EntityPickupItemEvent.class,
+                    org.bukkit.event.player.PlayerAttemptPickupItemEvent.class,
+                    org.bukkit.event.player.PlayerPickupItemEvent.class,
+                    org.bukkit.event.player.PlayerPickupArrowEvent.class,
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     // ADR-039: hoppers
                     org.bukkit.event.inventory.InventoryMoveItemEvent.class,
@@ -114,6 +118,9 @@ public final class FiredEvents {
                     org.bukkit.event.block.SignChangeEvent.class,
                     // ADR-039 T5: commands
                     org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
+                    // ADR-067: console, RCON and command blocks
+                    org.bukkit.event.server.ServerCommandEvent.class,
+                    org.bukkit.event.server.RemoteServerCommandEvent.class,
                     // ADR-041: completion of plugin commands
                     org.bukkit.event.server.TabCompleteEvent.class,
                     // ADR-039: hangings and object damage
@@ -158,6 +165,12 @@ public final class FiredEvents {
                     // ADR-062: vehicles
                     org.bukkit.event.vehicle.VehicleDamageEvent.class,
                     org.bukkit.event.vehicle.VehicleDestroyEvent.class,
+                    org.bukkit.event.player.PlayerTakeLecternBookEvent.class,
+                    org.bukkit.event.vehicle.VehicleEnterEvent.class,
+                    org.bukkit.event.vehicle.VehicleExitEvent.class,
+                    org.bukkit.event.vehicle.VehicleMoveEvent.class,
+                    org.bukkit.event.entity.EntityMountEvent.class,
+                    org.bukkit.event.entity.EntityDismountEvent.class,
                     // ADR-064: growth
                     org.bukkit.event.block.BlockGrowEvent.class,
                     org.bukkit.event.block.BlockFadeEvent.class,

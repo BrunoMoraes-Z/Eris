@@ -22,6 +22,24 @@
 - Paper ends an insta-mine silently when `PlayerInteractEvent` denied the item; Eris breaks the block.
 - `BlockDamageAbortEvent` is not fired.
 
+**Picking up (ADR-067, 2026-12-27).**
+
+- Outside the pickup events `Item#getItemStack()` is a copy, so an edit without `setItemStack` is ignored (Paper: a live view).
+- A plugin that changes the stack while a mod posts the pickup event itself (a magnet) makes that pickup refused; the changed stack is picked up by the game's own touch.
+- A mod that stores an item before plugins are asked (Sophisticated Backpacks, Industrial Foregoing's backpack, Occultism's familiar) takes it whatever they would answer, and Ars Nouveau's void jar runs after them and does not look at the answer.
+- A player with infinite materials and a full inventory is asked (NeoForge takes the item from the ground even when nothing fits).
+- A mod that posts `ItemEntityPickupEvent.Pre` itself (a magnet) is asked whatever the item's pickup delay says.
+- A mod that stores items although the inventory is full is asked through `PlayerAttemptPickupItemEvent` only; Supplementaries' quiver takes arrows before `PlayerPickupArrowEvent`; a mod projectile that replaces `playerTouch` or `tryPickup` is not covered.
+- A stack a plugin put on an arrow's event item that only partly fits is taken in part and the rest is lost, as on Paper.
+- A mod's arrow is shown to plugins as an `Arrow`.
+
+**Console, RCON and command block commands (ADR-067, 2026-12-27).**
+
+- A command block's command that starts with two slashes and is left unchanged does not run, as on NeoForge; Paper strips both and runs it.
+- A command a plugin rewrote is run by Eris itself, so another mod's wrapper of that one call does not see it. NeoForge's `CommandEvent` does.
+- `RemoteConsoleCommandSender#getAddress` answers null.
+- A component with a translation that a plugin sends to RCON is resolved by the game, so its colour codes are lost; Paper keeps them.
+
 **Mod tools that take blocks down (ADR-067, 2026-12-27).**
 
 - Paper has no mods, so there is nothing to compare: these are the places where Eris asks plugins for a mod.
@@ -39,7 +57,8 @@
 
 **Spigot layer (2026-12-27).**
 
-- `Player.Spigot#respawn` and `#getPing` (and `Player#getPing`) still throw `UnsupportedOperationException`; `PlayerSpawnLocationEvent` is never fired. All three need new platform support.
+- `Player.Spigot#respawn` called while the player is still dying, from `PlayerDeathEvent` for example, runs after the death is finished, not inside the event as on Paper, so no item is lost or doubled. It does nothing while the player is leaving, where Paper would still respawn.
+- `PlayerSpawnLocationEvent`: the handler cannot teleport or message the player, who has no connection yet. As on Paper a saved vehicle is loaded into the chosen world at its saved position, and mounting it moves the player there. A chosen world that is not loaded keeps the game's place.
 - As on Paper build 133, `World.Spigot`'s `isSilent` argument is ignored and `LightningStrike.Spigot#isSilent` is always `false`.
 - `Player.Spigot#getRawAddress` answers `Connection#getRemoteAddress`; Paper answers the socket's raw address. The two differ only if something rewrites the remote address behind a proxy (not checked on Eris).
 

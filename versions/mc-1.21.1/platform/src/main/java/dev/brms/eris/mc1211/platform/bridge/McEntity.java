@@ -189,7 +189,7 @@ class McEntity implements EntityBridge {
     }
 
     /** The cached object even if removed: for last-known values only. */
-    private Entity lastSeen() {
+    final Entity lastSeen() {
         return ref.get();
     }
 
@@ -343,6 +343,11 @@ class McEntity implements EntityBridge {
         if (entity == null || !entity.isAlive()) {
             return false;
         }
+        // A player that is not in the world yet (the login place event) cannot be moved, as on
+        // Paper.
+        if (entity instanceof ServerPlayer player && player.connection == null) {
+            return false;
+        }
         Optional<ServerLevel> destination = bridge.levelOf(request.to().worldKey());
         if (destination.isEmpty()) {
             return false;
@@ -358,11 +363,19 @@ class McEntity implements EntityBridge {
         List<Entity> passengers = List.copyOf(entity.getPassengers());
         boolean dismount = !sameWorld || !request.retainVehicle();
         boolean eject = !sameWorld || !request.retainPassengers();
-        if (dismount) {
-            entity.stopRiding();
-        }
-        if (eject) {
-            entity.ejectPassengers();
+        if (!sameWorld) {
+            // ADR-062: nobody can refuse to get off on the way to another world.
+            entity.unRide();
+        } else {
+            if (dismount) {
+                entity.stopRiding();
+                if (entity.getVehicle() != null) {
+                    return false; // a plugin or a mod refused the exit
+                }
+            }
+            if (eject) {
+                entity.ejectPassengers();
+            }
         }
         boolean moved;
         bridge.entityHooksSuppressed(true, entity);
@@ -918,7 +931,12 @@ class McEntity implements EntityBridge {
     public final void setArrowPotion(CloudPotion potion) {
         bridge.requireMainThread("arrow potion");
         // Built before anything changes: an unknown key changes nothing.
-        PotionContents contents = McAreaEffectCloud.contentsOf(potion);
+        PotionContents contents =
+                McAreaEffectCloud.contentsOf(
+                        potion,
+                        live() instanceof Arrow read
+                                ? ((ArrowAccess) read).eris$potionContents()
+                                : PotionContents.EMPTY);
         if (live() instanceof Arrow arrow) {
             ((ArrowAccess) arrow).eris$setPotionContents(contents);
         }
