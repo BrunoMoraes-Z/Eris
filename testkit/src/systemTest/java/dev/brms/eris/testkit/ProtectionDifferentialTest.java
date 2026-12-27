@@ -232,8 +232,9 @@ class ProtectionDifferentialTest {
         EventScripts.requireSame(result);
         EventScripts.requireOnBoth(
                 result,
-                "tree at the border: root=SPRUCE_LOG crossed=false",
-                "grass at the border: west=true east=false",
+                "tree at the border: root=SPRUCE_SAPLING crossed=false",
+                "tree far from the border: root=SPRUCE_LOG",
+                "grass at the border: west=false east=false",
                 "chorus inside: flower=CHORUS_FLOWER",
                 "chorus outside: flower=AIR",
                 "splash inside: poisoned=false",

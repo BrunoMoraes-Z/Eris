@@ -24,6 +24,7 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockFadeEvent;
@@ -660,6 +661,8 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
 
     // --- the events ----------------------------------------------------------------------------
 
+    // All at MONITOR, so that they run after the protection plugins whatever the load order.
+
     private boolean note(Location at, String what) {
         if (world == null || !onStage(at)) {
             return false;
@@ -672,7 +675,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         return scenario.equals("events") && refused.equals(what);
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onFade(BlockFadeEvent event) {
         if (note(
                         event.getBlock().getLocation(),
@@ -682,7 +685,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onDecay(LeavesDecayEvent event) {
         if (note(event.getBlock().getLocation(), "decay " + event.getBlock().getType())
                 && refusing("decay")) {
@@ -690,7 +693,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onGrow(BlockGrowEvent event) {
         if (note(event.getBlock().getLocation(), "grow " + event.getNewState().getType())
                 && refusing("grow")) {
@@ -698,7 +701,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onStructure(StructureGrowEvent event) {
         if (note(
                         event.getLocation(),
@@ -713,7 +716,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onFertilize(BlockFertilizeEvent event) {
         if (note(
                         event.getBlock().getLocation(),
@@ -726,7 +729,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onHit(ProjectileHitEvent event) {
         if (event instanceof PotionSplashEvent || event instanceof LingeringPotionSplashEvent) {
             return;
@@ -749,7 +752,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onBow(EntityShootBowEvent event) {
         if (note(
                         event.getEntity().getLocation(),
@@ -768,7 +771,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onLaunch(ProjectileLaunchEvent event) {
         if (event.getEntity().getShooter() instanceof LivingEntity shooter
                 && shooter.getType() == EntityType.SKELETON) {
@@ -776,7 +779,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onSplash(PotionSplashEvent event) {
         Set<String> affected = new TreeSet<>();
         for (LivingEntity each : event.getAffectedEntities()) {
@@ -811,7 +814,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onLingering(LingeringPotionSplashEvent event) {
         AreaEffectCloud cloud = event.getAreaEffectCloud();
         if (note(
@@ -827,7 +830,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onPortalCreate(PortalCreateEvent event) {
         String what =
                 "create "
@@ -844,7 +847,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onEntityPortal(EntityPortalEvent event) {
         if (note(
                         event.getFrom(),
@@ -863,7 +866,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerPortal(PlayerPortalEvent event) {
         events.add(
                 "player portal "
