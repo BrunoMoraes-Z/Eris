@@ -1162,6 +1162,17 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.vehicle.VehicleDestroyEvent.class,
                 () -> vehicles.destroy().subscribe(vehicleEvents::onDestroy));
+        // ADR-062: one hook each, the vehicle event and the entity event.
+        followAny(
+                dev.brms.eris.bridge.EntityMount.class,
+                () -> vehicles.mount().subscribe(vehicleEvents::onMount),
+                org.bukkit.event.vehicle.VehicleEnterEvent.class,
+                org.bukkit.event.entity.EntityMountEvent.class);
+        followAny(
+                dev.brms.eris.bridge.EntityDismount.class,
+                () -> vehicles.dismount().subscribe(vehicleEvents::onDismount),
+                org.bukkit.event.vehicle.VehicleExitEvent.class,
+                org.bukkit.event.entity.EntityDismountEvent.class);
         // ADR-062 section 5: one hook, both egg events.
         followAny(
                 dev.brms.eris.bridge.EggThrow.class,
@@ -1252,6 +1263,10 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.hanging.HangingBreakEvent.class,
                     org.bukkit.event.vehicle.VehicleDamageEvent.class,
                     org.bukkit.event.vehicle.VehicleDestroyEvent.class,
+                    org.bukkit.event.vehicle.VehicleEnterEvent.class,
+                    org.bukkit.event.vehicle.VehicleExitEvent.class,
+                    org.bukkit.event.entity.EntityMountEvent.class,
+                    org.bukkit.event.entity.EntityDismountEvent.class,
                     org.bukkit.event.player.PlayerInteractEvent.class,
                     // EntityBreakDoorEvent shares this handler list.
                     org.bukkit.event.entity.EntityChangeBlockEvent.class,

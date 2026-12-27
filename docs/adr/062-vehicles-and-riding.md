@@ -1,6 +1,6 @@
 # ADR-062: Vehicles and riding, with the lectern and egg events
 
-- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`; tracks V0 to V2 and the egg half of V5 are implemented, V3, V4 and the lectern are not
+- Status: Accepted as a design by `eris-architect`; the contracts are in `bridge-api`; tracks V0 to V3 and the egg half of V5 are implemented, V4 and the lectern are not
 - Date: 2026-12-26
 - Relates to: ADR-016 (fake players), ADR-028 and ADR-031 (mod veto, final cancel), ADR-030 (movement), ADR-039 (decisions at the action site), ADR-045 (boats that break blocks), ADR-051 (passenger calls), ADR-057 sections 7 and 8 (kind by class, minecarts, horses)
 - Takes the vehicle part of the number ADR-047, which ADR-050 and ADR-051 reserved and nobody wrote
@@ -146,6 +146,15 @@ With a listener an egg uses two random numbers where the game uses one, as on Pa
 ### Egg as implemented (2026-12-26)
 
 `PlayerEggThrowEvent` and, for the same eggs, `ThrownEggHatchEvent` (the exclusion below is lifted for it). Paper also fires the latter for eggs with no player behind them (dispensers, mobs); `EggThrow.player` is non-null, so those stay silent until the contract allows it.
+
+### V3 as implemented
+
+- The game discards a saved vehicle, contents included, when a joining player cannot be put back on it. The mount event fires for that ride, but its cancel is **not honoured**. **Difference from Paper**, which discards the vehicle.
+- A logout, `unRide`, the switch inside `startRiding`, and a plugin teleport to another world are not cancellable. A same-world `Entity#teleport` whose exit is refused answers false and moves nothing.
+- As on Paper, a refused exit leaves the player sneaking, so it is asked again every tick while the key is held.
+- A mod that moves a riding player with `ServerPlayer#changeDimension` leaves it riding, as in the game; nothing is asked.
+- Plugins compiled against the old `org.spigotmc.event.entity` mount and dismount events are not rewritten.
+- The Create seat of section 3 was not tried.
 
 ## Tracks
 

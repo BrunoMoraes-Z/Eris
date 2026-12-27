@@ -1,0 +1,489 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import com.mojang.authlib.GameProfile;
+import dev.brms.eris.bridge.EntityDismount;
+import dev.brms.eris.bridge.EntityMount;
+import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.bridge.TeleportReason;
+import dev.brms.eris.bridge.TeleportRequest;
+import dev.brms.eris.bridge.VehicleHooks;
+import dev.brms.eris.mc1211.platform.ErisPlatform;
+import dev.brms.eris.mc1211.platform.MixinAudit;
+import dev.brms.eris.mc1211.platform.PluginService;
+import dev.brms.eris.mc1211.platform.RidingMixinSupport;
+import dev.brms.eris.mc1211.platform.TestModEntities;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.ContainerEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.entity.EntityMountEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * ADR-062 track V3a: mounting and dismounting. After every case a rider is on at most one passenger
+ * list, the one of what it rides.
+ */
+@GameTestHolder(ErisPlatform.MOD_ID)
+@PrefixGameTestTemplate(false)
+@SuppressWarnings("try") // a subscription is held open, not called
+public final class RidingEventGameTests {
+
+    private static final String BATCH = "eris_riding_events";
+
+    private RidingEventGameTests() {}
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void ridingMixinsApplyAndSwitchOnOnlyForSubscribers(GameTestHelper helper) {
+        for (String mixin :
+                List.of(
+                        "EntityRidingMixin",
+                        "PlayerRidingMixin",
+                        "ServerPlayerRidingMixin",
+                        "PlayerListRidingMixin")) {
+            Entity boat = add(helper, EntityType.BOAT);
+            boat.discard();
+            require(helper, mixin.startsWith("PlayerList") || MixinAudit.isApplied(mixin), mixin);
+        }
+        require(helper, RidingMixinSupport.mount() == null, "mount on without a listener");
+        require(helper, RidingMixinSupport.dismount() == null, "dismount on without a listener");
+        try (Subscription one = hooks(helper).mount().subscribe(e -> {})) {
+            require(helper, RidingMixinSupport.mount() != null, "mount off with a listener");
+            require(helper, RidingMixinSupport.dismount() == null, "dismount on for mount");
+        }
+        try (Subscription one = hooks(helper).dismount().subscribe(e -> {})) {
+            require(helper, RidingMixinSupport.dismount() != null, "dismount off");
+            require(helper, RidingMixinSupport.mount() == null, "mount on for dismount");
+        }
+        require(helper, RidingMixinSupport.mount() == null, "mount stayed on");
+        require(helper, RidingMixinSupport.dismount() == null, "dismount stayed on");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void mountsAreAskedOnlyWhenTheRideWouldStart(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity cart = add(helper, EntityType.MINECART);
+        Entity pig = add(helper, EntityType.PIG);
+        Entity second = add(helper, EntityType.PIG);
+        Entity third = add(helper, EntityType.PIG);
+        try (Seen seen = new Seen(hooks(helper))) {
+            require(helper, pig.startRiding(boat), "pig");
+            require(helper, second.startRiding(boat), "second");
+            require(helper, seen.mounts.size() == 2, "" + seen.mounts.size());
+            require(helper, !third.startRiding(boat), "a full boat");
+            third.setShiftKeyDown(true);
+            require(helper, !third.startRiding(cart), "sneaking");
+            require(helper, seen.mounts.size() == 2, "asked about a ride that cannot start");
+            third.setShiftKeyDown(false);
+            Consumer<EntityMountEvent> mod =
+                    e -> {
+                        if (e.getEntityMounting() == third && e.isMounting()) {
+                            e.setCanceled(true);
+                        }
+                    };
+            NeoForge.EVENT_BUS.addListener(EntityMountEvent.class, mod);
+            try {
+                require(helper, !third.startRiding(cart, true), "a mod refused");
+                require(helper, seen.mounts.size() == 2, "asked after a mod refused");
+            } finally {
+                NeoForge.EVENT_BUS.unregister(mod);
+            }
+            // Never for a rider that is not in the world yet.
+            Entity unadded = EntityType.PIG.create(helper.getLevel());
+            require(helper, unadded.startRiding(cart, true), "unadded");
+            require(helper, seen.mounts.size() == 2, "asked for a rider in no world");
+            unadded.stopRiding();
+            require(helper, seen.dismounts.isEmpty(), "dismount for a rider in no world");
+            // NeoForge's FakePlayer refuses to ride by itself; either way nobody is asked.
+            var fake = FakePlayerFactory.getMinecraft(helper.getLevel());
+            fake.startRiding(cart, true);
+            fake.stopRiding();
+            require(helper, seen.mounts.size() == 2 && seen.dismounts.isEmpty(), "fake asked");
+        }
+        discard(boat, cart, pig, second, third);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusedMountLeavesTheRiderWhereItIs(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity cart = add(helper, EntityType.MINECART);
+        Entity carpet = add(helper, TestModEntities.CARPET);
+        Entity pig = add(helper, EntityType.PIG);
+        require(helper, pig.startRiding(cart, true), "setup");
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onMount = e -> e.cancelled(true);
+            for (Entity target : List.of(boat, carpet)) {
+                require(helper, !pig.startRiding(target, true), "started on " + target);
+                require(helper, pig.getVehicle() == cart, "left " + pig.getVehicle());
+                require(helper, target.getPassengers().isEmpty(), "listed on " + target);
+            }
+            require(helper, seen.dismounts.isEmpty(), "left the old ride for a refused one");
+        }
+        require(helper, cart.getPassengers().equals(List.of(pig)), "" + cart.getPassengers());
+        discard(boat, cart, carpet, pig);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusedExitKeepsTheRideOnOnePassengerList(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity cart = add(helper, EntityType.MINECART);
+        Entity pig = add(helper, EntityType.PIG);
+        require(helper, pig.startRiding(boat, true), "setup");
+        List<Boolean> states = new ArrayList<>();
+        // Only the dismount is subscribed: the guard against remounting needs no mount listener.
+        try (Subscription one =
+                hooks(helper)
+                        .dismount()
+                        .subscribe(e -> {
+                            states.add(e.cancellable());
+                            states.add(e.rider().vehicle().isEmpty());
+                            states.add(!pig.startRiding(cart, true));
+                            states.add(!pig.startRiding(boat, true));
+                            pig.stopRiding();
+                            e.cancelled(true);
+                        })) {
+            pig.stopRiding();
+            require(helper, states.equals(List.of(true, true, true, true)), "" + states);
+            require(helper, pig.getVehicle() == boat, "left " + pig.getVehicle());
+            require(helper, boat.getPassengers().equals(List.of(pig)), "" + boat.getPassengers());
+            require(helper, cart.getPassengers().isEmpty(), "" + cart.getPassengers());
+            ((Boat) boat).ejectPassengers();
+            require(helper, pig.getVehicle() == boat, "ejected although refused");
+        }
+        pig.stopRiding();
+        require(helper, pig.getVehicle() == null && boat.getPassengers().isEmpty(), "stayed");
+        discard(boat, cart, pig);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void exitsThatMustHappenCannotBeRefused(GameTestHelper helper) {
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> e.cancelled(true);
+
+            // The rider changes mounts.
+            Entity boat = add(helper, EntityType.BOAT);
+            Entity cart = add(helper, EntityType.MINECART);
+            Entity pig = add(helper, EntityType.PIG);
+            pig.startRiding(boat, true);
+            require(helper, pig.startRiding(cart, true), "switch");
+            forced(helper, seen, pig, "switch");
+            require(helper, pig.getVehicle() == cart, "switch: " + pig.getVehicle());
+            require(helper, boat.getPassengers().isEmpty(), "still on the boat");
+
+            // unRide, from either side.
+            pig.unRide();
+            forced(helper, seen, pig, "unRide of the rider");
+            require(helper, pig.getVehicle() == null, "unRide of the rider kept it");
+            pig.startRiding(cart, true);
+            cart.unRide();
+            forced(helper, seen, pig, "unRide of the mount");
+            require(helper, pig.getVehicle() == null, "unRide of the mount kept it");
+
+            // The mount is removed.
+            pig.startRiding(cart, true);
+            cart.discard();
+            forced(helper, seen, pig, "mount removed");
+            require(helper, pig.getVehicle() == null, "rides a removed cart");
+
+            // The rider is removed, or dead.
+            pig.startRiding(boat, true);
+            pig.discard();
+            forced(helper, seen, pig, "rider removed");
+            require(helper, boat.getPassengers().isEmpty(), "a ghost rider");
+            Entity dying = add(helper, EntityType.PIG);
+            dying.startRiding(boat, true);
+            ((LivingEntity) dying).setHealth(0);
+            dying.stopRiding();
+            forced(helper, seen, dying, "rider dead");
+            require(helper, dying.getVehicle() == null, "a dead rider stayed");
+            discard(boat, dying);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatRemovesTheMountLeavesNoGhost(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity pig = add(helper, EntityType.PIG);
+        pig.startRiding(boat, true);
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount =
+                    e -> {
+                        boat.discard();
+                        e.cancelled(true);
+                    };
+            pig.stopRiding();
+        }
+        require(helper, pig.getVehicle() == null, "rides a removed boat");
+        require(helper, boat.getPassengers().isEmpty(), "" + boat.getPassengers());
+        discard(pig);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSneakingPlayerKeptOnIsAskedAgain(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        ServerPlayer player = join(helper, UUID.randomUUID(), boat.position());
+        require(helper, player.startRiding(boat, true), "setup");
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> e.cancelled(true);
+            player.setShiftKeyDown(true);
+            player.rideTick();
+            require(helper, player.isShiftKeyDown(), "the key was released");
+            player.rideTick();
+            require(helper, seen.dismounts.size() == 2, "asked " + seen.dismounts.size());
+            seen.onDismount = e -> {};
+            player.rideTick();
+            require(helper, player.getVehicle() == null && !player.isShiftKeyDown(), "stayed");
+        }
+        leave(helper, player);
+        discard(boat);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPlayerSentToAnotherWorldAlwaysGetsOff(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        ServerPlayer player = join(helper, UUID.randomUUID(), boat.position());
+        require(helper, player.startRiding(boat, true), "setup");
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> e.cancelled(true);
+            Vec3 at = player.position();
+            player.teleportTo(helper.getLevel(), at.x, at.y, at.z, 0, 0);
+            require(helper, player.getVehicle() == boat, "the refusal did not hold");
+            player.teleportTo(nether(helper), at.x, 80, at.z, 0, 0);
+            require(helper, player.getVehicle() == null, "rides across worlds");
+            require(helper, player.serverLevel() == nether(helper), "did not travel");
+        }
+        require(helper, boat.getPassengers().isEmpty(), "" + boat.getPassengers());
+        leave(helper, player);
+        discard(boat);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aLeavingPlayerAlwaysGetsOff(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity pig = add(helper, EntityType.PIG);
+        ServerPlayer player = join(helper, UUID.randomUUID(), boat.position());
+        require(helper, player.startRiding(boat, true), "setup");
+        pig.startRiding(boat, true);
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> e.cancelled(true);
+            player.stopRiding();
+            require(helper, player.getVehicle() == boat, "the refusal did not hold");
+            require(helper, seen.dismounts.get(0).cancellable(), "not cancellable");
+            leave(helper, player);
+            require(
+                    helper,
+                    seen.dismounts.stream().skip(1).noneMatch(EntityDismount::cancellable),
+                    "cancellable at logout");
+        }
+        require(helper, player.getVehicle() == null, "a ghost player");
+        discard(boat, pig);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theSavedRideOfAJoiningPlayerIsRestored(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        Entity boat = add(helper, EntityType.CHEST_BOAT);
+        ((ContainerEntity) boat).setItem(0, new ItemStack(Items.DIAMOND, 5));
+        ServerPlayer player = join(helper, id, boat.position());
+        require(helper, player.startRiding(boat, true), "setup");
+        leave(helper, player);
+        require(helper, boat.isRemoved(), "the boat did not leave with its player");
+        List<Boolean> asked = new ArrayList<>();
+        try (Subscription one =
+                hooks(helper)
+                        .mount()
+                        .subscribe(e -> {
+                            asked.add(true);
+                            e.cancelled(true);
+                        })) {
+            ServerPlayer again = join(helper, id, boat.position());
+            require(helper, asked.size() == 1, "asked " + asked.size());
+            Entity restored = again.getVehicle();
+            require(helper, restored != null && !restored.isRemoved(), "the vehicle is gone");
+            require(
+                    helper,
+                    ((Container) restored).countItem(Items.DIAMOND) == 5,
+                    "the contents are gone");
+            ((Container) restored).clearContent();
+            leave(helper, again);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPluginTeleportAnswersFalseWhenTheExitIsRefused(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity pig = add(helper, EntityType.PIG);
+        pig.startRiding(boat, true);
+        Vec3 before = pig.position();
+        LocationRecord here =
+                new LocationRecord(
+                        bridge.entity(pig).location().worldKey(),
+                        before.x + 2,
+                        before.y,
+                        before.z,
+                        0,
+                        0);
+        TeleportRequest request = new TeleportRequest(here, TeleportReason.PLUGIN, false, false);
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> e.cancelled(true);
+            require(helper, !bridge.entity(pig).teleport(request), "said yes");
+            require(helper, pig.getVehicle() == boat && pig.position().equals(before), "moved");
+            // Another world: nobody can refuse.
+            var nether = helper.getLevel().getServer().getLevel(Level.NETHER);
+            LocationRecord there =
+                    new LocationRecord(
+                            nether.dimension().location().toString(), before.x, 80, before.z, 0, 0);
+            seen.dismounts.clear();
+            require(
+                    helper,
+                    bridge.entity(pig)
+                            .teleport(
+                                    new TeleportRequest(
+                                            there, TeleportReason.PLUGIN, false, false)),
+                    "did not travel");
+            require(helper, !seen.dismounts.get(0).cancellable(), "cancellable across worlds");
+        }
+        require(helper, boat.getPassengers().isEmpty(), "" + boat.getPassengers());
+        nether(helper)
+                .getAllEntities()
+                .forEach(e -> {
+                    if (e.getUUID().equals(pig.getUUID())) {
+                        e.discard();
+                    }
+                });
+        discard(boat);
+        helper.succeed();
+    }
+
+    private static net.minecraft.server.level.ServerLevel nether(GameTestHelper helper) {
+        return helper.getLevel().getServer().getLevel(Level.NETHER);
+    }
+
+    private static void forced(GameTestHelper helper, Seen seen, Entity rider, String what) {
+        require(helper, !seen.dismounts.isEmpty(), what + ": no event");
+        EntityDismount last = seen.dismounts.get(seen.dismounts.size() - 1);
+        require(helper, !last.cancellable() && !last.cancelled(), what + ": cancellable");
+        seen.dismounts.clear();
+    }
+
+    private static final class Seen implements AutoCloseable {
+        final List<EntityMount> mounts = new ArrayList<>();
+        final List<EntityDismount> dismounts = new ArrayList<>();
+        Consumer<EntityMount> onMount = e -> {};
+        Consumer<EntityDismount> onDismount = e -> {};
+        private final Subscription mounting;
+        private final Subscription dismounting;
+
+        Seen(VehicleHooks hooks) {
+            mounting =
+                    hooks.mount()
+                            .subscribe(e -> {
+                                mounts.add(e);
+                                onMount.accept(e);
+                            });
+            dismounting =
+                    hooks.dismount()
+                            .subscribe(e -> {
+                                dismounts.add(e);
+                                onDismount.accept(e);
+                            });
+        }
+
+        @Override
+        public void close() {
+            mounting.close();
+            dismounting.close();
+        }
+    }
+
+    private static ErisGameBridge bridge(GameTestHelper helper) {
+        ErisGameBridge bridge = PluginService.bridge();
+        if (bridge == null) {
+            helper.fail("The plugin service has no live bridge");
+        }
+        return bridge;
+    }
+
+    private static VehicleHooks hooks(GameTestHelper helper) {
+        return bridge(helper).entityHooks().vehicles();
+    }
+
+    private static ServerPlayer join(GameTestHelper helper, UUID id, Vec3 at) {
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(
+                        new GameProfile(id, "eris-ri-" + id.toString().substring(0, 8)), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        helper.getLevel().getServer(),
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.getInventory().clearContent();
+        if (player.getVehicle() == null) {
+            player.moveTo(at);
+        }
+        return player;
+    }
+
+    private static void leave(GameTestHelper helper, ServerPlayer player) {
+        helper.getLevel().getServer().getPlayerList().remove(player);
+    }
+
+    private static Entity add(GameTestHelper helper, EntityType<?> type) {
+        Entity entity = type.create(helper.getLevel());
+        entity.moveTo(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 4, 1))));
+        entity.setNoGravity(true);
+        helper.getLevel().addFreshEntity(entity);
+        return entity;
+    }
+
+    private static void discard(Entity... entities) {
+        for (Entity entity : entities) {
+            entity.stopRiding();
+            entity.discard();
+        }
+    }
+
+    private static void require(GameTestHelper helper, boolean condition, String message) {
+        if (!condition) {
+            helper.fail(message);
+        }
+    }
+}

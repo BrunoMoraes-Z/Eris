@@ -325,6 +325,13 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.VehicleDamage(cart, Optional.empty(), 1));
             bridge.vehicleDestroy.fire(
                     new dev.brms.eris.bridge.VehicleDestroy(cart, Optional.of(player)));
+            // ADR-062: riding. A boat is a Vehicle, so both events of each pair run.
+            var ridden = new FakeWorlds.FakeEntity(bridge, "minecraft:boat", at);
+            ridden.kind = dev.brms.eris.bridge.EntityKind.BOAT;
+            var rider = new FakeWorlds.FakeLiving(bridge, "minecraft:pig", at);
+            bridge.entityMount.fire(new dev.brms.eris.bridge.EntityMount(rider, ridden));
+            bridge.entityDismount.fire(
+                    new dev.brms.eris.bridge.EntityDismount(rider, ridden, true));
 
             // ADR-064: growth, trees, bone meal and portals.
             var coord = new dev.brms.eris.bridge.BlockCoord(0, 63, 0);

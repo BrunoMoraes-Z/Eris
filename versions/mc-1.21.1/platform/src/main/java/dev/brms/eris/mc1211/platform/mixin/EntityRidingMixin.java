@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.mixin;
+
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import dev.brms.eris.mc1211.platform.RidingGuard;
+import dev.brms.eris.mc1211.platform.RidingMixinSupport;
+import net.minecraft.world.entity.Entity;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+
+/**
+ * ADR-062 section 3: mounting and dismounting ({@code VehicleEnterEvent}, {@code EntityMountEvent},
+ * {@code VehicleExitEvent}, {@code EntityDismountEvent}). NeoForge's {@code EntityMountEvent} is
+ * posted before the game's own conditions, so a listener would report rides that never start: these
+ * hooks take the result of the call that posts it, after every mod had its say.
+ */
+@Mixin(value = Entity.class, priority = ProtectionMixinPriority.VALUE)
+abstract class EntityRidingMixin implements RidingGuard {
+
+    @Shadow private Entity vehicle;
+
+    @Shadow
+    protected abstract boolean canRide(Entity vehicle);
+
+    @Shadow
+    protected abstract boolean canAddPassenger(Entity passenger);
+
+    @Unique private int eris$forced;
+    @Unique private boolean eris$dismounting;
+    @Unique private boolean eris$restoring;
+
+    @Override
+    public void eris$forcedExit(int delta) {
+        eris$forced += delta;
+    }
+
+    @Override
+    public boolean eris$exitForced() {
+        return eris$forced > 0;
+    }
+
+    @Override
+    public void eris$dismounting(boolean value) {
+        eris$dismounting = value;
+    }
+
+    @Override
+    public boolean eris$dismounting() {
+        return eris$dismounting;
+    }
+
+    @Override
+    public void eris$restoring(boolean value) {
+        eris$restoring = value;
+    }
+
+    @Override
+    public boolean eris$restoring() {
+        return eris$restoring;
+    }
+
+    /**
+     * Target: the {@code canMountEntity} call of {@code startRiding}. Reason: answering false is
+     * the game's own way to not start a ride, before the rider leaves what it rides. The game's
+     * other conditions are tested first, so plugins hear only of rides that would start.
+     */
+    @ModifyExpressionValue(
+            method = "startRiding(Lnet/minecraft/world/entity/Entity;Z)Z",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/neoforged/neoforge/event/EventHooks;canMountEntity(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity;Z)Z"),
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
+    private boolean eris$mount(
+            boolean allowed,
+            @Local(argsOnly = true) Entity target,
+            @Local(argsOnly = true) boolean force) {
+        // A rider whose dismount handlers run may mount nothing: it would ride twice.
+        if (!allowed || eris$dismounting) {
+            return false;
+        }
+        RidingMixinSupport.Mount handler = RidingMixinSupport.mount();
+        if (handler == null) {
+            return true;
+        }
+        Entity self = (Entity) (Object) this;
+        if (!RidingMixinSupport.asks(self)
+                || !(force
+                        || canRide(target)
+                                && ((EntityRidingMixin) (Object) target).canAddPassenger(self))) {
+            return true;
+        }
+        return !RidingMixinSupport.mountRefused(handler, self, target)
+                && (force || ((EntityRidingMixin) (Object) target).canAddPassenger(self));
+    }
+
+    /**
+     * Target: the {@code stopRiding} call of {@code startRiding}. Reason: a rider changing mounts
+     * cannot keep the old one, the game does not look at the result there.
+     */
+    @WrapOperation(
+            method = "startRiding(Lnet/minecraft/world/entity/Entity;Z)Z",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;stopRiding()V"),
+            require = 1)
+    private void eris$switchMounts(Entity rider, Operation<Void> original) {
+        eris$forced++;
+        try {
+            original.call(rider);
+        } finally {
+            eris$forced--;
+        }
+    }
+
+    /**
+     * Target: {@code unRide}. Reason: the game calls it before a dimension change, the end credits
+     * and at logout; neither the entity's passengers nor its own ride may refuse there.
+     */
+    @WrapMethod(method = "unRide()V", require = 1)
+    private void eris$unRide(Operation<Void> original) {
+        eris$forced++;
+        try {
+            original.call();
+        } finally {
+            eris$forced--;
+        }
+    }
+
+    /**
+     * Target: the {@code removePassenger} call of {@code removeVehicle}, after every mod allowed
+     * the dismount. Reason: skipping it, with the {@code vehicle} field put back, keeps the ride.
+     */
+    @WrapWithCondition(
+            method = "removeVehicle()V",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/Entity;removePassenger(Lnet/minecraft/world/entity/Entity;)V"),
+            require = 1)
+    private boolean eris$dismount(Entity mountEntity, Entity rider) {
+        RidingMixinSupport.Dismount handler = RidingMixinSupport.dismount();
+        if (handler == null
+                || !RidingMixinSupport.asks(rider)
+                || !RidingMixinSupport.dismountRefused(handler, rider, mountEntity)) {
+            return true;
+        }
+        vehicle = mountEntity;
+        return false;
+    }
+}

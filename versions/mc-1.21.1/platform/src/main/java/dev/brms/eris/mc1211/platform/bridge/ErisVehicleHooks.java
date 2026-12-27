@@ -3,11 +3,14 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntityDismount;
+import dev.brms.eris.bridge.EntityMount;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.VehicleDamage;
 import dev.brms.eris.bridge.VehicleDestroy;
 import dev.brms.eris.bridge.VehicleHooks;
+import dev.brms.eris.mc1211.platform.RidingMixinSupport;
 import dev.brms.eris.mc1211.platform.VehicleMixinSupport;
 import java.util.Optional;
 import java.util.Set;
@@ -16,12 +19,16 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 
 /**
- * The vehicle damage and destroy hooks of ADR-062, decided at the action site by the vehicle Mixins
- * after every mod had its say, so a cancel is final. Each site's switch ({@link
- * VehicleMixinSupport}) is on only while a plugin listens to its event.
+ * The vehicle and riding hooks of ADR-062, decided at the action site by the vehicle Mixins after
+ * every mod had its say, so a cancel is final. Each site's switch ({@link VehicleMixinSupport}) is
+ * on only while a plugin listens to its event.
  */
 final class ErisVehicleHooks
-        implements VehicleHooks, VehicleMixinSupport.Damage, VehicleMixinSupport.Destroy {
+        implements VehicleHooks,
+                VehicleMixinSupport.Damage,
+                VehicleMixinSupport.Destroy,
+                RidingMixinSupport.Mount,
+                RidingMixinSupport.Dismount {
 
     private final ErisGameBridge bridge;
     private final System.Logger logger;
@@ -29,6 +36,10 @@ final class ErisVehicleHooks
     private final SimpleHookPoint<VehicleDestroy> destroyHook;
     private final ActivatingHookPoint<VehicleDamage> damageActive;
     private final ActivatingHookPoint<VehicleDestroy> destroyActive;
+    private final SimpleHookPoint<EntityMount> mountHook;
+    private final SimpleHookPoint<EntityDismount> dismountHook;
+    private final ActivatingHookPoint<EntityMount> mountActive;
+    private final ActivatingHookPoint<EntityDismount> dismountActive;
     private final Set<String> failures = ConcurrentHashMap.newKeySet();
     // Guarded by this.
     private boolean closed;
@@ -40,6 +51,10 @@ final class ErisVehicleHooks
         this.destroyHook = new SimpleHookPoint<>("entity.vehicleDestroy", logger);
         this.damageActive = new ActivatingHookPoint<>(damageHook, this::sync);
         this.destroyActive = new ActivatingHookPoint<>(destroyHook, this::sync);
+        this.mountHook = new SimpleHookPoint<>("entity.mount", logger);
+        this.dismountHook = new SimpleHookPoint<>("entity.dismount", logger);
+        this.mountActive = new ActivatingHookPoint<>(mountHook, this::sync);
+        this.dismountActive = new ActivatingHookPoint<>(dismountHook, this::sync);
     }
 
     @Override
@@ -52,6 +67,16 @@ final class ErisVehicleHooks
         return destroyActive;
     }
 
+    @Override
+    public HookPoint<EntityMount> mount() {
+        return mountActive;
+    }
+
+    @Override
+    public HookPoint<EntityDismount> dismount() {
+        return dismountActive;
+    }
+
     private synchronized void sync() {
         if (closed) {
             return;
@@ -59,11 +84,15 @@ final class ErisVehicleHooks
         VehicleMixinSupport.set(
                 damageHook.hasSubscribers() ? this : null,
                 destroyHook.hasSubscribers() ? this : null);
+        RidingMixinSupport.set(
+                mountHook.hasSubscribers() ? this : null,
+                dismountHook.hasSubscribers() ? this : null);
     }
 
     synchronized void close() {
         closed = true;
         VehicleMixinSupport.clear(this);
+        RidingMixinSupport.clear(this);
     }
 
     private void failed(String what, Throwable t) {
@@ -108,6 +137,37 @@ final class ErisVehicleHooks
             return payload.cancelled() || vehicle.isRemoved();
         } catch (Throwable t) {
             failed("destroy", t);
+            return false;
+        }
+    }
+
+    @Override
+    public boolean mountRefused(Entity rider, Entity mount) {
+        try {
+            if (!mountHook.hasSubscribers()) {
+                return false;
+            }
+            EntityMount payload = new EntityMount(bridge.entity(rider), bridge.entity(mount));
+            mountHook.fire(payload);
+            return payload.cancelled();
+        } catch (Throwable t) {
+            failed("mount", t);
+            return false;
+        }
+    }
+
+    @Override
+    public boolean dismountRefused(Entity rider, Entity mount, boolean cancellable) {
+        try {
+            if (!dismountHook.hasSubscribers()) {
+                return false;
+            }
+            EntityDismount payload =
+                    new EntityDismount(bridge.entity(rider), bridge.entity(mount), cancellable);
+            dismountHook.fire(payload);
+            return payload.cancelled();
+        } catch (Throwable t) {
+            failed("dismount", t);
             return false;
         }
     }

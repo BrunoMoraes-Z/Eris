@@ -276,6 +276,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.vehicledrive");
     }
 
+    /** The {@code ridedrive} fixture plugin: mounting and getting off (ADR-062). */
+    public static Path rideDrivePlugin() {
+        return required("eris.test.fixture.ridedrive");
+    }
+
     /** The {@code hangingdrive} fixture plugin: stages hangings, stands and crystals (ADR-039). */
     public static Path hangingDrivePlugin() {
         return required("eris.test.fixture.hangingdrive");

@@ -328,11 +328,19 @@ class McEntity implements EntityBridge {
         List<Entity> passengers = List.copyOf(entity.getPassengers());
         boolean dismount = !sameWorld || !request.retainVehicle();
         boolean eject = !sameWorld || !request.retainPassengers();
-        if (dismount) {
-            entity.stopRiding();
-        }
-        if (eject) {
-            entity.ejectPassengers();
+        if (!sameWorld) {
+            // ADR-062: nobody can refuse to get off on the way to another world.
+            entity.unRide();
+        } else {
+            if (dismount) {
+                entity.stopRiding();
+                if (entity.getVehicle() != null) {
+                    return false; // a plugin or a mod refused the exit
+                }
+            }
+            if (eject) {
+                entity.ejectPassengers();
+            }
         }
         boolean moved;
         bridge.entityHooksSuppressed(true, entity);

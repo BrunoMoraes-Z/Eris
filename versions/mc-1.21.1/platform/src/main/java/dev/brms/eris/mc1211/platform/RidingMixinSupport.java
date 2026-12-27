@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform;
+
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.common.util.FakePlayer;
+
+/**
+ * Entry of the riding Mixins into the bridge (ADR-062). Each hook switch is one volatile handler
+ * field, null unless a plugin listens. A handler never throws.
+ */
+public final class RidingMixinSupport {
+
+    /** An entity about to ride another. */
+    public interface Mount {
+        /**
+         * @return true when a plugin refused it
+         */
+        boolean mountRefused(Entity rider, Entity mount);
+    }
+
+    /** An entity about to leave what it rides. */
+    public interface Dismount {
+        /**
+         * @param cancellable whether a refusal would count now
+         * @return true when a plugin refused it
+         */
+        boolean dismountRefused(Entity rider, Entity mount, boolean cancellable);
+    }
+
+    private static volatile Mount mount;
+    private static volatile Dismount dismount;
+
+    private RidingMixinSupport() {}
+
+    public static Mount mount() {
+        return mount;
+    }
+
+    public static Dismount dismount() {
+        return dismount;
+    }
+
+    public static void set(Mount mountHandler, Dismount dismountHandler) {
+        mount = mountHandler;
+        dismount = dismountHandler;
+    }
+
+    /** Switches off what {@code handler} still holds; a newer handler's switches stay. */
+    public static void clear(Object handler) {
+        if (mount == handler) {
+            mount = null;
+        }
+        if (dismount == handler) {
+            dismount = null;
+        }
+    }
+
+    /**
+     * Whether plugins are asked about this rider: on the server thread, in a world (not while it is
+     * loaded or spawned with its ride) and not a fake player.
+     */
+    public static boolean asks(Entity rider) {
+        return rider.isAddedToLevel()
+                && !(rider instanceof FakePlayer)
+                && FireMixinSupport.serverLevel(rider.level()) != null;
+    }
+
+    /**
+     * {@link Mount#mountRefused}, and afterwards the conditions the handlers can break: true means
+     * the ride must not start.
+     */
+    public static boolean mountRefused(Mount handler, Entity rider, Entity mountEntity) {
+        ServerLevel level = (ServerLevel) rider.level();
+        net.minecraft.world.level.Level mountLevel = mountEntity.level();
+        boolean refused;
+        boolean capturing = level.captureBlockSnapshots;
+        level.captureBlockSnapshots = false;
+        try {
+            refused = handler.mountRefused(rider, mountEntity);
+        } finally {
+            level.captureBlockSnapshots = capturing;
+        }
+        if (((RidingGuard) rider).eris$restoring()) {
+            // ADR-062: the game discards the saved vehicle, contents included, when a joining
+            // player cannot be put back on it, so this refusal is not honoured.
+            return false;
+        }
+        if (refused
+                || rider.isRemoved()
+                || mountEntity.isRemoved()
+                || rider.level() != level
+                || mountEntity.level() != mountLevel) {
+            return true;
+        }
+        // The game tested for a loop before the handlers ran.
+        for (Entity e = mountEntity; e.getVehicle() != null; e = e.getVehicle()) {
+            if (e.getVehicle() == rider) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a refused exit can be honoured: nothing forces it and both sides can go on riding
+     * together.
+     */
+    public static boolean cancellable(Entity rider, Entity mountEntity) {
+        return !((RidingGuard) rider).eris$exitForced()
+                && !((RidingGuard) mountEntity).eris$exitForced()
+                && stays(rider)
+                && stays(mountEntity)
+                && rider.level() == mountEntity.level();
+    }
+
+    private static boolean stays(Entity entity) {
+        return !entity.isRemoved()
+                && !(entity instanceof LivingEntity living && living.isDeadOrDying())
+                && !(entity instanceof ServerPlayer player && player.hasDisconnected());
+    }
+
+    /**
+     * {@link Dismount#dismountRefused} with the rider unable to mount anything while the handlers
+     * run; true only when the refusal still counts afterwards.
+     */
+    public static boolean dismountRefused(Dismount handler, Entity rider, Entity mountEntity) {
+        ServerLevel level = (ServerLevel) rider.level();
+        boolean cancellable = cancellable(rider, mountEntity);
+        RidingGuard guard = (RidingGuard) rider;
+        boolean nested = guard.eris$dismounting();
+        guard.eris$dismounting(true);
+        boolean capturing = level.captureBlockSnapshots;
+        level.captureBlockSnapshots = false;
+        boolean refused;
+        try {
+            refused = handler.dismountRefused(rider, mountEntity, cancellable);
+        } finally {
+            level.captureBlockSnapshots = capturing;
+            guard.eris$dismounting(nested);
+        }
+        // A handler may have removed one side or sent it away: keeping the ride then would leave a
+        // ghost rider.
+        return refused
+                && cancellable
+                && cancellable(rider, mountEntity)
+                && rider.level() == level
+                && mountEntity.getPassengers().contains(rider);
+    }
+}

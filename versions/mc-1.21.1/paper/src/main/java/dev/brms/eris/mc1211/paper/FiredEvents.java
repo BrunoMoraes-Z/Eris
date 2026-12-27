@@ -155,6 +155,10 @@ public final class FiredEvents {
                     // ADR-062: vehicles
                     org.bukkit.event.vehicle.VehicleDamageEvent.class,
                     org.bukkit.event.vehicle.VehicleDestroyEvent.class,
+                    org.bukkit.event.vehicle.VehicleEnterEvent.class,
+                    org.bukkit.event.vehicle.VehicleExitEvent.class,
+                    org.bukkit.event.entity.EntityMountEvent.class,
+                    org.bukkit.event.entity.EntityDismountEvent.class,
                     // ADR-064: growth
                     org.bukkit.event.block.BlockGrowEvent.class,
                     org.bukkit.event.block.BlockFadeEvent.class,
