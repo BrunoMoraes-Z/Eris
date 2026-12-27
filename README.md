@@ -37,7 +37,7 @@ Eris is a **hybrid Minecraft server distribution**, in the lineage of MCPC+, The
 |---|---|---:|---:|---:|---:|
 | 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.9%** | 1402 | 4696 | 3294 |
 | ⚡ Events | `██████░░░░░░░░░░░░░░` | **28.0%** | 113 | 403 | 290 |
-| 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **9.6%** | 69 | 721 | 652 |
+| 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **9.8%** | 71 | 721 | 650 |
 | 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.0%** | 252 | 721 | 469 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
 | 🔧 CraftBukkit classes present by name | `█░░░░░░░░░░░░░░░░░░░` | **3.8%** | 30 | 784 | 754 |
