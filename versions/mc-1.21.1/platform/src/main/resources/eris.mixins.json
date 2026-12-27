@@ -19,6 +19,7 @@
     "LecternMenuMixin",
     "LecternBlockEntityMixin",
     "EntityRidingMixin",
+    "PersistentEntitySectionManagerRidingMixin",
     "PlayerListRidingMixin",
     "PlayerRidingMixin",
     "ServerPlayerRidingMixin",

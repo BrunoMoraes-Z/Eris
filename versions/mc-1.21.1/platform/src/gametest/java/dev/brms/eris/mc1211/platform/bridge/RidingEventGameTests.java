@@ -71,7 +71,8 @@ public final class RidingEventGameTests {
                         "PlayerRidingMixin",
                         "ServerPlayerRidingMixin",
                         "PlayerListRidingMixin",
-                        "ServerGamePacketListenerImplRidingMixin")) {
+                        "ServerGamePacketListenerImplRidingMixin",
+                        "PersistentEntitySectionManagerRidingMixin")) {
             Entity boat = add(helper, EntityType.BOAT);
             boat.discard();
             require(helper, mixin.startsWith("PlayerList") || MixinAudit.isApplied(mixin), mixin);

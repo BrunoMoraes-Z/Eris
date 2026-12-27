@@ -49,6 +49,9 @@ public final class RidingMixinSupport {
     // Server thread only. Above 0 while the entities of a saved ride are loaded into the world.
     private static int loading;
 
+    // Server thread only. Above 0 while the entities a chunk brings are added.
+    private static int chunkLoads;
+
     // Server thread only. Above 0 while dismount handlers run.
     private static int dismounts;
 
@@ -84,6 +87,18 @@ public final class RidingMixinSupport {
     public static int suspendRestoring() {
         int was = restoring;
         restoring = 0;
+        return was;
+    }
+
+    /** Around the addition of the entities a loading chunk brings, their rides included. */
+    public static void loadingChunk(int delta) {
+        chunkLoads += delta;
+    }
+
+    /** For a handler's own spawns: what they mount is asked about. Returns what to restore. */
+    public static int suspendChunkLoad() {
+        int was = chunkLoads;
+        chunkLoads = 0;
         return was;
     }
 
@@ -134,11 +149,13 @@ public final class RidingMixinSupport {
     }
 
     /**
-     * Whether plugins are asked about this rider: on the server thread, in a world (not while it is
-     * loaded or spawned with its ride) and not a fake player.
+     * Whether plugins are asked about this rider: on the server thread, in a world and not a fake
+     * player. A rider spawned with its ride is in no world yet; one that comes with a chunk already
+     * is, see {@link #loadingChunk}.
      */
     public static boolean asks(Entity rider) {
         return rider.isAddedToLevel()
+                && chunkLoads == 0
                 && !(rider instanceof FakePlayer)
                 && FireMixinSupport.serverLevel(rider.level()) != null;
     }
