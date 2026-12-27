@@ -18,7 +18,6 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
-import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -28,6 +27,7 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Cow;
@@ -430,17 +430,17 @@ public final class MachineGameTests {
     @GameTest(template = "empty")
     public static void theSenderOfAnOfflineOperatorsMachineFollowsTheOperatorList(
             GameTestHelper helper) {
-        ErisGameBridge bridge =
-                new ErisGameBridge(server(helper), System.getLogger("eris-test"));
+        ErisGameBridge bridge = new ErisGameBridge(server(helper), System.getLogger("eris-test"));
         var players = server(helper).getPlayerList();
         GameProfile owner = new GameProfile(UUID.randomUUID(), "Offline");
         try {
             FakePlayer fake = FakePlayerFactory.get(helper.getLevel(), owner);
             players.getOps().add(new ServerOpListEntry(owner, 2, false));
             var sender = (PlayerBridge) bridge.sender(fake.createCommandSourceStack());
-            require(helper, sender.isOp(), "an operator's machine");
+            require(helper, sender.uuid().equals(owner.getId()), "the owner's UUID, as before");
+            require(helper, bridge.permissions().isOp(sender.uuid()), "an operator's machine");
             players.deop(owner);
-            require(helper, !sender.isOp(), "de-opped");
+            require(helper, !bridge.permissions().isOp(sender.uuid()), "de-opped");
         } finally {
             players.deop(owner);
             bridge.close();
