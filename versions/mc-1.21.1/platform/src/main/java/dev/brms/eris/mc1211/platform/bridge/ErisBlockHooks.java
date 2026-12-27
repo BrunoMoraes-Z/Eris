@@ -428,22 +428,26 @@ final class ErisBlockHooks
     /**
      * Whether this "placement" is an allowed take-down (ADR-067 Amendment A): a plugin that refused
      * it would have the block put back with its drops already handed out, so none is asked. A
-     * change of several blocks counts when one of them was allowed and all of them are gone.
+     * change of several blocks counts when one of them was allowed and all of them were removed.
      */
     private static boolean takeDown(ServerLevel level, BlockEvent.EntityPlaceEvent event) {
         if (!(event instanceof BlockEvent.EntityMultiPlaceEvent multi)) {
             return dev.brms.eris.mc1211.platform.ModBreakSupport.takenDown(
-                    level, event.getPos(), level.getBlockState(event.getPos()));
+                    level,
+                    event.getPos(),
+                    event.getBlockSnapshot().getState(),
+                    level.getBlockState(event.getPos()));
         }
         boolean allowed = false;
         for (BlockSnapshot snapshot : multi.getReplacedBlockSnapshots()) {
             BlockState now = level.getBlockState(snapshot.getPos());
-            if (!now.isAir()) {
+            if (!dev.brms.eris.mc1211.platform.ModBreakSupport.leftBehind(
+                    snapshot.getState(), now)) {
                 return false;
             }
             allowed |=
                     dev.brms.eris.mc1211.platform.ModBreakSupport.takenDown(
-                            level, snapshot.getPos(), now);
+                            level, snapshot.getPos(), snapshot.getState(), now);
         }
         return allowed;
     }
@@ -453,7 +457,7 @@ final class ErisBlockHooks
         if (realPlayer(event.getPlayer())
                 && event.getLevel() instanceof ServerLevel level
                 && level.getServer().isSameThread()) {
-            dev.brms.eris.mc1211.platform.ModBreakSupport.allowed(level, event.getPos(), false);
+            dev.brms.eris.mc1211.platform.ModBreakSupport.allowed(level, event.getPos());
         }
     }
 

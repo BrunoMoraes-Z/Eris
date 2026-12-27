@@ -30,6 +30,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -88,10 +89,14 @@ public final class ModToolGameTests {
             level.setBlock(at, Blocks.AIR.defaultBlockState(), 2 | 16);
         }
         level.setBlock(pos.below(), Blocks.STONE.defaultBlockState(), 2 | 16);
-        level.setBlock(
-                pos,
-                BuiltInRegistries.BLOCK.get(ResourceLocation.parse(block)).defaultBlockState(),
-                2 | 16);
+        BlockState state =
+                BuiltInRegistries.BLOCK
+                        .get(ResourceLocation.parse(block.replace(WATERLOGGED, "")))
+                        .defaultBlockState();
+        if (block.endsWith(WATERLOGGED)) {
+            state = state.setValue(BlockStateProperties.WATERLOGGED, true);
+        }
+        level.setBlock(pos, state, 2 | 16);
         require(helper, !level.getBlockState(pos).isAir(), "no such block: " + block);
         level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(4))
                 .forEach(ItemEntity::discard);
@@ -104,6 +109,8 @@ public final class ModToolGameTests {
                         ? ItemStack.EMPTY
                         : new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(tool))));
     }
+
+    private static final String WATERLOGGED = "[waterlogged=true]";
 
     /** One sneak click on the placed block. */
     private static Outcome click(GameTestHelper helper, ServerPlayer player, BlockPos pos) {
@@ -273,9 +280,21 @@ public final class ModToolGameTests {
                                 outcome.equals(stock[0]),
                                 block + ": " + outcome + " not " + stock[0]);
                     }
+                    if (block.endsWith(WATERLOGGED)) {
+                        require(
+                                helper,
+                                helper.getLevel().getBlockState(pos).is(Blocks.WATER),
+                                block + ": no water left");
+                        helper.getLevel().setBlock(pos, Blocks.AIR.defaultBlockState(), 2 | 16);
+                    }
                     helper.getLevel().getServer().getPlayerList().remove(player);
                 })
                 .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_air_water")
+    public static void aRefusedPlacementKeepsNoCopyOfAWaterloggedBlock(GameTestHelper helper) {
+        takesDownOnce(helper, "create:cogwheel" + WATERLOGGED, false, 14);
     }
 
     @GameTest(template = "empty", batch = BATCH + "_air_hopper")

@@ -92,9 +92,10 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 **Measured** (GameTest with Create, WorldGuard 7.0.12 and GriefPrevention 16.18.5; hopper, observer, rail and cogwheel). Without this amendment:
 
 - A click without sneaking takes nothing.
-- A non-member in a WorldGuard region on default flags is refused at the click. So is one in a GriefPrevention claim on the observer and the rail; on the cogwheel the plugin cancels Create's own `BreakEvent`.
+- A non-member in a WorldGuard region on default flags is refused at the click. So is one in a GriefPrevention claim on the hopper; on the cogwheel the plugin cancels Create's own `BreakEvent`.
+- On the observer and the rail GriefPrevention allows the click. The wrench removes the block and the plugin then cancels the placement NeoForge reports (next point), which puts it back; no item was seen in the inventory afterwards.
 - In a WorldGuard region with `block-break deny` the click is allowed, and the wrench takes the hopper, the observer and the rail; no plugin is asked. Only a break event protects there.
-- **Duplication.** With container trust in a GriefPrevention claim the wrench on a hopper left the block in place **and** put a hopper in the stranger's inventory. NeoForge (`CommonHooks#onPlaceItemIntoWorld`) reports whatever an item's `useOn` changed as a placement, the removal included; a plugin that cancels that `BlockPlaceEvent` has the block restored after the drops were handed out. A GameTest with a place-refusing listener reproduces it for the hopper, the cogwheel (Create's own `BreakEvent` path) and the cart assembler.
+- **Duplication.** With container trust in a GriefPrevention claim the wrench on a hopper left the block in place **and** put a hopper in the stranger's inventory. NeoForge (`CommonHooks#onPlaceItemIntoWorld`) reports whatever an item's `useOn` changed as a placement, the removal included; a plugin that cancels that `BlockPlaceEvent` has the block restored after the drops were handed out. A GameTest with a place-refusing listener reproduces it for the hopper, the cogwheel, dry or waterlogged (Create's own `BreakEvent` path), and the cart assembler.
 
 **Decision.** Ask `BlockBreakEvent` at each site, before anything moves (`ModBreakSupport`, `ErisBlockHooks#refused`).
 
@@ -104,7 +105,7 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 - `setDropItems(false)` and experience edits do not apply: the mod hands the drops out itself.
 - The `drop=false` rule of this ADR stays. These sites refuse before the items are handed out, so nothing is duplicated.
 
-**No place event for an allowed take-down.** A take-down that was allowed, by one of these sites or by a `BreakEvent` of a real player that nobody cancelled, is noted for its position and tick. The place event NeoForge posts for that position is not shown to plugins when the block is air (for the sites of this amendment, whatever it is: the cart assembler leaves a rail). Mods see the event as before. Every other removal reported this way is still asked, so for a tool without a site the restore still happens.
+**No place event for an allowed take-down.** A take-down that was allowed, by one of these sites or by a `BreakEvent` of a real player that nobody cancelled, is noted for its position and tick. The place event NeoForge posts for that position is not shown to plugins when the change is what a removal leaves behind: the fluid of the old block (air for a dry one), or a plain rail for the cart assembler. The note is used up by the match. Mods see the event as before. Every other removal reported this way is still asked, so for a tool without a site the restore still happens.
 
 **Sites** (`platform.compat`, config `eris-compat.mixins.json`):
 

@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.util.FakePlayer;
 
@@ -25,7 +26,7 @@ public final class ModBreakSupport {
         boolean refused(ServerLevel level, BlockPos pos, ServerPlayer player);
     }
 
-    private record TakeDown(ServerLevel level, long pos, int tick, boolean replaces) {}
+    private record TakeDown(ServerLevel level, long pos, int tick) {}
 
     private static volatile Handler handler;
     private static volatile boolean noting;
@@ -63,7 +64,7 @@ public final class ModBreakSupport {
             return true;
         }
         if (noting) {
-            allowed(server, pos, true);
+            allowed(server, pos);
         }
         return false;
     }
@@ -76,26 +77,38 @@ public final class ModBreakSupport {
         }
     }
 
-    /**
-     * Notes that a take-down at {@code pos} was allowed in this tick: its items may be handed out.
-     * {@code replaces} is for the sites of this class, which may leave another block behind.
-     */
-    public static void allowed(ServerLevel level, BlockPos pos, boolean replaces) {
-        takeDown = new TakeDown(level, pos.asLong(), level.getServer().getTickCount(), replaces);
+    /** Notes that a take-down at {@code pos} was allowed in this tick: its items may be out. */
+    public static void allowed(ServerLevel level, BlockPos pos) {
+        takeDown = new TakeDown(level, pos.asLong(), level.getServer().getTickCount());
     }
 
     /**
-     * Whether the change of {@code pos} to {@code now} is the outcome of a take-down allowed in
-     * this tick. NeoForge posts a place event for whatever an item changed while it was used, the
-     * removal by a wrench included, and a cancel puts the block back although its drops are already
-     * in the player's inventory. Server thread.
+     * Whether the change of {@code pos} from {@code before} to {@code now} is what a take-down
+     * allowed in this tick leaves behind. NeoForge posts a place event for whatever an item changed
+     * while it was used, the removal by a wrench included, and a cancel puts the block back
+     * although its drops are already in the player's inventory. A removal leaves the fluid of the
+     * block, air for a dry one; Create's cart assembler leaves a plain rail. A match uses the note
+     * up. Server thread.
      */
-    public static boolean takenDown(ServerLevel level, BlockPos pos, BlockState now) {
+    public static boolean takenDown(
+            ServerLevel level, BlockPos pos, BlockState before, BlockState now) {
         TakeDown last = takeDown;
-        return last != null
-                && last.level() == level
-                && last.pos() == pos.asLong()
-                && last.tick() == level.getServer().getTickCount()
-                && (now.isAir() || last.replaces());
+        if (last == null
+                || last.level() != level
+                || last.pos() != pos.asLong()
+                || last.tick() != level.getServer().getTickCount()
+                || !leftBehind(before, now)) {
+            return false;
+        }
+        takeDown = null;
+        return true;
+    }
+
+    /** Whether {@code now} is what removing {@code before} by a tool leaves. */
+    public static boolean leftBehind(BlockState before, BlockState now) {
+        return now == before.getFluidState().createLegacyBlock()
+                || (before.getBlock() instanceof BaseRailBlock
+                        && now.getBlock() instanceof BaseRailBlock
+                        && now.getBlock() != before.getBlock());
     }
 }
