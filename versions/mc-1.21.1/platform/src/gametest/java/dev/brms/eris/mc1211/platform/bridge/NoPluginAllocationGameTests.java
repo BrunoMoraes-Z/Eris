@@ -2181,6 +2181,8 @@ public final class NoPluginAllocationGameTests {
             var context = new net.minecraft.world.item.context.UseOnContext(player, hand, hit);
             java.util.List<net.neoforged.neoforge.common.util.BlockSnapshot> snapshots =
                     java.util.List.of();
+            // The game's copy of the used stack, made outside the measured call.
+            var stackBeforeUse = new net.minecraft.world.item.ItemStack(bucket);
 
             java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
             calls.put(
@@ -2267,7 +2269,7 @@ public final class NoPluginAllocationGameTests {
                     () -> {
                         face =
                                 (net.minecraft.core.Direction)
-                                        enter.invokeExact(side, context, snapshots);
+                                        enter.invokeExact(side, context, snapshots, stackBeforeUse);
                     });
             calls.put(
                     "placement exit",
@@ -2320,6 +2322,8 @@ public final class NoPluginAllocationGameTests {
                 helper.fail(String.join("; ", failures));
             }
         } finally {
+            // Drops the control's listener and the frames it pushed and never popped.
+            PlacementFrames.close(helper);
             helper.getLevel().getServer().getPlayerList().remove(player);
             restore.run();
         }
