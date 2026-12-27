@@ -15,10 +15,12 @@ import dev.brms.eris.bridge.PlayerMove;
 import dev.brms.eris.bridge.PlayerPreLogin;
 import dev.brms.eris.bridge.PlayerQuit;
 import dev.brms.eris.bridge.PlayerRespawn;
+import dev.brms.eris.bridge.PlayerSpawnLocation;
 import dev.brms.eris.bridge.RespawnCause;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.CommandMixinSupport;
 import dev.brms.eris.mc1211.platform.ErisJoinState;
+import dev.brms.eris.mc1211.platform.LifeNotes;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import java.util.Optional;
@@ -31,8 +33,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -105,6 +111,9 @@ final class ErisHooks implements PlayerHooks {
     private final SimpleHookPoint<PlayerCommand> command;
     private final ActivatingHookPoint<PlayerCommand> commandActive;
     private final TypedCommands typedCommands;
+    private final ErisLoginPlace loginPlace;
+    // Server thread only: the player a plugin's respawn is replacing right now.
+    private ServerPlayer pluginRespawn;
     private final Object loginPoolLock = new Object();
     private ThreadPoolExecutor loginPool;
 
@@ -130,6 +139,8 @@ final class ErisHooks implements PlayerHooks {
         this.command = new SimpleHookPoint<>("player.command", logger);
         this.commandActive = new ActivatingHookPoint<>(command, this::syncCommand);
         this.typedCommands = new TypedCommands(bridge, command, logger);
+        this.loginPlace = new ErisLoginPlace(bridge, logger);
+        PlatformHooks.RESPAWN.setActive(true);
         NeoForge.EVENT_BUS.addListener(joinListener);
         NeoForge.EVENT_BUS.addListener(quitListener);
         NeoForge.EVENT_BUS.addListener(CHAT_PRIORITY, true, ServerChatEvent.class, chatListener);
@@ -221,6 +232,48 @@ final class ErisHooks implements PlayerHooks {
     @Override
     public HookPoint<PlayerRespawn> respawn() {
         return respawn;
+    }
+
+    @Override
+    public HookPoint<PlayerSpawnLocation> spawnLocation() {
+        return loginPlace.spawnLocation();
+    }
+
+    /** {@code PlayerBridge#respawn} (ADR-067). Server thread; {@code player} may be stale. */
+    void respawn(ServerPlayer player) {
+        PlayerList list = bridge.server().getPlayerList();
+        LifeNotes notes = (LifeNotes) player;
+        // The list is left by the old object before the respawn events run, so a call from inside
+        // one of them stops here.
+        if (list.getPlayer(player.getUUID()) != player
+                || !list.getPlayers().contains(player)
+                || player.getHealth() > 0.0F
+                || notes.eris$isLeaving()) {
+            return;
+        }
+        if (notes.eris$isDying()) {
+            MinecraftServer server = bridge.server();
+            // tell, not execute: execute would run it at once on this thread.
+            notes.eris$afterDeath(() ->
+                    server.tell(
+                            new TickTask(
+                                    server.getTickCount(),
+                                    () -> {
+                                        if (PlatformHooks.RESPAWN.active()) {
+                                            respawn(player);
+                                        }
+                                    })));
+            return;
+        }
+        ServerPlayer outer = pluginRespawn;
+        pluginRespawn = player;
+        try {
+            ServerPlayer next = list.respawn(player, false, Entity.RemovalReason.KILLED);
+            // As handleClientCommand does: otherwise the session keeps the removed player.
+            next.connection.player = next;
+        } finally {
+            pluginRespawn = outer;
+        }
     }
 
     @Override
@@ -321,6 +374,8 @@ final class ErisHooks implements PlayerHooks {
     }
 
     void close() {
+        PlatformHooks.RESPAWN.setActive(false);
+        loginPlace.close();
         LoginFlow.uninstall(this);
         CommandMixinSupport.clear(typedCommands);
         PlatformHooks.JOIN.setActive(false);
@@ -515,7 +570,11 @@ final class ErisHooks implements PlayerHooks {
                 new PlayerRespawn(
                         bridge.wrap(player),
                         original,
-                        event.isFromEndFight() ? RespawnCause.END_PORTAL : RespawnCause.DEATH,
+                        event.isFromEndFight()
+                                ? RespawnCause.END_PORTAL
+                                : player == pluginRespawn
+                                        ? RespawnCause.PLUGIN
+                                        : RespawnCause.DEATH,
                         bed,
                         anchor);
         respawn.fire(payload);

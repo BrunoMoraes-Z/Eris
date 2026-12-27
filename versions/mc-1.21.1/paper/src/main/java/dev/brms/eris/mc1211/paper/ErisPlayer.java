@@ -2403,6 +2403,17 @@ public class ErisPlayer extends UnsupportedPlayer {
                     return bridge.address().orElse(null);
                 }
 
+                @Override
+                public int getPing() {
+                    return bridge.latency();
+                }
+
+                /** Not guarded by Paper; off the server thread it runs on the next tick. */
+                @Override
+                public void respawn() {
+                    AsyncGuard.run(server, "Player.Spigot#respawn", bridge::respawn);
+                }
+
                 /** As {@code CraftPlayer$2} of build 133: the online players not seen. */
                 @Override
                 public java.util.Set<Player> getHiddenPlayers() {
@@ -2416,6 +2427,11 @@ public class ErisPlayer extends UnsupportedPlayer {
                     return java.util.Collections.unmodifiableSet(hidden);
                 }
             };
+
+    @Override
+    public int getPing() {
+        return bridge.latency();
+    }
 
     @Override
     public Player.Spigot spigot() {

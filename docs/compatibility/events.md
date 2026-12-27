@@ -6,8 +6,9 @@
 
 **Current stage:**
 
-- 113 of 403 fire.
+- 114 of 403 fire.
 - Picking up (ADR-067, `PlayerAttemptPickupItemEvent`, `PlayerPickupItemEvent`, `PlayerPickupArrowEvent`): items and arrows are compared with Paper build 133, WorldGuard's `item-pickup` flag included, by `PickupDifferentialTest`. `EntityPickupItemEvent` now fires only when something fits and never during the pickup delay.
+- Login place (ADR-067, `PlayerSpawnLocationEvent`): fires at every login of a real player and may move it to another world, compared with Paper build 133 by `SpigotApiDifferentialTest` together with `Spigot#respawn` and the reason `PLUGIN`.
 - Destroying and mining (ADR-067, `BlockDestroyEvent`, `BlockDamageEvent`): a block destroyed without a player (a torch or sign that lost its support, or any `Level#destroyBlock`, mods included) and the start of mining are compared with Paper build 133 by `BlockDestroyDamageDifferentialTest`.
 - Known differences: a destroy inside a tree or fungus growth trial is not asked (the whole growth is); an experience amount no plugin set is rolled when the block drops; Paper also ends an insta-mine silently when `PlayerInteractEvent` denied the item, Eris does not; `BlockDamageAbortEvent` does not fire.
 - Projectile launch, egg throw and egg hatch (real players) fire.
