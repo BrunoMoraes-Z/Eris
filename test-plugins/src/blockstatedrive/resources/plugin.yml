@@ -1,0 +1,8 @@
+name: BlockStateDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.blockstatedrive.BlockStateDrivePlugin
+api-version: '1.21'
+description: Eris fixture that prints the types, inventories and snapshots of block states.
+commands:
+  bs:
+    description: run subcommand over the block at 900 100 900.

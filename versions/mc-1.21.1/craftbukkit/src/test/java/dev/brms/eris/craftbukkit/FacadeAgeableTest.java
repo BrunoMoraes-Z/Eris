@@ -117,7 +117,28 @@ class FacadeAgeableTest {
             {"minecraft:boat", EntityShape.BOAT, org.bukkit.entity.Boat.class},
             {"minecraft:chest_boat", EntityShape.CHEST_BOAT, org.bukkit.entity.ChestBoat.class},
             {"somemod:carpet", EntityShape.VEHICLE, org.bukkit.entity.Vehicle.class},
-            {"minecraft:egg", EntityShape.PROJECTILE, org.bukkit.entity.Egg.class}
+            {"minecraft:egg", EntityShape.PROJECTILE, org.bukkit.entity.Egg.class},
+            {"minecraft:arrow", EntityShape.PROJECTILE, org.bukkit.entity.Arrow.class},
+            {
+                "minecraft:spectral_arrow",
+                EntityShape.PROJECTILE,
+                org.bukkit.entity.SpectralArrow.class
+            },
+            {"minecraft:trident", EntityShape.PROJECTILE, org.bukkit.entity.Trident.class},
+            {"minecraft:snowball", EntityShape.PROJECTILE, org.bukkit.entity.Snowball.class},
+            {"minecraft:ender_pearl", EntityShape.PROJECTILE, org.bukkit.entity.EnderPearl.class},
+            {"minecraft:potion", EntityShape.PROJECTILE, org.bukkit.entity.ThrownPotion.class},
+            {
+                "minecraft:area_effect_cloud",
+                EntityShape.PLAIN,
+                org.bukkit.entity.AreaEffectCloud.class
+            },
+            {
+                "minecraft:experience_bottle",
+                EntityShape.PROJECTILE,
+                org.bukkit.entity.ThrownExpBottle.class
+            },
+            {"minecraft:firework_rocket", EntityShape.PROJECTILE, org.bukkit.entity.Firework.class}
         };
         for (Object[] row : rows) {
             String key = (String) row[0];

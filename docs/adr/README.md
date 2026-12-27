@@ -27,7 +27,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [018](018-packet-access-and-netty-pipeline.md) | Packet access and the Netty pipeline (ProtocolLib): real channel for NMS-granted plugins, `MinecraftServer#getServer` accessor Mixin as an exception to the M5 member rule, `CraftChatMessage`, negotiation guard (no payload hiding, decided by owner 2026-12-21), configuration send queue and pong hold for granted plugins (Amendments C to E) | Accepted |
 | [020](020-items-and-inventories.md) | Items, inventories and the Material strategy (M3) | Accepted (amended after the architect review) |
 | [021](021-bundled-spark.md) | Bundled spark profiler (replaces `/timings`) | Implemented |
-| [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half; Amendment E: chunk capture, biome, pending loot; Amendment G: piston move reaction; Amendment H: opening a book; Amendment I: placements of several blocks) | Accepted |
+| [022](022-blocks-and-player-state.md) | Blocks, block events and player state (M3 block half; Amendment E: chunk capture, biome, pending loot; Amendment G: piston move reaction; Amendment H: opening a book; Amendment I: placements of several blocks; Amendment J: refused placements and items) | Accepted |
 | [023](023-same-name-command-policy.md) | Same-name command policy (plugin beats vanilla, mod beats plugin) | Accepted, reviewed |
 | [024](024-legacy-api-class-rewrite.md) | Legacy API class rewrite (`InventoryView` and the enum-to-interface types) | Accepted |
 | [025](025-entity-owner-tamed-shooter-contract.md) | Entity owner, tamed state and projectile shooter | Accepted (shooterBlock deferred) |
@@ -63,6 +63,9 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [059](059-worldedit-fast-adapter.md) | WorldEdit 7.3.9 with its v1_21 adapter: call-site shims, `WorldInitEvent`, `Server#getTags`, watchdog class, then the database grant; `//regen` last, modded blocks through ADR-029 | Proposed; tracks A, B, C and G implemented |
 | [061](061-essentials-createkit-nbt.md) | EssentialsX `/createkit` stores items as NBT by default, through its public item resolver API | Accepted; implemented |
 | [062](062-vehicles-and-riding.md) | Vehicle damage, destroy, enter, exit and move events, riding, `Boat` and mod vehicles by class; the lectern and egg events | Accepted; contracts only |
+| [064](064-portal-and-growth-events.md) | Portal travel and creation, growing, fading, leaf decay, trees and bone meal | Accepted; platform side implemented, bindings and G3 pending |
+| [065](065-projectile-events.md) | Projectile hit, bow, splash and lingering potion events; the area effect cloud | Accepted; implemented on the platform side, bindings pending |
+| [066](066-entity-and-world-method-batch.md) | Next batch of Paper API methods: entity state, attributes, combat and line of sight (track E); ray traces, particles, forced chunks, dimension facts, spawn settings and trees (track W); contracts and tracks | Proposed; contracts only |
 
 ## Template
 

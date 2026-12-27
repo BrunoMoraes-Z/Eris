@@ -2,7 +2,9 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.Box3d;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.EntityFlag;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.TeleportReason;
 import dev.brms.eris.bridge.TeleportRequest;
@@ -22,8 +24,10 @@ import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Location;
 import org.bukkit.Server;
 import org.bukkit.World;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityTeleportEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 import org.bukkit.metadata.MetadataValue;
@@ -32,13 +36,14 @@ import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
 /**
  * An {@code Entity} backed by an {@link EntityBridge}: identity, location, velocity, teleport,
- * passengers, custom name, removal and metadata. Everything else (bounding boxes, fire, effects,
- * scoreboard tags, nearby entities) throws a clear {@link UnsupportedOperationException} until the
- * bridge carries it.
+ * passengers, custom name, removal and metadata, box, state flags, scoreboard tags and nearby
+ * entities. What is left throws a clear {@link UnsupportedOperationException} until the bridge
+ * carries it.
  *
  * <p>Teleports follow {@code CraftEntity#teleport} of Paper 1.21.1 (verified with {@code javap} on
  * build 133): the checks first, then the Bukkit event (here {@link EntityTeleportEvent}; {@link
@@ -761,5 +766,168 @@ public class ErisEntity extends UnsupportedEntity {
     @Override
     public org.bukkit.entity.Entity.Spigot spigot() {
         return SenderSupport.ENTITY_SPIGOT;
+    }
+
+    // --- Box, place and state (ADR-066; CraftEntity of Paper 1.21.1 build 133, javap) ----------
+
+    @Override
+    public BoundingBox getBoundingBox() {
+        Box3d box = bridge.boundingBox();
+        return new BoundingBox(
+                box.min().x(),
+                box.min().y(),
+                box.min().z(),
+                box.max().x(),
+                box.max().y(),
+                box.max().z());
+    }
+
+    @Override
+    public double getHeight() {
+        return bridge.height();
+    }
+
+    @Override
+    public double getWidth() {
+        return bridge.width();
+    }
+
+    @Override
+    public BlockFace getFacing() {
+        return BlockFace.valueOf(bridge.facing().name());
+    }
+
+    @Override
+    public boolean isOnGround() {
+        return bridge.isOnGround();
+    }
+
+    @Override
+    public boolean isInWater() {
+        return bridge.isInWater();
+    }
+
+    @Override
+    public boolean isUnderWater() {
+        return bridge.isUnderWater();
+    }
+
+    @Override
+    public boolean isInLava() {
+        return bridge.isInLava();
+    }
+
+    @Override
+    public List<Entity> getNearbyEntities(double x, double y, double z) {
+        AsyncGuard.catchOp(server, "getNearbyEntities");
+        UUID own = bridge.uuid();
+        BoundingBox box = getBoundingBox().expand(x, y, z);
+        return new ArrayList<>(
+                getWorld().getNearbyEntities(box, other -> !other.getUniqueId().equals(own)));
+    }
+
+    private void setFlag(String method, EntityFlag flag, boolean on) {
+        AsyncGuard.run(server, method, () -> bridge.setFlag(flag, on));
+    }
+
+    @Override
+    public boolean isGlowing() {
+        return bridge.flag(EntityFlag.GLOWING);
+    }
+
+    @Override
+    public void setGlowing(boolean glowing) {
+        setFlag("Entity#setGlowing", EntityFlag.GLOWING, glowing);
+    }
+
+    @Override
+    public boolean isInvulnerable() {
+        return bridge.flag(EntityFlag.INVULNERABLE);
+    }
+
+    @Override
+    public void setInvulnerable(boolean invulnerable) {
+        setFlag("Entity#setInvulnerable", EntityFlag.INVULNERABLE, invulnerable);
+    }
+
+    @Override
+    public boolean isSilent() {
+        return bridge.flag(EntityFlag.SILENT);
+    }
+
+    @Override
+    public void setSilent(boolean silent) {
+        setFlag("Entity#setSilent", EntityFlag.SILENT, silent);
+    }
+
+    @Override
+    public boolean hasGravity() {
+        return bridge.flag(EntityFlag.GRAVITY);
+    }
+
+    @Override
+    public void setGravity(boolean gravity) {
+        setFlag("Entity#setGravity", EntityFlag.GRAVITY, gravity);
+    }
+
+    @Override
+    public boolean isCustomNameVisible() {
+        return bridge.flag(EntityFlag.NAME_VISIBLE);
+    }
+
+    @Override
+    public void setCustomNameVisible(boolean visible) {
+        setFlag("Entity#setCustomNameVisible", EntityFlag.NAME_VISIBLE, visible);
+    }
+
+    @Override
+    public boolean isSneaking() {
+        return bridge.isSneaking();
+    }
+
+    @Override
+    public void setSneaking(boolean sneaking) {
+        AsyncGuard.run(server, "Entity#setSneaking", () -> bridge.setSneaking(sneaking));
+    }
+
+    @Override
+    public int getTicksLived() {
+        return bridge.ticksLived();
+    }
+
+    @Override
+    public void setTicksLived(int value) {
+        if (value <= 0) {
+            throw new IllegalArgumentException("Age value (" + value + ") must be greater than 0");
+        }
+        AsyncGuard.run(server, "Entity#setTicksLived", () -> bridge.setTicksLived(value));
+    }
+
+    @Override
+    public Set<String> getScoreboardTags() {
+        return new ErisScoreboardTags(server, bridge);
+    }
+
+    @Override
+    public boolean addScoreboardTag(String tag) {
+        return getScoreboardTags().add(tag);
+    }
+
+    @Override
+    public boolean removeScoreboardTag(String tag) {
+        return getScoreboardTags().remove(tag);
+    }
+
+    /** As Paper's {@code CraftEntity#lastDamageEvent}: kept in the object plugins see. */
+    private volatile EntityDamageEvent lastDamageEvent;
+
+    @Override
+    public EntityDamageEvent getLastDamageCause() {
+        return lastDamageEvent;
+    }
+
+    @Override
+    public void setLastDamageCause(EntityDamageEvent event) {
+        lastDamageEvent = event;
     }
 }

@@ -324,6 +324,11 @@ public class ErisBlock extends UnsupportedBlock {
                 : server.objects().liveBlockState(this, server.blocks().data(stateString()));
     }
 
+    /** {@code getState} without taking the items, for the holders of transfer events. */
+    BlockState holderState() {
+        return server.objects().holderState(this, server.blocks().data(stateString()));
+    }
+
     @Override
     public org.bukkit.block.Block getRelative(int dx, int dy, int dz) {
         return world.getBlockAt(x + dx, y + dy, z + dz);

@@ -18,13 +18,13 @@ import org.bukkit.loot.Lootable;
     "deprecation",
     "removal"
 }) // erased stubs inherited from the binding
-public class CraftLootableState extends CraftBlockState implements Lootable {
+public class CraftLootableState extends CraftTileState implements Lootable {
 
     private final ErisLootableState loot;
 
     public CraftLootableState(
             CraftBlock block, ErisBlockData data, boolean placed, ErisLootableState loot) {
-        super(block, data, placed);
+        super(block, data, placed, loot);
         this.loot = loot;
     }
 

@@ -324,9 +324,30 @@ With no listener nothing changes. With one, a single placement costs one small l
 
 Status: implemented. Evidence: `BlockMultiPlaceGameTests`, and the bed and door rows of `WorldGuardDifferentialTest`, equal on Paper and Eris.
 
-**Known gaps, recorded for a separate task.** Both come from NeoForge's revert, exist for single placements too, and were read in the source, not yet reproduced:
+**Known gaps** of this amendment (items dropped during a refused use, and a refused use that still costs durability) are closed by Amendment J.
 
-1. **Items dropped while the item was used stay in the world after a cancel.** `IBlockExtension#getToolModifiedState` drops hanging roots when a hoe tills rooted dirt. The cancel puts the rooted dirt back and leaves the roots, so a refused player can repeat it: an item duplication. Paper was not checked for the same case.
-2. **A refused tool use may still cost durability.** `onPlaceItemIntoWorld` saves `ItemStack#getComponents()`, which is the live map and not a copy. By the time it is "restored" the damage is already in it, and writing the map onto itself changes nothing. Only the count is restored. Paper saves a patch taken before the use. The implementation note above said the opposite and is corrected. The same holds for any other component an item changes while it is used.
+## Amendment J: a refused placement leaves no item behind or missing (2026-12-26)
 
-The GameTest `aCancelledPlaceRestoresEveryCapturedSnapshot` does not show otherwise: it builds its `UseOnContext` before it puts the door and the flint in the hand, and the context keeps the stack of that moment (empty), so by reading nothing is placed and nothing is damaged. The first step of the separate task is to build the context after the stack is set.
+**Facts** (Paper 1.21.1 build 133 with `javap`; NeoForge 21.1.268 sources):
+
+1. Paper's `ItemStack#useOn` saves the count and the component patch before `Item#useOn`, restores both before it asks, and writes the new ones back only if the event is accepted and the listeners left count and patch unchanged.
+2. NeoForge's `CommonHooks#onPlaceItemIntoWorld` saves `getComponents()`, the live map. Its restore before the event and its write after it change nothing, so a refused use keeps its damage.
+3. Paper skips `BlockState#onRemove` while it puts a refused placement back (`Level#isBlockPlaceCancelled`). NeoForge does not, so a refused chest item that carries contents spills them and keeps them: a duplication.
+4. Paper's `Block#popResource` has no such guard: what a block drops during the use stays in the world after a refusal (hanging roots from rooted dirt).
+5. NeoForge never restored what a use took from or added to other inventory slots, which mod items do.
+
+**Ruling.** While a plugin listens to placements, and only then:
+
+- the used stack has its components from before the use when the event is posted, and gets the result back on the accepted path as Paper does;
+- when a plugin's refusal takes effect and no block entity was at the clicked or a changed position, item entities the use put into the world are removed (not the loot of what died) and every inventory slot the use changed is put back, unless a plugin changed it in the event;
+- what the restore of the blocks spills is removed only as far as the player keeps those items anyway: the contents the used item carries (`container`, `block_entity_data` items) and what was put back into slots;
+- a use that exchanged the used stack in the hand for another one (a powder snow bucket, or a mod item) has the used stack in the hand while the plugins are asked, but never a stack that was not in the hand before the use;
+- the client is resent its inventory.
+
+No Mixin beyond three injections in `CommonHooks#onPlaceItemIntoWorld`; the drops are caught with `EntityJoinLevelEvent`, registered only with the place listener.
+
+**Differences from Paper**, both on the side of not duplicating or losing items: the drops of fact 4 are removed, and the slots of fact 5 are restored.
+
+**Not covered.** A loss is worse than a duplication NeoForge already has, so these are left as NeoForge leaves them: a block entity at the clicked or a changed position (a mod may move contents out before the block is captured, and the revert brings it back empty), so nothing the use took, gave or dropped is touched there; contents an item carries in a mod's own components or as a loot table; material a mod item takes from outside the inventory; blocks changed without `Level#setBlock`; a refusal by a mod alone, apart from fact 2 while a plugin listens. One risk remains where no block entity was involved: a mod item that moves items into the inventory or the world from a source the revert does not restore (another container, an entity it removes) loses them on a refusal. Two narrower ones exist with a block entity present: a stack a listener puts in the hand to replace the used one during the use is discarded by the refusal, and contents the use moves from the block into the used item itself are lost when the item gets its old components back.
+
+Evidence: `PlaceCancelGameTests`, `PlaceCancelDifferentialTest`.

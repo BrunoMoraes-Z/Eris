@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.MachineIdentity;
 import dev.brms.eris.bridge.OpenView;
+import dev.brms.eris.bridge.ParticleBurst;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.ProfileProperty;
 import dev.brms.eris.bridge.SenderKind;
@@ -278,6 +279,9 @@ final class McMachine extends McLivingEntity implements PlayerBridge, StackSende
 
     @Override
     public void sendMessage(String legacyText) {}
+
+    @Override
+    public void spawnParticles(ParticleBurst burst) {}
 
     @Override
     public void sendComponent(String componentJson) {}

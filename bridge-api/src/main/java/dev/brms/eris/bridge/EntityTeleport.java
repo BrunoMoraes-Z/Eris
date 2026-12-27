@@ -13,8 +13,8 @@ package dev.brms.eris.bridge;
  *
  * <p>NeoForge mapping (verified in 21.1.268): the cancellable {@code EntityTeleportEvent}
  * subclasses; after the hook returns, a changed {@link #to()} becomes the event's target and {@link
- * #cancelled()} becomes {@code setCanceled(true)}. Portal travel is deferred (see {@link
- * TeleportReason}).
+ * #cancelled()} becomes {@code setCanceled(true)}. Travel through a portal is {@link PortalTravel}
+ * first.
  */
 public final class EntityTeleport implements Vetoable {
 

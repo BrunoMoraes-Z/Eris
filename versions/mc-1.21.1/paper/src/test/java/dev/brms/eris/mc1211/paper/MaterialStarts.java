@@ -218,11 +218,10 @@ public final class MaterialStarts {
         facts.add("isBlock=" + potatoes.isBlock());
         Material shulker = Material.getMaterial("MODX_SHULKER_BOX");
         facts.add("shulker-inventory=" + Containers.typeOf(shulker));
-        var kind =
-                Class.forName("dev.brms.eris.mc1211.paper.StateData$Kind")
-                        .getDeclaredMethod("of", Material.class);
-        kind.setAccessible(true);
-        facts.add("sign-state=" + kind.invoke(null, Material.getMaterial("MODX_POST_SIGN")));
+        facts.add(
+                "sign-state="
+                        + StateData.kindOf(
+                                Material.getMaterial("MODX_POST_SIGN").getKey().toString()));
         for (String path : List.of("ore", "goo")) {
             blockFacts(path, facts);
         }

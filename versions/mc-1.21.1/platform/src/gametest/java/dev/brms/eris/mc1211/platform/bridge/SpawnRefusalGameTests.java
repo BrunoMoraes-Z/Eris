@@ -253,6 +253,10 @@ public final class SpawnRefusalGameTests {
             Player player = player(helper, new ItemStack(Items.TRIDENT));
             release(helper, player);
             require(helper, player.getMainHandItem().is(Items.TRIDENT), "refused: trident gone");
+            require(
+                    helper,
+                    player.getMainHandItem().getDamageValue() == 0,
+                    "refused: durability taken");
             require(helper, entities(helper) == 0, "refused: an entity appeared");
         }
         Player player = player(helper, new ItemStack(Items.TRIDENT));

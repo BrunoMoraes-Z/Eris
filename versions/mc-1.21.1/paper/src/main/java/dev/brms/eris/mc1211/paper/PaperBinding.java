@@ -501,6 +501,7 @@ public final class PaperBinding implements AutoCloseable {
         return runtime;
     }
 
+    @SuppressWarnings("deprecation") // ProjectileCollideEvent, which Paper still fires
     private void subscribeHooks() {
         var hooks = server.bridge().hooks();
         subscriptions.add(hooks.join().subscribe(this::onJoin));
@@ -648,7 +649,53 @@ public final class PaperBinding implements AutoCloseable {
                 () -> entityState.target().subscribe(stateEvents::onTarget),
                 org.bukkit.event.entity.EntityTargetEvent.class,
                 org.bukkit.event.entity.EntityTargetLivingEntityEvent.class);
+        // ADR-064 and ADR-065. One subscription per hook, and the growth hooks strictly per event:
+        // the platform changes what the game fires for bone meal while structure or fertilize has a
+        // subscriber.
+        var growth = server.bridge().blocks().hooks().growth();
+        var growthEvents = new GrowthEvents(server, manager);
+        lazy(
+                () -> growth.grow().subscribe(growthEvents::onGrow),
+                org.bukkit.event.block.BlockGrowEvent.class);
+        lazy(
+                () -> growth.fade().subscribe(growthEvents::onFade),
+                org.bukkit.event.block.BlockFadeEvent.class);
+        lazy(
+                () -> growth.leavesDecay().subscribe(growthEvents::onLeavesDecay),
+                org.bukkit.event.block.LeavesDecayEvent.class);
+        var structureEvents = new StructureEvents(server, manager);
+        lazy(
+                () -> growth.structure().subscribe(structureEvents::onStructure),
+                org.bukkit.event.world.StructureGrowEvent.class);
+        lazy(
+                () -> growth.fertilize().subscribe(structureEvents::onFertilize),
+                org.bukkit.event.block.BlockFertilizeEvent.class);
+        var projectiles = entityHooks.projectiles();
+        var projectileEvents = new ProjectileEvents(server, manager);
+        lazy(
+                () -> projectiles.hit().subscribe(projectileEvents::onHit),
+                org.bukkit.event.entity.ProjectileHitEvent.class,
+                com.destroystokyo.paper.event.entity.ProjectileCollideEvent.class);
+        lazy(
+                () -> projectiles.shootBow().subscribe(projectileEvents::onShootBow),
+                org.bukkit.event.entity.EntityShootBowEvent.class);
+        lazy(
+                () -> projectiles.potionSplash().subscribe(projectileEvents::onPotionSplash),
+                org.bukkit.event.entity.PotionSplashEvent.class);
+        lazy(
+                () -> projectiles.lingeringSplash().subscribe(projectileEvents::onLingeringSplash),
+                org.bukkit.event.entity.LingeringPotionSplashEvent.class);
+        var portals = worldHooks.portals();
+        var portalEvents = new PortalEvents(server, manager);
+        lazy(
+                () -> portals.travel().subscribe(portalEvents::onTravel),
+                org.bukkit.event.player.PlayerPortalEvent.class,
+                org.bukkit.event.entity.EntityPortalEvent.class);
+        lazy(
+                () -> portals.create().subscribe(portalEvents::onCreate),
+                org.bukkit.event.world.PortalCreateEvent.class);
         entityWorldEvents = new EntityWorldEvents(server, manager);
+        eggEvents = new EggEvents(server, manager);
         manager.onRegistration(this::listenerRegistered);
         hooksReady = true;
         refreshLoginHooks();
@@ -863,6 +910,7 @@ public final class PaperBinding implements AutoCloseable {
     private HangingEvents hangingEvents;
     private VehicleEvents vehicleEvents;
     private EntityWorldEvents entityWorldEvents;
+    private EggEvents eggEvents;
     private ItemEvents itemEvents;
     private DeathEvents deathEvents;
     private final java.util.Map<Class<?>, Subscription> inventorySubscriptions =
@@ -1114,6 +1162,12 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.vehicle.VehicleDestroyEvent.class,
                 () -> vehicles.destroy().subscribe(vehicleEvents::onDestroy));
+        // ADR-062 section 5: one hook, both egg events.
+        followAny(
+                dev.brms.eris.bridge.EggThrow.class,
+                () -> server.bridge().hooks().eggThrow().subscribe(eggEvents::onThrow),
+                org.bukkit.event.player.PlayerEggThrowEvent.class,
+                com.destroystokyo.paper.event.entity.ThrownEggHatchEvent.class);
         // ADR-045: entities changing blocks. The keys are the payloads, since the handler lists are
         // shared with other events (EntityBreakDoorEvent, EntityBlockFormEvent) or other hooks.
         var entityWorld = entityHooks.entityWorld();
@@ -1279,10 +1333,10 @@ public final class PaperBinding implements AutoCloseable {
 
     /**
      * Paper picks the event class by entity kind; the bridge does not carry the spawn reason, so a
-     * living entity gets {@code CreatureSpawnEvent} with {@code DEFAULT} and every other entity
-     * {@code EntitySpawnEvent}; a dropped item gets {@code ItemSpawnEvent} ({@link ItemEvents}).
-     * The reason is {@code DEFAULT} unless a plugin spawned it through {@code World#spawnEntity}
-     * ({@link PluginSpawn}).
+     * living entity gets {@code CreatureSpawnEvent} with {@code DEFAULT}, a projectile {@code
+     * ProjectileLaunchEvent} and every other entity {@code EntitySpawnEvent}; a dropped item gets
+     * {@code ItemSpawnEvent} ({@link ItemEvents}). The reason is {@code DEFAULT} unless a plugin
+     * spawned it through {@code World#spawnEntity} ({@link PluginSpawn}).
      */
     private void onEntitySpawn(EntitySpawn spawn) {
         if (spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
@@ -1312,10 +1366,15 @@ public final class PaperBinding implements AutoCloseable {
             return;
         }
         Entity entity = server.objects().entity(spawn.entity());
-        EntitySpawnEvent event =
-                living
-                        ? new CreatureSpawnEvent((LivingEntity) entity, PluginSpawn.current())
-                        : new EntitySpawnEvent(entity);
+        EntitySpawnEvent event;
+        if (living) {
+            event = new CreatureSpawnEvent((LivingEntity) entity, PluginSpawn.current());
+        } else if (entity instanceof org.bukkit.entity.Projectile) {
+            // As Paper: a projectile is launched, not just spawned (the same handler list).
+            event = new org.bukkit.event.entity.ProjectileLaunchEvent(entity);
+        } else {
+            event = new EntitySpawnEvent(entity);
+        }
         manager.dispatch(event, spawn.vetoed());
         if (spawn.vetoed()) {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event

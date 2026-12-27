@@ -8,6 +8,7 @@ import dev.brms.eris.bridge.ItemDespawn;
 import dev.brms.eris.bridge.ItemMerge;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.ItemMixinSupport;
+import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -82,11 +83,13 @@ final class ErisItemHooks
                 mergeHook.hasSubscribers() ? this : null,
                 despawnHook.hasSubscribers() ? this : null,
                 spawnHook.hasSubscribers() ? this : null);
+        PluginSpawnRefusal.armed(spawnHook.hasSubscribers());
     }
 
     synchronized void close() {
         closed = true;
         ItemMixinSupport.clear(this);
+        PluginSpawnRefusal.armed(false);
         NeoForge.EVENT_BUS.unregister(tickListener);
         travellers.clear();
     }

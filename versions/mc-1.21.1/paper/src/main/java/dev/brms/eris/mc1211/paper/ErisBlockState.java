@@ -26,6 +26,8 @@ public class ErisBlockState extends UnsupportedBlockState {
     private final ErisBlock block;
     private volatile ErisBlockData data;
     private final boolean placed;
+    // A copy of a state: its update writes no item.
+    private boolean copied;
 
     protected ErisBlockState(ErisBlock block, ErisBlockData data, boolean placed) {
         this.block = block;
@@ -127,15 +129,74 @@ public class ErisBlockState extends UnsupportedBlockState {
         if (!force && block.getType() != getType()) {
             return false;
         }
+        SnapshotItems items = copied ? null : snapshotItems();
+        // Another block, another block entity (McWorld#setBlockState, as Paper's setTypeAndData):
+        // shulker colours are one family, and none of them keeps another's block entity.
+        boolean replaced = !StateData.keyOf(this.block.stateString()).equals(data.blockKey());
+        boolean stood = !replaced && items != null && SnapshotItems.stands(this.block);
+        Carried carried = replaced ? carry(items == null) : null;
         block.setBlockData(data, applyPhysics);
         try {
             writeLoot();
+            if (carried != null && carried.loot() != null && changedLoot() == null) {
+                this.block.bridge().setBlockLoot(getX(), getY(), getZ(), carried.loot());
+            }
         } finally {
-            // A refused loot table must not lose the plugin data of the same state.
-            writeData();
+            // A refused loot table must not lose the items or the plugin data of the same state.
+            try {
+                if (items != null) {
+                    items.writeBack(this.block, stood);
+                } else if (carried != null && carried.items() != null) {
+                    carried.items().writeBack(this.block, false);
+                }
+            } finally {
+                writeData();
+                if (carried != null && carried.data() != null && carried.data().length > 0) {
+                    this.block
+                            .bridge()
+                            .setBlockPersistentData(getX(), getY(), getZ(), carried.data());
+                }
+            }
         }
         return true;
     }
+
+    /**
+     * What the block entity {@code update} is about to replace holds, and the new one of the same
+     * family must keep: the pending loot, the items when the state has none of its own, and the
+     * persistent data for a live state, whose data is the block entity itself. Paper copies the
+     * whole block entity there ({@code CraftBlockEntityState#applyTo}). Null when the families
+     * differ, where Paper keeps nothing.
+     */
+    private Carried carry(boolean takeItems) {
+        if (!block.erisServer().isPrimaryThread() || !StateData.sameKind(block, data.blockKey())) {
+            return null;
+        }
+        int x = getX();
+        int y = getY();
+        int z = getZ();
+        BlockLoot loot =
+                block.bridge().blockLoot(x, y, z).filter(held -> held.table() != null).orElse(null);
+        SnapshotItems items =
+                takeItems
+                        ? block.bridge()
+                                .blockInventory(x, y, z, false)
+                                .map(live ->
+                                        SnapshotItems.take(
+                                                block.erisServer().objects(),
+                                                StateData.kindOf(data.blockKey()),
+                                                live))
+                                .orElse(null)
+                        : null;
+        StateData held = stateData();
+        byte[] bytes =
+                held != null && held.isLive()
+                        ? block.bridge().blockPersistentData(x, y, z).orElse(null)
+                        : null;
+        return new Carried(loot, items, bytes);
+    }
+
+    private record Carried(BlockLoot loot, SnapshotItems items, byte[] data) {}
 
     /**
      * Writes the loot a plugin set, after the block. A block that holds no loot takes none, as
@@ -152,25 +213,42 @@ public class ErisBlockState extends UnsupportedBlockState {
         }
     }
 
+    /** The detached items of a container state, null while its snapshot was never asked for. */
+    public SnapshotItems snapshotItems() {
+        return null;
+    }
+
+    public void adoptSnapshotItems(SnapshotItems items) {}
+
     private void writeData() {
         StateData held = stateData();
         if (held != null) {
-            held.write(getType());
+            held.write(data.blockKey());
         }
     }
 
     @Override
     public ErisBlockState copy() {
         StateData held = stateData();
-        return block.erisServer()
-                .objects()
-                .blockState(
-                        block,
-                        data,
-                        placed,
-                        capturedLoot(),
-                        changedLoot() != null,
-                        held == null ? null : held.copy());
+        ErisBlockState copy =
+                block.erisServer()
+                        .objects()
+                        .blockState(
+                                block,
+                                data,
+                                placed,
+                                capturedLoot(),
+                                changedLoot() != null,
+                                held == null ? null : held.copy(),
+                                false);
+        // Paper's copy is not placed, so its update writes nothing; here it still writes the block
+        // and its data as before, but never items.
+        copy.copied = true;
+        SnapshotItems items = snapshotItems();
+        if (items != null) {
+            copy.adoptSnapshotItems(items.copy());
+        }
+        return copy;
     }
 
     /** The persistent data of a state that has a container; null for the others. */

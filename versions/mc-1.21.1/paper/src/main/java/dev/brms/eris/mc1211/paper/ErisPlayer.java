@@ -1201,6 +1201,262 @@ public class ErisPlayer extends UnsupportedPlayer {
         playEffect(location, effect, EffectData.checked(server, effect, data));
     }
 
+    // --- Particles (ADR-066) ------------------------------------------------------------------
+
+    /** To this player only, whatever the distance and the location's world, as on Paper. */
+    private void particles(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data,
+            boolean force) {
+        dev.brms.eris.bridge.ParticleBurst burst =
+                Particles.burst(
+                        server, particle, x, y, z, count, offsetX, offsetY, offsetZ, extra, data,
+                        force);
+        AsyncGuard.run(server, "Player#spawnParticle", () -> bridge.spawnParticles(burst));
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle, double x, double y, double z, int count) {
+        particles(particle, x, y, z, count, 0, 0, 0, 1, null, false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ) {
+        particles(particle, x, y, z, count, offsetX, offsetY, offsetZ, 1, null, false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra) {
+        particles(particle, x, y, z, count, offsetX, offsetY, offsetZ, extra, null, false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data) {
+        particles(particle, x, y, z, count, offsetX, offsetY, offsetZ, extra, data, false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data,
+            boolean force) {
+        particles(particle, x, y, z, count, offsetX, offsetY, offsetZ, extra, data, force);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            Object data) {
+        particles(particle, x, y, z, count, offsetX, offsetY, offsetZ, 1, data, false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle, double x, double y, double z, int count, Object data) {
+        particles(particle, x, y, z, count, 0, 0, 0, 1, data, false);
+    }
+
+    @Override
+    public void spawnParticle(org.bukkit.Particle particle, Location location, int count) {
+        particles(
+                particle,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                0,
+                0,
+                0,
+                1,
+                null,
+                false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ) {
+        particles(
+                particle,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                offsetX,
+                offsetY,
+                offsetZ,
+                1,
+                null,
+                false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra) {
+        particles(
+                particle,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                offsetX,
+                offsetY,
+                offsetZ,
+                extra,
+                null,
+                false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data) {
+        particles(
+                particle,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                offsetX,
+                offsetY,
+                offsetZ,
+                extra,
+                data,
+                false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data,
+            boolean force) {
+        particles(
+                particle,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                offsetX,
+                offsetY,
+                offsetZ,
+                extra,
+                data,
+                force);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            Object data) {
+        particles(
+                particle,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                offsetX,
+                offsetY,
+                offsetZ,
+                1,
+                data,
+                false);
+    }
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle, Location location, int count, Object data) {
+        particles(
+                particle,
+                location.getX(),
+                location.getY(),
+                location.getZ(),
+                count,
+                0,
+                0,
+                0,
+                1,
+                data,
+                false);
+    }
+
     // --- Sounds (ADR-056) ---------------------------------------------------------------------
 
     private void play(

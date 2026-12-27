@@ -2,11 +2,15 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.AreaEffectCloudBridge;
 import dev.brms.eris.bridge.BlockLoot;
+import dev.brms.eris.bridge.BlockSide;
 import dev.brms.eris.bridge.BoatBridge;
+import dev.brms.eris.bridge.Box3d;
 import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityCategory;
+import dev.brms.eris.bridge.EntityFlag;
 import dev.brms.eris.bridge.EntityKind;
 import dev.brms.eris.bridge.EntityOrigin;
 import dev.brms.eris.bridge.HorseBridge;
@@ -40,6 +44,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Leashable;
@@ -50,12 +55,14 @@ import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.level.storage.loot.LootTable;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayer;
 
@@ -82,6 +89,7 @@ class McEntity implements EntityBridge {
     private final UUID uuid;
     private final String typeKey;
     private final EntityTraits.Traits traits;
+    private final boolean areaEffectCloud;
     private volatile WeakReference<Entity> ref;
     private volatile String lastWorldKey;
     private volatile int lastEntityId;
@@ -103,6 +111,7 @@ class McEntity implements EntityBridge {
         this.machine = entity instanceof FakePlayer;
         this.typeKey = typeKeyOf(entity.getType());
         this.traits = EntityTraits.of(entity.getClass());
+        this.areaEffectCloud = entity instanceof AreaEffectCloud;
         this.ref = new WeakReference<>(entity);
         this.lastWorldKey = worldKeyOf(entity);
         this.lastEntityId = entity.getId();
@@ -889,6 +898,11 @@ class McEntity implements EntityBridge {
     }
 
     @Override
+    public final Optional<AreaEffectCloudBridge> areaEffectCloud() {
+        return areaEffectCloud ? Optional.of(new McAreaEffectCloud(this)) : Optional.empty();
+    }
+
+    @Override
     public final Optional<BoatBridge> boat() {
         return traits.kind() == EntityKind.BOAT || traits.kind() == EntityKind.CHEST_BOAT
                 ? Optional.of(new McBoat(this))
@@ -907,5 +921,158 @@ class McEntity implements EntityBridge {
         return traits.breed() == null
                 ? Optional.empty()
                 : Optional.of(new McHorse(this, traits.breed()));
+    }
+
+    // --- ADR-066: box, place and state -------------------------------------------------------
+
+    @Override
+    public final Box3d boundingBox() {
+        Entity entity = live();
+        if (entity == null) {
+            entity = lastSeen();
+        }
+        if (entity == null) {
+            return new Box3d(Vec3d.ZERO, Vec3d.ZERO);
+        }
+        AABB box = entity.getBoundingBox();
+        return new Box3d(
+                new Vec3d(finite(box.minX), finite(box.minY), finite(box.minZ)),
+                new Vec3d(finite(box.maxX), finite(box.maxY), finite(box.maxZ)));
+    }
+
+    @Override
+    public final double width() {
+        Entity entity = live() != null ? live() : lastSeen();
+        return entity == null ? 0 : entity.getBbWidth();
+    }
+
+    @Override
+    public final double height() {
+        Entity entity = live() != null ? live() : lastSeen();
+        return entity == null ? 0 : entity.getBbHeight();
+    }
+
+    @Override
+    public final boolean isOnGround() {
+        Entity entity = live();
+        // As CraftEntity#isOnGround: an arrow answers whether it is stuck.
+        if (entity instanceof AbstractArrow arrow) {
+            return arrow.inGround;
+        }
+        return entity != null && entity.onGround();
+    }
+
+    @Override
+    public final boolean isInWater() {
+        Entity entity = live();
+        return entity != null && entity.isInWater();
+    }
+
+    @Override
+    public final boolean isUnderWater() {
+        Entity entity = live();
+        return entity != null && entity.isUnderWater();
+    }
+
+    @Override
+    public final boolean isInLava() {
+        Entity entity = live();
+        return entity != null && entity.isInLava();
+    }
+
+    @Override
+    public final BlockSide facing() {
+        Entity entity = live() != null ? live() : lastSeen();
+        if (entity == null) {
+            return BlockSide.NORTH;
+        }
+        return switch (entity.getMotionDirection()) {
+            case DOWN -> BlockSide.DOWN;
+            case UP -> BlockSide.UP;
+            case NORTH -> BlockSide.NORTH;
+            case SOUTH -> BlockSide.SOUTH;
+            case WEST -> BlockSide.WEST;
+            case EAST -> BlockSide.EAST;
+        };
+    }
+
+    @Override
+    public final int ticksLived() {
+        Entity entity = live();
+        return entity == null ? 0 : entity.tickCount;
+    }
+
+    @Override
+    public final void setTicksLived(int ticks) {
+        bridge.requireMainThread("entity age");
+        Entity entity = writable();
+        if (entity != null) {
+            entity.tickCount = ticks;
+        }
+    }
+
+    @Override
+    public final boolean flag(EntityFlag flag) {
+        Entity entity = live();
+        if (entity == null) {
+            return false;
+        }
+        return switch (flag) {
+            case GLOWING -> entity.isCurrentlyGlowing();
+            // The question posts EntityInvulnerabilityCheckEvent: only on the server thread.
+            case INVULNERABLE ->
+                    server.isSameThread()
+                            ? entity.isInvulnerableTo(entity.damageSources().generic())
+                            : entity.isInvulnerable();
+            case SILENT -> entity.isSilent();
+            case GRAVITY -> !entity.isNoGravity();
+            case NAME_VISIBLE -> entity.isCustomNameVisible();
+        };
+    }
+
+    @Override
+    public final void setFlag(EntityFlag flag, boolean on) {
+        bridge.requireMainThread("entity state change");
+        Entity entity = writable();
+        if (entity == null) {
+            return;
+        }
+        switch (flag) {
+            case GLOWING -> entity.setGlowingTag(on);
+            case INVULNERABLE -> entity.setInvulnerable(on);
+            case SILENT -> entity.setSilent(on);
+            case GRAVITY -> entity.setNoGravity(!on);
+            case NAME_VISIBLE -> entity.setCustomNameVisible(on);
+        }
+    }
+
+    @Override
+    public final void setSneaking(boolean sneaking) {
+        bridge.requireMainThread("entity state change");
+        Entity entity = writable();
+        if (entity != null) {
+            entity.setShiftKeyDown(sneaking);
+        }
+    }
+
+    @Override
+    public final Set<String> scoreboardTags() {
+        bridge.requireMainThread("entity scoreboard tags");
+        Entity entity = live();
+        return entity == null ? Set.of() : Set.copyOf(entity.getTags());
+    }
+
+    @Override
+    public final boolean addScoreboardTag(String tag) {
+        bridge.requireMainThread("entity scoreboard tags");
+        Entity entity = writable();
+        return entity != null && entity.addTag(tag);
+    }
+
+    @Override
+    public final boolean removeScoreboardTag(String tag) {
+        bridge.requireMainThread("entity scoreboard tags");
+        Entity entity = writable();
+        return entity != null && entity.removeTag(tag);
     }
 }
