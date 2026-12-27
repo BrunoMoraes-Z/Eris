@@ -455,9 +455,16 @@ public final class ErisGameBridge implements GameBridge {
         players.remove(uuid);
     }
 
-    /** The bridge sender for a command source: the player, the console or the source itself. */
+    /**
+     * The bridge sender for a command source: the player, the console or the source itself. A
+     * machine gets an object made for this command, which keeps the source (ADR-040 section 6, item
+     * 4d).
+     */
     public CommandSenderBridge sender(CommandSourceStack source) {
         if (source.getEntity() instanceof ServerPlayer player) {
+            if (player instanceof FakePlayer fake && machineActors) {
+                return machine(fake).forCommand(fake, source);
+            }
             return wrap(player);
         }
         // `/execute as <entity>` keeps the console as the origin but makes the entity the sender.

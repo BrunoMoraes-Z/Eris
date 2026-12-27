@@ -28,6 +28,10 @@ import net.neoforged.neoforge.common.util.FakePlayer;
  * the state of the game object to read, and nothing to change. It is no {@link McPlayer}, which
  * resolves by UUID and would act on the owner. Messages are dropped, no permission is held, every
  * change is ignored, and it is equal to itself only.
+ *
+ * <p>There are two kinds (ADR-040 section 6, item 4d). The one events use is reused while the
+ * identity is unchanged, holds nothing and runs no command. {@link #forCommand} makes the one of a
+ * single command, which keeps that command's source and answers for its level.
  */
 final class McMachine extends McLivingEntity implements PlayerBridge, StackSender {
 
@@ -37,6 +41,8 @@ final class McMachine extends McLivingEntity implements PlayerBridge, StackSende
     private final String ownerName;
     private final InventoryBridge inventory;
     private final InventoryBridge enderChest;
+    // Null for the object events use.
+    private final CommandSourceStack source;
 
     /**
      * @param gameUuid the UUID the game object answers now
@@ -55,7 +61,8 @@ final class McMachine extends McLivingEntity implements PlayerBridge, StackSende
                 gameUuid,
                 profileName,
                 ownerName,
-                identify(gameUuid, profileName, ownerName));
+                identify(gameUuid, profileName, ownerName),
+                null);
     }
 
     private McMachine(
@@ -64,8 +71,10 @@ final class McMachine extends McLivingEntity implements PlayerBridge, StackSende
             UUID gameUuid,
             String profileName,
             String ownerName,
-            MachineIdentity identity) {
+            MachineIdentity identity,
+            CommandSourceStack source) {
         super(bridge, fake, identity.uuid());
+        this.source = source;
         this.identity = identity;
         this.gameUuid = gameUuid;
         this.profileName = profileName;
@@ -88,6 +97,14 @@ final class McMachine extends McLivingEntity implements PlayerBridge, StackSende
                             return player == null ? null : player.getEnderChestInventory();
                         },
                         "minecraft:generic_9x3");
+    }
+
+    /**
+     * The object of one command this machine runs: the same identity, and {@code source} as it is,
+     * so that what it dispatches has the same entity, level, position and permission level.
+     */
+    McMachine forCommand(FakePlayer fake, CommandSourceStack source) {
+        return new McMachine(bridge, fake, gameUuid, profileName, ownerName, identity, source);
     }
 
     // The mod that made the machine is not known yet (ADR-040, track M8a).
@@ -126,16 +143,18 @@ final class McMachine extends McLivingEntity implements PlayerBridge, StackSende
 
     @Override
     public CommandSourceStack commandSource() {
-        FakePlayer player = current();
-        if (player == null) {
-            throw new IllegalArgumentException("Unsupported sender: " + name() + " is gone");
+        if (source == null) {
+            // A stack built here would have the operator's full level, whatever ran the machine.
+            throw new IllegalArgumentException(
+                    "Unsupported sender: " + name() + " is a machine that runs no command");
         }
-        return player.createCommandSourceStack();
+        return source;
     }
 
+    /** No node: for the object of a command, whether its source has the level of an operator. */
     @Override
     public boolean hasPermission(String permission) {
-        return false;
+        return source != null && source.hasPermission(McPlayer.OP_LEVEL);
     }
 
     // --- reads of the game object --------------------------------------------------------------
