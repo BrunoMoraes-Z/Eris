@@ -45,7 +45,8 @@ import org.bukkit.plugin.Plugin;
  * <p>It is not a {@code CraftPlayer} with the CraftBukkit facade.
  */
 @SuppressWarnings({"unchecked", "deprecation", "removal", "rawtypes"}) // erased stubs
-public final class ErisMachinePlayer extends UnsupportedPlayer {
+@org.bukkit.configuration.serialization.SerializableAs("Player")
+public sealed class ErisMachinePlayer extends UnsupportedPlayer permits ErisMachineSender {
 
     private final ErisServer server;
     private final PlayerBridge bridge;
@@ -214,6 +215,137 @@ public final class ErisMachinePlayer extends UnsupportedPlayer {
     public Set<PermissionAttachmentInfo> getEffectivePermissions() {
         return Set.of();
     }
+
+    // --- no client: particles are dropped --------------------------------------------------
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle, double x, double y, double z, int count) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data,
+            boolean force) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            double x,
+            double y,
+            double z,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            Object data) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle, double x, double y, double z, int count, Object data) {}
+
+    @Override
+    public void spawnParticle(org.bukkit.Particle particle, Location location, int count) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            double extra,
+            Object data,
+            boolean force) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle,
+            Location location,
+            int count,
+            double offsetX,
+            double offsetY,
+            double offsetZ,
+            Object data) {}
+
+    @Override
+    public void spawnParticle(
+            org.bukkit.Particle particle, Location location, int count, Object data) {}
 
     // --- the OfflinePlayer view ---------------------------------------------------------------
 

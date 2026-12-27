@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.MachineIdentity;
+import dev.brms.eris.bridge.Tri;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
@@ -22,9 +23,12 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.FixedMetadataValue;
+import org.bukkit.permissions.Permission;
+import org.bukkit.permissions.PermissionDefault;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -33,6 +37,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 /** ADR-040: the {@code Player} of a mod machine in the Paper binding, against a fake bridge. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@SuppressWarnings("deprecation") // the deprecated members are answered too
 class MachinePlayerTest {
 
     private final FakeBridge bridge = new FakeBridge();
@@ -136,6 +141,7 @@ class MachinePlayerTest {
         Player owner = Bukkit.getPlayer(connected.uuid());
         FakeMachine machine = owned(connected.uuid(), "Target");
         Player actor = objects().player(machine.bridge);
+        connected.messages.clear(); // the fixture plugin greets a player who joins
         Location elsewhere = new Location(Bukkit.getWorld("world"), 100, 70, 100);
 
         assertThat(actor.teleport(elsewhere)).isFalse();
@@ -182,11 +188,11 @@ class MachinePlayerTest {
         actor.getInventory().setItem(0, null);
         actor.getInventory().clear();
         actor.setItemInHand(null);
-        ItemStack dirt = new ItemStack(Material.DIRT, 3);
+        ItemStack given = new ItemStack(Material.DIAMOND, 3);
 
-        assertThat(actor.getInventory().addItem(dirt)).containsEntry(0, dirt);
+        assertThat(actor.getInventory().addItem(given)).containsEntry(0, given);
         assertThat(actor.getInventory().removeItem(new ItemStack(Material.STONE))).hasSize(1);
-        assertThat(actor.getEnderChest().addItem(dirt)).containsEntry(0, dirt);
+        assertThat(actor.getEnderChest().addItem(given)).containsEntry(0, given);
         assertThat(machine.state.inventory().get(0).count()).isEqualTo(5);
         assertThat(machine.state.inventory().get(1).isEmpty()).isTrue();
         Player other = Bukkit.getPlayer(bridge.connect("Peeker").uuid());
@@ -290,10 +296,44 @@ class MachinePlayerTest {
         Player actor = objects().player(machine.bridge);
 
         assertThat(objects().entity(machine.bridge)).isSameAs(actor);
-        assertThat(objects().sender(machine.bridge)).isSameAs(actor);
         assertThat(objects().admit(machine.bridge)).isSameAs(actor);
         assertThat(objects().isWrapped(actor.getUniqueId())).isFalse();
         assertThat(objects().player(owned(actor.getUniqueId(), "Away").bridge)).isNotSameAs(actor);
+    }
+
+    @Test
+    void aMachineSenderHasTheOperatorListsAnswerAndNothingElse() {
+        var connected = bridge.connect("Operator");
+        UUID id = connected.uuid();
+        FakeMachine machine = owned(id, "Operator");
+        Bukkit.getPluginManager()
+                .addPermission(new Permission("eris.test.ops", PermissionDefault.OP));
+        Bukkit.getPluginManager()
+                .addPermission(new Permission("eris.test.others", PermissionDefault.NOT_OP));
+        Player actor = objects().player(machine.bridge);
+        CommandSender sender = objects().sender(machine.bridge);
+
+        assertThat(sender).isNotSameAs(actor).isNotSameAs(Bukkit.getPlayer(id));
+        // A provider's grant is not asked.
+        bridge.permissions.mod.put("eris.test.ops", Tri.TRUE);
+        assertThat(sender.isOp()).isFalse();
+        assertThat(sender.hasPermission("eris.test.ops")).isFalse();
+        assertThat(sender.hasPermission("eris.test.others")).isTrue();
+        assertThat(sender.hasPermission("eris.test.unregistered")).isFalse();
+
+        bridge.permissions.setOp(id, true);
+        bridge.permissions.mod.put("eris.test.ops", Tri.FALSE);
+        assertThat(sender.isOp()).isTrue();
+        assertThat(sender.hasPermission("eris.test.ops")).isTrue();
+        assertThat(sender.hasPermission("eris.test.others")).isFalse();
+        assertThat(sender.hasPermission("eris.test.unregistered")).isTrue();
+        assertThat(sender.isPermissionSet("eris.test.ops")).isFalse();
+        assertThat(actor.isOp()).isFalse();
+        assertThat(actor.hasPermission("eris.test.ops")).isFalse();
+
+        bridge.permissions.setOp(id, false);
+        bridge.permissions.mod.remove("eris.test.ops");
+        assertThat(sender.isOp()).isFalse();
     }
 
     @Test

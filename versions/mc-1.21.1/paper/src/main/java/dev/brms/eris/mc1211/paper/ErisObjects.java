@@ -1363,6 +1363,11 @@ final class ErisObjects {
      */
     CommandSender sender(CommandSenderBridge sender) {
         if (sender instanceof PlayerBridge playerBridge) {
+            MachineIdentity machine = playerBridge.machine().orElse(null);
+            if (machine != null && machine.kind() != MachineIdentity.Kind.ACTING) {
+                // A view for this command only, with the operator list's answer (ADR-040).
+                return new ErisMachineSender(server, playerBridge, machine);
+            }
             return player(playerBridge);
         }
         if (sender == bridge.console()) {
