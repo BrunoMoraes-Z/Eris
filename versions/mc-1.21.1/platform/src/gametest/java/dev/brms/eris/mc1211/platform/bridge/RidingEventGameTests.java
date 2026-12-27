@@ -26,6 +26,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.Container;
@@ -65,7 +66,8 @@ public final class RidingEventGameTests {
                         "EntityRidingMixin",
                         "PlayerRidingMixin",
                         "ServerPlayerRidingMixin",
-                        "PlayerListRidingMixin")) {
+                        "PlayerListRidingMixin",
+                        "ServerGamePacketListenerImplRidingMixin")) {
             Entity boat = add(helper, EntityType.BOAT);
             boat.discard();
             require(helper, mixin.startsWith("PlayerList") || MixinAudit.isApplied(mixin), mixin);
@@ -345,6 +347,35 @@ public final class RidingEventGameTests {
         helper.succeed();
     }
 
+    /** Every click is a packet with a refusal budget of its own, however many come in a tick. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void manyClickPacketsInATickDoNotOutlastTheRefusal(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity pig = add(helper, EntityType.PIG);
+        pig.startRiding(boat, true);
+        ServerPlayer player = join(helper, UUID.randomUUID(), boat.position());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.LEAD, 5));
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> e.cancelled(true);
+            int clicks = 3 * RidingMixinSupport.REFUSALS_PER_TICK;
+            for (int click = 1; click <= clicks; click++) {
+                player.connection.handleInteract(
+                        ServerboundInteractPacket.createInteractionPacket(
+                                pig, false, InteractionHand.MAIN_HAND));
+                require(helper, pig.getVehicle() == boat, "taken at click " + click);
+            }
+            // A lead click attaches or releases; every attach asks the mob off, more often than
+            // one budget allows.
+            require(
+                    helper,
+                    seen.dismounts.size() > RidingMixinSupport.REFUSALS_PER_TICK,
+                    "asked " + seen.dismounts.size());
+        }
+        leave(helper, player);
+        discard(boat, pig);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void aHandlerThatSendsTheRiderAwayDuringASwitchStopsIt(GameTestHelper helper) {
         Entity boat = add(helper, EntityType.BOAT);
@@ -374,6 +405,79 @@ public final class RidingEventGameTests {
         require(helper, cart.getPassengers().isEmpty(), "" + cart.getPassengers());
         leave(helper, player);
         discard(boat, cart);
+        helper.succeed();
+    }
+
+    /** The dismount handlers of a switch change what the game had tested before. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerCannotMakeASwitchEndInALoopOrAFullVehicle(GameTestHelper helper) {
+        Entity cart = add(helper, EntityType.MINECART);
+        Entity pig = add(helper, EntityType.PIG);
+        Entity target = add(helper, EntityType.PIG);
+        require(helper, pig.startRiding(cart, true), "setup");
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> target.startRiding(pig, true);
+            require(helper, !pig.startRiding(target, true), "mounted its own passenger");
+        }
+        require(helper, target.getVehicle() == pig, "the handler's ride");
+        require(helper, pig.getVehicle() == null, "a loop: " + pig.getVehicle());
+        require(helper, pig.getPassengers().equals(List.of(target)), "" + pig.getPassengers());
+        discard(target);
+
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity first = add(helper, EntityType.PIG);
+        Entity late = add(helper, EntityType.PIG);
+        require(helper, first.startRiding(boat, true), "first");
+        // Not the first pig: it may not board anything by itself for a while after leaving.
+        Entity rider = add(helper, EntityType.PIG);
+        require(helper, rider.startRiding(cart, true), "back on the cart");
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> late.startRiding(boat);
+            require(helper, !rider.startRiding(boat), "a third passenger");
+            require(helper, seen.dismounts.size() == 1, "asked " + seen.dismounts.size());
+        }
+        require(
+                helper,
+                boat.getPassengers().equals(List.of(first, late)),
+                "" + boat.getPassengers());
+        require(helper, rider.getVehicle() == null, "rides " + rider.getVehicle());
+        discard(first, late, rider, pig, boat, cart);
+        helper.succeed();
+    }
+
+    /** What a spawn handler mounts during a login is not part of the saved ride. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aMountBySpawnHandlerAtLoginCanStillBeRefused(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        UUID id = UUID.randomUUID();
+        Entity boat = add(helper, EntityType.CHEST_BOAT);
+        ServerPlayer player = join(helper, id, boat.position());
+        require(helper, player.startRiding(boat, true), "setup");
+        leave(helper, player);
+        Entity cart = add(helper, EntityType.MINECART);
+        Entity pig = add(helper, EntityType.PIG);
+        Boolean[] mounted = new Boolean[1];
+        ServerPlayer again;
+        try (Subscription one =
+                        hooks(helper)
+                                .mount()
+                                .subscribe(e -> e.cancelled(!(e.rider() instanceof PlayerBridge)));
+                Subscription two =
+                        bridge.entityHooks()
+                                .spawn()
+                                .subscribe(e -> {
+                                    if (mounted[0] == null) {
+                                        mounted[0] = pig.startRiding(cart, true);
+                                    }
+                                })) {
+            again = join(helper, id, boat.position());
+        }
+        require(helper, Boolean.FALSE.equals(mounted[0]), "mounted: " + mounted[0]);
+        require(helper, pig.getVehicle() == null, "rides " + pig.getVehicle());
+        require(helper, again.getVehicle() != null, "the saved ride was lost");
+        again.getVehicle().discard();
+        discard(cart, pig);
+        leave(helper, again);
         helper.succeed();
     }
 

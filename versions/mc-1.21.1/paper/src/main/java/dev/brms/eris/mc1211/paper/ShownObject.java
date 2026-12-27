@@ -33,7 +33,13 @@ final class ShownObject {
     ItemSnapshot read() {
         if (follows && server.isPrimaryThread()) {
             Optional<ItemSnapshot> now = server.bridge().items().entityItem(entity);
-            now.ifPresent(stack -> value = stack);
+            now.ifPresent(stack -> {
+                // The game's emptied stack reads as air; the object keeps its item, as Paper's
+                // does, so that a count brings it back.
+                if (!stack.isEmpty() || value.count() > 0) {
+                    value = stack;
+                }
+            });
         }
         return value;
     }

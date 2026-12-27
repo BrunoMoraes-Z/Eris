@@ -55,8 +55,11 @@ import net.minecraft.world.entity.monster.Silverfish;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.npc.VillagerProfession;
+import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.enchantment.LevelBasedValue;
 import net.minecraft.world.item.enchantment.effects.ReplaceBlock;
 import net.minecraft.world.item.enchantment.effects.ReplaceDisk;
@@ -317,7 +320,8 @@ public final class EntityWorldGameTests {
                             EntityType.SHEEP,
                             EntityType.FOX,
                             EntityType.SNOW_GOLEM,
-                            EntityType.VILLAGER)) {
+                            EntityType.VILLAGER,
+                            EntityType.POTION)) {
                 stage.spawn(type, stage.feet);
             }
             for (String target :
@@ -342,6 +346,7 @@ public final class EntityWorldGameTests {
                         "FarmlandTrampleMixin",
                         "FoxEatBerriesMixin",
                         "HarvestFarmlandMixin",
+                        "PowderSnowMeltMixin",
                         "RabbitRaidGardenMixin",
                         "RavagerCropMixin",
                         "RavagerMixin",
@@ -351,6 +356,7 @@ public final class EntityWorldGameTests {
                         "SilverfishMergeMixin",
                         "SilverfishWakeUpMixin",
                         "SnowGolemMixin",
+                        "ThrownPotionDouseMixin",
                         "TurtleEggMixin",
                         "WitherRoseMixin")) {
             require(helper, MixinAudit.isApplied(mixin), mixin + " was not applied");
@@ -1457,6 +1463,74 @@ public final class EntityWorldGameTests {
                                 "minecraft:carrots[age=" + (block.getMaxAge() - 1));
                         require(helper, raid.canContinueToUse() == false, "the goal did not end");
                     }
+                }
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aBurningEntityMeltsPowderSnowOnlyWhenAllowed(GameTestHelper helper) {
+        for (Mode mode : Mode.values()) {
+            try (Stage stage = new Stage(helper)) {
+                stage.set(stage.feet, Blocks.POWDER_SNOW);
+                Cow cow = stage.spawn(EntityType.COW, stage.feet);
+                cow.setRemainingFireTicks(100);
+                try (Seen seen = new Seen(hooks(helper), mode)) {
+                    stage.get(stage.feet).entityInside(stage.level, stage.feet, cow);
+                    require(
+                            helper,
+                            stage.get(stage.feet).is(Blocks.POWDER_SNOW) == (mode == Mode.REFUSE),
+                            mode + ": " + stage.get(stage.feet));
+                    require(
+                            helper,
+                            seen.total() == (mode == Mode.NONE ? 0 : 1),
+                            mode + ": " + seen.counts());
+                    if (mode != Mode.NONE) {
+                        requireChange(
+                                helper, seen.changes.get(0), cow, stage.feet, "minecraft:air");
+                    }
+                }
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aWaterBottlePutsOutFiresOnlyWhenAllowed(GameTestHelper helper) {
+        for (Mode mode : Mode.values()) {
+            try (Stage stage = new Stage(helper)) {
+                BlockPos fire = stage.feet;
+                BlockPos candle = stage.at(1, 0, 0);
+                BlockPos campfire = stage.at(-1, 0, 0);
+                stage.set(fire, Blocks.FIRE);
+                stage.set(
+                        candle,
+                        Blocks.CANDLE.defaultBlockState().setValue(BlockStateProperties.LIT, true));
+                stage.set(campfire, Blocks.CAMPFIRE);
+                ThrownPotion potion = new ThrownPotion(EntityType.POTION, stage.level);
+                potion.setItem(PotionContents.createItemStack(Items.SPLASH_POTION, Potions.WATER));
+                potion.moveTo(fire.getX() + 0.5, fire.getY() + 1.5, fire.getZ() + 0.5, 0, 90);
+                potion.setDeltaMovement(0, -0.5, 0);
+                try (Seen seen = new Seen(hooks(helper), mode)) {
+                    for (int i = 0; i < 8 && !potion.isRemoved(); i++) {
+                        potion.tick();
+                    }
+                    require(helper, potion.isRemoved(), "the potion did not break");
+                    boolean kept = mode == Mode.REFUSE;
+                    require(helper, stage.get(fire).is(Blocks.FIRE) == kept, mode + ": fire");
+                    require(
+                            helper,
+                            stage.get(candle).getValue(BlockStateProperties.LIT) == kept,
+                            mode + ": candle");
+                    require(
+                            helper,
+                            stage.get(campfire).getValue(BlockStateProperties.LIT) == kept,
+                            mode + ": campfire");
+                    require(
+                            helper,
+                            seen.total() == (mode == Mode.NONE ? 0 : 3),
+                            mode + ": " + seen.counts());
                 }
             }
         }

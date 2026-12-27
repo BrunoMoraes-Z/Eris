@@ -37,9 +37,10 @@ abstract class EntityRidingMixin implements RidingGuard {
 
     @Unique private int eris$forced;
     @Unique private boolean eris$dismounting;
-    // The tick of the last honoured refusal, plus one so that 0 means none, and how many that tick
-    // had.
+    // The tick of the last honoured refusal, plus one so that 0 means none, the player packet it
+    // came after, and how many that tick and packet had.
     @Unique private int eris$refusedTick;
+    @Unique private int eris$refusedPacket;
     @Unique private int eris$refusals;
 
     @Override
@@ -63,17 +64,23 @@ abstract class EntityRidingMixin implements RidingGuard {
     }
 
     @Override
-    public void eris$refused(int tick) {
-        if (eris$refusedTick != tick + 1) {
+    public void eris$refused(int tick, int packet) {
+        if (eris$refusedTick != tick + 1 || eris$refusedPacket != packet) {
             eris$refusedTick = tick + 1;
+            eris$refusedPacket = packet;
             eris$refusals = 0;
         }
         eris$refusals++;
     }
 
     @Override
-    public int eris$refusals(int tick) {
-        return eris$refusedTick == tick + 1 ? eris$refusals : 0;
+    public int eris$refusals(int tick, int packet) {
+        return eris$refusedTick == tick + 1 && eris$refusedPacket == packet ? eris$refusals : 0;
+    }
+
+    @Override
+    public boolean eris$refusedIn(int tick) {
+        return eris$refusedTick == tick + 1;
     }
 
     /**
@@ -136,9 +143,10 @@ abstract class EntityRidingMixin implements RidingGuard {
 
     /**
      * Target: right after the {@code stopRiding} call of {@code startRiding}. Reason: the dismount
-     * handlers may have removed one side or sent it to another world; the game would go on and
-     * mount across worlds. An {@code @Inject}, since a wrapper of the call cannot return from
-     * {@code startRiding}.
+     * handlers may have removed one side or sent it to another world, put the target on the rider
+     * or taken its free seat; the game would go on and mount across worlds, in a loop or over a
+     * full vehicle. An {@code @Inject}, since a wrapper of the call cannot return from {@code
+     * startRiding}.
      */
     @Inject(
             method = "startRiding(Lnet/minecraft/world/entity/Entity;Z)Z",
@@ -155,7 +163,11 @@ abstract class EntityRidingMixin implements RidingGuard {
             return;
         }
         Entity self = (Entity) (Object) this;
-        if (self.isRemoved() || target.isRemoved() || self.level() != target.level()) {
+        if (self.isRemoved()
+                || target.isRemoved()
+                || self.level() != target.level()
+                || RidingMixinSupport.isVehicleOf(self, target)
+                || !force && !((EntityRidingMixin) (Object) target).canAddPassenger(self)) {
             result.setReturnValue(false);
         }
     }

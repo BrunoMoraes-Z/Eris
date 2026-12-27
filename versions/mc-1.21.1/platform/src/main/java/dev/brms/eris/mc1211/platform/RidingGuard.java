@@ -19,9 +19,12 @@ public interface RidingGuard {
 
     boolean eris$dismounting();
 
-    /** A plugin's refusal kept this rider on in the given server tick. */
-    void eris$refused(int tick);
+    /** A plugin's refusal kept this rider on, in the given server tick and player packet. */
+    void eris$refused(int tick, int packet);
 
-    /** How many refusals were honoured for this rider in the given server tick. */
-    int eris$refusals(int tick);
+    /** How many refusals were honoured for this rider in that tick since that player packet. */
+    int eris$refusals(int tick, int packet);
+
+    /** Whether any refusal kept this rider on in the given server tick. */
+    boolean eris$refusedIn(int tick);
 }
