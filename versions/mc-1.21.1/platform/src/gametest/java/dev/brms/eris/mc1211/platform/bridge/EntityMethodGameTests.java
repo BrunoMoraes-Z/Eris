@@ -35,6 +35,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -266,8 +267,12 @@ public final class EntityMethodGameTests {
     @GameTest(template = "empty", batch = BATCH)
     public static void sightEndsAt128BlocksAndLoadsNoChunk(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
-        // High above everything, so only the blocks this test places are in the way.
-        Vec3 at = spot(helper).add(0, 60, 0);
+        // High above everything, so only the blocks this test places are in the way, and far west
+        // of the test grid: the runner keeps the chunks of every test structure loaded, so near
+        // the grid the chunk 127 blocks away may be loaded, depending on the layout of the run.
+        Vec3 at = spot(helper).add(-20_000, 60, 0);
+        ChunkPos home = new ChunkPos(BlockPos.containing(at));
+        level.setChunkForced(home.x, home.z, true);
         LivingEntity pig = living(helper, EntityType.PIG, at);
         LivingEntityBridge bridge = of(helper, pig);
         double eye = pig.getEyeY();
@@ -295,6 +300,7 @@ public final class EntityMethodGameTests {
                 !bridge.hasLineOfSight(place("minecraft:the_nether", at.x, eye, at.z)),
                 "another world");
         pig.discard();
+        level.setChunkForced(home.x, home.z, false);
         helper.succeed();
     }
 
