@@ -581,6 +581,11 @@ public final class ModToolGameTests {
                 .thenIdle(SETTLE)
                 .thenExecute(() -> {
                     left[1] = row(level, pos);
+                    require(
+                            helper,
+                            !left[1].contains("create:crushing_wheel ")
+                                    || left[1].contains("create:crushing_wheel_controller"),
+                            "no controller: " + left[1]);
                     stock[0] = click(helper, player, pos);
                     left[0] = row(level, pos);
                     require(helper, !stock[0].unchanged(), "stock: " + stock[0]);
@@ -651,8 +656,8 @@ public final class ModToolGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH + "_multi_border")
-    public static void aBeltProtectedAtItsFarEndStays(GameTestHelper helper) {
-        whole(helper, belt(helper), 2);
+    public static void aBeltRefusedAtTheClickedSegmentStays(GameTestHelper helper) {
+        whole(helper, belt(helper), 0);
     }
 
     @GameTest(template = "empty", batch = BATCH + "_multi_wire")
@@ -851,7 +856,7 @@ public final class ModToolGameTests {
         ServerLevel level = helper.getLevel();
         BlockPos pos = helper.absolutePos(new BlockPos(1, 3, 2));
         ModBreakSupport.noting(true);
-        ModBreakSupport.allowed(level, player, List.of(pos));
+        ModBreakSupport.allowed(level, player, pos);
         require(helper, ModBreakSupport.noted(level, player, pos), "not noted");
         require(helper, !ModBreakSupport.noted(level, other, pos), "noted for another player");
         ModBreakSupport.noting(false);
@@ -867,5 +872,292 @@ public final class ModToolGameTests {
         level.getServer().getPlayerList().remove(player);
         level.getServer().getPlayerList().remove(other);
         helper.succeed();
+    }
+
+    // ---- One break event per click, as for a break by hand -------------------------------
+
+    /** Sets a scene, clicks once without a plugin's say in {@code SETTLE} ticks, then checks. */
+    private static void scene(
+            GameTestHelper helper,
+            String modId,
+            java.util.function.Consumer<BlockPos> build,
+            java.util.function.BiConsumer<ServerPlayer, BlockPos> check) {
+        if (!CompatAudit.loaded(modId)) {
+            helper.succeed();
+            return;
+        }
+        ServerPlayer player = join(helper);
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 3, 2));
+        helper.startSequence()
+                .thenExecute(() -> build(helper, player, pos, build))
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    check.accept(player, pos);
+                    helper.getLevel().getServer().getPlayerList().remove(player);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * An auto-pickup plugin that pays its own copy at every break event, on a structure whose far
+     * end it would refuse: it is asked once, about the clicked block, and pays once.
+     */
+    private static void paysOnce(
+            GameTestHelper helper, String modId, java.util.function.Consumer<BlockPos> build) {
+        scene(
+                helper,
+                modId,
+                build,
+                (player, pos) -> {
+                    var paper = net.minecraft.world.item.Items.PAPER;
+                    int[] events = new int[1];
+                    int far = pos.getZ() + 1;
+                    try (Subscription breaks =
+                            PluginService.bridge()
+                                    .blocks()
+                                    .hooks()
+                                    .breakBlock()
+                                    .subscribe(event -> {
+                                        events[0]++;
+                                        if (event.z() >= far) {
+                                            event.cancelled(true);
+                                            return;
+                                        }
+                                        event.dropItems(false);
+                                        player.getInventory().add(new ItemStack(paper));
+                                    })) {
+                        for (int i = 0; i < 3; i++) {
+                            if (!helper.getLevel().getBlockState(pos).isAir()) {
+                                click(helper, player, pos);
+                            }
+                        }
+                    }
+                    require(
+                            helper,
+                            events[0] == 1 && count(player, pos, paper) == 1,
+                            "events " + events[0] + ", copies " + count(player, pos, paper));
+                });
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_pay_belt")
+    public static void aBeltPaysAnAutoPickupOnce(GameTestHelper helper) {
+        paysOnce(helper, "create", belt(helper));
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_pay_miner")
+    public static void aDigitalMinerPaysAnAutoPickupOnce(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        paysOnce(
+                helper,
+                "mekanism",
+                pos -> {
+                    BlockState miner =
+                            BuiltInRegistries.BLOCK
+                                    .get(ResourceLocation.parse("mekanism:digital_miner"))
+                                    .defaultBlockState();
+                    level.setBlock(pos, miner, 3);
+                    miner.getBlock().setPlacedBy(level, pos, miner, null, ItemStack.EMPTY);
+                });
+    }
+
+    /** The controller between two crushing wheels is emptied when one wheel goes. */
+    @GameTest(template = "empty", batch = BATCH + "_multi_crusher")
+    public static void aCrushingWheelComesDownOnce(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        whole(
+                helper,
+                pos -> {
+                    BlockState wheel =
+                            BuiltInRegistries.BLOCK
+                                    .get(ResourceLocation.parse("create:crushing_wheel"))
+                                    .defaultBlockState()
+                                    .setValue(BlockStateProperties.AXIS, Direction.Axis.X);
+                    level.setBlock(pos, wheel, 3);
+                    level.setBlock(pos.offset(0, 0, 2), wheel, 3);
+                    try {
+                        wheel.getBlock()
+                                .getClass()
+                                .getMethod(
+                                        "updateControllers",
+                                        BlockState.class,
+                                        net.minecraft.world.level.Level.class,
+                                        BlockPos.class,
+                                        Direction.class)
+                                .invoke(wheel.getBlock(), wheel, level, pos, Direction.SOUTH);
+                    } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException(e);
+                    }
+                },
+                -1);
+    }
+
+    private static int parts(ServerLevel level, BlockPos pos) {
+        Object host = level.getBlockEntity(pos);
+        if (host == null) {
+            return 0;
+        }
+        try {
+            var get = host.getClass().getMethod("getPart", Direction.class);
+            int count = get.invoke(host, (Object) null) == null ? 0 : 1;
+            for (Direction side : Direction.values()) {
+                count += get.invoke(host, side) == null ? 0 : 1;
+            }
+            return count;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void cableBus(ServerLevel level, BlockPos pos) {
+        level.setBlock(
+                pos,
+                BuiltInRegistries.BLOCK
+                        .get(ResourceLocation.parse("ae2:cable_bus"))
+                        .defaultBlockState(),
+                3);
+        Object host = level.getBlockEntity(pos);
+        try {
+            java.lang.reflect.Method add = null;
+            for (var method : host.getClass().getMethods()) {
+                if (method.getName().equals("addPart") && method.getParameterCount() == 3) {
+                    add = method;
+                }
+            }
+            Object[][] wanted = {
+                {"ae2:fluix_glass_cable", null},
+                {"ae2:terminal", Direction.UP},
+                {"ae2:crafting_terminal", Direction.NORTH},
+                {"ae2:storage_bus", Direction.SOUTH}
+            };
+            for (Object[] part : wanted) {
+                add.invoke(
+                        host,
+                        BuiltInRegistries.ITEM.get(ResourceLocation.parse((String) part[0])),
+                        part[1],
+                        null);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** With drops off a cable bus loses the part the wrench takes, and no more. */
+    @GameTest(template = "empty", batch = BATCH + "_part_bus")
+    public static void noDropsTakesOnePartOfACableBus(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        scene(
+                helper,
+                "ae2",
+                pos -> cableBus(level, pos),
+                (player, pos) -> {
+                    int before = parts(level, pos);
+                    require(helper, before == 4, "parts " + before);
+                    Outcome outcome;
+                    try (Subscription breaks =
+                            PluginService.bridge()
+                                    .blocks()
+                                    .hooks()
+                                    .breakBlock()
+                                    .subscribe(event -> event.dropItems(false))) {
+                        outcome = click(helper, player, pos);
+                    }
+                    require(
+                            helper,
+                            parts(level, pos) == 3 && outcome.gained() == 0,
+                            "parts " + parts(level, pos) + " " + outcome);
+                    // Without the listener: the part on the north face, one part and one item.
+                    ItemStack wrench = player.getMainHandItem();
+                    player.gameMode.useItemOn(
+                            player,
+                            level,
+                            wrench,
+                            InteractionHand.MAIN_HAND,
+                            new BlockHitResult(
+                                    Vec3.atCenterOf(pos).add(0, 0, -0.5),
+                                    Direction.NORTH,
+                                    pos,
+                                    false));
+                    int gained =
+                            player.getInventory().items.stream()
+                                    .filter(item -> !item.isEmpty() && !item.is(wrench.getItem()))
+                                    .mapToInt(ItemStack::getCount)
+                                    .sum();
+                    require(
+                            helper,
+                            parts(level, pos) == 2 && gained == 1,
+                            "afterwards " + parts(level, pos) + " gained " + gained);
+                });
+    }
+
+    /** With drops off the cart assembler goes and its rail stays, as with the wrench alone. */
+    @GameTest(template = "empty", batch = BATCH + "_part_cart")
+    public static void noDropsLeavesTheRailOfACartAssembler(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        scene(
+                helper,
+                "create",
+                pos ->
+                        level.setBlock(
+                                pos,
+                                BuiltInRegistries.BLOCK
+                                        .get(ResourceLocation.parse("create:cart_assembler"))
+                                        .defaultBlockState(),
+                                3),
+                (player, pos) -> {
+                    Outcome outcome;
+                    try (Subscription breaks =
+                            PluginService.bridge()
+                                    .blocks()
+                                    .hooks()
+                                    .breakBlock()
+                                    .subscribe(event -> event.dropItems(false))) {
+                        outcome = click(helper, player, pos);
+                    }
+                    require(
+                            helper,
+                            level.getBlockState(pos).getBlock()
+                                            instanceof net.minecraft.world.level.block.BaseRailBlock
+                                    && !level.getBlockState(pos)
+                                            .getBlock()
+                                            .getDescriptionId()
+                                            .contains("cart_assembler")
+                                    && outcome.gained() == 0,
+                            level.getBlockState(pos) + " " + outcome);
+                });
+    }
+
+    /** A handler that replaces the block stops the wrench, on Create's own BreakEvent too. */
+    @GameTest(template = "empty", batch = BATCH + "_nd_replaced")
+    public static void aReplacedCreateBlockIsNotTaken(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        scene(
+                helper,
+                "create",
+                pos ->
+                        level.setBlock(
+                                pos,
+                                BuiltInRegistries.BLOCK
+                                        .get(ResourceLocation.parse("create:cogwheel"))
+                                        .defaultBlockState(),
+                                3),
+                (player, pos) -> {
+                    Outcome outcome;
+                    try (Subscription breaks =
+                            PluginService.bridge()
+                                    .blocks()
+                                    .hooks()
+                                    .breakBlock()
+                                    .subscribe(event ->
+                                            level.setBlock(
+                                                    pos,
+                                                    Blocks.GOLD_BLOCK.defaultBlockState(),
+                                                    3))) {
+                        outcome = click(helper, player, pos);
+                    }
+                    require(
+                            helper,
+                            level.getBlockState(pos).is(Blocks.GOLD_BLOCK) && outcome.gained() == 0,
+                            level.getBlockState(pos) + " " + outcome);
+                });
     }
 }

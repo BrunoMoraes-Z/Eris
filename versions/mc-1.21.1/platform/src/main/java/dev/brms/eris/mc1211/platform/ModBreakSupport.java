@@ -2,14 +2,12 @@
 
 package dev.brms.eris.mc1211.platform;
 
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseRailBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -38,8 +36,7 @@ public final class ModBreakSupport {
         Verdict ask(ServerLevel level, BlockPos pos, ServerPlayer player);
     }
 
-    private record TakeDown(
-            ServerLevel level, ServerPlayer player, int tick, Set<BlockPos> positions) {}
+    private record TakeDown(ServerLevel level, ServerPlayer player, int tick, BlockPos pos) {}
 
     private static volatile Handler handler;
     private static volatile boolean noting;
@@ -47,6 +44,8 @@ public final class ModBreakSupport {
     private static TakeDown takeDown;
     private static ServerPlayer wrenching;
     private static int wrenchingTick;
+    private static ServerPlayer silent;
+    private static int silentTick;
 
     private ModBreakSupport() {}
 
@@ -62,11 +61,13 @@ public final class ModBreakSupport {
     }
 
     /**
-     * Whether the mod must not take the block at {@code pos} down for {@code actor}: a plugin
-     * refused it, or switched the drops off and the block has already been removed here without
-     * them. Every part of a structure that comes down with the block is asked about first. Only
-     * real players are asked about (ADR-016): fake players and other entities answer false, as do
-     * the client side and a server without a listening plugin.
+     * Whether the mod must not take the block at {@code pos} down for {@code actor}. Plugins are
+     * asked once, about that block, as for a break by hand: what comes down with it is not asked
+     * about. A plugin that refused keeps it. A plugin that switched the drops off lets a wrench of
+     * {@link #wrenching} go on with its hand-out suppressed, so that the mod takes exactly what it
+     * would have taken; for any other tool the block is removed here without drops and the mod is
+     * stopped. Only real players are asked about (ADR-016): fake players and other entities answer
+     * false, as do the client side and a server without a listening plugin.
      */
     public static boolean refused(Level level, BlockPos pos, Entity actor) {
         Handler current = handler;
@@ -76,25 +77,20 @@ public final class ModBreakSupport {
                 || actor instanceof FakePlayer) {
             return false;
         }
-        Set<BlockPos> parts = TakeDownParts.of(server, pos);
-        Verdict verdict = Verdict.GO;
-        if (current != null) {
-            for (BlockPos part : parts) {
-                Verdict answer = current.ask(server, part, player);
-                if (answer == Verdict.REFUSED) {
-                    return true;
-                }
-                if (answer == Verdict.NO_DROPS) {
-                    verdict = answer;
-                }
-            }
-        }
-        allowed(server, player, parts);
-        if (verdict == Verdict.NO_DROPS) {
-            removeWithoutDrops(server, pos, player);
+        Verdict verdict = current == null ? Verdict.GO : current.ask(server, pos, player);
+        if (verdict == Verdict.REFUSED) {
             return true;
         }
-        return false;
+        allowed(server, player, pos);
+        if (verdict != Verdict.NO_DROPS) {
+            return false;
+        }
+        if (isWrenching(player)) {
+            silence(player);
+            return false;
+        }
+        removeWithoutDrops(server, pos, player);
+        return true;
     }
 
     /**
@@ -119,6 +115,7 @@ public final class ModBreakSupport {
 
     /** A wrench of {@code actor} is at work; null when it is done. */
     public static void wrenching(Entity actor) {
+        silent = null;
         if (actor instanceof ServerPlayer player && !(actor instanceof FakePlayer)) {
             wrenching = player;
             wrenchingTick = player.server.getTickCount();
@@ -132,41 +129,42 @@ public final class ModBreakSupport {
         return wrenching == player && wrenchingTick == player.server.getTickCount();
     }
 
-    /**
-     * Notes that {@code player} was allowed to take these positions down in this tick: the items
-     * may be out. Nothing is kept while nobody listens to placements.
-     */
-    public static void allowed(
-            ServerLevel level, ServerPlayer player, Collection<BlockPos> positions) {
-        if (!noting) {
-            return;
-        }
-        if (!isNoteOf(level, player)) {
-            takeDown =
-                    new TakeDown(level, player, level.getServer().getTickCount(), new HashSet<>());
-        }
-        positions.forEach(position -> takeDown.positions().add(position.immutable()));
+    /** What the wrench at work hands out to {@code player} is discarded until it is done. */
+    public static void silence(ServerPlayer player) {
+        silent = player;
+        silentTick = player.server.getTickCount();
     }
 
-    /** Whether this player has a take-down noted in this tick. */
-    public static boolean isNoteOf(ServerLevel level, ServerPlayer player) {
+    /** Whether an item handed back to {@code player} now is a drop that was switched off. */
+    public static boolean isSilenced(Player player) {
+        ServerPlayer current = silent;
+        return current != null && current == player && silentTick == current.server.getTickCount();
+    }
+
+    /**
+     * Notes that {@code player} was allowed to take {@code pos} down in this tick: the items may be
+     * out. Nothing is kept while nobody listens to placements.
+     */
+    public static void allowed(ServerLevel level, ServerPlayer player, BlockPos pos) {
+        if (noting) {
+            takeDown =
+                    new TakeDown(level, player, level.getServer().getTickCount(), pos.immutable());
+        }
+    }
+
+    /** Whether {@code pos} is the noted take-down of this player in this tick. */
+    public static boolean noted(ServerLevel level, ServerPlayer player, BlockPos pos) {
         TakeDown last = takeDown;
         return last != null
                 && last.level() == level
                 && last.player() == player
-                && last.tick() == level.getServer().getTickCount();
+                && last.tick() == level.getServer().getTickCount()
+                && last.pos().equals(pos);
     }
 
-    /** Whether {@code pos} is noted for this player in this tick. */
-    public static boolean noted(ServerLevel level, ServerPlayer player, BlockPos pos) {
-        return isNoteOf(level, player) && takeDown.positions().contains(pos);
-    }
-
-    /** A noted position is good for one placement question only. */
-    public static void used(Collection<BlockPos> positions) {
-        if (takeDown != null) {
-            takeDown.positions().removeAll(positions);
-        }
+    /** A note is good for one placement question only. */
+    public static void used() {
+        takeDown = null;
     }
 
     /**

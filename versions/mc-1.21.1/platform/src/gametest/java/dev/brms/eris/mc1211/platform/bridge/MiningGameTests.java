@@ -138,6 +138,26 @@ public final class MiningGameTests {
         return hooks(helper).destroy().subscribe(handler);
     }
 
+    /** The hand-out of a wrench is discarded for the silenced player only (ADR-067). */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSwitchedOffHandOutIsDiscarded(GameTestHelper helper) {
+        Bot bot = join(helper, scene(helper, 2));
+        ServerPlayer player = bot.player();
+        net.minecraft.world.item.Item stone = Items.STONE;
+        dev.brms.eris.mc1211.platform.ModBreakSupport.silence(player);
+        player.getInventory().placeItemBackInInventory(new ItemStack(stone));
+        require(
+                helper,
+                MixinAudit.isApplied("InventoryHandOutMixin"),
+                "InventoryHandOutMixin was not applied");
+        require(helper, player.getInventory().countItem(stone) == 0, "handed out while silenced");
+        dev.brms.eris.mc1211.platform.ModBreakSupport.wrenching(null);
+        player.getInventory().placeItemBackInInventory(new ItemStack(stone));
+        require(helper, player.getInventory().countItem(stone) == 1, "not handed out");
+        leave(helper, bot);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void destroyRefusedLeavesTheBlockAndDropsNothing(GameTestHelper helper) {
         BlockPos pos = scene(helper, 2);
