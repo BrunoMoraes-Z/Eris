@@ -13,6 +13,12 @@
 - A slow off-thread read ("Asynchronous block read timed out", 5 s limit) on a loaded machine no longer stops the GameTest server: the test fails, and asks again only when the server was stalled.
 - **Superseded the same day (ADR-022 Amendment F):** off-thread reads have no time limit, as on Paper, so the tests no longer ask again.
 
+**Spigot layer (2026-12-27).**
+
+- `Player.Spigot#respawn` and `#getPing` (and `Player#getPing`) still throw `UnsupportedOperationException`; `PlayerSpawnLocationEvent` is never fired. All three need new platform support.
+- As on Paper build 133, `World.Spigot`'s `isSilent` argument is ignored and `LightningStrike.Spigot#isSilent` is always `false`.
+- `Player.Spigot#getRawAddress` answers `Connection#getRemoteAddress`; Paper answers the socket's raw address. The two differ only if something rewrites the remote address behind a proxy (not checked on Eris).
+
 **Kept by owner decision: `op` and `whitelist add` before a first join, offline mode.**
 
 - In offline mode, `op` or `whitelist add` for a player who has never joined keeps NeoForge behaviour, which lowercases the name (and asks Mojang for premium names).
