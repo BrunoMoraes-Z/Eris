@@ -25,6 +25,7 @@ import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
+import dev.brms.eris.mc1211.platform.PortalMixinSupport;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -35,6 +36,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.block.EndGatewayBlock;
+import net.minecraft.world.level.block.EndPortalBlock;
+import net.minecraft.world.level.block.NetherPortalBlock;
+import net.minecraft.world.level.block.Portal;
+import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -71,7 +78,7 @@ import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
  *       Suppressed while {@link McEntity#teleport} runs.
  * </ul>
  */
-final class ErisEntityHooks implements EntityHooks {
+final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
@@ -128,6 +135,8 @@ final class ErisEntityHooks implements EntityHooks {
                                 bridge.useMoveGate();
                             }
                             PlatformHooks.TELEPORT.setActive(wanted);
+                            // ADR-064: why a portal moves a player is noted only while asked for.
+                            PortalMixinSupport.setCauses(wanted ? this : null);
                         });
         this.hanging = new ErisHangingHooks(bridge, logger);
         this.projectiles = new ErisProjectileHooks(bridge, logger);
@@ -144,6 +153,7 @@ final class ErisEntityHooks implements EntityHooks {
     }
 
     void close() {
+        PortalMixinSupport.clear(this);
         hanging.close();
         projectiles.close();
         vehicles.close();
@@ -199,6 +209,25 @@ final class ErisEntityHooks implements EntityHooks {
         pendingX = x;
         pendingY = y;
         pendingZ = z;
+    }
+
+    @Override
+    public void leaving(Entity entity, Portal portal, DimensionTransition transition) {
+        if (!(entity instanceof ServerPlayer player) || !server.isSameThread()) {
+            return;
+        }
+        TeleportReason reason;
+        if (portal instanceof NetherPortalBlock) {
+            reason = TeleportReason.NETHER_PORTAL;
+        } else if (portal instanceof EndPortalBlock) {
+            reason = TeleportReason.END_PORTAL;
+        } else if (portal instanceof EndGatewayBlock) {
+            reason = TeleportReason.END_GATEWAY;
+        } else {
+            return;
+        }
+        Vec3 to = transition.pos();
+        recordCause(player, reason, to.x, to.y, to.z);
     }
 
     /** The recorded cause when it matches this player, tick and destination, else UNKNOWN. */

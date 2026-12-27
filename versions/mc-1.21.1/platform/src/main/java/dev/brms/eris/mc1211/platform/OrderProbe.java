@@ -4,9 +4,11 @@ package dev.brms.eris.mc1211.platform;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.BlockUtil;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -46,6 +48,12 @@ public final class OrderProbe {
      */
     public static final Map<ResourceLocation, StreamCodec<FriendlyByteBuf, CustomPacketPayload>>
             PAYLOAD_CODECS = new ConcurrentHashMap<>();
+
+    /**
+     * What the probe wrapper of the nether portal builder call answers instead of the game, as FTB
+     * Chunks may (ADR-064); null outside its one test.
+     */
+    public static volatile Optional<BlockUtil.FoundRectangle> PORTAL_ANSWER;
 
     /** Turns the fire spread probes' recording on (ADR-039); off outside their one test. */
     public static volatile boolean FIRE_ARMED;

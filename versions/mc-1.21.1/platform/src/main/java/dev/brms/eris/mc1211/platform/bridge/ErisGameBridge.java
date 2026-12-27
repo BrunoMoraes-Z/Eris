@@ -105,7 +105,7 @@ public final class ErisGameBridge implements GameBridge {
         this.shearFish = new ErisShearFishHooks(this, logger);
         this.eggs = new ErisEggHooks(this, logger);
         this.hooks = new ErisHooks(this, logger);
-        this.worldHooks = new ErisWorldHooks(logger);
+        this.worldHooks = new ErisWorldHooks(this, logger);
         this.entityHooks = new ErisEntityHooks(this, worldHooks.lightningHook(), logger);
         this.moveGate = new MoveGate(this, hooks, entityHooks, logger);
         this.itemCodec = new ItemCodec(server);

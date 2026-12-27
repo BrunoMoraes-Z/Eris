@@ -142,6 +142,31 @@ A vehicle a handler removes, or sends to another dimension, is treated as refuse
 otherwise drop it, and a container's contents, a second time. A mod vehicle that replaces `hurt`
 or `destroy` without calling the game's own fires nothing for what it does itself.
 
+## Projectiles (ADR-065)
+
+`EntityHooks#projectiles()`. Each switch of `ProjectileMixinSupport` is on only while a plugin
+listens to its hook.
+
+| Mixin | Target | What it asks about |
+|---|---|---|
+| `ProjectileImpactEventMixin`, `ProjectileHitMixin`, `AbstractArrowHitMixin` | `EventHooks#onProjectileImpact`, `Projectile#onHitBlock`, the arrow's ignore list | a hit; a refused block hit only skips the block's reaction |
+| `ProjectileWeaponRefusalMixin`, `AbstractSkeletonShotMixin`, `IllusionerShotMixin` | `shoot`, `performRangedAttack` | a shot of a bow or crossbow |
+| `ThrownPotionMixin` | `onHit`, `applySplash`, `makeAreaOfEffectCloud` | splash and lingering potions |
+
+Gaps: a mod bow that overrides `shoot` or adds its own arrow fires only the launch event; a water
+bottle fires no splash.
+
+## Portals (ADR-064)
+
+`WorldHooks#portals()`. `PortalMixinSupport` is on while a plugin listens to travel or creation.
+
+| Mixin | Target | What it asks about |
+|---|---|---|
+| `NetherPortalBlockMixin`, `PortalForcerMixin` | `getPortalDestination`, `createPortal` | nether travel; the portal built on the other side |
+| `EndPortalBlockMixin` | `getPortalDestination` | the End platform and End travel |
+| `PortalFireEventMixin` | `EventHooks#onTrySpawnPortal` | a frame lit by fire |
+| `EntityPortalCauseMixin` | `Entity#handlePortal` | nothing: notes the cause of the teleport that follows |
+
 ## Entities that change blocks (ADR-045)
 
 `EntityHooks#entityWorld()`: `changeBlock`, `useBlock` and `formBlock`, decided at the action site.

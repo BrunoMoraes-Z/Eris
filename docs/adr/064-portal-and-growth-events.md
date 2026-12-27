@@ -104,6 +104,17 @@ Step 2 is needed: WorldGuard sets the root block to air inside the event when it
 
 **To verify in G2:** no container spills when its block is put back; bees survive in a nest; a chunk that is first loaded during the capture keeps its own late block updates out of it.
 
+### 4. Mod portals and `PlayerPortalEvent` (owner decision, checked in P1)
+
+The owner asked for `PlayerPortalEvent` from mod portals too, if it is possible safely. It is not possible with the current contract, so the default stays.
+
+- A mod portal that uses the game's `Portal` / `PortalProcessor` path could be covered at one site, the `getPortalDestination` call in `Entity#handlePortal`, with its real destination **[verified]**.
+- A refusal there looks safe: the game answers null as for no destination, and NeoForge's `EntityTravelToDimensionEvent` already refuses after `getPortalDestination` ran **[verified]**. What the mod did inside that method is not undone, as with that event.
+- Vanilla portals would not be asked twice: the site would skip a call in which the nether or End hook already asked.
+- **What blocks it:** `PortalTravel` accepts only `NETHER_PORTAL` and `END_PORTAL` and throws for any other reason. Both would be false: plugins read the cause to link worlds, and the radii and `canCreatePortal` of a nether travel would do nothing.
+- **To do it later** (a contract change for `eris-architect`): `PortalTravel` takes `UNKNOWN`, with `to` the place of arrival and no radii, and the binding maps it to `TeleportCause.UNKNOWN`. Only dimension changes would be asked; a move within one world, as through a gateway, stays a teleport.
+- A mod that teleports directly cannot be told apart from any other teleport and stays on the teleport event.
+
 ## Contracts
 
 `WorldHooks#portals()` answers `PortalHooks` (`PortalTravel`, `PortalCreate`). `BlockHooks#growth()` answers `GrowthHooks` (`BlockGrow`, `BlockFade`, `LeavesDecay`, `StructureGrow`, `BlockFertilize`). `BlockChanges` is the shared block list, edited by index. `EntityTeleport` was not stretched for travel: it fires later, with another place, and has no radii.
