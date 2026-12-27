@@ -89,6 +89,7 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
             case "cancel-register" -> registerPayloads(true, false, true);
             case "chunk" -> registerChunk();
             case "worlds" -> registerWorlds();
+            case "converters" -> converters();
             case "spigot" ->
                     // ADR-035 Amendment E (G2): ProtocolLib's own view of the server brand.
                     out("spigot=" + com.comphenix.protocol.utility.Util.isUsingSpigot());
@@ -204,6 +205,279 @@ public final class PlibProbePlugin extends JavaPlugin implements Listener {
         Player player = event.getPlayer();
         Bukkit.getScheduler().runTaskLater(this, () -> player.sendMessage(HELLO), 20L);
         Bukkit.getScheduler().runTaskLater(this, () -> player.sendMessage(MARKER), 60L);
+    }
+
+    // ---- converters: the CraftBukkit classes ProtocolLib and shaded Adventure look up by name
+    // ----
+
+    private interface Probe {
+        Object run() throws Throwable;
+    }
+
+    private void probe(String label, Probe probe) {
+        try {
+            out("converter " + label + " = " + probe.run());
+        } catch (Throwable e) {
+            Throwable root = e;
+            while (root.getCause() != null && root.getCause() != root) {
+                root = root.getCause();
+            }
+            out(
+                    "converter "
+                            + label
+                            + " ! "
+                            + root.getClass().getSimpleName()
+                            + ": "
+                            + root.getMessage());
+        }
+    }
+
+    private <T> Object roundTrip(EquivalentConverter<T> converter, T value) {
+        Object generic = converter.getGeneric(value);
+        return generic.getClass().getSimpleName() + " -> " + converter.getSpecific(generic);
+    }
+
+    private void converters() {
+        particles("");
+        sounds("");
+        effects("");
+        probe(
+                "block-data",
+                () -> {
+                    var data =
+                            com.comphenix.protocol.wrappers.WrappedBlockData.createData(
+                                    org.bukkit.Material.OAK_STAIRS);
+                    var back =
+                            com.comphenix.protocol.wrappers.WrappedBlockData.fromHandle(
+                                    data.getHandle());
+                    data.setType(org.bukkit.Material.STONE);
+                    return back.getType() + " " + back.getHandle() + " then " + data.getHandle();
+                });
+        probe(
+                "legacy-data",
+                () ->
+                        com.comphenix.protocol.wrappers.WrappedBlockData.createData(
+                                        org.bukkit.Material.STONE)
+                                .getData());
+        probe(
+                "advancement",
+                () -> {
+                    var advancement = Bukkit.getAdvancement(NamespacedKey.minecraft("story/root"));
+                    var converter = BukkitConverters.getAdvancementConverter();
+                    return converter.getSpecific(converter.getGeneric(advancement)).getKey();
+                });
+        probe("trades-generic", () -> offers(trades()));
+        probe(
+                "trades-specific",
+                () ->
+                        BukkitConverters.getMerchantRecipeListConverter()
+                                .getSpecific(trades())
+                                .stream()
+                                .map(back -> back.getResult() + " max=" + back.getMaxUses())
+                                .toList());
+        // Packet listeners call these from Netty threads.
+        Thread thread =
+                new Thread(() -> {
+                    particles("async ");
+                    sounds("async ");
+                    effects("async ");
+                    probe("async trades-generic", () -> offers(trades()));
+                });
+        thread.start();
+        try {
+            thread.join(20_000L);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        adventure();
+    }
+
+    private void particles(String prefix) {
+        probe(prefix + "particle", () -> particle(org.bukkit.Particle.FLAME, null));
+        probe(
+                prefix + "particle-dust",
+                () ->
+                        particle(
+                                org.bukkit.Particle.DUST,
+                                new org.bukkit.Particle.DustOptions(org.bukkit.Color.RED, 2f)));
+        probe(
+                prefix + "particle-transition",
+                () ->
+                        particle(
+                                org.bukkit.Particle.DUST_COLOR_TRANSITION,
+                                new org.bukkit.Particle.DustTransition(
+                                        org.bukkit.Color.RED, org.bukkit.Color.BLUE, 1.5f)));
+        probe(
+                prefix + "particle-block",
+                () ->
+                        particle(
+                                org.bukkit.Particle.BLOCK,
+                                org.bukkit.Material.OAK_STAIRS.createBlockData()));
+        probe(
+                prefix + "particle-item",
+                () ->
+                        particle(
+                                org.bukkit.Particle.ITEM,
+                                new org.bukkit.inventory.ItemStack(org.bukkit.Material.STICK, 3)));
+        probe(
+                prefix + "particle-color",
+                () -> particle(org.bukkit.Particle.ENTITY_EFFECT, org.bukkit.Color.LIME));
+        probe(prefix + "particle-roll", () -> particle(org.bukkit.Particle.SCULK_CHARGE, 0.5f));
+        probe(prefix + "particle-delay", () -> particle(org.bukkit.Particle.SHRIEK, 7));
+        probe(
+                prefix + "particle-vibration",
+                () ->
+                        particle(
+                                org.bukkit.Particle.VIBRATION,
+                                new org.bukkit.Vibration(
+                                        new org.bukkit.Vibration.Destination.BlockDestination(
+                                                new Location(Bukkit.getWorlds().get(0), 1, 2, 3)),
+                                        20)));
+    }
+
+    private void sounds(String prefix) {
+        probe(
+                prefix + "sound",
+                () -> {
+                    var converter = BukkitConverters.getSoundConverter();
+                    Object generic = converter.getGeneric(org.bukkit.Sound.ENTITY_PIG_AMBIENT);
+                    return read(generic, "getLocation") + " -> " + converter.getSpecific(generic);
+                });
+    }
+
+    private void effects(String prefix) {
+        probe(
+                prefix + "effect",
+                () -> {
+                    var converter = BukkitConverters.getEffectTypeConverter();
+                    Object generic = converter.getGeneric(org.bukkit.potion.PotionEffectType.SPEED);
+                    var back = converter.getSpecific(generic);
+                    return read(generic, "getDescriptionId")
+                            + " -> "
+                            + back.getKey()
+                            + " same="
+                            + (back == org.bukkit.potion.PotionEffectType.SPEED);
+                });
+    }
+
+    /** The named no-argument getter of a game object, by reflection: its values, not its type. */
+    private static Object read(Object target, String getter) throws ReflectiveOperationException {
+        return target.getClass().getMethod(getter).invoke(target);
+    }
+
+    private static String reads(Object target, String... getters) {
+        StringBuilder text = new StringBuilder();
+        for (String getter : getters) {
+            try {
+                Object value = read(target, getter);
+                text.append(' ').append(getter).append('=').append(value);
+            } catch (ReflectiveOperationException e) {
+                // The particle has no such value.
+            }
+        }
+        return text.toString();
+    }
+
+    private <T> Object particle(org.bukkit.Particle particle, T data) {
+        var wrapped = com.comphenix.protocol.wrappers.WrappedParticle.create(particle, data);
+        Object handle = wrapped.getHandle();
+        String values =
+                reads(
+                        handle,
+                        "getColor",
+                        "getFromColor",
+                        "getToColor",
+                        "getScale",
+                        "getState",
+                        "getItem",
+                        "getRed",
+                        "getGreen",
+                        "getBlue",
+                        "getAlpha",
+                        "roll",
+                        "getDelay",
+                        "getArrivalInTicks");
+        probe(
+                "from " + handle.getClass().getSimpleName(),
+                () -> {
+                    var back = com.comphenix.protocol.wrappers.WrappedParticle.fromHandle(handle);
+                    return back.getParticle();
+                });
+        return handle.getClass().getSimpleName() + values;
+    }
+
+    private Object trades() {
+        org.bukkit.inventory.MerchantRecipe recipe =
+                new org.bukkit.inventory.MerchantRecipe(
+                        new org.bukkit.inventory.ItemStack(org.bukkit.Material.STICK, 2),
+                        1,
+                        7,
+                        true,
+                        3,
+                        0.5f,
+                        2,
+                        -1);
+        recipe.addIngredient(new org.bukkit.inventory.ItemStack(org.bukkit.Material.EMERALD, 4));
+        recipe.addIngredient(new org.bukkit.inventory.ItemStack(org.bukkit.Material.BOOK));
+        org.bukkit.inventory.MerchantRecipe plain =
+                new org.bukkit.inventory.MerchantRecipe(
+                        new org.bukkit.inventory.ItemStack(org.bukkit.Material.DIRT), 0, 2, false);
+        plain.addIngredient(new org.bukkit.inventory.ItemStack(org.bukkit.Material.STONE));
+        return BukkitConverters.getMerchantRecipeListConverter().getGeneric(List.of(recipe, plain));
+    }
+
+    private static List<String> offers(Object generic) {
+        List<String> out = new ArrayList<>();
+        for (Object offer : (List<?>) generic) {
+            out.add(
+                    reads(
+                            offer,
+                            "getBaseCostA",
+                            "getCostB",
+                            "getResult",
+                            "getUses",
+                            "getMaxUses",
+                            "shouldRewardExp",
+                            "getXp",
+                            "getPriceMultiplier",
+                            "getDemand",
+                            "getSpecialPriceDiff"));
+        }
+        return out;
+    }
+
+    /**
+     * What the Adventure copy PlaceholderAPI shades finds through PlaceholderAPI's own class
+     * loader, so with that plugin's grant (none on Eris).
+     */
+    private void adventure() {
+        var owner = getServer().getPluginManager().getPlugin("PlaceholderAPI");
+        if (owner == null) {
+            out("adventure PlaceholderAPI missing");
+            return;
+        }
+        ClassLoader loader = owner.getClass().getClassLoader();
+        for (String name : List.of("CraftRegistry", "boss.CraftBossBar")) {
+            boolean found = true;
+            try {
+                Class.forName("org.bukkit.craftbukkit." + name, false, loader);
+            } catch (ClassNotFoundException e) {
+                found = false;
+            }
+            out("adventure " + name + " found=" + found);
+        }
+        String base = "me.clip.placeholderapi.libs.kyori.adventure.platform.bukkit.";
+        for (String name :
+                List.of("MinecraftComponentSerializer", "CraftBukkitAccess$Book_1_20_5")) {
+            try {
+                var method =
+                        Class.forName(base + name, true, loader).getDeclaredMethod("isSupported");
+                method.setAccessible(true);
+                out("adventure " + name + " supported=" + method.invoke(null));
+            } catch (ReflectiveOperationException e) {
+                out("adventure " + name + " ! " + e);
+            }
+        }
     }
 
     // ---- T3: configuration-phase payloads

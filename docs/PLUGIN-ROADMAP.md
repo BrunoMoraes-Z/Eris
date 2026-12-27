@@ -376,7 +376,8 @@ Jar `ProtocolLib.jar` 5.3.0, sha256 `a91028876b974f870e1ac90cb433a1a4cb06930a39f
 | `util.CraftMagicNumbers` | static `Material <- Block`, `Block <- Material`, `getBlock(Material)` | `BukkitConverters`, `WrappedBlockData` | `getBlock(Material)`, `getMaterial(Block)` yes |
 | `block.data.CraftBlockData` | non-static no-argument method returning `BlockState` | `WrappedBlockData`, `WrappedParticle` | yes (`getState`) |
 | `util.CraftChatMessage` | static `fromString(String, boolean)` bound by name, initializer of `WrappedChatComponent` | `WrappedChatComponent` | **added in N3-b** (`fromString` x3) |
-| `CraftParticle`, `CraftSound`, `potion.CraftPotionEffectType`, `advancement.CraftAdvancement`, `inventory.CraftMerchantRecipe` | `getCraftBukkitClass` only on the particle, sound, effect, advancement and trade converters | `WrappedParticle`, `BukkitConverters` | **no** (off the chat and PlayerInfo path; each fails the evidence rule until a target plugin needs its converter) |
+| `CraftParticle`, `CraftSound`, `potion.CraftPotionEffectType`, `inventory.CraftMerchantRecipe` | `getCraftBukkitClass` on the particle, sound, effect and trade converters | `WrappedParticle`, `BukkitConverters` | **added** (ADR-018 Amendment F); reading offers back (`MerchantOffer#asBukkit`) still fails |
+| `advancement.CraftAdvancement` | `getCraftBukkitClass` on the advancement converter | `BukkitConverters` | **no** (fails on Paper too; no `Server#getAdvancement`) |
 
 No `io.papermc.paper.adventure`/`PaperAdventure` class is looked up by name; the only Paper names are the Folia probes (`io.papermc.paper.threadedregions.*`), which are absent on Eris as on non-Folia Paper.
 
