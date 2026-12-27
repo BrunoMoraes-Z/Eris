@@ -65,16 +65,40 @@ public final class SpigotReflection {
         return Class.forName(mapClassName(name), true, caller.getClassLoader());
     }
 
-    /** {@code Class.forName(name, initialize, loader)}. */
+    /**
+     * {@code Class.forName(name, initialize, loader)}. Paper does not rewrite this call, so the
+     * name is tried as written first: mapping only turns a {@code ClassNotFoundException} into a
+     * success. Some Mojang names are also the Spigot name of another class ({@code
+     * net.minecraft.core.particles.ParticleType} is one), and those must load as written.
+     */
     public static Class<?> forName(String name, boolean initialize, ClassLoader loader)
             throws ClassNotFoundException {
-        return Class.forName(mapClassName(name), initialize, loader);
+        try {
+            return Class.forName(name, initialize, loader);
+        } catch (ClassNotFoundException asWritten) {
+            String mapped = mapClassName(name);
+            if (mapped == name) {
+                throw asWritten;
+            }
+            return Class.forName(mapped, initialize, loader);
+        }
     }
 
-    /** {@code loader.loadClass(name)}, a virtual call on the loader as in the original. */
+    /**
+     * {@code loader.loadClass(name)}, a virtual call on the loader as in the original. As written
+     * first, for the same reason as {@link #forName(String, boolean, ClassLoader)}.
+     */
     public static Class<?> loadClass(ClassLoader loader, String name)
             throws ClassNotFoundException {
-        return loader.loadClass(mapClassName(name));
+        try {
+            return loader.loadClass(name);
+        } catch (ClassNotFoundException asWritten) {
+            String mapped = mapClassName(name);
+            if (mapped == name) {
+                throw asWritten;
+            }
+            return loader.loadClass(mapped);
+        }
     }
 
     /**
