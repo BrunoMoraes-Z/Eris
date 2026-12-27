@@ -233,6 +233,15 @@ the inventory into line with the plugins' answer (`PlayerDeathPlan`, the table o
 and the game drops it as always; only what the inventory cannot carry is dropped by Eris.
 `PlayerDeathGameTests` counts the items in the world, the inventory and a plugin's store.
 
+## Login place, latency and respawn (ADR-067)
+
+`PlayerListLoginMixin` replaces the level local of `placeNewPlayer` when a plugin moves a login to
+another world (`ErisLoginPlace`), so the login packet, the game rules, the saved vehicle and
+`addNewPlayer` all see the new one. `PlayerBridge#latency` reads the connection and works off the
+main thread. `PlayerBridge#respawn` calls `PlayerList#respawn` and assigns the new player to the
+connection; `ServerPlayerLifeMixin` delays it while `ServerPlayer#die` runs, and `PlayerListLoginMixin` notes a player that is leaving, for whom it is refused. `LoginPlaceGameTests`
+counts the items across a respawn and a relocated login with a saved vehicle.
+
 ## A plugin's cancel is final (ADR-031)
 
 A plugin's cancel or deny survives every NeoForge listener that runs after the bridge. The bridge

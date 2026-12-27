@@ -288,6 +288,10 @@ public final class ErisGameBridge implements GameBridge {
         }
     }
 
+    ErisHooks playerHooks() {
+        return hooks;
+    }
+
     MinecraftServer server() {
         return server;
     }
@@ -438,7 +442,10 @@ public final class ErisGameBridge implements GameBridge {
         }
         clientStates.forget(player.getUUID());
         visibility.forgetViewer(player.getUUID());
-        players.remove(player.getUUID());
+        McPlayer left = players.remove(player.getUUID());
+        if (left != null) {
+            left.latency(); // the last value stays after the player left
+        }
     }
 
     void forget(UUID uuid) {

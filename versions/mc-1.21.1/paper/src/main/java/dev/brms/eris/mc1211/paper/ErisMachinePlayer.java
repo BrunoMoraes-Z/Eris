@@ -821,7 +821,20 @@ public sealed class ErisMachinePlayer extends UnsupportedPlayer permits ErisMach
                 public java.net.InetSocketAddress getRawAddress() {
                     return null;
                 }
+
+                @Override
+                public int getPing() {
+                    return 0;
+                }
+
+                @Override
+                public void respawn() {}
             };
+
+    @Override
+    public int getPing() {
+        return 0;
+    }
 
     @Override
     public Player.Spigot spigot() {
