@@ -163,10 +163,7 @@ final class ErisMiningHooks
             BlockState effect = effect(state, destroyed, payload.effectState());
             // A negative amount drops nothing, and NeoForge's event refuses it.
             int exp = payload.expEdited() && dropping ? Math.max(0, payload.exp()) : -1;
-            if (effect != state
-                    || !payload.playEffect()
-                    || dropping != drop
-                    || exp >= 0) {
+            if (effect != state || !payload.playEffect() || dropping != drop || exp >= 0) {
                 BlockDestroyMixinSupport.note(
                         level, at, state, effect, payload.playEffect(), dropping, exp);
             }
