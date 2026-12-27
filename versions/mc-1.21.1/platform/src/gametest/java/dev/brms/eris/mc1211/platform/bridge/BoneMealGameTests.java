@@ -921,6 +921,55 @@ public final class BoneMealGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aThrowingModListenerLosesNoDrops(GameTestHelper helper) {
+        BlockPos pos = scene(helper, 20);
+        BlockPos chest = pos.offset(2, 3, 0);
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = player(helper);
+        player.moveTo(pos.getX() + 100, pos.getY(), pos.getZ());
+        boolean[] thrown = {false};
+        Consumer<BlockEvent.EntityMultiPlaceEvent> mod =
+                event -> {
+                    if (event.getReplacedBlockSnapshots().stream()
+                            .anyMatch(snapshot -> snapshot.getPos().equals(chest))) {
+                        thrown[0] = true;
+                        throw new IllegalStateException("the failing mod listener of this test");
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.NORMAL, false, BlockEvent.EntityMultiPlaceEvent.class, mod);
+        try (Listener listener = new Listener(true, false, false)) {
+            for (int i = 0; i < 400 && !thrown[0]; i++) {
+                clearContainer(helper, chest);
+                clear(helper, pos);
+                set(helper, pos.below(), Blocks.MYCELIUM.defaultBlockState());
+                set(helper, pos, Blocks.RED_MUSHROOM.defaultBlockState());
+                set(helper, chest, Blocks.CHEST.defaultBlockState());
+                ((ChestBlockEntity) level.getBlockEntity(chest))
+                        .setItem(0, new ItemStack(Items.DIAMOND, 5));
+                try {
+                    useOn(player, new ItemStack(Items.BONE_MEAL, 10), pos);
+                } catch (IllegalStateException expected) {
+                    require(helper, thrown[0], "threw for another reason: " + expected);
+                }
+            }
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mod);
+            leave(helper, player);
+        }
+        require(helper, thrown[0], "the mushroom never reached the chest");
+        // The end of the tick is what finds the use the throw left behind.
+        helper.runAfterDelay(
+                2,
+                () -> {
+                    int ground = onGround(helper, pos, Items.DIAMOND);
+                    require(helper, ground == 5, "diamonds left: " + ground);
+                    clear(helper, pos);
+                    helper.succeed();
+                });
+    }
+
     private static void fungusUnderRoots(GameTestHelper helper, BlockPos pos) {
         clear(helper, pos);
         set(helper, pos.below(), Blocks.CRIMSON_NYLIUM.defaultBlockState());

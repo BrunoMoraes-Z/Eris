@@ -131,14 +131,22 @@ public final class BoneMealSupport {
         }
     }
 
-    /** Forgets every use. None is in progress between two ticks. */
+    /**
+     * Forgets every use. None is in progress between two ticks, so one still here was left by a
+     * placement that threw (a mod's listener of NeoForge's event): the blocks it changed stay, and
+     * so what it held joins.
+     */
     public static void discard() {
+        Use left = top;
         top = null;
         current = null;
         running = 0;
         dispensing = 0;
         keepBoneMeal = false;
         holding = null;
+        for (Use use = left; use != null; use = use.previous) {
+            releaseAll(use.context, use);
+        }
     }
 
     /**
@@ -215,13 +223,15 @@ public final class BoneMealSupport {
 
     /** The placement of {@code context} returned, or its use threw. */
     public static void endUse(UseOnContext context) {
-        for (Use use = top; use != null; use = use.previous) {
-            if (use.context == context) {
-                top = use.previous;
-                // Nothing was asked: no block changed, or the use threw.
-                releaseAll(context, use);
-                return;
-            }
+        Use ended = of(context);
+        if (ended == null) {
+            return;
+        }
+        Use left = top;
+        top = ended.previous;
+        // Nothing was asked: no block changed, or the use threw. So did any use above this one.
+        for (Use use = left; use != ended.previous; use = use.previous) {
+            releaseAll(use.context, use);
         }
     }
 
