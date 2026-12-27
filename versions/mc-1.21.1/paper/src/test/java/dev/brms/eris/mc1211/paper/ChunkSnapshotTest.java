@@ -309,7 +309,7 @@ class ChunkSnapshotTest {
     }
 
     @Test
-    void anotherContainerIsLootableAndNothingMore() {
+    void aBarrelStateIsLootableAndABarrel() {
         set(2, 70, 2, "minecraft:barrel");
         fake.blockEntities.add("2,70,2");
         fake.loot.put("2,70,2", new BlockLoot(null, 0));
@@ -317,8 +317,8 @@ class ChunkSnapshotTest {
 
         assertThat(barrel)
                 .isInstanceOf(Lootable.class)
-                .isNotInstanceOf(Barrel.class)
-                .isNotInstanceOf(TileState.class);
+                .isInstanceOf(Barrel.class)
+                .isInstanceOf(TileState.class);
         assertThat(((Lootable) barrel).getLootTable()).isNull();
         assertThat(((Lootable) barrel).hasLootTable()).isFalse();
         assertThat(((Lootable) barrel).getSeed()).isZero();

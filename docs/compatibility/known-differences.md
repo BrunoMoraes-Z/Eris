@@ -1,0 +1,133 @@
+# ⚠️ Known differences and open items
+
+[⬅ Progress dashboard](../PROGRESS.md)
+
+**Entity visibility in a chunk that was just force-loaded (2026-12-24).**
+
+- NeoForge, and so Eris, promotes such a chunk a few ticks later, so a selector run at once does not find an entity summoned into it; Paper finds it immediately.
+- Official NeoForge behaves like Eris.
+- Kept: changing it would change behaviour against NeoForge.
+
+**Flaky GameTest (2026-12-24, handled 2026-12-25).**
+
+- A slow off-thread read ("Asynchronous block read timed out", 5 s limit) on a loaded machine no longer stops the GameTest server: the test fails, and asks again only when the server was stalled.
+- **Superseded the same day (ADR-022 Amendment F):** off-thread reads have no time limit, as on Paper, so the tests no longer ask again.
+
+**Kept by owner decision: `op` and `whitelist add` before a first join, offline mode.**
+
+- In offline mode, `op` or `whitelist add` for a player who has never joined keeps NeoForge behaviour, which lowercases the name (and asks Mojang for premium names).
+- For names with capitals or premium names the entry therefore does not match the joining player, as it would on Paper.
+- Workarounds:
+- `op`: run it again after the player's first join (manual run on 2026-12-23; no automated test).
+- `whitelist add`: let the player join once with the whitelist off, then add them (inferred, not tested).
+
+**Listener registry (ADR-042).**
+
+- Listeners live in Bukkit's `HandlerList` (ADR-042), so `unregisterAll`, `getRegisteredListeners` and hand-made registrations work (`HandlerListDifferentialTest` against Paper).
+- Known differences: a `RegisteredListener` a plugin registers by hand for a game event starts that event's platform hook within one second, not at once, and a hook whose last listener was removed through `HandlerList` switches off within one second (nothing is delivered in between).
+- As on Paper, `registerEvent` hands an executor every event of the handler list, sibling classes included, so an executor that casts blindly to its class throws.
+
+**World writes, redstone power and experience (ADR-055, 2026-12-25).**
+
+- Biome writes (`World#setBiome`, `Block#setBiome`), `World#refreshChunk`, the block power queries, game rule writes with `WorldGameRuleChangeEvent`, `giveExp` with `applyMending`, the live world folder, and components (hex colours, hover, click) through every `sendMessage` overload.
+- Covered by GameTests and binding tests; no differential against Paper.
+- Known differences: game rules are one set for all dimensions; an integer rule outside its range or text that does not parse is refused; `/gamerule` does not fire the event; `PlayerItemMendEvent` does not fire; the `ChatType.Bound` overloads send the bare component; nether and end folders are inside the level folder, and `Server#getWorldContainer` is not the parent of a world folder with a nested `level-name` or `--universe`.
+- Action bar, titles, Adventure sounds and the component tab list, lost at that time, were fixed by ADR-056 (below).
+
+**Action bar, titles, sounds and tab list texts (ADR-056, 2026-12-25).**
+
+- Adventure's `sendActionBar`, `showTitle`, `sendTitlePart`, `clearTitle`, `playSound`, `stopSound` and the tab list header and footer now reach the client, with the BungeeCord and missing Bukkit forms, all of `World#playSound` and `Bukkit.getServer()` as an audience.
+- Unit tests of the binding and the facade, the players and blocks GameTests and `spotlessCheck build` pass; coverage 1009 of 4696.
+- No differential against Paper.
+
+**Open items:**
+- Argument completion of plugin commands (ADR-041) works; `AsyncTabCompleteEvent`, `AsyncPlayerSendSuggestionsEvent` and the console `TabCompleteEvent` are not fired, so a plugin that offers completions only there gets none.
+- ProtocolLib on a user's Java 25: no action needed, fixed (see [ProtocolLib](plugins.md)).
+
+**Modded entity types and biomes (ADR-057 track 1, 2026-12-25).**
+
+- A mod's entity type and a mod's or datapack's biome have their own `EntityType` and `Biome` constants with the real key, in `values()`, `valueOf` and `Registry`.
+- `EntityTags`, which Paper fills by constant name (`HORSES`, `MINECARTS`), stays as on Paper: a mod's name never puts its entity there (track 2 adds mod horses and carts by their game class, below).
+- Today a mod horse is `Tameable` but not `AbstractHorse`, and vanilla horses have the same gap (track 5; carts are done, below).
+- This is meant to stop WorldGuard throwing on the spawn of a mod's mob and `//setbiome` failing over a mod biome; **not yet proven with real plugins** (track 3).
+- Covered by unit and binding tests, one GameTest for the key lists, and the WorldEdit and WorldGuard differentials as regressions with no mod entries.
+- Differences from Paper: datapack biomes get constants instead of `CUSTOM`; Gson writes `null` for an added constant; the class and flags of an added entity type are those of track 2, below.
+
+**Facts and kinds of modded entity types (ADR-057 track 2, 2026-12-25).**
+
+- `isAlive()` and `isSpawnable()` of a mod's constant are the game's answers, entity types have translation keys (vanilla ones too), and `getEntityClass()` is `LivingEntity` or `Entity` until a first entity of the type is seen, then that entity's interface.
+- A mod's horse or minecart is in `EntityTags.HORSES` or `MINECARTS` from that moment, told by its game class (`EntityBridge#entityKind()`), never by its name; before it, the tags are Paper's.
+- No entity is created to find out.
+- `instanceof AbstractHorse` is still track 5 (`Minecart` is done, below).
+- Covered by GameTests on the platform and tests over a fake bridge; not run with real plugins or mods.
+
+**Boats and vehicles (ADR-062 tracks V0 and V1, 2026-12-26).**
+
+- `Entity#leaveVehicle` works; boats and chest boats, a mod's by its game class, are `Boat` and `ChestBoat`, any other mod vehicle is a `Vehicle`, and a thrown egg is an `Egg`.
+- `getInventory()` of chest and hopper carts and of chest boats works outside an item transfer and follows the entity through a dimension change or a reload.
+- `MinecartDifferentialTest` compares the members with Paper.
+- Differences: a mod's wood answers `OAK`; the four boat speed settings are stored and have no effect (as on Paper) and last as long as the wrapper; `Egg#setItem` and the loot refill members are not supported; once the entity is gone its inventory is empty and refuses writes.
+- Riding, lectern and egg events do not fire yet.
+
+**Projectiles, eggs and falling blocks (2026-12-26).**
+
+- `ProjectileLaunchEvent` (vanilla and mod projectiles; a refused bow or crossbow shot keeps the arrows and the durability, a refused trident its durability, a refused cast leaves nobody fishing), `PlayerEggThrowEvent` and, for eggs of real players only, `ThrownEggHatchEvent` (ADR-062 section 5), and `EntityChangeBlockEvent` of falling blocks at take-off and landing (ADR-045 M2), with a `FallingBlock` wrapper.
+- Differences from Paper: a refused dispenser shot keeps the item (Paper empties the slot), and a refused bow or crossbow shot gives back what was taken.
+- Gaps: a bow that overrides `ProjectileWeaponItem#shoot` gets no refund; a mod item that fires its own projectile and then shrinks its stack still loses it when the launch is refused; `ProjectileHitEvent`, `EntityShootBowEvent`, the potion, firework, arrow pickup and priming events and `EntityDropItemEvent` wait for `bridge-api` contracts.
+
+**Vehicle damage and destroy (ADR-062 track V2, 2026-12-26).**
+
+- `VehicleDamageEvent` (cancel, edited damage, the responsible entity as attacker) and `VehicleDestroyEvent` (a hit, a creative hit, a fall) fire for boats, minecarts and mod vehicles that use the game's `hurt`.
+- A refusal keeps the vehicle, its contents and its riders.
+- `VehicleEventDifferentialTest` compares them with Paper build 133, WorldGuard 7.0.12 and GriefPrevention 16.18.5 (a fall is covered by GameTests only).
+- Difference: a vehicle a handler removes during either event is not damaged or destroyed further.
+
+**Minecarts (ADR-057 track 5, steps 1 and 2).**
+
+- Every cart, a mod's by its game class, is a `Minecart` and a `Vehicle` with all of the interface's members; `spawn(location, Minecart.class)` spawns the plain cart.
+- `MinecartDifferentialTest` compares the members on the seven vanilla carts with Paper build 133; mod carts are covered by tests over a fake bridge and the platform GameTests.
+- Differences from Paper: the TNT cart is an `ExplosiveMinecart`, so protection plugins recognise it, but its fuse members, `ignite` and `explode` throw; a plain cart is not a `RideableMinecart`, and the furnace, spawner and command block carts are not their exact subtypes; `getDisplayBlock()` names the modern material, not the legacy one; `setDisplayBlock(MaterialData)` ignores the data byte, and a `LEGACY_` material whose modern name differs (`LEGACY_MOB_SPAWNER`) shows air where Paper converts it; a non-finite velocity factor is ignored; on rails the speed stops at the cart's own cap (1.2 by default); the Y velocity is held within the level height.
+- Not tried with a real cart plugin or cart mod.
+- Horses are steps 3 and 4.
+
+**Horses, platform (ADR-057 track 5 step 3, 2026-12-25).**
+
+- `EntityBridge#horse()` answers for every `AbstractHorse`, mod ones included, with the maximum domestication and an inventory in Paper's layout (saddle, armour, chest) that asks the live horse on every operation.
+- The open horse screen is that same view in events and `OpenView`; before, it was the bare container, one slot off from the chest on.
+- `instanceof AbstractHorse`, `getHolder()` on that inventory and the Paper differential are step 4.
+- Covered by GameTests; not run with real plugins, mods or a client.
+
+**World init, tags and watchdog for WorldEdit (ADR-059 tracks B and C, 2026-12-25).**
+
+- `WorldInitEvent` fires before each world's load event, `Server#getTags` answers blocks and items, and fully granted plugins see `org.spigotmc.WatchdogThread`.
+- Binding, loader and facade unit tests, 236 GameTests (`items`, `runtime`, `worlds`, `parity`) and `spotlessCheck build` pass; coverage 1022 of 4696, 79 events.
+- The dedicated-server run of the watchdog (short `max-tick-time`) and a differential against Paper are not done; WorldEdit keeps its database verdict until track D (done, see [WorldEdit](plugins.md)).
+
+**Legacy item data (2026-12-26).**
+
+- `ItemStack#getData`, `setData` and `UnsafeValues#toLegacy` no longer throw for modern materials.
+- **Scope decision:** Eris matches legacy and modern materials by name, plus 21 renames where a name alone would pick a wrong or no constant; it carries no conversion table, though Paper's holds hundreds of further entries.
+- So `getData` and `toLegacy` answer `LEGACY_AIR` for many old items (coloured wool and other colour variants, logs and planks, golden and wooden tools among them), and **a plugin that rebuilds an item from that answer gets `AIR`**.
+- The data byte is always 0.
+- `setData` on a game stack of such a type drops the data; on a stack a plugin made itself (`new ItemStack`, Bukkit's own code) a specific data class such as `Wool` is still refused.
+- `getDurability` of an empty game stack is 0, not Paper's -1.
+- Covered by binding tests; not run with a real legacy plugin.
+- `fromLegacy` ignores the data byte, so a variant kept there is lost (`LEGACY_LONG_GRASS` with data 1 or 2 answers `DEAD_BUSH`, where Paper answers `SHORT_GRASS` or `FERN`).
+
+**Items on a real server (2026-12-25).**
+
+- `Enchantment`, `PotionEffectType` and the other registry-backed API classes no longer fail when their first use goes through the registry.
+- A spawn a plugin refuses now keeps the item where Paper keeps it (spawn eggs, boats, minecarts, thrown items, rockets, tridents, some dispenses).
+- EssentialsX `/createkit` stores items as NBT by default (ADR-061).
+- Known difference: a refused trident still loses a point of durability.
+
+## Material enum extension (stage 2)
+
+- [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.
+  - Brought forward by the owner on 2026-12-25 for WorldEdit; six tracks in Amendment A.
+  - Track 1 (saved data) done: saved mod items keep their identity once constants exist, and stacks handed out by the binding, which could not be loaded back from YAML, now can.
+  - Track 2 (constants) done on unit and binding tests with a fake bridge: mod items and blocks are `Material` constants, `MaterialTags` keeps Paper's members, `Tag.*` follows the data tags, names are kept in `.eris/material-names.tsv` and saved items survive the removal of their mod.
+  - The GameTest server starts with the constants of the test mod's 9 entries; not yet tried with real mods and plugins (track 3).
+  - Track 5 (states on demand) done for WorldEdit 7.3.9: a block's states are built when the block is first used and a `##tag` pattern above 50,000 states is refused; unit tests on the pinned jar and `WorldEditDifferentialTest` (7 scenarios, explicit grant).
+  - On the 76-mod pack, console-driven, Mekanism, Sophisticated Storage and Farmer's Delight containers kept their contents through the edit commands and `//undo` (ADR-059, "Mod blocks with states on demand").
+  - WorldEdit is granted by default; tracks 3, 4 and 6 open (no real client, and not the full track 6 run).

@@ -497,20 +497,57 @@ public class ErisInventory extends UnsupportedInventory {
         return count;
     }
 
+    /**
+     * The type the holder of a block state or the menu of a container names, or null. Shared with
+     * the CraftBukkit facade to choose the inventory class.
+     */
+    public static InventoryType declaredType(InventoryBridge bridge, InventoryHolder holder) {
+        if (holder instanceof Containers.StateHolder state) {
+            return state.type();
+        }
+        if (holder instanceof ContainerHolder) {
+            return null;
+        }
+        Optional<String> menu = bridge.menuTypeKey();
+        if (menu.isEmpty()) {
+            return null;
+        }
+        return switch (menu.get()) {
+            case "minecraft:hopper" -> InventoryType.HOPPER;
+            case "minecraft:generic_3x3" -> InventoryType.DISPENSER;
+            case "minecraft:furnace" -> InventoryType.FURNACE;
+            case "minecraft:blast_furnace" -> InventoryType.BLAST_FURNACE;
+            case "minecraft:smoker" -> InventoryType.SMOKER;
+            case "minecraft:brewing_stand" -> InventoryType.BREWING;
+            default -> null;
+        };
+    }
+
+    /** The wrapper of the class Paper gives this kind of container, without the facade. */
+    static ErisInventory create(ErisServer server, InventoryBridge bridge, InventoryHolder holder) {
+        InventoryType declared = declaredType(bridge, holder);
+        if (declared == InventoryType.BREWING) {
+            return new ErisBrewerInventory(server, bridge, holder);
+        }
+        if (isFurnace(declared)) {
+            return new ErisFurnaceInventory(server, bridge, holder);
+        }
+        return new ErisInventory(server, bridge, holder) {};
+    }
+
+    public static boolean isFurnace(InventoryType type) {
+        return type == InventoryType.FURNACE
+                || type == InventoryType.BLAST_FURNACE
+                || type == InventoryType.SMOKER;
+    }
+
     @Override
     public InventoryType getType() {
         if (holder instanceof ContainerHolder container) {
             return container.type();
         }
-        Optional<String> menu = bridge.menuTypeKey();
-        if (menu.isEmpty()) {
-            return InventoryType.CHEST;
-        }
-        return switch (menu.get()) {
-            case "minecraft:hopper" -> InventoryType.HOPPER;
-            case "minecraft:generic_3x3" -> InventoryType.DISPENSER;
-            default -> InventoryType.CHEST;
-        };
+        InventoryType declared = declaredType(bridge, holder);
+        return declared == null ? InventoryType.CHEST : declared;
     }
 
     @Override

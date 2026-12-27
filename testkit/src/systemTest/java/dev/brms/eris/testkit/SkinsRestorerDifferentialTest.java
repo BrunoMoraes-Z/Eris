@@ -116,7 +116,8 @@ class SkinsRestorerDifferentialTest {
      *       section change (vanilla {@code ChunkMap}); Paper pairs at once, so Eris has no {@code
      *       add-entity} at join and no {@code remove-entity} before the tab entry is removed (the
      *       hide and show of the refresh does pair the entity; its tracking events are covered by
-     *       the GameTests of {@code setCanSee}).
+     *       the GameTests of {@code setCanSee}). The values the pairing carries are missing with
+     *       it.
      * </ul>
      */
     static final Map<String, java.util.function.UnaryOperator<String>> KNOWN_DIFFERENCES =
@@ -125,7 +126,10 @@ class SkinsRestorerDifferentialTest {
     private static Map<String, java.util.function.UnaryOperator<String>> knownDifferences() {
         Map<String, java.util.function.UnaryOperator<String>> rows =
                 new java.util.LinkedHashMap<>();
-        rows.put("scenario: SkinB after join: ", paper -> drop(paper, "add-entity SkinA"));
+        rows.put(
+                "scenario: SkinB after join: ",
+                // The pairing Paper does at once carries the entity's synched values with it.
+                paper -> drop(drop(paper, "add-entity SkinA"), "data SkinA 090341a00000ff"));
         rows.put("scenario: SkinB after /skin set: ", paper -> drop(paper, "remove-entity SkinA"));
         return rows;
     }
@@ -451,6 +455,34 @@ class SkinsRestorerDifferentialTest {
                         if (who != null) {
                             parts.add("remove-entity " + who);
                         }
+                    }
+                }
+                case 0x58 -> {
+                    // The players' own synched values, byte for byte after the entity id.
+                    DataInputStream in =
+                            new DataInputStream(new ByteArrayInputStream(packet.data()));
+                    String who = entities.get(varInt(in));
+                    if (who != null) {
+                        parts.add(
+                                "data "
+                                        + who
+                                        + " "
+                                        + java.util.HexFormat.of().formatHex(in.readAllBytes()));
+                    }
+                }
+                case 0x1F -> {
+                    // The operator level and reduced debug info a refresh sets (22 to 28).
+                    DataInputStream in =
+                            new DataInputStream(new ByteArrayInputStream(packet.data()));
+                    String who = entities.get(in.readInt());
+                    int status = in.readUnsignedByte();
+                    if (who != null && status >= 22 && status <= 28) {
+                        parts.add("status " + who + " " + status);
+                    }
+                }
+                case 0x22 -> {
+                    if (packet.data()[0] == 11) {
+                        parts.add("immediate-respawn");
                     }
                 }
                 case 0x47 -> parts.add("respawn");

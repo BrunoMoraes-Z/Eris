@@ -91,20 +91,6 @@ public final class PluginService {
         return running != null;
     }
 
-    /**
-     * Runs {@code action} as if no plugins had been started. For GameTests of the stop handlers: a
-     * stop closes the running bridge for good, which the tests that follow still use.
-     */
-    static void withoutRunningService(Runnable action) {
-        PluginService service = running;
-        running = null;
-        try {
-            action.run();
-        } finally {
-            running = service;
-        }
-    }
-
     /** The plugins in load order with their state; empty when none are running. */
     public static List<LoadedPlugin> plugins() {
         PluginService service = running;
@@ -258,10 +244,17 @@ public final class PluginService {
      * own watchdog and is not reproduced.
      */
     static void onStopped(ServerStoppedEvent event) {
+        stopped(event, running);
+    }
+
+    /**
+     * {@link #onStopped} with the service to release as a parameter, {@code null} for none. A test
+     * on a live server passes {@code null}: closing the bridge's reads cannot be undone.
+     */
+    static void stopped(ServerStoppedEvent event, PluginService service) {
         PlatformHooks.STOP_LOOP.setActive(false);
         PlatformHooks.DOMESTICATION.setActive(false);
         NegotiationGuard.disarm(); // a crash skips ServerStoppingEvent
-        PluginService service = running;
         if (service != null) {
             service.bridge.stopAsyncReads(); // the same: releases the readers of a crashed server
         }

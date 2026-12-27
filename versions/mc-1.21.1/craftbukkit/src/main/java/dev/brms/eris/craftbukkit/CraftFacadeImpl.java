@@ -108,6 +108,36 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:egg".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftEgg(craft, entity);
         }
+        if ("minecraft:arrow".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftArrow(craft, entity);
+        }
+        if ("minecraft:spectral_arrow".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftSpectralArrow(craft, entity);
+        }
+        if ("minecraft:trident".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftTrident(craft, entity);
+        }
+        if ("minecraft:snowball".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftSnowball(craft, entity);
+        }
+        if ("minecraft:ender_pearl".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftEnderPearl(craft, entity);
+        }
+        if ("minecraft:area_effect_cloud".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftAreaEffectCloud(craft, entity);
+        }
+        if ("minecraft:potion".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftThrownPotion(craft, entity);
+        }
+        if ("minecraft:experience_bottle".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftThrownExpBottle(craft, entity);
+        }
+        if ("minecraft:firework_rocket".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftFirework(craft, entity);
+        }
+        if ("minecraft:falling_block".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftFallingBlock(craft, entity);
+        }
         if (shape == EntityShape.MINECART) {
             return new org.bukkit.craftbukkit.entity.CraftMinecart(craft, entity);
         }
@@ -146,6 +176,11 @@ public final class CraftFacadeImpl implements CraftFacade {
             case MOB -> new CraftMob(craft, entity);
             default -> new CraftLivingEntity(craft, entity);
         };
+    }
+
+    @Override
+    public org.bukkit.entity.Egg newEgg(ErisServer server, EntityBridge entity) {
+        return new org.bukkit.craftbukkit.entity.CraftEgg((CraftServer) server, entity);
     }
 
     @Override
@@ -216,6 +251,19 @@ public final class CraftFacadeImpl implements CraftFacade {
             case "minecraft:end_crystal" -> org.bukkit.craftbukkit.entity.CraftEnderCrystal.class;
             case "minecraft:tnt" -> org.bukkit.craftbukkit.entity.CraftTNTPrimed.class;
             case "minecraft:egg" -> org.bukkit.craftbukkit.entity.CraftEgg.class;
+            case "minecraft:arrow" -> org.bukkit.craftbukkit.entity.CraftArrow.class;
+            case "minecraft:spectral_arrow" ->
+                    org.bukkit.craftbukkit.entity.CraftSpectralArrow.class;
+            case "minecraft:trident" -> org.bukkit.craftbukkit.entity.CraftTrident.class;
+            case "minecraft:snowball" -> org.bukkit.craftbukkit.entity.CraftSnowball.class;
+            case "minecraft:ender_pearl" -> org.bukkit.craftbukkit.entity.CraftEnderPearl.class;
+            case "minecraft:area_effect_cloud" ->
+                    org.bukkit.craftbukkit.entity.CraftAreaEffectCloud.class;
+            case "minecraft:potion" -> org.bukkit.craftbukkit.entity.CraftThrownPotion.class;
+            case "minecraft:experience_bottle" ->
+                    org.bukkit.craftbukkit.entity.CraftThrownExpBottle.class;
+            case "minecraft:firework_rocket" -> org.bukkit.craftbukkit.entity.CraftFirework.class;
+            case "minecraft:falling_block" -> org.bukkit.craftbukkit.entity.CraftFallingBlock.class;
             default ->
                     switch (shape) {
                         case MINECART -> org.bukkit.craftbukkit.entity.CraftMinecart.class;
@@ -236,6 +284,17 @@ public final class CraftFacadeImpl implements CraftFacade {
     @Override
     public Entity newHanging(ErisServer server, EntityBridge entity) {
         return new org.bukkit.craftbukkit.entity.CraftHanging((CraftServer) server, entity);
+    }
+
+    @Override
+    public org.bukkit.entity.ThrownPotion newThrownPotion(ErisServer server, EntityBridge entity) {
+        return new org.bukkit.craftbukkit.entity.CraftThrownPotion((CraftServer) server, entity);
+    }
+
+    @Override
+    public org.bukkit.entity.AreaEffectCloud newAreaEffectCloud(
+            ErisServer server, EntityBridge entity) {
+        return new org.bukkit.craftbukkit.entity.CraftAreaEffectCloud((CraftServer) server, entity);
     }
 
     @Override
@@ -322,6 +381,16 @@ public final class CraftFacadeImpl implements CraftFacade {
     }
 
     @Override
+    public dev.brms.eris.mc1211.paper.ErisBlockState newTileState(
+            dev.brms.eris.mc1211.paper.ErisBlock block,
+            dev.brms.eris.mc1211.paper.ErisBlockData data,
+            boolean placed,
+            dev.brms.eris.mc1211.paper.ErisTileState state) {
+        return org.bukkit.craftbukkit.block.CraftTileState.of(
+                (org.bukkit.craftbukkit.block.CraftBlock) block, data, placed, state);
+    }
+
+    @Override
     public org.bukkit.inventory.DoubleChestInventory newDoubleChestInventory(
             ErisServer server,
             dev.brms.eris.bridge.InventoryBridge both,
@@ -336,6 +405,15 @@ public final class CraftFacadeImpl implements CraftFacade {
             ErisServer server,
             dev.brms.eris.bridge.InventoryBridge inventory,
             org.bukkit.inventory.InventoryHolder holder) {
+        var declared = ErisInventory.declaredType(inventory, holder);
+        if (declared == org.bukkit.event.inventory.InventoryType.BREWING) {
+            return new org.bukkit.craftbukkit.inventory.CraftInventoryBrewer(
+                    server, inventory, holder);
+        }
+        if (ErisInventory.isFurnace(declared)) {
+            return new org.bukkit.craftbukkit.inventory.CraftInventoryFurnace(
+                    server, inventory, holder);
+        }
         return new org.bukkit.craftbukkit.inventory.CraftInventory(server, inventory, holder);
     }
 

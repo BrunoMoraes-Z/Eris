@@ -221,7 +221,7 @@ def prepareGameTestPlugins = tasks.register('prepareGameTestPlugins', Sync) {
     description = 'Copies the GameTest fixture plugins into the GameTest server directory.'
     from(gameTestFixtures) {
         include 'eris-fixture-hello-*.jar', 'eris-fixture-failing-*.jar', 'eris-fixture-driveruser-*.jar',
-                'eris-fixture-labeltaker-*.jar'
+                'eris-fixture-labeltaker-*.jar', 'eris-fixture-blockstatedrive-*.jar'
     }
     from(gameTestNmsFixtures)
     into(layout.projectDirectory.dir('run/gametest/plugins'))

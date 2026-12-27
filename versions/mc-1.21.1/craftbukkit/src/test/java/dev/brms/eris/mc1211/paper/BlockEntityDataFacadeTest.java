@@ -28,6 +28,7 @@ import org.bukkit.craftbukkit.block.CraftBlock;
 import org.bukkit.craftbukkit.block.CraftChest;
 import org.bukkit.craftbukkit.block.CraftHopper;
 import org.bukkit.craftbukkit.block.CraftSign;
+import org.bukkit.craftbukkit.block.CraftTileState;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
@@ -75,6 +76,12 @@ class BlockEntityDataFacadeTest extends BlockEntityDataTest {
         public ErisBlockState newHopperState(
                 ErisBlock block, ErisBlockData data, boolean placed, ErisHopper hopper) {
             return new CraftHopper((CraftBlock) block, data, placed, hopper);
+        }
+
+        @Override
+        public ErisBlockState newTileState(
+                ErisBlock block, ErisBlockData data, boolean placed, ErisTileState state) {
+            return CraftTileState.of((CraftBlock) block, data, placed, state);
         }
 
         @Override

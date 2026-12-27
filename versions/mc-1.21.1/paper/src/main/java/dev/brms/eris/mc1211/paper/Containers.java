@@ -84,7 +84,7 @@ final class Containers {
         };
     }
 
-    private record StateHolder(InventoryHolder resolve, InventoryType type, Location at)
+    record StateHolder(InventoryHolder resolve, InventoryType type, Location at)
             implements ContainerHolder {
         /** A copy: Bukkit locations are mutable and callers do arithmetic on them. */
         @Override
@@ -164,7 +164,7 @@ final class Containers {
     }
 
     private static InventoryHolder holderOf(ErisServer server, ErisBlock block) {
-        var state = block.getState();
+        var state = block.holderState();
         if (state instanceof org.bukkit.block.Chest chest) {
             InventoryHolder both = doubleChest(server, block, chest);
             return both != null ? both : chest;
@@ -191,7 +191,7 @@ final class Containers {
         org.bukkit.block.BlockFace side = clockwise(data);
         ErisBlock other =
                 (ErisBlock) block.getRelative(reachedLeft ? side : side.getOppositeFace());
-        if (!(other.getState() instanceof org.bukkit.block.Chest)) {
+        if (!(other.holderState() instanceof org.bukkit.block.Chest)) {
             return null;
         }
         ErisBlock first = reachedLeft ? other : block;
@@ -216,7 +216,7 @@ final class Containers {
                                 .newInventory(
                                         bridge,
                                         new StateHolder(
-                                                (InventoryHolder) block.getState(),
+                                                (InventoryHolder) block.holderState(),
                                                 InventoryType.CHEST,
                                                 block.getLocation())))
                 .orElse(null);

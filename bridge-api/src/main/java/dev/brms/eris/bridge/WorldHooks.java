@@ -22,4 +22,10 @@ public interface WorldHooks {
     default HookPoint<LightningStrike> lightning() {
         return HookPoint.none();
     }
+
+    /** Portals (ADR-064). Default: hooks that never fire. */
+    @AnyThread
+    default PortalHooks portals() {
+        return PortalHooks.none();
+    }
 }
