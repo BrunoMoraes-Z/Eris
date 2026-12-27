@@ -102,11 +102,13 @@ Step 2 is needed: WorldGuard sets the root block to air inside the event when it
 - A fake player or machine fires both events with an empty player. GriefPrevention then refuses only a growth into another owner's claim **[verified]**.
 - `@WrapOperation` is used here against the rule of ADR-039 because these calls are rare: one per tree or bone meal.
 
-**Checked in G2** (GameTests): a container the growth made does not spill when its block is put back (it is emptied first and written again from its recorded data); bees survive in a nest. **Still to verify:** a chunk that is first loaded during the capture keeps its own late block updates out of it.
+**Checked in G2** (GameTests): a container the growth made does not spill when its block is put back or written again (whatever those writes spawn is thrown away, and the content comes from the recorded block entity data); bees survive in a nest. **Still to verify:** a chunk that is first loaded during the capture keeps its own late block updates out of it.
 
 **As implemented in G2:**
 
 - A player's bone meal is asked about at the `onBlockPlace` and `onMultiBlockPlace` calls of `CommonHooks#onPlaceItemIntoWorld`, not at the return of the `EventHooks` methods: the same answer at the same moment, but a mod that posts its own placement during the use cannot be mistaken for it.
+- Drops and experience that spawn while bone meal or a growth runs are held back. A refusal discards them, a position a plugin removed loses its own, and the rest join afterwards. A mod that cancels the placement releases them.
+- On a refused use by a player the old blocks are back before NeoForge is told, and Eris empties its snapshot list, so NeoForge replays nothing. This replaces "NeoForge's own path reverts" in the table above.
 - `BlockPlaceEvent` goes silent for a use only when an event of this section fires for it: `BlockFertilizeEvent` has a listener, or `StructureGrowEvent` has one and the use grew a feature. Bone meal on grass or a crop with only a tree listener stays a placement.
 
 ## Contracts

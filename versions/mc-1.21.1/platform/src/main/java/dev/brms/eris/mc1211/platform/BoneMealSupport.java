@@ -9,6 +9,8 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
@@ -154,9 +156,12 @@ public final class BoneMealSupport {
         return holding != null;
     }
 
-    /** An entity is about to join a level: whether it was taken and must not. */
+    /**
+     * An entity is about to join a level: whether it was taken and must not. Only drops and
+     * experience are: anything else, such as the animals of a chunk generated meanwhile, joins.
+     */
     public static boolean take(Entity entity) {
-        if (holding == null) {
+        if (holding == null || !(entity instanceof ItemEntity || entity instanceof ExperienceOrb)) {
             return false;
         }
         holding.add(entity);
@@ -174,8 +179,9 @@ public final class BoneMealSupport {
         List<Entity> entities = new ArrayList<>(held);
         held.clear();
         for (Entity entity : entities) {
-            if (!entity.isRemoved() && !removed.contains(entity.blockPosition())) {
-                level.addFreshEntity(entity);
+            boolean dropped = entity.level() == level && removed.contains(entity.blockPosition());
+            if (!entity.isRemoved() && !dropped && entity.level() instanceof ServerLevel own) {
+                own.addFreshEntity(entity);
             }
         }
     }
