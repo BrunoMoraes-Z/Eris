@@ -64,11 +64,14 @@ public final class ParentPolicy {
 
     /**
      * The NeoForge classes the facade itself links, by exact name: its shim of {@code
-     * LevelChunk#setBlockState} reads the snapshots NeoForge captures (ADR-059). Only the facade
-     * loader consults this; no overlay does, so a plugin sees NeoForge no more than before.
+     * LevelChunk#setBlockState} reads the snapshots NeoForge captures, and closing WorldEdit's
+     * temporary level drops the fake players of it (ADR-059). Only the facade loader consults this;
+     * no overlay does, so a plugin sees NeoForge no more than before.
      */
     static final List<String> FACADE_GAME_CLASSES =
-            List.of("net.neoforged.neoforge.common.util.BlockSnapshot");
+            List.of(
+                    "net.neoforged.neoforge.common.util.BlockSnapshot",
+                    "net.neoforged.neoforge.common.util.FakePlayerFactory");
 
     /** The CraftBukkit facade (ADR-012), served by the facade loader to granted plugins only. */
     public static final List<String> FACADE_PREFIXES =

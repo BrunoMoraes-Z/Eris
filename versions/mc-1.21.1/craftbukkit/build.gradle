@@ -337,4 +337,12 @@ sourceSets.main.java.srcDir(generateBlockForwards.map { blockForwardsDir })
 tasks.withType(Test).configureEach {
     // Bukkit.setServer can run once per JVM: every test class gets a fresh one.
     forkEvery = 1
+    // WorldEditRegenTest (ADR-059 track F): the pinned WorldEdit jar and Paper's mapping file, which
+    // is never committed; the test is skipped without them.
+    systemProperty 'eris.servicePluginCache', rootProject.file('local/cache/service-plugins').absolutePath
+    systemProperty 'eris.remap.reobfTiny', providers.systemProperty('eris.remap.reobfTiny')
+            .getOrElse(rootProject.file('local/cache/reobf.tiny').absolutePath)
+    inputs.files(rootProject.fileTree('local/cache') { include 'reobf.tiny', 'service-plugins/WorldEdit-*.jar' })
+            .withPropertyName('regenTestFiles')
+    mustRunAfter ':test-plugins:fetchServicePlugins'
 }

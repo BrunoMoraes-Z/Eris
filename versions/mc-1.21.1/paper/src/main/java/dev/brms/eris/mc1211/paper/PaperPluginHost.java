@@ -143,7 +143,10 @@ final class PaperPluginHost implements PluginHost {
                 transformers(plugin.name(), description.getName(), jar));
     }
 
-    /** The transformers of one loader, with the edits of a granted WorldEdit (ADR-029 A6) last. */
+    /**
+     * The transformers of one loader, with the edits of a granted WorldEdit (ADR-059 decision 6,
+     * ADR-029 A6) last.
+     */
     PluginClassTransformer transformers(
             String name, String descriptionName, java.nio.file.Path jar) {
         PluginClassTransformer base = shimmed(name, descriptionName, jar);
@@ -151,7 +154,11 @@ final class PaperPluginHost implements PluginHost {
             return base;
         }
         PluginClassTransformer lazy = WorldEditLazyStates.forPlugin(jar, nmsForced.test(name), log);
-        return (className, bytes) -> lazy.transform(className, base.transform(className, bytes));
+        // Before the lazy states, which may replace the adapter with an empty class.
+        PluginClassTransformer regen = WorldEditRegen.forPlugin(jar, base, log);
+        return (className, bytes) ->
+                lazy.transform(
+                        className, regen.transform(className, base.transform(className, bytes)));
     }
 
     /** The class transformers of one plugin's loader. */
