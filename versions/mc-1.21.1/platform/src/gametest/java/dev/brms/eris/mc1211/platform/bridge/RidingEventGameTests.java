@@ -21,9 +21,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
@@ -67,7 +71,8 @@ public final class RidingEventGameTests {
                         "PlayerRidingMixin",
                         "ServerPlayerRidingMixin",
                         "PlayerListRidingMixin",
-                        "ServerGamePacketListenerImplRidingMixin")) {
+                        "ServerGamePacketListenerImplRidingMixin",
+                        "PersistentEntitySectionManagerRidingMixin")) {
             Entity boat = add(helper, EntityType.BOAT);
             boat.discard();
             require(helper, mixin.startsWith("PlayerList") || MixinAudit.isApplied(mixin), mixin);
@@ -445,6 +450,126 @@ public final class RidingEventGameTests {
         helper.succeed();
     }
 
+    /** A handler that refuses the exit and puts the mount on its own rider. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatPutsTheMountOnItsRiderMakesNoLoop(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity pig = add(helper, EntityType.PIG);
+        require(helper, pig.startRiding(boat, true), "setup");
+        boolean[] asked = new boolean[1];
+        Object[] boarded = new Object[1];
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount =
+                    e -> {
+                        if (asked[0]) {
+                            return;
+                        }
+                        asked[0] = true;
+                        e.cancelled(true);
+                        try {
+                            boarded[0] = boat.startRiding(pig, true);
+                        } catch (Throwable t) {
+                            boarded[0] = t.getClass().getSimpleName();
+                        }
+                    };
+            pig.stopRiding();
+        }
+        Entity ridden = pig.getVehicle();
+        Entity carrier = boat.getVehicle();
+        List<Entity> onPig = List.copyOf(pig.getPassengers());
+        List<Entity> onBoat = List.copyOf(boat.getPassengers());
+        // Taken apart before it is judged: a loop left behind would hang the server's tick.
+        boat.stopRiding();
+        pig.stopRiding();
+        discard(pig, boat);
+        require(helper, asked[0], "not asked");
+        require(helper, ridden == null || carrier == null, "each rides the other");
+        require(helper, Boolean.FALSE.equals(boarded[0]), "the mount boarded: " + boarded[0]);
+        require(helper, ridden == boat && carrier == null, "refusal lost: " + ridden);
+        require(helper, onPig.isEmpty(), "on the pig " + onPig);
+        require(helper, onBoat.equals(List.of(pig)), "on the boat " + onBoat);
+        helper.succeed();
+    }
+
+    /**
+     * A ride that comes with a chunk is put together while the chunk loads. A plugin that loads
+     * another chunk there (a teleport does) hangs the server, so it is not asked. The handler only
+     * records: a test that hung the server could not fail.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRideLoadedWithItsChunkIsNotAskedAbout(GameTestHelper helper) {
+        List<Entity> loaded = new ArrayList<>();
+        try (Seen seen = new Seen(hooks(helper))) {
+            helper.getLevel().addWorldGenChunkEntities(chunkRide(helper).peek(loaded::add));
+            require(helper, seen.mounts.isEmpty(), "asked while a new chunk loads");
+            helper.getLevel().addLegacyChunkEntities(chunkRide(helper).peek(loaded::add));
+            require(helper, seen.mounts.isEmpty(), "asked while a saved chunk loads");
+            require(helper, loaded.size() == 4, "loaded " + loaded);
+            for (int i = 0; i < 4; i += 2) {
+                require(
+                        helper,
+                        loaded.get(i + 1).getVehicle() == loaded.get(i),
+                        "no ride " + loaded);
+            }
+            // Afterwards the same entities are asked about as usual.
+            Entity rider = loaded.get(1);
+            rider.stopRiding();
+            require(helper, rider.startRiding(loaded.get(2), true), "boarding");
+            require(helper, seen.mounts.size() == 1, "asked " + seen.mounts.size());
+        }
+        discard(loaded.toArray(Entity[]::new));
+        helper.succeed();
+    }
+
+    /** A spawn handler runs inside the chunk load too: what it mounts there is not asked about. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSpawnHandlersMountDuringAChunkLoadIsNotAskedAbout(GameTestHelper helper) {
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity pig = add(helper, EntityType.PIG);
+        List<Entity> loaded = new ArrayList<>();
+        boolean[] mounted = new boolean[1];
+        try (Seen seen = new Seen(hooks(helper));
+                Subscription one =
+                        bridge(helper)
+                                .entityHooks()
+                                .spawn()
+                                .subscribe(e -> {
+                                    if (!mounted[0]) {
+                                        mounted[0] = true;
+                                        pig.startRiding(boat, true);
+                                    }
+                                })) {
+            helper.getLevel().addWorldGenChunkEntities(chunkRide(helper).peek(loaded::add));
+            require(helper, pig.getVehicle() == boat, "the handler did not mount");
+            require(helper, seen.mounts.isEmpty(), "asked inside the chunk load");
+        }
+        discard(pig, boat);
+        discard(loaded.toArray(Entity[]::new));
+        helper.succeed();
+    }
+
+    /** A boat with a pig in it, as a chunk holds them. */
+    private static Stream<Entity> chunkRide(GameTestHelper helper) {
+        Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 4, 1)));
+        CompoundTag boat = saved("minecraft:boat", at);
+        ListTag passengers = new ListTag();
+        passengers.add(saved("minecraft:pig", at));
+        boat.put("Passengers", passengers);
+        return EntityType.loadEntitiesRecursive(List.of(boat), helper.getLevel());
+    }
+
+    private static CompoundTag saved(String type, Vec3 at) {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("id", type);
+        ListTag pos = new ListTag();
+        pos.add(DoubleTag.valueOf(at.x));
+        pos.add(DoubleTag.valueOf(at.y));
+        pos.add(DoubleTag.valueOf(at.z));
+        tag.put("Pos", pos);
+        tag.putBoolean("NoGravity", true);
+        return tag;
+    }
+
     /** What a spawn handler mounts during a login is not part of the saved ride. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aMountBySpawnHandlerAtLoginCanStillBeRefused(GameTestHelper helper) {
@@ -499,13 +624,16 @@ public final class RidingEventGameTests {
         require(helper, boat.isRemoved(), "the boat did not leave with its player");
         List<String> refused = new ArrayList<>();
         Entity[] own = new Entity[1];
+        boolean[] spawning = new boolean[1];
         ServerPlayer again;
         try (Subscription one =
                 bridge.entityHooks()
                         .spawn()
                         .subscribe(e -> {
                             refused.add(e.entity().typeKey());
-                            if (own[0] == null) {
+                            // Set before the spawn: the cow is asked about from inside add().
+                            if (!spawning[0]) {
+                                spawning[0] = true;
                                 own[0] = add(helper, EntityType.COW);
                             }
                             e.cancelled(true);
@@ -734,14 +862,18 @@ public final class RidingEventGameTests {
         try (Subscription one =
                 hooks(helper)
                         .mount()
-                        .subscribe(e ->
+                        .subscribe(e -> {
+                            // Only the joining player: a chunk loaded meanwhile has riders too.
+                            if (e.rider().uuid().equals(id)) {
                                 e.rider()
                                         .teleport(
                                                 new TeleportRequest(
                                                         there,
                                                         TeleportReason.PLUGIN,
                                                         false,
-                                                        false)))) {
+                                                        false));
+                            }
+                        })) {
             again = join(helper, id, boat.position());
         }
         require(helper, again.serverLevel() == nether(helper), "not sent away");

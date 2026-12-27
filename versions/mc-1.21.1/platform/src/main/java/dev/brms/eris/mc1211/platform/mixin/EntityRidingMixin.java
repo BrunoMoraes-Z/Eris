@@ -101,8 +101,11 @@ abstract class EntityRidingMixin implements RidingGuard {
             boolean allowed,
             @Local(argsOnly = true) Entity target,
             @Local(argsOnly = true) boolean force) {
-        // A rider whose dismount handlers run may mount nothing: it would ride twice.
-        if (!allowed || eris$dismounting) {
+        // A rider whose dismount handlers run may mount nothing: it would ride twice. Nor may
+        // what carries it board it: that would be a loop.
+        if (!allowed
+                || eris$dismounting
+                || RidingMixinSupport.boardsOwnPassenger((Entity) (Object) this, target)) {
             return false;
         }
         RidingMixinSupport.Mount handler = RidingMixinSupport.mount();

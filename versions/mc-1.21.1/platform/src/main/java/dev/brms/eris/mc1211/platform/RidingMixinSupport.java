@@ -49,6 +49,12 @@ public final class RidingMixinSupport {
     // Server thread only. Above 0 while the entities of a saved ride are loaded into the world.
     private static int loading;
 
+    // Server thread only. Above 0 while the entities a chunk brings are added.
+    private static int chunkLoads;
+
+    // Server thread only. Above 0 while dismount handlers run.
+    private static int dismounts;
+
     // Server thread only. Counts the player packets that can cause an exit, while plugins listen.
     private static int packets;
 
@@ -82,6 +88,15 @@ public final class RidingMixinSupport {
         int was = restoring;
         restoring = 0;
         return was;
+    }
+
+    /**
+     * Around the addition of the entities a loading chunk brings, their rides included. Nothing
+     * suspends it, unlike the saved ride: the load is still on the stack while a spawn handler
+     * runs, so what that handler mounts is not asked about either.
+     */
+    public static void loadingChunk(int delta) {
+        chunkLoads += delta;
     }
 
     /** A new saved ride is about to be loaded. */
@@ -131,11 +146,13 @@ public final class RidingMixinSupport {
     }
 
     /**
-     * Whether plugins are asked about this rider: on the server thread, in a world (not while it is
-     * loaded or spawned with its ride) and not a fake player.
+     * Whether plugins are asked about this rider: on the server thread, in a world and not a fake
+     * player. A rider spawned with its ride is in no world yet; one that comes with a chunk already
+     * is, see {@link #loadingChunk}.
      */
     public static boolean asks(Entity rider) {
         return rider.isAddedToLevel()
+                && chunkLoads == 0
                 && !(rider instanceof FakePlayer)
                 && FireMixinSupport.serverLevel(rider.level()) != null;
     }
@@ -188,6 +205,25 @@ public final class RidingMixinSupport {
     }
 
     /**
+     * Whether {@code rider} boarding {@code target} would close a loop the game cannot see. While
+     * dismount handlers run, the one leaving has no vehicle but is still on the passenger list, so
+     * the game's own test, which follows vehicles, lets its mount board it and then recurses
+     * without end. False, at no cost, outside those handlers.
+     */
+    public static boolean boardsOwnPassenger(Entity rider, Entity target) {
+        return dismounts > 0 && carries(rider, target);
+    }
+
+    private static boolean carries(Entity from, Entity wanted) {
+        for (Entity passenger : from.getPassengers()) {
+            if (passenger == wanted || carries(passenger, wanted)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Whether a refused exit can be honoured: nothing forces it and both sides can go on riding
      * together.
      */
@@ -222,9 +258,11 @@ public final class RidingMixinSupport {
         boolean capturing = level.captureBlockSnapshots;
         level.captureBlockSnapshots = false;
         boolean refused;
+        dismounts++;
         try {
             refused = handler.dismountRefused(rider, mountEntity, cancellable);
         } finally {
+            dismounts--;
             level.captureBlockSnapshots = capturing;
             guard.eris$dismounting(nested);
         }
@@ -235,7 +273,9 @@ public final class RidingMixinSupport {
                         && cancellable
                         && cancellable(rider, mountEntity)
                         && rider.level() == level
-                        && mountEntity.getPassengers().contains(rider);
+                        && mountEntity.getPassengers().contains(rider)
+                        // Restoring the ride must not close a loop.
+                        && !isVehicleOf(rider, mountEntity);
         if (kept) {
             guard.eris$refused(tick(rider), packets);
         }

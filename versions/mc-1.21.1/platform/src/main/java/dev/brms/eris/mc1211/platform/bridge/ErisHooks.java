@@ -123,13 +123,9 @@ final class ErisHooks implements PlayerHooks {
         this.move = new SimpleHookPoint<>("player.move", logger);
         this.moveActive = new ActivatingHookPoint<>(move, this::syncMove);
         this.join = new SimpleHookPoint<>("player.join", logger);
-        this.joinActive =
-                new ActivatingHookPoint<>(
-                        join, () -> PlatformHooks.JOIN.setActive(join.hasSubscribers()));
+        this.joinActive = new ActivatingHookPoint<>(join, LoginFlow::syncLines);
         this.quit = new SimpleHookPoint<>("player.quit", logger);
-        this.quitActive =
-                new ActivatingHookPoint<>(
-                        quit, () -> PlatformHooks.QUIT.setActive(quit.hasSubscribers()));
+        this.quitActive = new ActivatingHookPoint<>(quit, LoginFlow::syncLines);
         this.chat = new SimpleHookPoint<>("player.chat", logger);
         this.changedWorld = new SimpleHookPoint<>("player.changedWorld", logger);
         this.respawn = new SimpleHookPoint<>("player.respawn", logger);
@@ -140,7 +136,6 @@ final class ErisHooks implements PlayerHooks {
         this.commandActive = new ActivatingHookPoint<>(command, this::syncCommand);
         this.typedCommands = new TypedCommands(bridge, command, logger);
         this.loginPlace = new ErisLoginPlace(bridge, logger);
-        PlatformHooks.RESPAWN.setActive(true);
         NeoForge.EVENT_BUS.addListener(joinListener);
         NeoForge.EVENT_BUS.addListener(quitListener);
         NeoForge.EVENT_BUS.addListener(CHAT_PRIORITY, true, ServerChatEvent.class, chatListener);
@@ -168,6 +163,14 @@ final class ErisHooks implements PlayerHooks {
 
     SimpleHookPoint<PlayerKick> kickHook() {
         return kick;
+    }
+
+    SimpleHookPoint<PlayerJoin> joinHook() {
+        return join;
+    }
+
+    SimpleHookPoint<PlayerQuit> quitHook() {
+        return quit;
     }
 
     void log(System.Logger.Level level, String message, Throwable thrown) {
@@ -379,12 +382,9 @@ final class ErisHooks implements PlayerHooks {
     }
 
     void close() {
-        PlatformHooks.RESPAWN.setActive(false);
         loginPlace.close();
         LoginFlow.uninstall(this);
         CommandMixinSupport.clear(typedCommands);
-        PlatformHooks.JOIN.setActive(false);
-        PlatformHooks.QUIT.setActive(false);
         synchronized (loginPoolLock) {
             if (loginPool != null) {
                 // Logins still queued are not dropped silently: each is disconnected and logged.
