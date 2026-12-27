@@ -1187,6 +1187,23 @@ public class ErisServer extends UnsupportedServer {
                     return views.paper();
                 }
 
+                /** As {@code CraftServer$5} of build 133: the online players, not the console. */
+                @Override
+                public void broadcast(net.md_5.bungee.api.chat.BaseComponent component) {
+                    for (Object online : getOnlinePlayers()) {
+                        var player = (org.bukkit.entity.Player) online;
+                        player.spigot().sendMessage(component);
+                    }
+                }
+
+                @Override
+                public void broadcast(net.md_5.bungee.api.chat.BaseComponent... components) {
+                    for (Object online : getOnlinePlayers()) {
+                        var player = (org.bukkit.entity.Player) online;
+                        player.spigot().sendMessage(components);
+                    }
+                }
+
                 /** Eris cannot run restart-script across wrappers: a normal stop and one WARN. */
                 @Override
                 public void restart() {

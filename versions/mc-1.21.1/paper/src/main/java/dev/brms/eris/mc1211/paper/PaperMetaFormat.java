@@ -5,12 +5,16 @@ package dev.brms.eris.mc1211.paper;
 import dev.brms.eris.bridge.ItemSnapshot;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import org.bukkit.Color;
@@ -1072,7 +1076,9 @@ final class PaperMetaFormat {
         Set<ItemFlag> flags = new LinkedHashSet<>(meta.pendingFlags());
         Map<String, Object> unhandled = new LinkedHashMap<>();
         Map<String, Object> custom = new LinkedHashMap<>();
-        for (Map.Entry<String, String> entry : data.set().entrySet()) {
+        // The snapshot's maps iterate in a per-JVM order; what is written must not (a plugin may
+        // key data on the saved text, as ChestShop's item codes do).
+        for (Map.Entry<String, String> entry : new TreeMap<>(data.set()).entrySet()) {
             String component = entry.getKey();
             Object tree;
             try {
@@ -1177,15 +1183,75 @@ final class PaperMetaFormat {
             out.put("unhandled", blob);
         }
         if (!data.removed().isEmpty()) {
-            out.put("removed", new ArrayList<>(data.removed()));
+            out.put("removed", new ArrayList<>(new TreeSet<>(data.removed())));
         }
         if (!flags.isEmpty()) {
-            out.put("ItemFlags", flags.stream().map(Enum::name).toList());
+            // Enum order, as Paper's getItemFlags.
+            out.put("ItemFlags", EnumSet.copyOf(flags).stream().map(Enum::name).toList());
         }
         if (!writeCustom(out, custom)) {
             return null;
         }
-        return out;
+        return inPaperOrder(out);
+    }
+
+    /**
+     * The key order of {@code CraftMetaItem#serialize} followed by that of the signed book meta
+     * (read with {@code javap} from Paper 1.21.1 build 133). Paper has no {@code eris-type}; it
+     * follows {@code meta-type}. Other keys kept from an earlier read come last, by name.
+     */
+    private static final List<String> PAPER_ORDER =
+            List.of(
+                    "meta-type",
+                    "eris-type",
+                    "display-name",
+                    "item-name",
+                    "lore",
+                    "custom-model-data",
+                    "BlockData",
+                    "enchants",
+                    "attribute-modifiers",
+                    "repair-cost",
+                    "ItemFlags",
+                    "hide-tool-tip",
+                    "Unbreakable",
+                    "enchantment-glint-override",
+                    "fire-resistant",
+                    "max-stack-size",
+                    "rarity",
+                    "food",
+                    "tool",
+                    "jukebox-playable",
+                    "Damage",
+                    "max-damage",
+                    "internal",
+                    "unhandled",
+                    "removed",
+                    PDC,
+                    "custom",
+                    "title",
+                    "author",
+                    "pages",
+                    "resolved",
+                    "generation");
+
+    private static Map<String, Object> inPaperOrder(Map<String, Object> out) {
+        Map<String, Object> ordered = new LinkedHashMap<>();
+        for (String key : PAPER_ORDER) {
+            if (out.containsKey(key)) {
+                ordered.put(key, out.get(key));
+            }
+        }
+        new TreeMap<>(out).forEach(ordered::putIfAbsent);
+        // Paper's EnchantmentMap is sorted by key.
+        if (ordered.get("enchants") instanceof Map<?, ?> levels) {
+            Map<Object, Object> sorted = new LinkedHashMap<>();
+            levels.entrySet().stream()
+                    .sorted(Comparator.comparing(e -> String.valueOf(e.getKey())))
+                    .forEach(e -> sorted.put(e.getKey(), e.getValue()));
+            ordered.put("enchants", sorted);
+        }
+        return ordered;
     }
 
     /**

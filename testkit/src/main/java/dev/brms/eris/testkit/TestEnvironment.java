@@ -231,6 +231,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.bossbardrive");
     }
 
+    /** The {@code spigotdrive} fixture plugin: calls the Spigot layer of the API. */
+    public static Path spigotDrivePlugin() {
+        return required("eris.test.fixture.spigotdrive");
+    }
+
     /** The {@code scoreboarddrive} fixture plugin: drives the scoreboard API (ADR-058). */
     public static Path scoreboardDrivePlugin() {
         return required("eris.test.fixture.scoreboarddrive");

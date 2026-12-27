@@ -24,6 +24,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BonemealableBlock;
@@ -684,7 +685,7 @@ public final class GrowthGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1200)
     public static void fadeSnowAndIceByBlockLight(GameTestHelper helper) {
         BlockPos pos = scene(helper);
         BlockPos snow = pos;
@@ -695,10 +696,18 @@ public final class GrowthGameTests {
         set(helper, ice, Blocks.ICE.defaultBlockState());
         set(helper, snow.north(), Blocks.GLOWSTONE.defaultBlockState());
         set(helper, ice.north(), Blocks.GLOWSTONE.defaultBlockState());
-        // The light engine works on its own thread.
-        helper.runAfterDelay(
-                10,
-                () -> {
+        // The light engine works on its own thread and the test server does not pace its
+        // ticks, so wait for the light itself instead of a number of ticks.
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    var level = helper.getLevel();
+                    require(
+                            helper,
+                            level.getBrightness(LightLayer.BLOCK, snow) > 11
+                                    && level.getBrightness(LightLayer.BLOCK, ice) > 11,
+                            "glowstone light not computed yet");
+                })
+                .thenExecute(() -> {
                     try (Listener listener = new Listener(helper)) {
                         listener.refuse = true;
                         items(helper, snow).forEach(net.minecraft.world.entity.Entity::discard);
@@ -717,8 +726,8 @@ public final class GrowthGameTests {
                                 () -> randomTick(helper, ice));
                         set(helper, ice, Blocks.AIR.defaultBlockState());
                     }
-                    helper.succeed();
-                });
+                })
+                .thenSucceed();
     }
 
     @GameTest(template = "empty", batch = BATCH)

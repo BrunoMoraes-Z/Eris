@@ -35,8 +35,8 @@ Eris is a **hybrid Minecraft server distribution**, in the lineage of MCPC+, The
 
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
-| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.5%** | 1384 | 4696 | 3312 |
-| ⚡ Events | `█████░░░░░░░░░░░░░░░` | **26.9%** | 108 | 402 | 294 |
+| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.5%** | 1385 | 4696 | 3311 |
+| ⚡ Events | `█████░░░░░░░░░░░░░░░` | **26.8%** | 108 | 403 | 295 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **9.6%** | 69 | 721 | 652 |
 | 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.0%** | 252 | 721 | 469 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
@@ -47,9 +47,9 @@ Eris is a **hybrid Minecraft server distribution**, in the lineage of MCPC+, The
 | Goal | Status | Where it stands |
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
-| 🪣 Bukkit API | 🟡 | 28.1% of the methods |
-| 📜 Paper API | 🟡 | 29.5% of the whole API, 26.9% of the events |
-| 🚰 Spigot API | 🟡 | Partial (`spigot()` basics); not measured yet |
+| 🪣 Bukkit API | 🟡 | 31.1% of the methods |
+| 📜 Paper API | 🟡 | 29.5% of the whole API, 26.8% of the events |
+| 🚰 Spigot API | 🟡 | 35 of 37 methods; `getPing`, `respawn` and `PlayerSpawnLocationEvent` open |
 | 🔧 CraftBukkit layer | 🟡 | 30 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
 | 📡 Packets (ProtocolLib) | 🟡 | Works in tests; no real NeoForge client yet |

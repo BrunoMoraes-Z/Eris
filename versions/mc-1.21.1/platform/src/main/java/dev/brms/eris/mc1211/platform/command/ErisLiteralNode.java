@@ -5,8 +5,12 @@ package dev.brms.eris.mc1211.platform.command;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.RedirectModifier;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.brigadier.tree.LiteralCommandNode;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import net.minecraft.commands.CommandSourceStack;
 
@@ -154,6 +158,20 @@ public final class ErisLiteralNode extends LiteralCommandNode<CommandSourceStack
             vanillaGate = gate;
         }
         return gate.canUse(origins.root(), getRequirement(), source);
+    }
+
+    /**
+     * A plugin command is not suggested to a source that may not use it, as on Paper, whose bundled
+     * Brigadier skips such children when it lists suggestions (the client filters its own tree, but
+     * a request for {@code /label} reaches the server). Other nodes keep the stock answer.
+     */
+    @Override
+    public CompletableFuture<Suggestions> listSuggestions(
+            CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
+        if (getRequirement() instanceof PluginRequirement && !canUse(context.getSource())) {
+            return Suggestions.empty();
+        }
+        return super.listSuggestions(context, builder);
     }
 
     @Override
