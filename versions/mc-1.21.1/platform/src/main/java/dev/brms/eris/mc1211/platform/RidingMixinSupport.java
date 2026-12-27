@@ -74,6 +74,16 @@ public final class RidingMixinSupport {
         return was;
     }
 
+    /**
+     * For the same handlers: what they mount themselves is judged as usual. Returns what to
+     * restore.
+     */
+    public static int suspendRestoring() {
+        int was = restoring;
+        restoring = 0;
+        return was;
+    }
+
     /** A new saved ride is about to be loaded. */
     public static void newSavedRide() {
         separated = false;
@@ -139,8 +149,7 @@ public final class RidingMixinSupport {
         net.minecraft.world.level.Level mountLevel = mountEntity.level();
         // While a saved ride is restored the game discards a vehicle its player cannot board, so a
         // plugin's refusal is not honoured. What the handlers mount themselves is judged as usual.
-        int saved = restoring;
-        restoring = 0;
+        int saved = suspendRestoring();
         boolean refused;
         boolean capturing = level.captureBlockSnapshots;
         level.captureBlockSnapshots = false;

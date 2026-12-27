@@ -143,9 +143,10 @@ abstract class EntityRidingMixin implements RidingGuard {
 
     /**
      * Target: right after the {@code stopRiding} call of {@code startRiding}. Reason: the dismount
-     * handlers may have removed one side or sent it to another world; the game would go on and
-     * mount across worlds. An {@code @Inject}, since a wrapper of the call cannot return from
-     * {@code startRiding}.
+     * handlers may have removed one side or sent it to another world, put the target on the rider
+     * or taken its free seat; the game would go on and mount across worlds, in a loop or over a
+     * full vehicle. An {@code @Inject}, since a wrapper of the call cannot return from {@code
+     * startRiding}.
      */
     @Inject(
             method = "startRiding(Lnet/minecraft/world/entity/Entity;Z)Z",
@@ -162,7 +163,11 @@ abstract class EntityRidingMixin implements RidingGuard {
             return;
         }
         Entity self = (Entity) (Object) this;
-        if (self.isRemoved() || target.isRemoved() || self.level() != target.level()) {
+        if (self.isRemoved()
+                || target.isRemoved()
+                || self.level() != target.level()
+                || RidingMixinSupport.isVehicleOf(self, target)
+                || !force && !((EntityRidingMixin) (Object) target).canAddPassenger(self)) {
             result.setReturnValue(false);
         }
     }

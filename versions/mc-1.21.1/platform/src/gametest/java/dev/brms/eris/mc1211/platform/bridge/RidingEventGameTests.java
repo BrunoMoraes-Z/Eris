@@ -408,6 +408,79 @@ public final class RidingEventGameTests {
         helper.succeed();
     }
 
+    /** The dismount handlers of a switch change what the game had tested before. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerCannotMakeASwitchEndInALoopOrAFullVehicle(GameTestHelper helper) {
+        Entity cart = add(helper, EntityType.MINECART);
+        Entity pig = add(helper, EntityType.PIG);
+        Entity target = add(helper, EntityType.PIG);
+        require(helper, pig.startRiding(cart, true), "setup");
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> target.startRiding(pig, true);
+            require(helper, !pig.startRiding(target, true), "mounted its own passenger");
+        }
+        require(helper, target.getVehicle() == pig, "the handler's ride");
+        require(helper, pig.getVehicle() == null, "a loop: " + pig.getVehicle());
+        require(helper, pig.getPassengers().equals(List.of(target)), "" + pig.getPassengers());
+        discard(target);
+
+        Entity boat = add(helper, EntityType.BOAT);
+        Entity first = add(helper, EntityType.PIG);
+        Entity late = add(helper, EntityType.PIG);
+        require(helper, first.startRiding(boat, true), "first");
+        // Not the first pig: it may not board anything by itself for a while after leaving.
+        Entity rider = add(helper, EntityType.PIG);
+        require(helper, rider.startRiding(cart, true), "back on the cart");
+        try (Seen seen = new Seen(hooks(helper))) {
+            seen.onDismount = e -> late.startRiding(boat);
+            require(helper, !rider.startRiding(boat), "a third passenger");
+            require(helper, seen.dismounts.size() == 1, "asked " + seen.dismounts.size());
+        }
+        require(
+                helper,
+                boat.getPassengers().equals(List.of(first, late)),
+                "" + boat.getPassengers());
+        require(helper, rider.getVehicle() == null, "rides " + rider.getVehicle());
+        discard(first, late, rider, pig, boat, cart);
+        helper.succeed();
+    }
+
+    /** What a spawn handler mounts during a login is not part of the saved ride. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aMountBySpawnHandlerAtLoginCanStillBeRefused(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        UUID id = UUID.randomUUID();
+        Entity boat = add(helper, EntityType.CHEST_BOAT);
+        ServerPlayer player = join(helper, id, boat.position());
+        require(helper, player.startRiding(boat, true), "setup");
+        leave(helper, player);
+        Entity cart = add(helper, EntityType.MINECART);
+        Entity pig = add(helper, EntityType.PIG);
+        Boolean[] mounted = new Boolean[1];
+        ServerPlayer again;
+        try (Subscription one =
+                        hooks(helper)
+                                .mount()
+                                .subscribe(e -> e.cancelled(!(e.rider() instanceof PlayerBridge)));
+                Subscription two =
+                        bridge.entityHooks()
+                                .spawn()
+                                .subscribe(e -> {
+                                    if (mounted[0] == null) {
+                                        mounted[0] = pig.startRiding(cart, true);
+                                    }
+                                })) {
+            again = join(helper, id, boat.position());
+        }
+        require(helper, Boolean.FALSE.equals(mounted[0]), "mounted: " + mounted[0]);
+        require(helper, pig.getVehicle() == null, "rides " + pig.getVehicle());
+        require(helper, again.getVehicle() != null, "the saved ride was lost");
+        again.getVehicle().discard();
+        discard(cart, pig);
+        leave(helper, again);
+        helper.succeed();
+    }
+
     /**
      * A plugin that refuses spawns at login: the saved ride is loaded anyway, and what the handler
      * spawns itself is still refused. No mount listener, so only the load marker covers it.
