@@ -640,4 +640,127 @@ public interface WorldBridge {
             float volume,
             float pitch,
             long seed);
+
+    // --- ADR-066: the defaults throw until the platform implements them ------------------------
+
+    /**
+     * The first block on the way from one point to another. It loads no chunk: as on Paper the ray
+     * ends without a hit at one that is not loaded, where the game's own {@code Level#clip} would
+     * load it.
+     *
+     * @param collidersOnly pass through blocks without collision, such as grass; otherwise the
+     *     outline counts
+     * @param filter the blocks that can be hit, asked in the order of the ray and never for air;
+     *     {@code null} for all. What it throws ends the call
+     */
+    @MainThread
+    default Optional<BlockHit> rayTraceBlocks(
+            Vec3d from,
+            Vec3d to,
+            RayFluids fluids,
+            boolean collidersOnly,
+            java.util.function.Predicate<BlockCoord> filter) {
+        throw new UnsupportedOperationException("WorldBridge#rayTraceBlocks");
+    }
+
+    /**
+     * Whether something solid is in the box: a block's collision shape or an entity others collide
+     * with, such as a boat or a shulker ({@code CollisionGetter#noCollision}). The world border
+     * does not count, as on Paper.
+     */
+    @MainThread
+    default boolean hasCollisions(Box3d box) {
+        throw new UnsupportedOperationException("WorldBridge#hasCollisions");
+    }
+
+    /**
+     * Sends particles to players of this world within 32 blocks, or 512 with {@link
+     * ParticleBurst#force()}, the game's limits.
+     *
+     * @param receivers who may get them, or {@code null} for everyone; players in another world are
+     *     skipped
+     * @param source the player they come from, or {@code null}: receivers who cannot see that
+     *     player get nothing
+     * @throws IllegalArgumentException when no particle type has the key or the data is not of its
+     *     form; nothing is sent then
+     */
+    @MainThread
+    default void spawnParticles(
+            ParticleBurst burst, List<PlayerBridge> receivers, PlayerBridge source) {
+        throw new UnsupportedOperationException("WorldBridge#spawnParticles");
+    }
+
+    /** The chunks marked by {@code /forceload} or a plugin; not the tickets mods hold. */
+    @MainThread
+    default List<ChunkCoord> forcedChunks() {
+        throw new UnsupportedOperationException("WorldBridge#forcedChunks");
+    }
+
+    /**
+     * Marks a chunk to stay loaded, or removes the mark; saved with the world. A new mark loads the
+     * chunk at once.
+     *
+     * <p>The platform looks first and calls {@code ServerLevel#setChunkForced} only for a change: a
+     * call that changes nothing makes the game forget to save earlier marks (MC-143952).
+     *
+     * @return whether the mark changed
+     */
+    @MainThread
+    default boolean setChunkForced(int chunkX, int chunkZ, boolean forced) {
+        throw new UnsupportedOperationException("WorldBridge#setChunkForced");
+    }
+
+    /** The facts of the dimension type, answered while the world is unloaded too. Immutable. */
+    @AnyThread
+    default DimensionTraits dimensionTraits() {
+        throw new UnsupportedOperationException("WorldBridge#dimensionTraits");
+    }
+
+    /** Whether it is bright enough to count as day; false where time is fixed (racy snapshot). */
+    @AnyThread
+    default boolean isDay() {
+        throw new UnsupportedOperationException("WorldBridge#isDay");
+    }
+
+    /** Whether the server is hardcore. The game keeps one answer for all dimensions. */
+    @AnyThread
+    default boolean isHardcore() {
+        throw new UnsupportedOperationException("WorldBridge#isHardcore");
+    }
+
+    /** Whether monsters spawn naturally here (racy snapshot). */
+    @AnyThread
+    default boolean spawnsMonsters() {
+        throw new UnsupportedOperationException("WorldBridge#spawnsMonsters");
+    }
+
+    /** Whether animals spawn naturally here (racy snapshot). */
+    @AnyThread
+    default boolean spawnsAnimals() {
+        throw new UnsupportedOperationException("WorldBridge#spawnsAnimals");
+    }
+
+    /**
+     * Sets both spawn switches of this dimension ({@code Level#setSpawnSettings}). They are not
+     * saved, and the game sets them again for every dimension when the difficulty changes.
+     */
+    @MainThread
+    default void setSpawnFlags(boolean monsters, boolean animals) {
+        throw new UnsupportedOperationException("WorldBridge#setSpawnFlags");
+    }
+
+    /**
+     * Places a configured feature, such as a tree, as a sapling would without its checks: the
+     * feature's own conditions decide. {@code minecraft:chorus_plant} grows from the position
+     * whatever is below, as on Paper.
+     *
+     * @param featureKey a key of the configured-feature registry, a data pack's included
+     * @param random the source of the feature's choices
+     * @return whether it was placed; {@code false} in an unloaded world or for an unknown key
+     */
+    @MainThread
+    default boolean placeFeature(
+            int x, int y, int z, String featureKey, java.util.random.RandomGenerator random) {
+        throw new UnsupportedOperationException("WorldBridge#placeFeature");
+    }
 }

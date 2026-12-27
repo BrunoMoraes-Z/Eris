@@ -8,13 +8,16 @@ import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.OpenView;
+import dev.brms.eris.bridge.ParticleBurst;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
 import java.util.Optional;
 import java.util.OptionalInt;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundOpenBookPacket;
 import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import net.minecraft.server.MinecraftServer;
@@ -880,6 +883,29 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             player.getAbilities().setFlyingSpeed(speed / 2f);
             sendAbilities(player);
         }
+    }
+
+    @Override
+    public void spawnParticles(ParticleBurst burst) {
+        bridge.requireMainThread("player particle spawn");
+        ParticleOptions options = McParticles.options(bridge, burst);
+        ServerPlayer player = current();
+        if (options == null || player == null || player.connection == null) {
+            return;
+        }
+        // To this player only, whatever the distance (ADR-066).
+        player.connection.send(
+                new ClientboundLevelParticlesPacket(
+                        options,
+                        burst.force(),
+                        burst.position().x(),
+                        burst.position().y(),
+                        burst.position().z(),
+                        (float) burst.offset().x(),
+                        (float) burst.offset().y(),
+                        (float) burst.offset().z(),
+                        (float) burst.extra(),
+                        burst.count()));
     }
 
     private static void sendExperience(ServerPlayer player) {

@@ -97,6 +97,12 @@ final class FakeBridge implements GameBridge {
     }
 
     static final class FakePlayer extends FakeWorlds.FakeLiving implements PlayerBridge {
+        /** A player has no pickup switch of its own. */
+        @Override
+        public java.util.Optional<Boolean> canPickUpItems() {
+            return java.util.Optional.empty();
+        }
+
         @Override
         public void playLevelEvent(LocationRecord at, int eventId, int data) {
             levelEvents.add(new LevelEvent(at, eventId, data, -1));
@@ -156,6 +162,15 @@ final class FakeBridge implements GameBridge {
         public void sendHealthUpdate(double health, int foodLevel, float saturation) {
             game.requireMain("player health update");
             healthUpdates.add(new HealthUpdate(health, foodLevel, saturation));
+        }
+
+        /** ADR-066: the particles sent to this player only. */
+        final List<dev.brms.eris.bridge.ParticleBurst> particles = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void spawnParticles(dev.brms.eris.bridge.ParticleBurst burst) {
+            game.requireMain("player particle spawn");
+            particles.add(burst);
         }
 
         /** The books the binding opened for this player (ADR-022 Amendment H). */

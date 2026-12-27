@@ -2,13 +2,20 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.BlockCoord;
+import dev.brms.eris.bridge.BlockHit;
 import dev.brms.eris.bridge.BlockLoot;
+import dev.brms.eris.bridge.Box3d;
 import dev.brms.eris.bridge.ChunkBridge;
 import dev.brms.eris.bridge.ChunkCapture;
+import dev.brms.eris.bridge.ChunkCoord;
+import dev.brms.eris.bridge.DimensionTraits;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.ParticleBurst;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.RayFluids;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WeatherChange;
 import dev.brms.eris.bridge.WorldBridge;
@@ -26,18 +33,27 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
+import java.util.random.RandomGenerator;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.data.worldgen.features.EndFeatures;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundLevelEventPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.ChorusFlowerBlock;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.entity.PartEntity;
 
@@ -128,6 +144,188 @@ final class McWorld implements WorldBridge {
                 seed);
     }
 
+    // --- ADR-066 ------------------------------------------------------------------------------
+
+    @Override
+    public Optional<BlockHit> rayTraceBlocks(
+            Vec3d from,
+            Vec3d to,
+            RayFluids fluids,
+            boolean collidersOnly,
+            Predicate<BlockCoord> filter) {
+        bridge.requireMainThread("ray trace");
+        ServerLevel current = level;
+        return current == null
+                ? Optional.empty()
+                : McRays.clip(this, current, from, to, fluids, collidersOnly, filter);
+    }
+
+    @Override
+    public boolean hasCollisions(Box3d box) {
+        bridge.requireMainThread("collision check");
+        ServerLevel current = level;
+        return current != null
+                && !current.noCollision(
+                        new AABB(
+                                box.min().x(),
+                                box.min().y(),
+                                box.min().z(),
+                                box.max().x(),
+                                box.max().y(),
+                                box.max().z()));
+    }
+
+    @Override
+    public void spawnParticles(
+            ParticleBurst burst, List<PlayerBridge> receivers, PlayerBridge source) {
+        bridge.requireMainThread("particle spawn");
+        ServerLevel current = level;
+        if (current == null) {
+            return;
+        }
+        ParticleOptions options = McParticles.options(bridge, burst);
+        if (options == null) {
+            return;
+        }
+        List<ServerPlayer> targets;
+        if (receivers == null) {
+            targets = current.players();
+        } else {
+            targets = new ArrayList<>(receivers.size());
+            for (PlayerBridge receiver : receivers) {
+                if (receiver instanceof McPlayer wrapper && wrapper.livePlayer() != null) {
+                    targets.add(wrapper.livePlayer());
+                }
+            }
+        }
+        Vec3d at = burst.position();
+        Vec3d offset = burst.offset();
+        for (ServerPlayer player : targets) {
+            if (player.connection == null
+                    || (source != null
+                            && !bridge.visibility().canSee(player.getUUID(), source.uuid()))) {
+                continue;
+            }
+            // Skips another level and applies the game's 32 or 512 blocks.
+            current.sendParticles(
+                    player,
+                    options,
+                    burst.force(),
+                    at.x(),
+                    at.y(),
+                    at.z(),
+                    burst.count(),
+                    offset.x(),
+                    offset.y(),
+                    offset.z(),
+                    burst.extra());
+        }
+    }
+
+    @Override
+    public List<ChunkCoord> forcedChunks() {
+        bridge.requireMainThread("forced chunk read");
+        ServerLevel current = level;
+        if (current == null) {
+            return List.of();
+        }
+        List<ChunkCoord> forced = new ArrayList<>();
+        for (long packed : current.getForcedChunks()) {
+            forced.add(new ChunkCoord(ChunkPos.getX(packed), ChunkPos.getZ(packed)));
+        }
+        return List.copyOf(forced);
+    }
+
+    @Override
+    public boolean setChunkForced(int chunkX, int chunkZ, boolean forced) {
+        bridge.requireMainThread("forced chunk change");
+        ServerLevel current = level;
+        // Looked at first: ServerLevel#setChunkForced with nothing to change marks the saved data
+        // clean and earlier marks are not saved (MC-143952).
+        if (current == null
+                || current.getForcedChunks().contains(ChunkPos.asLong(chunkX, chunkZ)) == forced) {
+            return false;
+        }
+        return current.setChunkForced(chunkX, chunkZ, forced);
+    }
+
+    @Override
+    public DimensionTraits dimensionTraits() {
+        return traits;
+    }
+
+    @Override
+    public boolean isDay() {
+        ServerLevel current = level;
+        return current != null && current.isDay();
+    }
+
+    @Override
+    public boolean isHardcore() {
+        return server.getWorldData().isHardcore();
+    }
+
+    @Override
+    public boolean spawnsMonsters() {
+        ServerLevel current = level;
+        return current != null && current.getChunkSource().spawnEnemies;
+    }
+
+    @Override
+    public boolean spawnsAnimals() {
+        ServerLevel current = level;
+        return current != null && current.getChunkSource().spawnFriendlies;
+    }
+
+    @Override
+    public void setSpawnFlags(boolean monsters, boolean animals) {
+        bridge.requireMainThread("spawn flag change");
+        ServerLevel current = level;
+        if (current != null) {
+            current.setSpawnSettings(monsters, animals);
+        }
+    }
+
+    @Override
+    public boolean placeFeature(int x, int y, int z, String featureKey, RandomGenerator random) {
+        bridge.requireMainThread("feature placement");
+        ServerLevel current = level;
+        ResourceLocation id = ResourceLocation.tryParse(featureKey);
+        if (current == null || id == null) {
+            return false;
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        // As Paper: the chorus plant is grown, its configured feature asks for end stone below.
+        if (id.equals(EndFeatures.CHORUS_PLANT.location())) {
+            ChorusFlowerBlock.generatePlant(current, pos, new McRandom(random), 8);
+            return true;
+        }
+        var feature =
+                current.registryAccess()
+                        .registryOrThrow(Registries.CONFIGURED_FEATURE)
+                        .getOptional(id);
+        return feature.isPresent()
+                && feature.get()
+                        .place(
+                                current,
+                                current.getChunkSource().getGenerator(),
+                                new McRandom(random),
+                                pos);
+    }
+
+    private static DimensionTraits traitsOf(ServerLevel level) {
+        DimensionType type = level.dimensionType();
+        return new DimensionTraits(
+                type.natural(),
+                type.bedWorks(),
+                type.respawnAnchorWorks(),
+                type.piglinSafe(),
+                type.ultraWarm(),
+                type.hasCeiling(),
+                type.hasRaids(),
+                type.hasFixedTime());
+    }
+
     /** How long an off-thread request keeps the entity mirror alive, in ticks. */
     static final int MIRROR_TICKS = 40;
 
@@ -149,6 +347,7 @@ final class McWorld implements WorldBridge {
     private final int maxHeight;
     private final java.nio.file.Path folder;
     private volatile ServerLevel level;
+    private volatile DimensionTraits traits;
     private volatile List<PlayerBridge> playerSnapshot = List.of();
     private volatile Entity[] entityMirror = new Entity[0];
     private volatile long mirrorDemand = Long.MIN_VALUE;
@@ -181,10 +380,12 @@ final class McWorld implements WorldBridge {
         this.seed = level.getSeed();
         this.minHeight = level.getMinBuildHeight();
         this.maxHeight = level.getMaxBuildHeight();
+        this.traits = traitsOf(level);
         this.level = level;
     }
 
     void attach(ServerLevel loaded) {
+        this.traits = traitsOf(loaded);
         this.level = loaded;
     }
 

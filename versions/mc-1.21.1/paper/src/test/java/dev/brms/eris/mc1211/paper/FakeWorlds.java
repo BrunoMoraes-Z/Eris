@@ -194,6 +194,106 @@ final class FakeWorlds implements WorldDirectory {
         volatile int thunderTime;
         final FakeBorder border = new FakeBorder();
 
+        // ADR-066, track W.
+        final List<String> rays = new CopyOnWriteArrayList<>();
+        final List<String> collisionChecks = new CopyOnWriteArrayList<>();
+        final List<SentParticles> particles = new CopyOnWriteArrayList<>();
+        final java.util.Set<ChunkCoord> forced = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        final List<String> features = new CopyOnWriteArrayList<>();
+        final List<String> spawnFlagWrites = new CopyOnWriteArrayList<>();
+        volatile dev.brms.eris.bridge.BlockHit rayHit;
+        volatile dev.brms.eris.bridge.DimensionTraits traits =
+                new dev.brms.eris.bridge.DimensionTraits(
+                        true, true, false, false, false, false, true, false);
+
+        record SentParticles(
+                dev.brms.eris.bridge.ParticleBurst burst,
+                List<PlayerBridge> receivers,
+                PlayerBridge source) {}
+
+        @Override
+        public Optional<dev.brms.eris.bridge.BlockHit> rayTraceBlocks(
+                Vec3d from,
+                Vec3d to,
+                dev.brms.eris.bridge.RayFluids fluids,
+                boolean collidersOnly,
+                java.util.function.Predicate<dev.brms.eris.bridge.BlockCoord> filter) {
+            game.requireMain("ray trace");
+            rays.add(from + " " + to + " " + fluids + " " + collidersOnly);
+            dev.brms.eris.bridge.BlockHit hit = rayHit;
+            return hit == null || (filter != null && !filter.test(hit.block()))
+                    ? Optional.empty()
+                    : Optional.of(hit);
+        }
+
+        @Override
+        public boolean hasCollisions(dev.brms.eris.bridge.Box3d box) {
+            game.requireMain("collision check");
+            collisionChecks.add(box.min() + " " + box.max());
+            return true;
+        }
+
+        @Override
+        public void spawnParticles(
+                dev.brms.eris.bridge.ParticleBurst burst,
+                List<PlayerBridge> receivers,
+                PlayerBridge source) {
+            game.requireMain("particle spawn");
+            particles.add(new SentParticles(burst, receivers, source));
+        }
+
+        @Override
+        public List<ChunkCoord> forcedChunks() {
+            game.requireMain("forced chunk read");
+            return List.copyOf(forced);
+        }
+
+        @Override
+        public boolean setChunkForced(int chunkX, int chunkZ, boolean value) {
+            game.requireMain("forced chunk change");
+            ChunkCoord coord = new ChunkCoord(chunkX, chunkZ);
+            return value ? forced.add(coord) : forced.remove(coord);
+        }
+
+        @Override
+        public dev.brms.eris.bridge.DimensionTraits dimensionTraits() {
+            return traits;
+        }
+
+        @Override
+        public boolean isDay() {
+            return true;
+        }
+
+        @Override
+        public boolean isHardcore() {
+            return false;
+        }
+
+        @Override
+        public boolean spawnsMonsters() {
+            return false;
+        }
+
+        @Override
+        public boolean spawnsAnimals() {
+            return true;
+        }
+
+        @Override
+        public void setSpawnFlags(boolean monsters, boolean animals) {
+            game.requireMain("spawn flag change");
+            spawnFlagWrites.add(monsters + "," + animals);
+        }
+
+        @Override
+        public boolean placeFeature(
+                int x, int y, int z, String key, java.util.random.RandomGenerator random) {
+            game.requireMain("feature placement");
+            features.add(at(x, y, z) + "=" + key);
+            return true;
+        }
+
         static String at(int x, int y, int z) {
             return x + "," + y + "," + z;
         }

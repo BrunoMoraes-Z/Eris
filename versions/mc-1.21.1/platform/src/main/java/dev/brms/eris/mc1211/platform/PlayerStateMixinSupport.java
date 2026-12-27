@@ -67,6 +67,9 @@ public final class PlayerStateMixinSupport {
         /** NeoForge is about to post {@code event}: the pending note belongs to it, or to none. */
         void claim(LivingHealEvent event);
 
+        /** The heal of {@code entity} is over: a note no event took is dropped. */
+        void forget(LivingEntity entity);
+
         /**
          * @param amount the amount after {@code LivingHealEvent}, 0 when a mod cancelled it
          * @return the amount the game heals; 0 for a refusal

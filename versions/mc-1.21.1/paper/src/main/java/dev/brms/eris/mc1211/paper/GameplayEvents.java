@@ -262,6 +262,10 @@ final class GameplayEvents {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
         }
         hook.cancelled(event.isCancelled());
+        if (!event.isCancelled()) {
+            // As CraftEventFactory#callEntityDamageEvent.
+            victim.setLastDamageCause(event);
+        }
         if (!event.isCancelled() && event.getDamage() != hook.amount()) {
             hook.amount(event.getDamage());
         }

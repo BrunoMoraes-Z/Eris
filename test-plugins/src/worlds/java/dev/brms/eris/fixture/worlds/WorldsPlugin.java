@@ -3,11 +3,16 @@
 package dev.brms.eris.fixture.worlds;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import org.bukkit.Bukkit;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.SpawnCategory;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
@@ -17,6 +22,8 @@ import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Vector;
 
 /**
  * Fixture (M2): when {@code ErisBot} joins it walks through a scripted scenario and reports every
@@ -139,6 +146,104 @@ public final class WorldsPlugin extends JavaPlugin implements Listener {
                         + player.isFlying());
         say("display name=" + player.getDisplayName());
         say("end");
+        facts();
+        rays(player);
+    }
+
+    /** ADR-066: what each world says about its dimension and its spawning. */
+    private void facts() {
+        for (World world : Bukkit.getWorlds()) {
+            say(
+                    "facts "
+                            + world.getName()
+                            + " natural="
+                            + world.isNatural()
+                            + " bed="
+                            + world.isBedWorks()
+                            + " anchor="
+                            + world.isRespawnAnchorWorks()
+                            + " piglin="
+                            + world.isPiglinSafe()
+                            + " ultrawarm="
+                            + world.isUltraWarm()
+                            + " ceiling="
+                            + world.hasCeiling()
+                            + " raids="
+                            + world.hasRaids()
+                            + " fixed="
+                            + world.isFixedTime()
+                            + " hardcore="
+                            + world.isHardcore()
+                            + " animals="
+                            + world.getAllowAnimals()
+                            + " monsters="
+                            + world.getAllowMonsters());
+            StringBuilder spawning = new StringBuilder("spawning " + world.getName());
+            for (SpawnCategory category : SpawnCategory.values()) {
+                if (category != SpawnCategory.MISC) {
+                    spawning.append(' ')
+                            .append(category.name())
+                            .append('=')
+                            .append(world.getSpawnLimit(category))
+                            .append('/')
+                            .append(world.getTicksPerSpawns(category));
+                }
+            }
+            say(spawning.toString());
+        }
+    }
+
+    /**
+     * ADR-066: ten block rays over blocks placed high above the player, printed relative to their
+     * origin so that the spawn point does not matter.
+     */
+    private void rays(Player player) {
+        World world = player.getWorld();
+        int x = player.getLocation().getBlockX();
+        int y = 200;
+        int z = player.getLocation().getBlockZ();
+        world.setType(x + 2, y - 1, z, Material.DIRT);
+        world.setType(x + 2, y, z, Material.SHORT_GRASS);
+        world.setType(x + 4, y, z, Material.WATER);
+        world.setType(x + 6, y, z, Material.STONE);
+        world.setType(x, y - 3, z, Material.STONE_SLAB);
+        world.setType(x, y, z + 3, Material.OAK_FENCE);
+        Location from = new Location(world, x + 0.5, y + 0.3, z + 0.5);
+        Vector east = new Vector(1, 0, 0);
+        Vector south = new Vector(0, 0, 1);
+        ray(1, from, world.rayTraceBlocks(from, east, 10));
+        ray(2, from, world.rayTraceBlocks(from, east, 10, FluidCollisionMode.NEVER, true));
+        ray(3, from, world.rayTraceBlocks(from, east, 10, FluidCollisionMode.SOURCE_ONLY, true));
+        ray(4, from, world.rayTraceBlocks(from, east, 10, FluidCollisionMode.ALWAYS, true));
+        ray(5, from, world.rayTraceBlocks(from, east, 1));
+        ray(6, from, world.rayTraceBlocks(from, new Vector(0, -1, 0), 10));
+        ray(7, from, world.rayTraceBlocks(from, south, 10));
+        Location high = from.clone().add(0, 0.9, 0);
+        ray(8, high, world.rayTraceBlocks(high, south, 10));
+        ray(9, from, world.rayTraceBlocks(from, new Vector(6, -0.2, 0), 10));
+        ray(10, from, world.rayTraceBlocks(from, new Vector(-1, 0, 0), 20));
+    }
+
+    private void ray(int number, Location from, RayTraceResult hit) {
+        if (hit == null) {
+            say("ray " + number + " none");
+            return;
+        }
+        Block block = hit.getHitBlock();
+        Vector at = hit.getHitPosition().clone().subtract(from.toVector());
+        say(
+                String.format(
+                        Locale.ROOT,
+                        "ray %d %s %d,%d,%d face=%s at=%.3f,%.3f,%.3f",
+                        number,
+                        block.getType(),
+                        block.getX() - from.getBlockX(),
+                        block.getY() - from.getBlockY(),
+                        block.getZ() - from.getBlockZ(),
+                        hit.getHitBlockFace(),
+                        at.getX(),
+                        at.getY(),
+                        at.getZ()));
     }
 
     private void sameWorld(Player player) {
