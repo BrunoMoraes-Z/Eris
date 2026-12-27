@@ -757,18 +757,24 @@ public final class BoneMealGameTests {
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.NORMAL, false, BlockGrowFeatureEvent.class, swap);
         try (Listener listener = new Listener(true, false, false)) {
-            advance(helper, pos);
+            // A crown can leave no free side for a nest: grow until one has it.
+            int occupants = -1;
+            for (int attempt = 0; attempt < 20 && occupants < 0; attempt++) {
+                clear(helper, pos);
+                set(helper, pos.below(), Blocks.DIRT.defaultBlockState());
+                set(helper, pos, readySapling());
+                advance(helper, pos);
+                for (BlockPos each :
+                        BlockPos.betweenClosed(pos.offset(-4, 0, -4), pos.offset(4, 14, 4))) {
+                    if (helper.getLevel().getBlockEntity(each) instanceof BeehiveBlockEntity nest) {
+                        occupants = nest.getOccupantCount();
+                    }
+                }
+            }
             require(
                     helper,
                     listener.structures.get(0).featureKey().orElse("").endsWith("fancy_oak_bees"),
                     "feature " + listener.structures.get(0).featureKey());
-            int occupants = -1;
-            for (BlockPos each :
-                    BlockPos.betweenClosed(pos.offset(-4, 0, -4), pos.offset(4, 16, 4))) {
-                if (helper.getLevel().getBlockEntity(each) instanceof BeehiveBlockEntity nest) {
-                    occupants = nest.getOccupantCount();
-                }
-            }
             require(helper, occupants > 0, "bees in the nest: " + occupants);
         } finally {
             NeoForge.EVENT_BUS.unregister(swap);
