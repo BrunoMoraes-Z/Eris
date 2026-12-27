@@ -102,16 +102,27 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 - The question goes to plugins only. No NeoForge `BreakEvent` is posted: other mods would see an event they do not see on NeoForge, and their listeners could act on it.
 - Only while a plugin listens to block breaks, and only for real players. Otherwise the mod behaves as shipped, and nothing is allocated unless a plugin listens to placements.
 - A handler that changes the block counts as a refusal, so the mod cannot pick up the replacement. A refusal resends the block and the inventory to the client.
-- `setDropItems(false)` and experience edits do not apply: the mod hands the drops out itself.
+- Experience edits do not apply: the mod hands the drops out itself.
+- **`setDropItems(false)` is honoured by not letting the mod act.** Refusing alone would be wrong, since a plugin that switches drops off (auto-pickup) has already given its own copy. Eris removes the block itself as a player's break does without drops (`playerWillDestroy`, `onDestroyedByPlayer`, `destroy`), so what the removal code does, such as a container spilling its contents, still happens, and then stops the mod. A block that keeps its contents in its item (many machines) loses them, as in a normal break with drops off.
 - The `drop=false` rule of this ADR stays. These sites refuse before the items are handed out, so nothing is duplicated.
 
-**No place event for an allowed take-down.** A take-down that was allowed, by one of these sites or by a `BreakEvent` of a real player that nobody cancelled, is noted for its position and tick. The place event NeoForge posts for that position is not shown to plugins when the change is what a removal leaves behind: the fluid of the old block (air for a dry one), or a plain rail for the cart assembler. The note is used up by the match. Mods see the event as before. Every other removal reported this way is still asked, so for a tool without a site the restore still happens.
+**Structures.** Every part that comes down with the clicked block is asked about before anything moves, and one refusal stops the whole take-down: the segments of a Create belt and the bounding blocks of a Mekanism block (`TakeDownParts`, public methods of the mods read by reflection, one warning if a version lacks them).
+
+**A `BreakEvent` posted by a wrench.** Create posts `BreakEvent` itself when a wrench takes down one of its blocks, then hands the drops out. `WrenchItem#useOn` and `WrenchEventHandler#useOwnWrenchLogicForCreateBlocks` are bracketed, so inside them an allowed event also gets the structure questions and the `setDropItems(false)` rule; the event is then cancelled for Create.
+
+**No place event for an allowed take-down.** A take-down that was allowed, by one of these sites or by a `BreakEvent` of a real player that nobody cancelled, is noted for that player, its positions and the tick. The place event NeoForge posts is not shown to plugins only when every position of the change is one of these:
+
+- it keeps its block and only changed state (redstone next to the removed block);
+- it was emptied (to its fluid, to the plain rail for the cart assembler, to the shaft for a belt's pulley) and was noted;
+- it was emptied that way and could no longer stay there (it popped off).
+
+At least one position must be noted, and a noted position counts once. Anything else is asked as before, so for a tool without a site the restore still happens. Mods see the event unchanged.
 
 **Sites** (`platform.compat`, config `eris-compat.mixins.json`):
 
 | Mod | Site |
 |---|---|
-| Create 6.0.10 | `WrenchItem#onItemUseOnOther` head; `CartAssemblerBlock#onSneakWrenched` head |
+| Create 6.0.10 | `WrenchItem#onItemUseOnOther` head; `CartAssemblerBlock#onSneakWrenched` head; head and return of `WrenchItem#useOn` and `WrenchEventHandler#useOwnWrenchLogicForCreateBlocks` |
 | AE2 19.2.20 | `WrenchHook#onPlayerUseBlock`, the first `hasPermissions` |
 | Mekanism 10.7.19 | `WorldUtils#dismantleBlock` (the overload with the block entity) head |
 | Powah 6.2.10 | `Wrench#removeWithWrench`, before `setBlockAndUpdate` |
@@ -119,7 +130,7 @@ All hooks run on the server thread, are decided after every mod and have no `[pl
 | Ender IO 8.2.15 | `onWrenched` of the machine, legacy machine and capacitor bank block entities, at `getDrops` |
 | Sophisticated Backpacks 3.26.27 | `BackpackBlock#hasPermissionsToPickup` return |
 
-**Exception to `require = 1`.** These Mixins are into optional mods, so a mod update must not stop the server. The config is `required: false` with `defaultRequire: 0`, `@Pseudo` string targets and full method descriptors, gated on the mod being loaded (`CompatMixinPlugin`). No mod class is on the compile path. What `require = 1` would have caught, `CompatAudit` reports: when a plugin starts to listen to block breaks, each target of a loaded mod whose class did not get the handler call is named once. Without such a plugin nothing is logged. `ModToolGameTests` proves every hook against the real mods (`-Peris.gametest.mods=<directory>`; without the property its tests pass without doing anything).
+**Exception to `require = 1`.** These Mixins are into optional mods, so a mod update must not stop the server. The config is `required: false` with `defaultRequire: 0`, `@Pseudo` string targets and full method descriptors, gated on the mod being loaded (`CompatMixinPlugin`). No mod class is on the compile path. What `require = 1` would have caught, `CompatAudit` reports: when a plugin starts to listen to block breaks, each target of a loaded mod whose class did not get the handler call is named once. The audit proves only that the class calls a handler, not that the mod still takes that path through the hooked method. Without such a plugin nothing is logged. `ModToolGameTests` proves every hook against the real mods (`-Peris.gametest.mods=<directory>`; without the property its tests pass without doing anything).
 
 ## Contracts
 

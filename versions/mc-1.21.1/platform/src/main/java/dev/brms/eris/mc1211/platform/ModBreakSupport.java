@@ -2,7 +2,11 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -16,22 +20,33 @@ import net.neoforged.neoforge.common.util.FakePlayer;
  * takes a block down and hands out its drops without posting NeoForge's {@code BreakEvent} asks
  * here first, so plugins get a {@code BlockBreakEvent} before anything moves. The handler is one
  * volatile field, null unless a plugin listens to block breaks, so without such a plugin every site
- * costs one volatile read and the mod behaves as shipped. The question goes to plugins only: no
+ * costs a volatile read and the mod behaves as shipped. The question goes to plugins only: no
  * NeoForge event is posted, so no other mod sees a break it did not see before.
  */
 public final class ModBreakSupport {
 
-    /** Asks the plugins; returns whether the take-down is refused. Server thread; never throws. */
-    public interface Handler {
-        boolean refused(ServerLevel level, BlockPos pos, ServerPlayer player);
+    /** What the plugins said about one block. */
+    public enum Verdict {
+        GO,
+        REFUSED,
+        /** The break goes on and nothing is to drop ({@code setDropItems(false)}). */
+        NO_DROPS
     }
 
-    private record TakeDown(ServerLevel level, long pos, int tick) {}
+    /** Asks the plugins about one block. Server thread; never throws. */
+    public interface Handler {
+        Verdict ask(ServerLevel level, BlockPos pos, ServerPlayer player);
+    }
+
+    private record TakeDown(
+            ServerLevel level, ServerPlayer player, int tick, Set<BlockPos> positions) {}
 
     private static volatile Handler handler;
     private static volatile boolean noting;
     // Server thread only.
     private static TakeDown takeDown;
+    private static ServerPlayer wrenching;
+    private static int wrenchingTick;
 
     private ModBreakSupport() {}
 
@@ -47,10 +62,11 @@ public final class ModBreakSupport {
     }
 
     /**
-     * Whether a plugin refuses that {@code actor} takes the block at {@code pos} down. Only real
-     * players are asked about (ADR-016): fake players and other entities answer false, as do the
-     * client side and a server without a listening plugin. A take-down that goes on is noted: see
-     * {@link #takenDown}.
+     * Whether the mod must not take the block at {@code pos} down for {@code actor}: a plugin
+     * refused it, or switched the drops off and the block has already been removed here without
+     * them. Every part of a structure that comes down with the block is asked about first. Only
+     * real players are asked about (ADR-016): fake players and other entities answer false, as do
+     * the client side and a server without a listening plugin.
      */
     public static boolean refused(Level level, BlockPos pos, Entity actor) {
         Handler current = handler;
@@ -60,13 +76,37 @@ public final class ModBreakSupport {
                 || actor instanceof FakePlayer) {
             return false;
         }
-        if (current != null && current.refused(server, pos, player)) {
+        Set<BlockPos> parts = TakeDownParts.of(server, pos);
+        Verdict verdict = Verdict.GO;
+        if (current != null) {
+            for (BlockPos part : parts) {
+                Verdict answer = current.ask(server, part, player);
+                if (answer == Verdict.REFUSED) {
+                    return true;
+                }
+                if (answer == Verdict.NO_DROPS) {
+                    verdict = answer;
+                }
+            }
+        }
+        allowed(server, player, parts);
+        if (verdict == Verdict.NO_DROPS) {
+            removeWithoutDrops(server, pos, player);
             return true;
         }
-        if (noting) {
-            allowed(server, pos);
-        }
         return false;
+    }
+
+    /**
+     * Removes the block as a player's break does, without its drops: what its own removal code
+     * does, such as a container spilling its contents, still happens.
+     */
+    public static void removeWithoutDrops(ServerLevel level, BlockPos pos, ServerPlayer player) {
+        BlockState state = level.getBlockState(pos);
+        BlockState left = state.getBlock().playerWillDestroy(level, pos, state, player);
+        if (left.onDestroyedByPlayer(level, pos, player, false, level.getFluidState(pos))) {
+            left.getBlock().destroy(level, pos, left);
+        }
     }
 
     /** Set while plugins listen to placements: only then are take-downs noted. */
@@ -77,38 +117,72 @@ public final class ModBreakSupport {
         }
     }
 
-    /** Notes that a take-down at {@code pos} was allowed in this tick: its items may be out. */
-    public static void allowed(ServerLevel level, BlockPos pos) {
-        takeDown = new TakeDown(level, pos.asLong(), level.getServer().getTickCount());
+    /** A wrench of {@code actor} is at work; null when it is done. */
+    public static void wrenching(Entity actor) {
+        if (actor instanceof ServerPlayer player && !(actor instanceof FakePlayer)) {
+            wrenching = player;
+            wrenchingTick = player.server.getTickCount();
+        } else {
+            wrenching = null;
+        }
+    }
+
+    /** Whether a wrench of {@code player} is taking something down right now. */
+    public static boolean isWrenching(ServerPlayer player) {
+        return wrenching == player && wrenchingTick == player.server.getTickCount();
     }
 
     /**
-     * Whether the change of {@code pos} from {@code before} to {@code now} is what a take-down
-     * allowed in this tick leaves behind. NeoForge posts a place event for whatever an item changed
-     * while it was used, the removal by a wrench included, and a cancel puts the block back
-     * although its drops are already in the player's inventory. A removal leaves the fluid of the
-     * block, air for a dry one; Create's cart assembler leaves a plain rail. A match uses the note
-     * up. Server thread.
+     * Notes that {@code player} was allowed to take these positions down in this tick: the items
+     * may be out. Nothing is kept while nobody listens to placements.
      */
-    public static boolean takenDown(
-            ServerLevel level, BlockPos pos, BlockState before, BlockState now) {
-        TakeDown last = takeDown;
-        if (last == null
-                || last.level() != level
-                || last.pos() != pos.asLong()
-                || last.tick() != level.getServer().getTickCount()
-                || !leftBehind(before, now)) {
-            return false;
+    public static void allowed(
+            ServerLevel level, ServerPlayer player, Collection<BlockPos> positions) {
+        if (!noting) {
+            return;
         }
-        takeDown = null;
-        return true;
+        if (!isNoteOf(level, player)) {
+            takeDown =
+                    new TakeDown(level, player, level.getServer().getTickCount(), new HashSet<>());
+        }
+        positions.forEach(position -> takeDown.positions().add(position.immutable()));
     }
 
-    /** Whether {@code now} is what removing {@code before} by a tool leaves. */
+    /** Whether this player has a take-down noted in this tick. */
+    public static boolean isNoteOf(ServerLevel level, ServerPlayer player) {
+        TakeDown last = takeDown;
+        return last != null
+                && last.level() == level
+                && last.player() == player
+                && last.tick() == level.getServer().getTickCount();
+    }
+
+    /** Whether {@code pos} is noted for this player in this tick. */
+    public static boolean noted(ServerLevel level, ServerPlayer player, BlockPos pos) {
+        return isNoteOf(level, player) && takeDown.positions().contains(pos);
+    }
+
+    /** A noted position is good for one placement question only. */
+    public static void used(Collection<BlockPos> positions) {
+        if (takeDown != null) {
+            takeDown.positions().removeAll(positions);
+        }
+    }
+
+    /**
+     * Whether {@code now} is what taking {@code before} down by a tool leaves: its fluid (air for a
+     * dry block), the plain rail of Create's cart assembler, or the shaft of a belt's pulley.
+     */
     public static boolean leftBehind(BlockState before, BlockState now) {
-        return now == before.getFluidState().createLegacyBlock()
-                || (before.getBlock() instanceof BaseRailBlock
-                        && now.getBlock() instanceof BaseRailBlock
-                        && now.getBlock() != before.getBlock());
+        if (now == before.getFluidState().createLegacyBlock()) {
+            return true;
+        }
+        String id = BuiltInRegistries.BLOCK.getKey(before.getBlock()).toString();
+        return (id.equals("create:cart_assembler") && now.getBlock() instanceof BaseRailBlock)
+                || (id.equals("create:belt")
+                        && BuiltInRegistries.BLOCK
+                                .getKey(now.getBlock())
+                                .toString()
+                                .equals("create:shaft"));
     }
 }

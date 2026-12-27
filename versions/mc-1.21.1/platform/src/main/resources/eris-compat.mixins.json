@@ -8,6 +8,7 @@
     "Ae2WrenchMixin",
     "BackpackPickupMixin",
     "CreateCartAssemblerWrenchMixin",
+    "CreateWrenchHandlerMixin",
     "CreateWrenchPickupMixin",
     "EnderIoWrenchMixin",
     "MekanismDismantleMixin",

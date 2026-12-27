@@ -13,6 +13,7 @@ import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.Vec3d;
+import dev.brms.eris.mc1211.platform.ModBreakSupport;
 import dev.brms.eris.mc1211.platform.PlacementFrames;
 import java.util.ArrayList;
 import java.util.List;
@@ -71,7 +72,7 @@ final class ErisBlockHooks
         implements BlockHooks,
                 dev.brms.eris.mc1211.platform.DispenserMixinSupport.Handler,
                 dev.brms.eris.mc1211.platform.BlockDropMixinSupport.Handler,
-                dev.brms.eris.mc1211.platform.ModBreakSupport.Handler {
+                ModBreakSupport.Handler {
 
     private final ErisGameBridge bridge;
     private final System.Logger logger;
@@ -162,13 +163,13 @@ final class ErisBlockHooks
         // The mod tools that take blocks down without a BreakEvent (ADR-067) ask here, only for a
         // plugin that listens to breaks as such.
         if (breakHook.hasSubscribers()) {
-            dev.brms.eris.mc1211.platform.ModBreakSupport.handler(this);
+            ModBreakSupport.handler(this);
         } else {
-            dev.brms.eris.mc1211.platform.ModBreakSupport.clear(this);
+            ModBreakSupport.clear(this);
         }
         boolean wantPlace = placeHook.hasSubscribers();
         PlacementFrames.listen(this, wantPlace);
-        dev.brms.eris.mc1211.platform.ModBreakSupport.noting(wantPlace);
+        ModBreakSupport.noting(wantPlace);
         // Stays until close: a frame may be left behind in the tick the last listener leaves.
         if (wantPlace && !tickEndOn) {
             NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, tickEndListener);
@@ -205,8 +206,8 @@ final class ErisBlockHooks
         }
         dev.brms.eris.mc1211.platform.DispenserMixinSupport.clear(this);
         dev.brms.eris.mc1211.platform.BlockDropMixinSupport.clear(this);
-        dev.brms.eris.mc1211.platform.ModBreakSupport.clear(this);
-        dev.brms.eris.mc1211.platform.ModBreakSupport.noting(false);
+        ModBreakSupport.clear(this);
+        ModBreakSupport.noting(false);
         if (breakOn) {
             NeoForge.EVENT_BUS.unregister(breakListener);
             NeoForge.EVENT_BUS.unregister(dropsListener);
@@ -369,13 +370,13 @@ final class ErisBlockHooks
 
     /**
      * A mod is about to take a block down and hand out its drops itself (ADR-067): plugins get the
-     * {@code BlockBreakEvent} now, while a refusal still moves no item. The mod hands out what it
-     * always did, so a changed experience amount or {@code setDropItems(false)} has no effect.
-     * Plugins only: no NeoForge event, so no pending drops outcome and no final-veto record. A
-     * handler that changed the block counts as a refusal, or the mod would take the new one.
+     * {@code BlockBreakEvent} now, while a refusal still moves no item. A changed experience amount
+     * has no effect: the mod hands out what it always did. Plugins only: no NeoForge event, so no
+     * pending drops outcome and no final-veto record. A handler that changed the block counts as a
+     * refusal, or the mod would take the new one.
      */
     @Override
-    public boolean refused(ServerLevel level, BlockPos pos, ServerPlayer player) {
+    public ModBreakSupport.Verdict ask(ServerLevel level, BlockPos pos, ServerPlayer player) {
         boolean entered = false;
         try {
             if (!breakHook.hasSubscribers()
@@ -383,7 +384,7 @@ final class ErisBlockHooks
                     || !(entered =
                             BridgeReentry.enter(
                                     BridgeReentry.Kind.BLOCK_BREAK, level, pos.asLong()))) {
-                return false;
+                return ModBreakSupport.Verdict.GO;
             }
             BlockState state = level.getBlockState(pos);
             BlockBreak payload =
@@ -397,18 +398,48 @@ final class ErisBlockHooks
                             0,
                             false);
             breakHook.fire(payload);
-            boolean refused = payload.cancelled() || level.getBlockState(pos) != state;
-            if (refused) {
+            if (payload.cancelled() || level.getBlockState(pos) != state) {
                 resend(level, pos, player);
+                return ModBreakSupport.Verdict.REFUSED;
             }
-            return refused;
+            return payload.dropItems()
+                    ? ModBreakSupport.Verdict.GO
+                    : ModBreakSupport.Verdict.NO_DROPS;
         } catch (Throwable t) {
             failed("modBreak", t);
-            return false;
+            return ModBreakSupport.Verdict.GO;
         } finally {
             if (entered) {
                 BridgeReentry.exit();
             }
+        }
+    }
+
+    /**
+     * The rest of a {@code BreakEvent} that a wrench posted and the plugins allowed for the clicked
+     * block: the other parts of the structure are asked, and switched-off drops are honoured by
+     * removing the block here. Either way the mod is then stopped by cancelling the event.
+     */
+    private void wrenchBreak(
+            BlockEvent.BreakEvent event, ServerLevel level, ServerPlayer player, boolean drop) {
+        BlockPos pos = event.getPos();
+        java.util.Set<BlockPos> parts = dev.brms.eris.mc1211.platform.TakeDownParts.of(level, pos);
+        boolean drops = drop;
+        for (BlockPos part : parts) {
+            if (part.equals(pos)) {
+                continue;
+            }
+            ModBreakSupport.Verdict answer = ask(level, part, player);
+            if (answer == ModBreakSupport.Verdict.REFUSED) {
+                event.setCanceled(true);
+                return;
+            }
+            drops &= answer == ModBreakSupport.Verdict.GO;
+        }
+        if (!drops) {
+            ModBreakSupport.allowed(level, player, parts);
+            ModBreakSupport.removeWithoutDrops(level, pos, player);
+            event.setCanceled(true);
         }
     }
 
@@ -427,37 +458,60 @@ final class ErisBlockHooks
 
     /**
      * Whether this "placement" is an allowed take-down (ADR-067 Amendment A): a plugin that refused
-     * it would have the block put back with its drops already handed out, so none is asked. A
-     * change of several blocks counts when one of them was allowed and all of them were removed.
+     * it would have the blocks put back with their drops already handed out, so none is asked.
+     * Every position of the change must be one of these: it keeps its block (a neighbour that only
+     * changed state), or it was emptied and either was allowed to this player or could no longer
+     * stay where it is (it popped off). At least one position must have been allowed.
      */
-    private static boolean takeDown(ServerLevel level, BlockEvent.EntityPlaceEvent event) {
-        if (!(event instanceof BlockEvent.EntityMultiPlaceEvent multi)) {
-            return dev.brms.eris.mc1211.platform.ModBreakSupport.takenDown(
-                    level,
-                    event.getPos(),
-                    event.getBlockSnapshot().getState(),
-                    level.getBlockState(event.getPos()));
+    private static boolean takeDown(
+            ServerLevel level, ServerPlayer player, BlockEvent.EntityPlaceEvent event) {
+        if (!ModBreakSupport.isNoteOf(level, player)) {
+            return false;
         }
-        boolean allowed = false;
-        for (BlockSnapshot snapshot : multi.getReplacedBlockSnapshots()) {
-            BlockState now = level.getBlockState(snapshot.getPos());
-            if (!dev.brms.eris.mc1211.platform.ModBreakSupport.leftBehind(
-                    snapshot.getState(), now)) {
+        java.util.Map<BlockPos, BlockState> before = new java.util.LinkedHashMap<>();
+        if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
+            for (BlockSnapshot snapshot : multi.getReplacedBlockSnapshots()) {
+                before.putIfAbsent(snapshot.getPos(), snapshot.getState());
+            }
+        } else {
+            before.put(event.getPos(), event.getBlockSnapshot().getState());
+        }
+        List<BlockPos> matched = new ArrayList<>();
+        for (java.util.Map.Entry<BlockPos, BlockState> change : before.entrySet()) {
+            BlockPos at = change.getKey();
+            BlockState old = change.getValue();
+            BlockState now = level.getBlockState(at);
+            if (now.getBlock() == old.getBlock()) {
+                continue;
+            }
+            if (!ModBreakSupport.leftBehind(old, now)) {
                 return false;
             }
-            allowed |=
-                    dev.brms.eris.mc1211.platform.ModBreakSupport.takenDown(
-                            level, snapshot.getPos(), snapshot.getState(), now);
+            if (ModBreakSupport.noted(level, player, at)) {
+                matched.add(at);
+            } else if (old.canSurvive(level, at)) {
+                return false;
+            }
         }
-        return allowed;
+        if (matched.isEmpty()) {
+            return false;
+        }
+        ModBreakSupport.used(matched);
+        return true;
     }
 
-    // A mod that posts BreakEvent itself (Create's own sneak-wrench) and was not refused.
+    // A mod that posts BreakEvent itself and was not refused.
     private void onTakeDown(BlockEvent.BreakEvent event) {
         if (realPlayer(event.getPlayer())
                 && event.getLevel() instanceof ServerLevel level
                 && level.getServer().isSameThread()) {
-            dev.brms.eris.mc1211.platform.ModBreakSupport.allowed(level, event.getPos());
+            ServerPlayer player = (ServerPlayer) event.getPlayer();
+            ModBreakSupport.allowed(
+                    level,
+                    player,
+                    ModBreakSupport.isWrenching(player)
+                            ? dev.brms.eris.mc1211.platform.TakeDownParts.of(level, event.getPos())
+                            : java.util.Set.of(event.getPos()));
         }
     }
 
@@ -529,6 +583,10 @@ final class ErisBlockHooks
                 if (VetoSettings.blocks) {
                     FinalVerdicts.record(event, FinalVerdicts.CANCEL);
                 }
+            } else if (ModBreakSupport.isWrenching(player)) {
+                // The mod hands the drops out itself and destroys without them: no drops outcome.
+                pending = null;
+                wrenchBreak(event, level, player, payload.dropItems());
             } else {
                 // Always set: the plugin saw this amount, so exactly it drops (NeoForge would roll
                 // an ore's amount again).
@@ -809,7 +867,7 @@ final class ErisBlockHooks
             }
             ServerPlayer player = (ServerPlayer) event.getEntity();
             var pos = event.getPos();
-            if (takeDown(level, event)) {
+            if (takeDown(level, player, event)) {
                 return;
             }
             if (!(entered =

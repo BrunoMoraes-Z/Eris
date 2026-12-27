@@ -38,6 +38,10 @@ public final class CompatAudit {
                             CREATE + "equipment.wrench.WrenchItem"),
                     new Site(
                             "create",
+                            "CreateWrenchHandlerMixin",
+                            CREATE + "equipment.wrench.WrenchEventHandler"),
+                    new Site(
+                            "create",
                             "CreateCartAssemblerWrenchMixin",
                             CREATE + "contraptions.mounted.CartAssemblerBlock"),
                     new Site("ae2", "Ae2WrenchMixin", "appeng.hooks.WrenchHook"),
@@ -110,7 +114,12 @@ public final class CompatAudit {
             try {
                 // Transforms the class if nothing loaded it yet; it is not initialised.
                 Class.forName(site.target(), false, CompatAudit.class.getClassLoader());
-            } catch (ClassNotFoundException | LinkageError e) {
+            } catch (Throwable e) {
+                // A broken Mixin of the mod or of another one can throw any Error while the class
+                // is transformed; none may reach the plugin that subscribed.
+                if (e instanceof VirtualMachineError fatal) {
+                    throw fatal;
+                }
                 LOGGER.debug("Eris compat target {} is not loadable", site.target(), e);
             }
             if (!isHooked(site.target()) && WARNED.add(site.target())) {

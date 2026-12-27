@@ -37,4 +37,26 @@ abstract class CreateWrenchPickupMixin {
             cir.setReturnValue(InteractionResult.SUCCESS);
         }
     }
+
+    @Inject(
+            method =
+                    "useOn(Lnet/minecraft/world/item/context/UseOnContext;)"
+                            + "Lnet/minecraft/world/InteractionResult;",
+            at = @At("HEAD"),
+            require = 0)
+    private void eris$wrenchStart(
+            UseOnContext context, CallbackInfoReturnable<InteractionResult> cir) {
+        ModBreakSupport.wrenching(context.getPlayer());
+    }
+
+    @Inject(
+            method =
+                    "useOn(Lnet/minecraft/world/item/context/UseOnContext;)"
+                            + "Lnet/minecraft/world/InteractionResult;",
+            at = @At("RETURN"),
+            require = 0)
+    private void eris$wrenchEnd(
+            UseOnContext context, CallbackInfoReturnable<InteractionResult> cir) {
+        ModBreakSupport.wrenching(null);
+    }
 }

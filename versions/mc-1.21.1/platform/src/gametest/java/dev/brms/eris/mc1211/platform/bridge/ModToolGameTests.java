@@ -370,4 +370,502 @@ public final class ModToolGameTests {
     public static void sophisticatedBackpackPickup(GameTestHelper helper) {
         protects(helper, "sophisticatedbackpacks", "sophisticatedbackpacks:backpack", null, 9);
     }
+
+    // ---- dropItems(false): the mod hands out nothing ------------------------------------
+
+    /** A handler that switches the drops off: the block goes, and nothing comes of it. */
+    private static void noDrops(GameTestHelper helper, String modId, String block, String tool) {
+        if (!CompatAudit.loaded(modId)) {
+            helper.succeed();
+            return;
+        }
+        ServerPlayer player = join(helper);
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 3, 2));
+        helper.startSequence()
+                .thenExecute(() -> place(helper, player, pos, block, tool))
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    ErisGameBridge bridge = PluginService.bridge();
+                    require(helper, bridge != null, "no live bridge");
+                    try (Subscription breaks =
+                            bridge.blocks()
+                                    .hooks()
+                                    .breakBlock()
+                                    .subscribe(event -> event.dropItems(false))) {
+                        Outcome outcome = click(helper, player, pos);
+                        require(
+                                helper,
+                                !outcome.unchanged() && outcome.gained() == 0,
+                                block + ": " + outcome);
+                    }
+                    helper.getLevel().getServer().getPlayerList().remove(player);
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_nd_hopper")
+    public static void noDropsOfAWrenchPickup(GameTestHelper helper) {
+        noDrops(helper, "create", "minecraft:hopper", WRENCH);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_nd_cog")
+    public static void noDropsOfACreateBlock(GameTestHelper helper) {
+        noDrops(helper, "create", "create:cogwheel", WRENCH);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_nd_cart")
+    public static void noDropsOfACartAssembler(GameTestHelper helper) {
+        noDrops(helper, "create", "create:cart_assembler", WRENCH);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_nd_ae2")
+    public static void noDropsOfAnAe2Machine(GameTestHelper helper) {
+        noDrops(helper, "ae2", "ae2:inscriber", WRENCH);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_nd_mek")
+    public static void noDropsOfAMekanismMachine(GameTestHelper helper) {
+        noDrops(helper, "mekanism", "mekanism:basic_energy_cube", WRENCH);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_nd_powah")
+    public static void noDropsOfAPowahBlock(GameTestHelper helper) {
+        noDrops(helper, "powah", "powah:energy_cell_starter", WRENCH);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_nd_rs")
+    public static void noDropsOfARefinedStorageBlock(GameTestHelper helper) {
+        noDrops(helper, "refinedstorage", "refinedstorage:controller", "refinedstorage:wrench");
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_nd_eio")
+    public static void noDropsOfAnEnderIoMachine(GameTestHelper helper) {
+        noDrops(helper, "enderio", "enderio:alloy_smelter", WRENCH);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_nd_pack")
+    public static void noDropsOfABackpack(GameTestHelper helper) {
+        noDrops(helper, "sophisticatedbackpacks", "sophisticatedbackpacks:backpack", null);
+    }
+
+    private static int count(
+            ServerPlayer player, BlockPos pos, net.minecraft.world.item.Item item) {
+        int count = player.getInventory().countItem(item);
+        for (ItemEntity entity :
+                player.serverLevel()
+                        .getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(4))) {
+            if (entity.getItem().is(item)) {
+                count += entity.getItem().getCount();
+            }
+        }
+        return count;
+    }
+
+    /**
+     * An auto-pickup plugin: no drops, and its own copy of the block. There is one hopper after it,
+     * and the hopper's contents spill as in a normal break. A handler that replaces the block stops
+     * the tool.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_nd_contents")
+    public static void noDropsKeepsTheContents(GameTestHelper helper) {
+        if (!CompatAudit.loaded("create")) {
+            helper.succeed();
+            return;
+        }
+        ServerPlayer player = join(helper);
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 3, 2));
+        var hopper = net.minecraft.world.item.Items.HOPPER;
+        var diamond = net.minecraft.world.item.Items.DIAMOND;
+        Runnable fill =
+                () -> {
+                    place(helper, player, pos, "minecraft:hopper", WRENCH);
+                    ((net.minecraft.world.Container) level.getBlockEntity(pos))
+                            .setItem(0, new ItemStack(diamond, 7));
+                };
+        helper.startSequence()
+                .thenExecute(fill)
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    var hooks = PluginService.bridge().blocks().hooks();
+                    try (Subscription breaks =
+                            hooks.breakBlock()
+                                    .subscribe(event -> {
+                                        event.dropItems(false);
+                                        player.getInventory().add(new ItemStack(hopper));
+                                    })) {
+                        click(helper, player, pos);
+                    }
+                    require(helper, level.getBlockState(pos).isAir(), "not removed");
+                    require(
+                            helper,
+                            count(player, pos, hopper) == 1,
+                            "hoppers " + count(player, pos, hopper));
+                    require(
+                            helper,
+                            count(player, pos, diamond) == 7,
+                            "diamonds " + count(player, pos, diamond));
+                    fill.run();
+                    try (Subscription breaks =
+                            hooks.breakBlock()
+                                    .subscribe(event ->
+                                            level.setBlock(
+                                                    pos,
+                                                    Blocks.GOLD_BLOCK.defaultBlockState(),
+                                                    3))) {
+                        click(helper, player, pos);
+                    }
+                    require(
+                            helper,
+                            level.getBlockState(pos).is(Blocks.GOLD_BLOCK)
+                                    && count(player, pos, hopper) == 0,
+                            "a replaced block was taken: " + count(player, pos, hopper));
+                    level.getServer().getPlayerList().remove(player);
+                })
+                .thenSucceed();
+    }
+
+    // ---- Changes of more than the clicked block ------------------------------------------
+
+    private static String row(ServerLevel level, BlockPos pos) {
+        StringBuilder out = new StringBuilder();
+        for (int y = 0; y < 2; y++) {
+            for (int z = 0; z < 4; z++) {
+                out.append(
+                                BuiltInRegistries.BLOCK.getKey(
+                                        level.getBlockState(pos.offset(0, y, z)).getBlock()))
+                        .append(' ');
+            }
+        }
+        return out.toString();
+    }
+
+    private static void build(
+            GameTestHelper helper,
+            ServerPlayer player,
+            BlockPos pos,
+            java.util.function.Consumer<BlockPos> scene) {
+        ServerLevel level = helper.getLevel();
+        for (BlockPos at : BlockPos.betweenClosed(pos.offset(-1, 0, -1), pos.offset(1, 2, 5))) {
+            level.setBlock(at, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        for (int z = -1; z < 6; z++) {
+            level.setBlock(pos.offset(0, -1, z), Blocks.STONE.defaultBlockState(), 2 | 16);
+        }
+        place(helper, player, pos, "minecraft:stone", WRENCH);
+        level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+        scene.accept(pos);
+    }
+
+    private static final int NOBODY_ASKS_BREAKS = -2;
+
+    /**
+     * The click with every break allowed and every placement refused ends as without a plugin. With
+     * {@code refuseFrom} of 0 or more, the breaks from that distance on are refused instead, and
+     * then nothing moves.
+     */
+    private static void whole(
+            GameTestHelper helper, java.util.function.Consumer<BlockPos> scene, int refuseFrom) {
+        if (!CompatAudit.loaded("create")) {
+            helper.succeed();
+            return;
+        }
+        ServerPlayer player = join(helper);
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 3, 2));
+        Runnable setUp = () -> build(helper, player, pos, scene);
+        Outcome[] stock = new Outcome[1];
+        String[] left = new String[2];
+        helper.startSequence()
+                .thenExecute(setUp)
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    left[1] = row(level, pos);
+                    stock[0] = click(helper, player, pos);
+                    left[0] = row(level, pos);
+                    require(helper, !stock[0].unchanged(), "stock: " + stock[0]);
+                    setUp.run();
+                })
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    var hooks = PluginService.bridge().blocks().hooks();
+                    try (Subscription places =
+                                    hooks.placeBlock().subscribe(event -> event.cancelled(true));
+                            Subscription breaks =
+                                    refuseFrom == NOBODY_ASKS_BREAKS
+                                            ? null
+                                            : hooks.breakBlock()
+                                                    .subscribe(event ->
+                                                            event.cancelled(
+                                                                    refuseFrom >= 0
+                                                                            && event.z()
+                                                                                    >= pos.getZ()
+                                                                                            + refuseFrom))) {
+                        Outcome outcome = click(helper, player, pos);
+                        String now = row(level, pos);
+                        if (refuseFrom < 0) {
+                            require(
+                                    helper,
+                                    outcome.equals(stock[0]) && now.equals(left[0]),
+                                    outcome + " " + now + " not " + stock[0] + " " + left[0]);
+                        } else {
+                            require(
+                                    helper,
+                                    outcome.unchanged()
+                                            && outcome.gained() == 0
+                                            && now.equals(left[1]),
+                                    "refused, but " + outcome + " " + now);
+                        }
+                    }
+                    level.getServer().getPlayerList().remove(player);
+                })
+                .thenSucceed();
+    }
+
+    private static java.util.function.Consumer<BlockPos> belt(GameTestHelper helper) {
+        return pos -> {
+            BlockState shaft =
+                    BuiltInRegistries.BLOCK
+                            .get(ResourceLocation.parse("create:shaft"))
+                            .defaultBlockState()
+                            .setValue(BlockStateProperties.AXIS, Direction.Axis.X);
+            helper.getLevel().setBlock(pos, shaft, 3);
+            helper.getLevel().setBlock(pos.offset(0, 0, 3), shaft, 3);
+            try {
+                Class.forName("com.simibubi.create.content.kinetics.belt.item.BeltConnectorItem")
+                        .getMethod(
+                                "createBelts",
+                                net.minecraft.world.level.Level.class,
+                                BlockPos.class,
+                                BlockPos.class)
+                        .invoke(null, helper.getLevel(), pos, pos.offset(0, 0, 3));
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        };
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_multi_belt")
+    public static void aBeltComesDownOnce(GameTestHelper helper) {
+        whole(helper, belt(helper), -1);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_multi_border")
+    public static void aBeltProtectedAtItsFarEndStays(GameTestHelper helper) {
+        whole(helper, belt(helper), 2);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_multi_wire")
+    public static void poweredWireComesDownOnce(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        whole(
+                helper,
+                pos -> {
+                    for (int i = 0; i < 3; i++) {
+                        level.setBlock(
+                                pos.offset(0, 0, i), Blocks.REDSTONE_WIRE.defaultBlockState(), 3);
+                    }
+                    level.setBlock(
+                            pos.offset(0, 0, -1), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+                },
+                -1);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_multi_lever")
+    public static void aPoweredLeverComesDownOnce(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        whole(
+                helper,
+                pos -> {
+                    level.setBlock(
+                            pos.offset(0, 0, 1), Blocks.REDSTONE_WIRE.defaultBlockState(), 3);
+                    level.setBlock(
+                            pos,
+                            Blocks.LEVER
+                                    .defaultBlockState()
+                                    .setValue(
+                                            BlockStateProperties.ATTACH_FACE,
+                                            net.minecraft.world.level.block.state.properties
+                                                    .AttachFace.FLOOR)
+                                    .setValue(BlockStateProperties.POWERED, true),
+                            3);
+                },
+                -1);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_multi_comparator")
+    public static void aPoweredComparatorComesDownOnce(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        whole(
+                helper,
+                pos -> {
+                    level.setBlock(
+                            pos.offset(0, 0, -1), Blocks.REDSTONE_BLOCK.defaultBlockState(), 3);
+                    level.setBlock(
+                            pos,
+                            Blocks.COMPARATOR
+                                    .defaultBlockState()
+                                    .setValue(
+                                            BlockStateProperties.HORIZONTAL_FACING,
+                                            Direction.NORTH),
+                            3);
+                    level.setBlock(
+                            pos.offset(0, 0, 1), Blocks.REDSTONE_WIRE.defaultBlockState(), 3);
+                    level.scheduleTick(pos, Blocks.COMPARATOR, 1);
+                },
+                -1);
+    }
+
+    /** The torch on the hopper pops off with it: that is no placement anybody may refuse. */
+    @GameTest(template = "empty", batch = BATCH + "_multi_torch")
+    public static void aBlockThatPopsOffDoesNotBringTheTakenOneBack(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        whole(
+                helper,
+                pos -> {
+                    level.setBlock(pos, Blocks.HOPPER.defaultBlockState(), 3);
+                    level.setBlock(pos.above(), Blocks.REDSTONE_WIRE.defaultBlockState(), 3);
+                },
+                -1);
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_multi_belt_place")
+    public static void aBeltComesDownOnceWithoutABreakListener(GameTestHelper helper) {
+        whole(helper, belt(helper), NOBODY_ASKS_BREAKS);
+    }
+
+    /** Mekanism's bounding blocks go with their machine: they are parts of it, not placements. */
+    @GameTest(template = "empty", batch = BATCH + "_multi_bounding")
+    public static void aMachineWithBoundingBlocksComesDownOnce(GameTestHelper helper) {
+        if (!CompatAudit.loaded("mekanism")) {
+            helper.succeed();
+            return;
+        }
+        ServerLevel level = helper.getLevel();
+        whole(
+                helper,
+                pos -> {
+                    BlockState machine =
+                            BuiltInRegistries.BLOCK
+                                    .get(ResourceLocation.parse("mekanism:solar_neutron_activator"))
+                                    .defaultBlockState();
+                    level.setBlock(pos, machine, 3);
+                    // Its bounding blocks come with being placed, not with the block.
+                    machine.getBlock().setPlacedBy(level, pos, machine, null, ItemStack.EMPTY);
+                    require(
+                            helper,
+                            !level.getBlockState(pos.above()).isAir(),
+                            "no bounding block was placed");
+                },
+                -1);
+    }
+
+    /** Items riding a belt come out once. */
+    @GameTest(template = "empty", batch = BATCH + "_multi_loaded")
+    public static void aLoadedBeltHandsItsItemsOutOnce(GameTestHelper helper) {
+        if (!CompatAudit.loaded("create")) {
+            helper.succeed();
+            return;
+        }
+        ServerPlayer player = join(helper);
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 3, 2));
+        var diamond = net.minecraft.world.item.Items.DIAMOND;
+        helper.startSequence()
+                .thenExecute(() -> build(helper, player, pos, belt(helper)))
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    var items =
+                            level.getCapability(
+                                    net.neoforged.neoforge.capabilities.Capabilities.ItemHandler
+                                            .BLOCK,
+                                    pos.offset(0, 0, 1),
+                                    Direction.UP);
+                    require(helper, items != null, "the belt takes no items");
+                    require(
+                            helper,
+                            items.insertItem(0, new ItemStack(diamond, 5), false).isEmpty(),
+                            "not loaded");
+                    var hooks = PluginService.bridge().blocks().hooks();
+                    try (Subscription places =
+                                    hooks.placeBlock().subscribe(event -> event.cancelled(true));
+                            Subscription breaks = listen(helper, new ArrayList<>(), false)) {
+                        click(helper, player, pos);
+                    }
+                    require(
+                            helper,
+                            count(player, pos, diamond) == 5,
+                            "diamonds " + count(player, pos, diamond));
+                    require(helper, !row(level, pos).contains("create:belt"), "belt stays");
+                    level.getServer().getPlayerList().remove(player);
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_nd_belt")
+    public static void noDropsOfABelt(GameTestHelper helper) {
+        if (!CompatAudit.loaded("create")) {
+            helper.succeed();
+            return;
+        }
+        ServerPlayer player = join(helper);
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 3, 2));
+        var connector = BuiltInRegistries.ITEM.get(ResourceLocation.parse("create:belt_connector"));
+        helper.startSequence()
+                .thenExecute(() -> build(helper, player, pos, belt(helper)))
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    try (Subscription breaks =
+                            PluginService.bridge()
+                                    .blocks()
+                                    .hooks()
+                                    .breakBlock()
+                                    .subscribe(event -> event.dropItems(false))) {
+                        click(helper, player, pos);
+                    }
+                    require(helper, level.getBlockState(pos).isAir(), "not removed");
+                    require(
+                            helper,
+                            count(player, pos, connector) == 0,
+                            "connectors " + count(player, pos, connector));
+                    level.getServer().getPlayerList().remove(player);
+                })
+                .thenSucceed();
+    }
+
+    /** Create's handler for the wrenches of other mods is a take-down by wrench as well. */
+    @GameTest(template = "empty", batch = BATCH + "_nd_other")
+    public static void noDropsOfACreateBlockByAnotherWrench(GameTestHelper helper) {
+        if (!CompatAudit.loaded("refinedstorage")) {
+            helper.succeed();
+            return;
+        }
+        noDrops(helper, "create", "create:cogwheel", "refinedstorage:wrench");
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_note")
+    public static void aTakeDownNoteIsOfItsPlayer(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ServerPlayer other = join(helper);
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(new BlockPos(1, 3, 2));
+        ModBreakSupport.noting(true);
+        ModBreakSupport.allowed(level, player, List.of(pos));
+        require(helper, ModBreakSupport.noted(level, player, pos), "not noted");
+        require(helper, !ModBreakSupport.noted(level, other, pos), "noted for another player");
+        ModBreakSupport.noting(false);
+        BlockState rail = Blocks.RAIL.defaultBlockState();
+        require(
+                helper,
+                !ModBreakSupport.leftBehind(rail, Blocks.POWERED_RAIL.defaultBlockState()),
+                "a rail for a rail is a placement");
+        require(
+                helper,
+                !ModBreakSupport.leftBehind(rail, Blocks.STONE.defaultBlockState()),
+                "stone for a rail is a placement");
+        level.getServer().getPlayerList().remove(player);
+        level.getServer().getPlayerList().remove(other);
+        helper.succeed();
+    }
 }
