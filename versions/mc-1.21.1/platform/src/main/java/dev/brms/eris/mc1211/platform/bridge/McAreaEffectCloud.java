@@ -144,7 +144,11 @@ final class McAreaEffectCloud implements AreaEffectCloudBridge {
         if (cloud == null) {
             return CloudPotion.EMPTY;
         }
-        PotionContents contents = ((AreaEffectCloudAccess) cloud).eris$potionContents();
+        return potionOf(((AreaEffectCloudAccess) cloud).eris$potionContents());
+    }
+
+    /** The bridge form of the game's potion, also an arrow's. */
+    static CloudPotion potionOf(PotionContents contents) {
         List<EffectInfo> effects = new ArrayList<>();
         for (MobEffectInstance effect : contents.customEffects()) {
             effects.add(McLivingEntity.info(effect));
@@ -159,20 +163,29 @@ final class McAreaEffectCloud implements AreaEffectCloudBridge {
     public void setPotion(CloudPotion potion) {
         AreaEffectCloud cloud = writable();
         // Built before anything changes: an unknown key changes nothing.
+        PotionContents contents = contentsOf(potion);
+        if (cloud != null) {
+            cloud.setPotionContents(contents);
+        }
+    }
+
+    /**
+     * The game's form of a potion.
+     *
+     * @throws IllegalArgumentException when the game has no such potion or effect
+     */
+    static PotionContents contentsOf(CloudPotion potion) {
         Optional<Holder<Potion>> base = potion.potionKey().map(McAreaEffectCloud::base);
         List<MobEffectInstance> effects = new ArrayList<>();
         for (EffectInfo info : potion.customEffects()) {
             effects.add(effect(info));
         }
-        if (cloud != null) {
-            cloud.setPotionContents(
-                    new PotionContents(
-                            base,
-                            potion.color().isPresent()
-                                    ? Optional.of(potion.color().getAsInt())
-                                    : Optional.empty(),
-                            List.copyOf(effects)));
-        }
+        return new PotionContents(
+                base,
+                potion.color().isPresent()
+                        ? Optional.of(potion.color().getAsInt())
+                        : Optional.empty(),
+                List.copyOf(effects));
     }
 
     private static Holder<Potion> base(String key) {
