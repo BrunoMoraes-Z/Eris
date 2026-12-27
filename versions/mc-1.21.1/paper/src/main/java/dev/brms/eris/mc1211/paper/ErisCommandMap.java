@@ -491,7 +491,21 @@ final class ErisCommandMap extends SimpleCommandMap {
                 });
     }
 
+    /** A line run through the map itself, which no bridged handler sees (ADR-040 section 6). */
+    @Override
+    public boolean dispatch(org.bukkit.command.CommandSender sender, String commandLine)
+            throws org.bukkit.command.CommandException {
+        if (MachineGate.refuses(sender)) {
+            return false;
+        }
+        return super.dispatch(sender, commandLine);
+    }
+
     private CommandHandler handler(Command command) {
+        return MachineGate.guard(server, unguardedHandler(command));
+    }
+
+    private CommandHandler unguardedHandler(Command command) {
         return new CommandHandler() {
             @Override
             public boolean execute(CommandSenderBridge sender, String label, String[] args) {

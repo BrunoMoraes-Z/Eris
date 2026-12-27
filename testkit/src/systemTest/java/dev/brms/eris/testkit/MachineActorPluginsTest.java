@@ -5,6 +5,7 @@ package dev.brms.eris.testkit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.MinimalClient.JoinResult;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -91,5 +92,80 @@ class MachineActorPluginsTest {
         assertThat(seen).containsExactlyEntriesOf(expected);
         // The command did run: its line is the one Eris writes for a mod block.
         assertThat(log).anyMatch(line -> line.contains("Mod block ran a command: /ping | "));
+    }
+
+    /**
+     * With the machine switch on: plugin commands run for an operator's machine only, and no
+     * command a machine runs takes the online owner's place in EssentialsX (ADR-040 section 6).
+     */
+    @Test
+    void onlyAnOperatorsMachineRunsPluginCommands() throws Exception {
+        Path dir = Boots.prepared("machine-sender", LaunchMode.ERIS, false);
+        Path plugins = Files.createDirectories(dir.resolve("plugins"));
+        for (Path jar :
+                List.of(
+                        TestEnvironment.nmsGrantedPlugin(),
+                        TestEnvironment.worldEditPlugin(),
+                        TestEnvironment.essentialsPlugin(),
+                        TestEnvironment.luckPermsPlugin())) {
+            Files.copy(jar, plugins.resolve(jar.getFileName()));
+        }
+        LuckPermsDifferentialTest.seedLibraries(dir);
+        ErisTomlFixture.grantNms(dir, "NmsGranted");
+
+        List<String> log;
+        try (ServerProcess server =
+                ServerProcess.start(
+                        Boots.launch(dir, LaunchMode.ERIS, "machine-sender", List.of()))) {
+            server.awaitDone(Boots.READY_TIMEOUT);
+            try (MinimalClient client =
+                    MinimalClient.connect(
+                            "127.0.0.1", TestEnvironment.PORT, Duration.ofSeconds(20))) {
+                JoinResult result = client.join("127.0.0.1", TestEnvironment.PORT, "SenderOwner");
+                assertThat(result.joined()).as(result.disconnectReason()).isTrue();
+                client.collectChat(List.of("machine-sender-done"), Duration.ofSeconds(90));
+            }
+            server.stop(Boots.STOP_TIMEOUT);
+            log = server.lines();
+        }
+
+        Map<String, String> seen = seen(log, "machine-sender: ");
+        String start = seen.get("start-balance");
+        assertThat(start).as(String.valueOf(seen)).isNotNull();
+        Map<String, String> expected = new LinkedHashMap<>();
+        expected.put("start-balance", start);
+        expected.put("start-essentials-keeps", "true");
+        // A non-operator's machine, level 2 like a sign's, and a shared one: nothing happened.
+        expected.put("other-essentials-keeps-at-once", "true");
+        expected.put("other-balance", start);
+        expected.put("other-block", "air");
+        expected.put("other-node", "false");
+        expected.put("other-essentials-keeps", "true");
+        expected.put("op-essentials-keeps-at-once", "true");
+        expected.put(
+                "op-balance", new BigDecimal(start).add(BigDecimal.valueOf(100)).toPlainString());
+        expected.put("op-block", "glass");
+        expected.put("op-node", "true");
+        expected.put("op-essentials-keeps", "true");
+        expected.put("done", "true");
+        assertThat(seen).containsExactlyEntriesOf(expected);
+        // Refused commands do not exist for the machine, so only the operator's are logged.
+        assertThat(log)
+                .filteredOn(line -> line.contains("Mod block ran a command: /eco give "))
+                .singleElement()
+                .asString()
+                .contains("| SenderOwner (");
+    }
+
+    private static Map<String, String> seen(List<String> log, String prefix) {
+        Map<String, String> seen = new LinkedHashMap<>();
+        for (String line : log) {
+            int at = line.indexOf(prefix);
+            if (at >= 0) {
+                String[] pair = line.substring(at + prefix.length()).strip().split("=", 2);
+                seen.put(pair[0], pair[1]);
+            }
+        }
+        return seen;
     }
 }

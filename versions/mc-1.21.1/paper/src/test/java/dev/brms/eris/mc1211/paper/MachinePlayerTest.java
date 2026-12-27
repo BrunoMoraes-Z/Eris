@@ -340,6 +340,7 @@ class MachinePlayerTest {
     @Test
     void onlyTheSenderOfAMachinesCommandDispatchesAnother() {
         FakeMachine machine = owned(UUID.randomUUID(), "Dispatcher");
+        bridge.permissions.setOp(machine.bridge.uuid(), true);
         Player actor = objects().player(machine.bridge);
         CommandSender sender = objects().sender(machine.bridge);
         bridge.gameCommands.put("erisgamecommand", CommandOwner.VANILLA);

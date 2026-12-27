@@ -1,7 +1,7 @@
 # ADR-040: Mod machines in plugin-protected land, and a command that lists them
 
-- Status: Accepted; the owner approved the implementation. Design by `eris-architect`. Contracts landed; M1 and M2 implemented on `feature/machine-actors`, M2 to be changed by M2b. The defaults under "Owner questions" were not confirmed one by one
-- Date: 2026-12-22, revised 2026-12-26 (a player's own action through a fake player, section 3a; reconciled with `main`; smaller tracks), 2026-12-27 (section 6: an operator's machine keeps his command level, commands of mod blocks are logged)
+- Status: Accepted; the owner approved the implementation. Design by `eris-architect`. Contracts landed; M1, M2 and M2b implemented. The sender and gate of section 6, item 4 (M2d, M2e) were approved by the owner and implemented on 2026-12-27 and, like every machine object plugins see, take effect with M7. The defaults under "Owner questions" were not confirmed one by one
+- Date: 2026-12-22, revised 2026-12-26 (a player's own action through a fake player, section 3a; reconciled with `main`; smaller tracks), 2026-12-27 (section 6: an operator's machine keeps his command level, commands of mod blocks are logged; then the sender of a plugin command, formerly Amendment A)
 - Supersedes: ADR-016 (its default `SKIP` and its `ActorPolicy` API, which was never built). The bullet "player-driven hooks fire for real players only" of ADR-039 section 7 and its owner question 2 are superseded too; its world-driven rule stays. ADR-043 section 8, ADR-045 section 2, ADR-050, ADR-052 and ADR-062 keep their silence for a `FakePlayer` (section 4)
 - Relates to: ADR-008, ADR-014 (permissions), ADR-022 (block hooks), ADR-023 (command names), ADR-028 and ADR-031 (veto and finality), ADR-032 (`eris.toml`), ADR-039 (fire, buckets, hangings), ADR-042 (listener registry)
 - Evidence: **[verified]** read in the NeoForge 21.1.268 sources, in the bytecode of the pinned GriefPrevention 16.18.5, WorldGuard 7.0.12 and EssentialsX 2.21.0 jars, in the jars of ATM10 8.8 (468 jars), or, for Ars Nouveau, in the bytecode of `ars_nouveau-1.21.1-5.14.0.jar` of the test pack (SHA-256 equal to `mods.txt`). **[inferred]** follows from that and was not run. **[to verify]** is for the implementer. Behaviour is described, not copied (ADR-011).
@@ -144,7 +144,7 @@ A separate class, made per action or reused while the identity is unchanged, nev
 
 Price of `hasPermission = false`: trust given to a permission or a group (GP `[node]`, WG `g:group`) does not reach the machines of its members. They are trusted by UUID. GP's `/ignoreclaims` is stored per UUID, so while an administrator has it on, his machines ignore claims as well.
 
-**Elsewhere** (damager, shooter, TNT source) plugins get the same object instead of the owner; a command sender gets the view of section 6, item 4. `getKiller()` answers null for a machine.
+**Elsewhere** (damager, shooter, TNT source) plugins get the same object instead of the owner, within the rule for M7 under "Tracks"; a command sender is no `Player` at all (section 6, item 4). `getKiller()` answers null for a machine.
 
 ### 3a. A player's own action through a fake player
 
@@ -233,7 +233,54 @@ Revised on 2026-12-27 by owner decision 5: a machine an operator placed may run 
 1. **The game's own rule decides, with or without plugins.** `EntityCommandSourceMixin` is removed and nothing takes its place. `ServerPlayer#getPermissionLevel` looks up the machine's UUID in the operator list each time a command source is built, so status is checked **when the command runs**, not when the machine was placed: `/deop` stops the machine at once, and the owner may be offline **[verified]**.
 2. **Level:** the one the operator has in `ops.json`. Only a machine that carries its owner's UUID can have it. One with a shared identity (`[IF]`, `[Minecraft]`) has level 0 even if an operator placed it, because nothing tells who did. A command sign keeps its fixed level 2 and a command computer the level its mod gives it.
 3. The command gate still asks no permission provider for a fake player (`CommandPermissions#decide`). "Operator" means the operator list: a grant or a wildcard in LuckPerms gives a machine nothing, and a denial there takes nothing from it.
-4. **Plugin commands.** The sender is still a machine object, never the owner's `Player`, but a separate view made for that command. Its `isOp` is `PermissionsBridge#isOp` for the machine's own UUID, asked at each call; `hasPermission` is the node's default for that status, or the status itself for an unregistered node. No provider and no attachment is asked. `isPermissionSet` stays false. The object that protection plugins get in events does **not** change (section 3): an operator's machine is still refused in a foreign claim. No `bridge-api` change.
+4. **Plugin commands.** This covers every command of the Bukkit command map. It applies from M7 on every server with plugins, whether or not a protection plugin is present.
+
+   **Why the sender is no `Player`.** The first design gave a command a `Player` with the owner's UUID. When a machine ran EssentialsX's `/ping` with it, EssentialsX kept that object as the record of the online owner, and later teleports and messages to him did nothing **[observed]**. EssentialsX tests `sender instanceof Player`, looks up the record by UUID and calls `User.update(player)` when the object differs from the one it holds; any plugin that caches players by UUID can do the same. Without the type, the protection that came with it is gone too, because plugins trust a sender that is no player **[read in the bytecode of the pinned jars]**:
+
+   | Plugin | A sender that is no `Player` |
+   |---|---|
+   | EssentialsX | no permission is asked at all; its `plugin.yml` declares no command permission, so Bukkit's own test passes too |
+   | WorldEdit | holds every permission. The exception is a `BlockCommandSender` with command block support on, which is asked |
+   | WorldGuard | holds every permission if `isOp()` |
+   | LuckPerms | `hasPermission` is asked. It is the console only if it is a `ConsoleCommandSender`; its action log shows any other sender as `Console` |
+
+   So with the type changed and nothing else, the machine of any player could run `/eco give`. Eris therefore decides by itself, before the plugin's code runs.
+
+   Rejected: a `Player` with another, derived UUID (plugins would create records for a player who does not exist); the owner's real `Player` (`/home` would move him, the answer would change when he logs out, a stolen machine would act on his person); `ConsoleCommandSender` (commands only the console may run would open); `BlockCommandSender` (its block is expected to be a command block); special treatment of EssentialsX, or no plugin commands for machines (the first leaves every other plugin that caches players, the second contradicts owner decision 5).
+
+   **a. The gate.** A machine may run such a command only if, at that moment, both hold:
+   - `PermissionsBridge#isOp` for the UUID of its identity;
+   - its command source has at least level 2, the level Eris asks of other senders that are no players. A mod or a sign may lower the level of a source, and an entry of level 1 in `ops.json` must not become the authority of a console.
+
+   Anybody else's machine runs **no** plugin command, not even one open to everyone: EssentialsX does not tell Eris which those are, and it would not ask. For the machine such a command does not exist, so nothing is logged (item 7); the source is told what it is told about any unknown command, which for a fake player and a sign is nothing. Commands of the game and of mods stay with the game's own rule (item 1).
+
+   **b. Where it is asked.** A failure of the gate refuses. Eris has three command handlers (`plugin.yml` commands, commands put in the map at run time and the built-ins, aliases of `[commands.aliases]`), and `MachineGate` wraps all three:
+
+   | Place | Why |
+   |---|---|
+   | each handler's `testPermissionSilent`, before its `try` | hides the command. Its `catch` answers true, which is right for a plugin's bug and wrong for the gate |
+   | each handler's `execute` | the decision that counts |
+   | each handler's `complete` | answers nothing without asking the plugin |
+   | `ErisServer#dispatchCommand`, `#dispatchToGame` and the command map's own `dispatch` | a plugin may run another command as this sender, or keep it and use it after `/deop`. The `Player` of a machine that events hand out dispatches nothing, and a proxy with a refused side is refused |
+
+   **c. The sender.** `ErisMachineCommandSender implements CommandSender` and nothing else: no `Player`, `Entity`, `ConsoleCommandSender` or `BlockCommandSender`. It is made for one command, never stored by Eris, and equal only to itself.
+
+   | Member | Answer |
+   |---|---|
+   | `getName`, `name` | `#` plus the owner's last known name, `#Steve`; a shared identity already starts with `#`. No player can have that name, so `Bukkit.getPlayer(sender.getName())` does not find the owner, and a ban names the machine as its author |
+   | `isOp` | the gate, asked at each call |
+   | `hasPermission` | the node's default for that status; for an unregistered node, the status itself. No provider and no attachment is asked |
+   | `isPermissionSet` | false |
+   | `addAttachment` and the rest | an attachment without effect; `setOp` throws, as for a command block |
+   | `sendMessage`, `spigot()` | dropped |
+
+   **d. Commands it dispatches** run with the source of the machine's own command: same entity, level, world and position. The platform's `sender(source)` returns for a machine an object made for that command which keeps the source; its `hasPermission` answers for level 2 and gives the gate its second condition. The object that events use is another one: it answers false and runs no command.
+
+   **e. `ACTING`** (section 3a) is not a machine here: the sender is the player himself, with his own permissions.
+
+   **f. The log.** The line of item 7 is written when the machine runs the command. A game or mod command that the plugin then dispatches as this sender has the machine's source, passes `CommandEvent` and gets its own line. A **plugin** command dispatched that way goes straight to the command map without that event; the outer line stands for it, as it does for everything else the plugin does.
+
+   The object that protection plugins get in events does **not** change (section 3): an operator's machine is still refused in a foreign claim. No `bridge-api` change.
 5. Spawn protection, and mods that ask the operator list themselves, stay as on official NeoForge.
 
 **Log**
@@ -328,6 +375,8 @@ All additions are default methods and import only `java.*`, so the rules of ARCH
 
 ## Tracks
 
+**Rule for M7: a plugin outside `protection-plugins` never receives a `Player` that carries a real player's UUID and is not that player's own object.** The command was one way to break it. EssentialsX also calls `getUser` with the shooter of a projectile that hits a player **[read]**, so a machine's arrow could do the same as `/ping` did: section 4 hides a machine that is the damager, but there the damager is the arrow. M6 must cover the shooter and the source of primed TNT in every event an unlisted plugin gets, and M7 is not switched on before a test shows it.
+
 `ask` stays off until M7 (the platform's `machines()` keeps the default), so M1 to M6 can merge one by one without half a behaviour on a server. Paper half first in M1: a machine object that reaches today's binding would be looked up by UUID.
 
 | Track | Owner | Content | Needs |
@@ -336,20 +385,21 @@ All additions are default methods and import only `java.*`, so the rules of ARCH
 | **M1b** Machine in the bridge | `neoforge-platform-engineer` | `McMachine` (its own class; `McPlayer` resolves by UUID and would act on the owner) and its branch in `wrap`, `ownerPlayer`, `entity`, `sender`, killers | M1a |
 | **M2** Commands | `neoforge-platform-engineer` | section 6, item 3 (its level 0 rule is replaced by M2b) | M1b |
 | **M2b** Operator level and log | `neoforge-platform-engineer` | section 6, items 1, 2 and 6 to 10: delete `EntityCommandSourceMixin`, its entry in `eris.mixins.json` and its sentence in `docs/PORTING.md`; rewrite the operator test of `MachineCommandGameTests` | M2 |
-| **M2c** Plugin command sender | `paper-plugin-engineer` | section 6, item 4: the view in `ErisObjects#sender` only | M1a |
+| **M2d** Command source of a machine | `neoforge-platform-engineer` | section 6, item 4d: the object made for one command in `ErisGameBridge#sender` | M2b |
+| **M2e** Sender and gate | `paper-plugin-engineer` | section 6, items 4a to 4c: the sender, the gate at each place, a branch in `ErisServer#toBridge`; the `Player` of a machine never dispatches | M2d |
 | **M3a** Machine `Player` | `paper-plugin-engineer` | the whole table of section 3 | M1a |
 | **M3b** Delivery | `paper-plugin-engineer` | listed plugins only, in `ErisPluginManager#dispatch` over the `HandlerList` (ADR-042; `EventBus` no longer dispatches); failure rule; `protection-plugins`; calls `ask` on enable and disable | M3a |
 | **M4** Asking, breaks | `neoforge-platform-engineer` | identity capture, break, memo, limit, rule 3 of section 3a, `exempt-mods` | M1b |
 | **M5** Place, click, entity click | `neoforge-platform-engineer` | section 4 | M4 |
-| **M6** Damage | `neoforge-platform-engineer`, then `paper-plugin-engineer` for the event of the other plugins | section 4, damage | M3b, M4 |
-| **M7** Own actions, switch on | `neoforge-platform-engineer` | rules 1 and 2 of section 3a; the platform implements `machines()` | M3b, M5, M6 |
+| **M6** Damage | `neoforge-platform-engineer`, then `paper-plugin-engineer` for the event of the other plugins | section 4, damage, and the rule for M7 below | M3b, M4 |
+| **M7** Own actions, switch on | `neoforge-platform-engineer` | rules 1 and 2 of section 3a; the platform implements `machines()` | M2e, M3b, M5, M6 |
 | **M8a** Seen identities | `neoforge-platform-engineer` | constructor hook, known table, `machines.tsv` | M4 |
 | **M8b** Command | `neoforge-platform-engineer` | `/eris fakeplayers`, alias, names in the offline directory, FTB Ranks' node count in the test pack | M8a |
 | **M9** Buckets, lighters, hangings | `neoforge-platform-engineer` | ADR-039's hooks for machines. The level is `player.serverLevel()`, never the one the mod passes. The powder snow rule must cover machines, or a refusal costs the bucket | M7 |
 | **M10** AE2 planes | `neoforge-platform-engineer` | section 5 | M7 |
 | **M11** Real mods | `stability-perf-engineer` | below, and the load test | M7, M8b |
 
-**Merging M1 to M6 before M7.** Until M7 switches it on (`ErisGameBridge#machineActors`), events keep giving plugins the player object they gave before for a fake player: its UUID, its name, the wrapper of the owner when he is online, `killer()` and the shooter of a projectile. The same holds for the sender of a command the machine runs, so the sender view of section 6, item 4 waits for the switch as well; only the command log uses the machine object. This is why M1 to M6 can merge one by one: the machine object in events, without the delivery of M3b, made WorldGuard refuse shared identities that it lets through today and made EssentialsX keep a machine in the place of its online owner. The view of section 6, item 4 does the same when a machine runs an EssentialsX command (`MachineActorPluginsTest`), so it needs a new design before M7. The one exception active before M7 is command permissions (section 6, item 3): the operator list decides them and no provider is asked, so a permission a plugin grants or denies the owner no longer applies to what the game checks for his machine. The new design is in [the amendment](040-amendment-a-machine-command-sender.md).
+**Merging M1 to M6 before M7.** Until M7 switches it on (`ErisGameBridge#machineActors`), events keep giving plugins the player object they gave before for a fake player: its UUID, its name, the wrapper of the owner when he is online, `killer()` and the shooter of a projectile. The same holds for the sender of a command the machine runs, so the sender and the gate of section 6, item 4 wait for the switch as well: until M7 the machine of a player who is no operator still runs plugin commands in its owner's name; only the command log uses the machine object. This is why M1 to M6 can merge one by one: the machine object in events, without the delivery of M3b, made WorldGuard refuse shared identities that it lets through today and made EssentialsX keep a machine in the place of its online owner. The view of the first design did the same when a machine ran an EssentialsX command (`MachineActorPluginsTest`); section 6, item 4 replaces it, and M7 needs tracks M2d and M2e. The one exception active before M7 is command permissions (section 6, item 3): the operator list decides them and no provider is asked, so a permission a plugin grants or denies the owner no longer applies to what the game checks for his machine.
 
 `eris-reviewer` reviews each. M7 and M8b belong in the same release: M7 starts refusing machines and M8b shows what to trust.
 
@@ -358,7 +408,9 @@ All additions are default methods and import only `java.*`, so the rules of ARCH
 - **M1a, M3a, M3b unit (fake bridge):** an owned machine with its owner online is never his object, not equal in either direction, offline and without permissions; every row of section 3; `ACTING` is the online object; a listener of an unlisted plugin is not called; a thrower neither refuses nor trips and logs once; `ask` follows enable, disable and an empty list.
 - **M1b, M2 GameTest:** a fake player with an online player's UUID attacks, kills, primes TNT, shoots and runs a command: plugins never get that player's object; every `PlayerBridge` method called by reflection on the machine leaves the owner unchanged; an offline owner who joins afterwards gets his own object; one object that changes identity between two actions (Mekanism's form); an empty profile name; a provider that grants everything to the owner grants the machine nothing; official behaviour without plugins.
 - **M2b GameTest:** an operator's machine runs `/setblock`, also with the owner offline; after `/deop` the next command is refused; a non-operator's and a shared machine are refused; a grant in a provider changes nothing. Log: one line for a fake player, a sign clicked by one, a mod `CommandSource` and `NULL` without an entity; none for a player, his sign click, a command block, the console, a refused or a cancelled command; 1200 equal commands give two lines, 1200 different ones 61; a full table, a line break in the command, a null world, and pending counts written at close; no listener without plugins.
-- **M2c unit:** the view follows `isOp` in both directions, ignores a provider's grant and denial, and is not the object an event listener gets, which still answers false.
+- **M2d GameTest:** a sign clicked by an operator's machine gives a source of level 2, and a command dispatched from it has level 2, not 4, with the same world and position; two commands of one machine never share an object; the object of an event answers false and runs no command.
+- **M2e unit (fake bridge):** the sender is none of the four types; its name is never a valid player name; an operator's machine runs a command without a declared permission, while a non-operator's, a shared one and one with a source of level 1 do not, and the plugin's code is not called, for each of the three handlers; a gate that fails refuses; after `/deop` a kept sender dispatches nothing; a provider's grant and denial change nothing; `ACTING` gives the player's own object.
+- **System, `MachineActorPluginsTest` with the switch on:** real EssentialsX, WorldEdit and LuckPerms: a non-operator's machine with a source of level 2 and a shared one change no balance, block or permission; an operator's does all three; the record of the online owner stays his own object. **With M6:** the same for an arrow his machine shoots at a player.
 - **M4 to M6 GameTest:** each action refused and allowed, with block, tool and stack compared; edits ignored; a `LOWEST` mod cannot undo the refusal of an event posted through NeoForge's methods, and an event a mod posts itself leaves no record behind; both bounds, the memo's expiry and a changed block state; an allowed action is never limited; an exempt mod is not asked; 10 000 refused placements lose no item; a double break asks once, and not when the UUID, position, state or tick differs.
 - **M7 GameTest:** with `FakePlayerFactory.get(level, new GameProfile(uuid, ""))` in all cases: from the tick of the player's projectile and from his click, `ACTING`; from the tick of a projectile owned by the fake player, from a block entity, one tick later, for another UUID and after he left, not; a click that throws and a cancelled entity tick leave nothing behind; `MixinAudit` for each Mixin; no listener and 0 B while nobody is asked.
 - **M8:** the table against the real jars of the test pack (each UUID or its seed is in the class file); restart; the caps; two mods with one UUID; alias against a mod, a plugin and `/reload`.
@@ -388,6 +440,10 @@ All additions are default methods and import only `java.*`, so the rules of ARCH
 - Item loss with a contraption deployer in schematic mode, see section 4.
 - Plugins that log or count block changes do not see machines (as today).
 - With plugins, the server log shows the commands of mod blocks with their full arguments.
+- From M7: commands that need a player (`/home`, GriefPrevention's `/trust`) answer the machine as they answer a command block. Commands that name their target work.
+- From M7: **plugins treat an operator's machine like the console.** Denials in LuckPerms, nodes that are false by default and the owner's jail or cooldown in EssentialsX do not stop it. That widens the accepted risk of a moved machine (section 6): operators should not leave machines outside claims.
+- From M7: machines of other players lose plugin commands they can run today in their owner's name. That goes into the release notes.
+- From M7: LuckPerms' action log shows `Console` as the author of what a machine changed. Eris's own log line has the owner's name and UUID.
 - Small Mixins (fake player constructor, three for clicks, two for AE2), listed for `docs/PORTING.md`.
 
 ## Owner questions (defaults applied)
