@@ -31,7 +31,17 @@ Two properties select what runs, because the two kinds of test cost very differe
 - `-Peris.differentials=<Class>,<Class>` picks **system tests** (1 to 10 minutes each, real
   servers). Name the ones that exercise the change. A scope never adds any.
 
-Without both properties everything runs (the daily regression).
+Each property narrows only its own kind of test, so `scopedTest` runs:
+
+| Properties given | GameTests | System tests |
+|---|---|---|
+| neither (the daily regression) | all | all |
+| `-Peris.scope` only | the scope's | none |
+| `-Peris.differentials` only | **all** | the named ones |
+| both | the scope's | the named ones |
+
+To run only some system tests, without GameTests, use
+`./gradlew :testkit:systemTest -Peris.differentials=<Class>`.
 
 ```
 # While developing: GameTests of the area, plus the differential of the change
@@ -45,7 +55,8 @@ Without both properties everything runs (the daily regression).
 ```
 
 A task with nothing selected is skipped. A scoped GameTest run logs
-`Test scope: N GameTests selected`. `perfTest` follows the same rule. `--tests` narrows further.
+`Test scope: N GameTests selected`. `:testkit:perfTest` follows the same rules as the system tests.
+`--tests` narrows further.
 
 Unit tests, contract tests and architecture rules are not scoped: `build` runs them all.
 
