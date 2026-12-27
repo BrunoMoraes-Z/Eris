@@ -11,6 +11,7 @@
 - **World:** biome, game rule and experience writes, redstone power queries (ADR-055). `Server#getTags` for blocks and items and the watchdog class WorldEdit reads (ADR-059).
 - **Entity and world batch (ADR-066):** bounding boxes, state flags, scoreboard tags, health, attributes, damage and sight on entities; ray traces, particles, block writes, trees, forced chunks, dimension facts and spawn settings on worlds. Gaps are listed in [ADR-066](../adr/066-entity-and-world-method-batch.md).
 - **Players:** scoreboards (ADR-058); boss bars (Bukkit, keyed, Adventure; not yet wither, dragon and raid bars); action bar, titles, sounds and tab list texts (ADR-056).
+- **Spigot layer:** `CommandSender`, `Entity`, `Player`, `Server`, `World`, `LightningStrike` and `BookMeta` `spigot()` members, and `org.spigotmc.CustomTimingsHandler`. Missing: `Player.Spigot#respawn` and `#getPing`; `org.spigotmc.event.player.PlayerSpawnLocationEvent` loads and is never fired. The report has a Spigot table (`api-coverage-spigot.tsv`).
 - **Commands:** `Bukkit.dispatchCommand` runs vanilla and mod commands; RCON, command-block and entity senders reach plugins (ADR-034).
 - **In progress (M4):** interaction, damage, explosion, piston and sign events, `Sign` and `Chest` states.
 

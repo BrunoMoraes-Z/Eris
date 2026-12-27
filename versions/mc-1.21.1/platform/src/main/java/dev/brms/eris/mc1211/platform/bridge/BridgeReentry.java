@@ -21,7 +21,8 @@ final class BridgeReentry {
         BLOCK_BREAK("block.break"),
         BLOCK_PLACE("block.place"),
         ENTITY_DAMAGE("entity.damage"),
-        ENTITY_TARGET("entity.target");
+        ENTITY_TARGET("entity.target"),
+        BLOCK_DESTROY("block.destroy");
 
         private final String hook;
 

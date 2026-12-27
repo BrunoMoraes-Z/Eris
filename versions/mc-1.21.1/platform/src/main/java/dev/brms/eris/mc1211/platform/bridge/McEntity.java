@@ -8,6 +8,7 @@ import dev.brms.eris.bridge.BlockSide;
 import dev.brms.eris.bridge.BoatBridge;
 import dev.brms.eris.bridge.Box3d;
 import dev.brms.eris.bridge.ChunkCoord;
+import dev.brms.eris.bridge.CloudPotion;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityCategory;
 import dev.brms.eris.bridge.EntityFlag;
@@ -26,6 +27,7 @@ import dev.brms.eris.mc1211.platform.EntityOriginData;
 import dev.brms.eris.mc1211.platform.EntityPluginData;
 import dev.brms.eris.mc1211.platform.EntityPluginDataCarrier;
 import dev.brms.eris.mc1211.platform.TargetMixinSupport;
+import dev.brms.eris.mc1211.platform.mixin.ArrowAccess;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,11 +56,14 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.level.storage.loot.LootTable;
@@ -871,6 +876,42 @@ class McEntity implements EntityBridge {
         return traits.kind() == EntityKind.MINECART
                 ? Optional.of(new McMinecart(this))
                 : Optional.empty();
+    }
+
+    @Override
+    public final Optional<CloudPotion> arrowPotion() {
+        return live() instanceof Arrow arrow
+                ? Optional.of(
+                        McAreaEffectCloud.potionOf(((ArrowAccess) arrow).eris$potionContents()))
+                : Optional.empty();
+    }
+
+    @Override
+    public final void setArrowPotion(CloudPotion potion) {
+        bridge.requireMainThread("arrow potion");
+        // Built before anything changes: an unknown key changes nothing.
+        PotionContents contents = McAreaEffectCloud.contentsOf(potion);
+        if (live() instanceof Arrow arrow) {
+            ((ArrowAccess) arrow).eris$setPotionContents(contents);
+        }
+    }
+
+    @Override
+    public final int arrowColor() {
+        return live() instanceof Arrow arrow ? arrow.getColor() : -1;
+    }
+
+    @Override
+    public final boolean dropsItem() {
+        return live() instanceof FallingBlockEntity block && block.dropItem;
+    }
+
+    @Override
+    public final void setDropsItem(boolean drops) {
+        bridge.requireMainThread("falling block drop");
+        if (live() instanceof FallingBlockEntity block) {
+            block.dropItem = drops;
+        }
     }
 
     @Override

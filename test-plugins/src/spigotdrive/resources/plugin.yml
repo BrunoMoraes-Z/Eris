@@ -1,0 +1,5 @@
+name: SpigotDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.spigotdrive.SpigotDrivePlugin
+api-version: '1.21'
+description: Eris fixture that calls the Spigot layer of the API.

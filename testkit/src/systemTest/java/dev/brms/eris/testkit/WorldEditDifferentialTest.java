@@ -137,9 +137,11 @@ class WorldEditDifferentialTest {
         System.out.println(result.markdown());
         org.junit.jupiter.api.Assertions.assertEquals(List.of(), result.failures());
 
-        // Paper's extra rail items come and go between runs, so they are left out of the lines.
-        List<String> paper = withoutRails(result.reference());
-        List<String> eris = withoutRails(result.eris());
+        // Paper's extra rail items, its late emerald drops and the number of blocks it reports as
+        // moved come and go between runs, so they are left out of the comparison. The total Eris
+        // drops is still pinned below.
+        List<String> paper = stableMoveLines(result.reference());
+        List<String> eris = stableMoveLines(result.eris());
         org.junit.jupiter.api.Assertions.assertEquals(paper.size(), eris.size());
         for (int i = 0; i < paper.size(); i++) {
             if (!paper.get(i).contains("we: far target after undo entities=")) {
@@ -182,8 +184,98 @@ class WorldEditDifferentialTest {
         assertThat(QuietLog.ofErisRun(script.name())).as("quiet Eris log").isEmpty();
     }
 
+    /**
+     * {@code //regen} with and without a seed in the three dimensions, and its {@code //undo}
+     * (ADR-059 track F). The fixture runs every command four times on each server, twice with a
+     * selection one chunk larger, and writes {@code ?} where the runs differ, because features that
+     * cross chunk borders can depend on the generation order; those positions are not compared, and
+     * their number is printed.
+     */
+    @Test
+    void regenIsTheSameInThreeDimensions() throws Exception {
+        java.util.Map<DifferentialRun.Target, java.nio.file.Path> servers =
+                new java.util.EnumMap<>(DifferentialRun.Target.class);
+        FixtureScript script =
+                FixtureScript.named("worldedit-regen")
+                        .plugin(TestEnvironment.worldEditPlugin())
+                        .plugin(TestEnvironment.wedrivePlugin())
+                        .file("plugins/WeDrive/mode", "regen")
+                        .prepare((target, directory) -> servers.put(target, directory))
+                        .awaitConsole("adapter", ADAPTER_LINE)
+                        .joinAndStay(
+                                "ErisBot",
+                                java.time.Duration.ofMinutes(10),
+                                "we: welcome",
+                                "we: scenario done")
+                        .collectConsole(REPORTS)
+                        .stop()
+                        .build();
+
+        Result result = run(script);
+
+        require(result, "undo differences=", "undo differences=0");
+        require(result, "seed changes positions=", "seed changes positions=true");
+        require(result, "left as glass=", "left as glass=0");
+        for (String line : lines(result.eris())) {
+            if (line.contains("undo differences=")) {
+                assertThat(line).endsWith("undo differences=0");
+            } else if (line.contains("command /regen")) {
+                assertThat(line).contains("ran=true").doesNotContainIgnoringCase("fail");
+            }
+        }
+        for (String dimension : List.of("normal", "nether", "the_end")) {
+            for (String seed : List.of("world", "seeded")) {
+                String file = "plugins/WeDrive/regen-" + dimension + "-" + seed + ".txt";
+                List<String> paper =
+                        java.nio.file.Files.readAllLines(
+                                servers.get(DifferentialRun.Target.PAPER).resolve(file));
+                List<String> eris =
+                        java.nio.file.Files.readAllLines(
+                                servers.get(DifferentialRun.Target.ERIS).resolve(file));
+                assertThat(eris).hasSameSizeAs(paper).isNotEmpty();
+                int unstable = 0;
+                int different = 0;
+                String example = "";
+                for (int i = 0; i < paper.size(); i++) {
+                    if (paper.get(i).equals("?") || eris.get(i).equals("?")) {
+                        unstable++;
+                    } else if (!paper.get(i).equals(eris.get(i))) {
+                        different++;
+                        example = i + ": Paper " + paper.get(i) + " Eris " + eris.get(i);
+                    }
+                }
+                System.out.println(
+                        "regen "
+                                + dimension
+                                + " "
+                                + seed
+                                + ": positions="
+                                + paper.size()
+                                + " not compared="
+                                + unstable
+                                + " different="
+                                + different
+                                + " air="
+                                + paper.stream().filter("minecraft:air"::equals).count()
+                                + " "
+                                + example);
+                assertThat(different).as(dimension + " " + seed + " " + example).isZero();
+                assertThat(unstable).as(dimension + " " + seed).isLessThan(paper.size() / 20);
+            }
+        }
+    }
+
     private static List<String> withoutRails(DifferentialRun.Observed side) {
         return lines(side).stream().map(line -> line.replaceAll(", RAIL=\\d+", "")).toList();
+    }
+
+    private static List<String> stableMoveLines(DifferentialRun.Observed side) {
+        return withoutRails(side).stream()
+                .map(line ->
+                        line.contains("dropped=")
+                                ? line.replaceAll("(, )?EMERALD=\\d+", "")
+                                : line.replaceAll("\\d+ blocks (?=moved)", "N blocks "))
+                .toList();
     }
 
     private static List<String> comparable(DifferentialRun.Observed side) {

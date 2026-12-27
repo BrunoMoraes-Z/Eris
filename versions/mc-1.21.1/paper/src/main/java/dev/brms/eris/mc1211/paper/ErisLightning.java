@@ -76,8 +76,20 @@ final class ErisLightning extends ErisEntity implements LightningStrike {
         return getCausingPlayer();
     }
 
+    /**
+     * As {@code CraftLightningStrike$1} of build 133: never silent, and {@code sendMessage} is left
+     * to the API, which throws.
+     */
+    private static final LightningStrike.Spigot SPIGOT =
+            new LightningStrike.Spigot() {
+                @Override
+                public boolean isSilent() {
+                    return false;
+                }
+            };
+
     @Override
     public LightningStrike.Spigot spigot() {
-        return new LightningStrike.Spigot();
+        return SPIGOT;
     }
 }

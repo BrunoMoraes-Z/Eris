@@ -66,7 +66,8 @@
 - Loads its `v1_21` Paperweight adapter by the database verdict and matches Paper build 133 (`WorldEditDifferentialTest`: edit commands, block properties, schematics, block entities, entities, biomes, a feature, a pasted chest minecart, `//move` into unloaded chunks; the only differences are duplications Paper has).
 - A long edit survives the watchdog down to a point (`WorldEditWatchdogTest`, ADR-059).
 - Mod blocks have block types and states on demand (ADR-029): edits, undo and mod containers were checked from the console on the test pack (ADR-059, "Mod blocks with states on demand"), not on every mod block.
-- Open: `//regen`, a real client on the test pack (a protocol bot clicked with every mod item as a default stack and with filled containers, no error; a backpack with contents was not tried), the wand and brushes
+- `//regen`, with and without a seed, in the overworld, nether and end matches Paper build 133, and `//undo` restores the region (ADR-059, "Track F as built"). Limits: at most 400 chunks at once (by the bounding box of the selection); the server stands still meanwhile; it runs the mods' real generation code, `//undo` does not undo what a mod keeps for the whole server, and a mod that throws while generating stops the server. Positions that depend on the generation order can differ from a previous run, as on Paper.
+- Open: a real client on the test pack (a protocol bot clicked with every mod item as a default stack and with filled containers, no error; a backpack with contents was not tried), the wand and brushes
 - With vanilla blocks, `//set`, `//copy`, `//paste`, `//undo`, `//move` with entities and schematics behave as on Paper; mod blocks can be named, set, copied, moved and undone (checked on the test pack with a few mod containers).
 
 ## FastAsyncWorldEdit 2.16.3

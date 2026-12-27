@@ -2,9 +2,12 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import com.destroystokyo.paper.event.block.BlockDestroyEvent;
 import dev.brms.eris.bridge.BlockBreak;
 import dev.brms.eris.bridge.BlockBurn;
 import dev.brms.eris.bridge.BlockCoord;
+import dev.brms.eris.bridge.BlockDamage;
+import dev.brms.eris.bridge.BlockDestroy;
 import dev.brms.eris.bridge.BlockDispense;
 import dev.brms.eris.bridge.BlockDropItems;
 import dev.brms.eris.bridge.BlockFlow;
@@ -30,6 +33,7 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockBurnEvent;
+import org.bukkit.event.block.BlockDamageEvent;
 import org.bukkit.event.block.BlockDispenseEvent;
 import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.block.BlockFormEvent;
@@ -65,6 +69,9 @@ import org.bukkit.inventory.ItemStack;
  * fluids meeting and the two bucket events, with the constructor arguments of the same build. The
  * item of a bucket event cannot be replaced ({@code setItemStack} or an edit is ignored with one
  * WARN per plugin). Cauldrons, milking and the dragon egg's {@code BlockFromToEvent} are not fired.
+ *
+ * <p>Destroying and mining (ADR-067): {@code BlockDestroyEvent} reads the experience only when a
+ * plugin asks for it.
  */
 final class BlockEvents {
 
@@ -282,6 +289,56 @@ final class BlockEvents {
                 hook.replace(i, now);
             }
         }
+    }
+
+    void onDestroy(BlockDestroy hook) {
+        if (!manager.hasListeners(BlockDestroyEvent.class)) {
+            return;
+        }
+        ErisWorld world = server.objects().worldByKey(hook.block().worldKey());
+        if (world == null) {
+            return;
+        }
+        LazyDestroyEvent event =
+                new LazyDestroyEvent(
+                        block(world, hook.block().pos()),
+                        server.blocks().data(hook.newState()),
+                        server.blocks().data(hook.state()),
+                        hook);
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+            return;
+        }
+        String effect = ((ErisBlockData) event.getEffectBlock()).state();
+        if (!effect.equals(hook.state())) {
+            hook.effectState(effect);
+        }
+        hook.playEffect(event.playEffect());
+        hook.dropItems(event.willDrop());
+        if (event.setExperience != null) {
+            hook.exp(event.setExperience);
+        }
+    }
+
+    void onDamage(BlockDamage hook) {
+        if (!manager.hasListeners(BlockDamageEvent.class)) {
+            return;
+        }
+        ErisWorld world = server.objects().worldByKey(hook.block().worldKey());
+        if (world == null) {
+            return;
+        }
+        BlockDamageEvent event =
+                new BlockDamageEvent(
+                        server.objects().player(hook.player()),
+                        block(world, hook.block().pos()),
+                        FACES[hook.face().ordinal()],
+                        server.objects().mirror(hook.item()),
+                        hook.instaBreak());
+        manager.callEvent(event);
+        hook.cancelled(event.isCancelled());
+        hook.instaBreak(event.getInstaBreak());
     }
 
     private static Block block(ErisWorld world, BlockCoord at) {
@@ -578,6 +635,37 @@ final class BlockEvents {
         @Override
         public String getEventName() {
             return "BlockSpreadEvent";
+        }
+    }
+
+    /** Paper's event takes the experience as a number; here it is read when first asked for. */
+    private static final class LazyDestroyEvent extends BlockDestroyEvent {
+
+        private final BlockDestroy hook;
+        private Integer setExperience;
+
+        LazyDestroyEvent(
+                Block block,
+                org.bukkit.block.data.BlockData newState,
+                org.bukkit.block.data.BlockData effect,
+                BlockDestroy hook) {
+            super(block, newState, effect, 0, hook.dropItems());
+            this.hook = hook;
+        }
+
+        @Override
+        public int getExpToDrop() {
+            return setExperience != null ? setExperience : hook.exp();
+        }
+
+        @Override
+        public void setExpToDrop(int exp) {
+            setExperience = exp;
+        }
+
+        @Override
+        public String getEventName() {
+            return "BlockDestroyEvent";
         }
     }
 

@@ -262,6 +262,21 @@ class FiredEventsTest {
             bridge.blocks.formHook.fire(
                     new dev.brms.eris.bridge.BlockForm(
                             "minecraft:overworld", fireAt, () -> "minecraft:stone"));
+            bridge.blocks.destroyHook.fire(
+                    new dev.brms.eris.bridge.BlockDestroy(
+                            new dev.brms.eris.bridge.BlockRef("minecraft:overworld", fireAt),
+                            "minecraft:stone",
+                            "minecraft:air",
+                            true,
+                            () -> 0));
+            bridge.blocks.miningHook.fire(
+                    new dev.brms.eris.bridge.BlockDamage(
+                            player,
+                            new dev.brms.eris.bridge.BlockRef("minecraft:overworld", fireAt),
+                            "minecraft:stone",
+                            dev.brms.eris.bridge.BlockSide.UP,
+                            new FakeLiveStack(bridge, null, 0, new FakeStack(dropped.stack)),
+                            false));
             for (var kind : dev.brms.eris.bridge.PlayerBucket.Kind.values()) {
                 bridge.bucket.fire(
                         new dev.brms.eris.bridge.PlayerBucket(

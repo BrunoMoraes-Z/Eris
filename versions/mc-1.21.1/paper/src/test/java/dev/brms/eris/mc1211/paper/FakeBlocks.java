@@ -21,6 +21,11 @@ import java.util.TreeMap;
 
 /** A handful of block types and the state text rules of the game, without a game. */
 final class FakeBlocks implements BlockBridge {
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockDestroy> destroyHook =
+            new FakeBridge.FakeHook<>();
+    final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockDamage> miningHook =
+            new FakeBridge.FakeHook<>();
+
     @Override
     public int stateRawId(String state) {
         return state.startsWith("minecraft:stone") ? 1 : state.startsWith("minecraft:") ? 77 : -1;
@@ -364,6 +369,16 @@ final class FakeBlocks implements BlockBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.BlockForm> form() {
                 return formHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BlockDestroy> destroy() {
+                return destroyHook;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.BlockDamage> damage() {
+                return miningHook;
             }
         };
     }

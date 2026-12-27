@@ -925,6 +925,85 @@ public final class NoPluginAllocationGameTests {
     }
 
     /**
+     * ADR-067: the hooks of {@code LevelDestroyBlockMixin} as merged into {@code Level} allocate 0
+     * B when no plugin listens, measured on the merged methods; the control, a handler that
+     * allocates one object, reads through the same path.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void destroyBlockHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        Runnable restore = suspendPlugins();
+        var previous = dev.brms.eris.mc1211.platform.BlockDestroyMixinSupport.handler();
+        dev.brms.eris.mc1211.platform.BlockDestroyMixinSupport.handler(null);
+        try {
+            net.minecraft.world.level.Level level = helper.getLevel();
+            net.minecraft.core.BlockPos pos =
+                    helper.absolutePos(new net.minecraft.core.BlockPos(2, 3, 2));
+            var stone = net.minecraft.world.level.block.Blocks.STONE.defaultBlockState();
+            var ask = merged(net.minecraft.world.level.Level.class, "eris$ask");
+            var block = merged(net.minecraft.world.level.Level.class, "eris$effectBlock");
+            var id = merged(net.minecraft.world.level.Level.class, "eris$effectId");
+            var play = merged(net.minecraft.world.level.Level.class, "eris$playEffect");
+            var drop = merged(net.minecraft.world.level.Level.class, "eris$drop");
+            var done = merged(net.minecraft.world.level.Level.class, "eris$done");
+            HookCall all =
+                    () -> {
+                        boolean air =
+                                (boolean)
+                                        ask.invoke(
+                                                level,
+                                                false,
+                                                pos,
+                                                true,
+                                                (net.minecraft.world.entity.Entity) null,
+                                                stone);
+                        var same =
+                                (net.minecraft.world.level.block.Block)
+                                        block.invoke(level, stone.getBlock(), pos);
+                        int seven = (int) id.invoke(level, 7, pos);
+                        boolean played = (boolean) play.invoke(level, level, 2001, pos, 7);
+                        boolean dropped = (boolean) drop.invoke(level, true, pos);
+                        boolean destroyed =
+                                (boolean)
+                                        done.invoke(
+                                                level,
+                                                true,
+                                                pos,
+                                                true,
+                                                (net.minecraft.world.entity.Entity) null,
+                                                512);
+                        if (air
+                                || same != stone.getBlock()
+                                || seven != 7
+                                || !played
+                                || !dropped
+                                || !destroyed) {
+                            throw new IllegalStateException("a hook changed a value");
+                        }
+                    };
+            long own = smallestRound(all);
+            System.out.println(
+                    "ERIS-ALLOC destroyBlock level hooks bytes=" + own + "/" + PER_CALL_SAMPLES);
+            if (own != 0) {
+                helper.fail("the Level#destroyBlock hooks allocate " + own + " B with no plugin");
+            }
+            dev.brms.eris.mc1211.platform.BlockDestroyMixinSupport.handler(
+                    (serverLevel, at, state, willDrop, entity) -> {
+                        sink = new Object();
+                        return false;
+                    });
+            long control = smallestRound(all);
+            if (control < 16L * PER_CALL_SAMPLES) {
+                helper.fail("the control saw only " + control + " B");
+            }
+        } finally {
+            dev.brms.eris.mc1211.platform.BlockDestroyMixinSupport.handler(previous);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
      * The {@code destroyBlock} return hook of {@code ServerPlayerGameModeDestroyMixin} as Mixin
      * merged it into {@code ServerPlayerGameMode}, or null when the run leaves the Mixin out. The
      * exact signature is part of the assertion: the merged method receives the returned boolean and

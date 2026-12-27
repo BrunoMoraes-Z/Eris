@@ -613,4 +613,47 @@ public interface EntityBridge {
     default Optional<AreaEffectCloudBridge> areaEffectCloud() {
         throw new UnsupportedOperationException("EntityBridge#areaEffectCloud");
     }
+
+    // --- members read in fired events: the defaults throw until the platform implements them ---
+
+    /**
+     * The potion of an arrow (Bukkit {@code Arrow}); empty for any other entity and for an arrow
+     * that is gone. An arrow without a potion answers {@link CloudPotion#EMPTY}.
+     */
+    @AnyThread
+    default Optional<CloudPotion> arrowPotion() {
+        throw new UnsupportedOperationException("EntityBridge#arrowPotion");
+    }
+
+    /**
+     * Replaces the base potion, the colour and the custom effects of an arrow; does nothing to any
+     * other entity.
+     *
+     * @throws IllegalArgumentException when the game has no such potion or effect; nothing changes
+     */
+    @MainThread
+    default void setArrowPotion(CloudPotion potion) {
+        throw new UnsupportedOperationException("EntityBridge#setArrowPotion");
+    }
+
+    /** The colour an arrow is drawn with, ARGB; -1 when it has none, is not an arrow or is gone. */
+    @AnyThread
+    default int arrowColor() {
+        throw new UnsupportedOperationException("EntityBridge#arrowColor");
+    }
+
+    /**
+     * Whether a falling block leaves an item when it cannot be placed (Bukkit {@code
+     * FallingBlock#getDropItem}); {@code false} for any other entity.
+     */
+    @AnyThread
+    default boolean dropsItem() {
+        throw new UnsupportedOperationException("EntityBridge#dropsItem");
+    }
+
+    /** Sets {@link #dropsItem()}; does nothing to any other entity. */
+    @MainThread
+    default void setDropsItem(boolean drops) {
+        throw new UnsupportedOperationException("EntityBridge#setDropsItem");
+    }
 }

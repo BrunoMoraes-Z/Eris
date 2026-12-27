@@ -13,6 +13,23 @@
 - A slow off-thread read ("Asynchronous block read timed out", 5 s limit) on a loaded machine no longer stops the GameTest server: the test fails, and asks again only when the server was stalled.
 - **Superseded the same day (ADR-022 Amendment F):** off-thread reads have no time limit, as on Paper, so the tests no longer ask again.
 
+**Destroying and mining (ADR-067, 2026-12-27).**
+
+- When the caller of `destroyBlock` asked for no drops, a cancel of `BlockDestroyEvent` and `setWillDrop(true)` are ignored (Paper applies both). The event still fires. Such callers, Create's wrench among them, hand out the items themselves and ignore the answer, so either would duplicate them.
+- `BlockDestroyEvent` handlers that destroy blocks from inside the event are asked to a depth of 8; deeper destroys happen without an event (one warning).
+- A `destroyBlock` inside a tree or fungus growth trial fires no `BlockDestroyEvent`: the trial is taken back and asked as `StructureGrowEvent`.
+- Experience no plugin set is rolled again when the block drops, so it can differ from what `getExpToDrop` answered.
+- Paper ends an insta-mine silently when `PlayerInteractEvent` denied the item; Eris breaks the block.
+- `BlockDamageAbortEvent` is not fired.
+
+**Spigot layer (2026-12-27).**
+
+- `Player.Spigot#respawn` and `#getPing` (and `Player#getPing`) still throw `UnsupportedOperationException`; `PlayerSpawnLocationEvent` is never fired. All three need new platform support.
+- As on Paper build 133, `World.Spigot`'s `isSilent` argument is ignored and `LightningStrike.Spigot#isSilent` is always `false`.
+- `Player.Spigot#getRawAddress` answers `Connection#getRemoteAddress`; Paper answers the socket's raw address. The two differ only if something rewrites the remote address behind a proxy (not checked on Eris).
+
+- Open: Paper rewrites plugins that name the old `org.spigotmc.event.entity.EntityMountEvent` and `EntityDismountEvent` (`Commodore`); Eris's rewriter does not, so such a plugin fails to load those classes. Neither event is fired yet.
+
 **Kept by owner decision: `op` and `whitelist add` before a first join, offline mode.**
 
 - In offline mode, `op` or `whitelist add` for a player who has never joined keeps NeoForge behaviour, which lowercases the name (and asks Mojang for premium names).

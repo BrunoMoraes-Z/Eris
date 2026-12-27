@@ -766,6 +766,32 @@ public class ErisWorld extends UnsupportedWorld {
         return lightning(location, true);
     }
 
+    /**
+     * As {@code CraftWorld$4} of build 133: {@code isSilent} is ignored and the strike sounds as
+     * any other.
+     */
+    @SuppressWarnings({"deprecation", "removal"})
+    private final org.bukkit.World.Spigot spigot =
+            new org.bukkit.World.Spigot() {
+                @Override
+                public org.bukkit.entity.LightningStrike strikeLightning(
+                        Location location, boolean isSilent) {
+                    return ErisWorld.this.strikeLightning(location);
+                }
+
+                @Override
+                public org.bukkit.entity.LightningStrike strikeLightningEffect(
+                        Location location, boolean isSilent) {
+                    return ErisWorld.this.strikeLightningEffect(location);
+                }
+            };
+
+    @SuppressWarnings({"deprecation", "removal"})
+    @Override
+    public org.bukkit.World.Spigot spigot() {
+        return spigot;
+    }
+
     @Override
     public boolean createExplosion(double x, double y, double z, float power) {
         return createExplosion(x, y, z, power, false, true);

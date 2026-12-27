@@ -54,6 +54,8 @@
     "MushroomBlockMixin",
     "GrowFeatureNoteMixin",
     "ExperienceOrbHoldMixin",
+    "ArrowAccess",
+    "PigAccess",
     "BiomeAccess",
     "BoatAccess",
     "BlockEntityDataPacketMixin",
@@ -247,7 +249,9 @@
     "SaturationMobEffectMixin",
     "ServerGamePacketListenerImplHardcoreMixin",
     "WitherBossMixin",
-    "WitherSkullMixin"
+    "WitherSkullMixin",
+    "BlockDamageMixin",
+    "LevelDestroyBlockMixin"
   ],
   "injectors": {
     "defaultRequire": 1

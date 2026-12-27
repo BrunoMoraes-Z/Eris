@@ -96,6 +96,9 @@ public final class FiredEvents {
                     // ADR-039: fluids and buckets
                     org.bukkit.event.block.BlockFromToEvent.class,
                     org.bukkit.event.block.BlockFormEvent.class,
+                    // ADR-067: destroying and mining
+                    com.destroystokyo.paper.event.block.BlockDestroyEvent.class,
+                    org.bukkit.event.block.BlockDamageEvent.class,
                     org.bukkit.event.player.PlayerBucketEmptyEvent.class,
                     org.bukkit.event.player.PlayerBucketFillEvent.class,
                     // M4 gameplay

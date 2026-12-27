@@ -28,6 +28,12 @@ public interface InventoryHooks {
     @AnyThread
     HookPoint<ItemPickup> pickup();
 
+    /** A real player is about to pick up an arrow or a trident (ADR-067). */
+    @AnyThread
+    default HookPoint<ArrowPickup> arrowPickup() {
+        return HookPoint.none();
+    }
+
     /** Hotbar selection changes; the platform entry is a Mixin. */
     @AnyThread
     HookPoint<HeldSlotChange> heldChange();

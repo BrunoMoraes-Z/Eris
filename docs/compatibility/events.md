@@ -6,7 +6,9 @@
 
 **Current stage:**
 
-- 108 of 402 fire.
+- 110 of 403 fire.
+- Destroying and mining (ADR-067, `BlockDestroyEvent`, `BlockDamageEvent`): a block destroyed without a player (a torch or sign that lost its support, or any `Level#destroyBlock`, mods included) and the start of mining are compared with Paper build 133 by `BlockDestroyDamageDifferentialTest`.
+- Known differences: a destroy inside a tree or fungus growth trial is not asked (the whole growth is); an experience amount no plugin set is rolled when the block drops; Paper also ends an insta-mine silently when `PlayerInteractEvent` denied the item, Eris does not; `BlockDamageAbortEvent` does not fire.
 - Projectile launch, egg throw and egg hatch (real players) fire.
 - Growth, portal and projectile events (ADR-064, ADR-065: `BlockGrowEvent`, `BlockFadeEvent`, `LeavesDecayEvent`, `StructureGrowEvent`, `BlockFertilizeEvent`, `PlayerPortalEvent`, `EntityPortalEvent`, `PortalCreateEvent`, `ProjectileHitEvent`, `ProjectileCollideEvent`, `EntityShootBowEvent`, `PotionSplashEvent`, `LingeringPotionSplashEvent`) are compared with Paper build 133, GriefPrevention and WorldGuard by `EventsDifferentialTest`, `ProtectionDifferentialTest` and `WorldGuardDifferentialTest`; player bow and crossbow shots, mod portals with a real mod and Multiverse portals are not compared.
 - Known differences: states a plugin adds to a tree or fertilize list and edits to `PortalCreateEvent` states are ignored; a `FIRE` portal names no player; water bottles fire no splash event; a mod portal reports cause `UNKNOWN` or type `CUSTOM`.

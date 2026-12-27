@@ -271,7 +271,10 @@ public final class RidingEventGameTests {
                         Math.abs(player.getX() - boat.getX()) < 0.5,
                         "left behind at " + player.getX() + ", boat " + boat.getX());
             }
-            require(helper, player.invulnerableTime == 17, "not ticked: " + player.invulnerableTime);
+            require(
+                    helper,
+                    player.invulnerableTime == 17,
+                    "not ticked: " + player.invulnerableTime);
             nextTick(player);
             seen.onDismount = e -> {};
             player.rideTick();
@@ -330,25 +333,33 @@ public final class RidingEventGameTests {
         Entity pig = add(helper, EntityType.PIG);
         pig.startRiding(boat, true);
         int[] depth = {0};
+        List<Entity> arrived = new ArrayList<>();
         try (Seen seen = new Seen(hooks(helper))) {
             seen.onDismount = e -> e.cancelled(true);
-            spatialTeleport(boat, nether(helper), depth);
+            spatialTeleport(boat, nether(helper), depth, arrived);
         }
         require(helper, depth[0] < 8, "depth " + depth[0]);
-        Entity there = nether(helper).getEntity(boat.getUUID());
-        require(helper, there != null, "the boat did not arrive");
+        // The outer call answers null, as AE2's does: the inner one already moved the boat.
+        Entity there =
+                arrived.stream()
+                        .filter(e -> e.getType() == EntityType.CHEST_BOAT)
+                        .findFirst()
+                        .orElse(null);
+        require(
+                helper,
+                there != null && there.level() == nether(helper),
+                "the boat did not arrive: depth " + depth[0] + ", " + arrived + ", boat " + boat);
         require(helper, ((Container) there).countItem(Items.DIAMOND) == 5, "contents");
         ((Container) there).clearContent();
-        Entity rider = nether(helper).getEntity(pig.getUUID());
-        if (rider != null) {
-            discard(rider);
-        }
-        discard(there);
+        arrived.forEach(Entity::discard);
         helper.succeed();
     }
 
     private static Entity spatialTeleport(
-            Entity entity, net.minecraft.server.level.ServerLevel to, int[] depth) {
+            Entity entity,
+            net.minecraft.server.level.ServerLevel to,
+            int[] depth,
+            List<Entity> arrivals) {
         if (++depth[0] > 50) {
             throw new IllegalStateException("recursion");
         }
@@ -356,21 +367,29 @@ public final class RidingEventGameTests {
             return entity;
         }
         if (entity.isPassenger()) {
-            return spatialTeleport(entity.getVehicle(), to, depth);
+            return spatialTeleport(entity.getVehicle(), to, depth, arrivals);
         }
         List<Entity> other = new ArrayList<>();
         for (Entity passenger : entity.getPassengers()) {
             passenger.stopRiding();
-            other.add(spatialTeleport(passenger, to, depth));
+            other.add(spatialTeleport(passenger, to, depth, arrivals));
         }
-        return entity.changeDimension(
-                new net.minecraft.world.level.portal.DimensionTransition(
-                        to,
-                        entity.position(),
-                        Vec3.ZERO,
-                        0,
-                        0,
-                        arrived -> other.forEach(o -> o.startRiding(arrived, true))));
+        Entity moved =
+                entity.changeDimension(
+                        new net.minecraft.world.level.portal.DimensionTransition(
+                                to,
+                                entity.position(),
+                                Vec3.ZERO,
+                                0,
+                                0,
+                                done ->
+                                        other.stream()
+                                                .filter(o -> o != null && !o.isRemoved())
+                                                .forEach(o -> o.startRiding(done, true))));
+        if (moved != null) {
+            arrivals.add(moved);
+        }
+        return moved;
     }
 
     /** A saved ride of two levels: the player on a pig in a chest boat. */
@@ -400,10 +419,7 @@ public final class RidingEventGameTests {
                 require(helper, restored != null && middle != null, "a part is gone");
                 require(helper, middle.getVehicle() == restored, "the pig is off");
                 require(helper, again.getVehicle() == middle, "the player is off");
-                require(
-                        helper,
-                        ((Container) restored).countItem(Items.DIAMOND) == 5,
-                        "contents");
+                require(helper, ((Container) restored).countItem(Items.DIAMOND) == 5, "contents");
                 ((Container) restored).clearContent();
                 leave(helper, again);
             }
@@ -432,10 +448,14 @@ public final class RidingEventGameTests {
         try (Subscription one =
                 hooks(helper)
                         .mount()
-                        .subscribe(e -> e.rider()
-                                .teleport(
-                                        new TeleportRequest(
-                                                there, TeleportReason.PLUGIN, false, false)))) {
+                        .subscribe(e ->
+                                e.rider()
+                                        .teleport(
+                                                new TeleportRequest(
+                                                        there,
+                                                        TeleportReason.PLUGIN,
+                                                        false,
+                                                        false)))) {
             again = join(helper, id, boat.position());
         }
         require(helper, again.serverLevel() == nether(helper), "not sent away");

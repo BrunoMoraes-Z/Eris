@@ -12,7 +12,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** ADR-062: a sneaking player a plugin kept on is ticked as a rider and asked again, as on Paper. */
+/**
+ * ADR-062: a sneaking player a plugin kept on is ticked as a rider and asked again, as on Paper.
+ */
 @Mixin(value = Player.class, priority = ProtectionMixinPriority.VALUE)
 abstract class PlayerRidingMixin extends LivingEntity {
 

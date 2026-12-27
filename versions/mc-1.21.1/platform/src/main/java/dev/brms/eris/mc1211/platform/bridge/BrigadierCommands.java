@@ -18,6 +18,7 @@ import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.command.CommandPolicy;
 import dev.brms.eris.mc1211.platform.command.ErisRootNode;
+import dev.brms.eris.mc1211.platform.command.PluginRequirement;
 import dev.brms.eris.meta.config.ErisConfigFile;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -656,7 +657,7 @@ final class BrigadierCommands implements CommandBridge {
             String label) {
         var builder =
                 Commands.literal(label)
-                        .requires(source -> visible(label, source))
+                        .requires(new PluginRequirement(source -> visible(label, source)))
                         .executes(context -> run(label, "", context))
                         .then(
                                 Commands.argument("args", StringArgumentType.greedyString())

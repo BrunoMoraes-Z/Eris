@@ -231,6 +231,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.bossbardrive");
     }
 
+    /** The {@code miningdrive} fixture plugin: destroying and mining blocks (ADR-067). */
+    public static Path miningDrivePlugin() {
+        return required("eris.test.fixture.miningdrive");
+    }
+
+    /** The {@code spigotdrive} fixture plugin: calls the Spigot layer of the API. */
+    public static Path spigotDrivePlugin() {
+        return required("eris.test.fixture.spigotdrive");
+    }
+
     /** The {@code scoreboarddrive} fixture plugin: drives the scoreboard API (ADR-058). */
     public static Path scoreboardDrivePlugin() {
         return required("eris.test.fixture.scoreboarddrive");
@@ -264,6 +274,11 @@ public final class TestEnvironment {
     /** The {@code eventsdrive} fixture plugin: growth, portal and projectile events. */
     public static Path eventsDrivePlugin() {
         return required("eris.test.fixture.eventsdrive");
+    }
+
+    /** The {@code getterdrive} fixture plugin: entity members read in fired events. */
+    public static Path getterDrivePlugin() {
+        return required("eris.test.fixture.getterdrive");
     }
 
     /** The {@code projectiledrive} fixture plugin: projectiles, eggs and falling blocks. */

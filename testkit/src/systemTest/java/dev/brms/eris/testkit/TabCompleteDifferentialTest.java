@@ -96,9 +96,12 @@ class TabCompleteDifferentialTest {
             session.complete("/tabdrive:tabcompleter ");
             // 4. A command the bot may not use, then the same with the permission.
             session.complete("/tabsecret ");
+            // The label itself, which a client would not ask the server about.
+            session.complete("/tabsec");
             session.complete("/minecraft:random ");
             session.type("tabgrant");
             session.complete("/tabsecret ");
+            session.complete("/tabsec");
             // 5. A throwing completer, then a working command of the same plugin.
             for (int i = 0; i < 12; i++) {
                 session.complete("/tabboom x");
@@ -173,6 +176,8 @@ class TabCompleteDifferentialTest {
                     .anyMatch(row -> row.contains("'/tabplain x eri' -> ") && row.contains(BOT))
                     .anyMatch(row -> row.contains("[hush]"))
                     .anyMatch(row -> row.contains("'/tabsecret ' -> none"))
+                    .anyMatch(row -> row.contains("'/tabsec' -> none"))
+                    .anyMatch(row -> row.contains("'/tabsec' -> ") && row.contains("[tabsecret]"))
                     .anyMatch(row ->
                             row.contains("'/tabboom x' -> none") && row.contains("internal error"))
                     .anyMatch(row -> row.contains("[added, keep]"))

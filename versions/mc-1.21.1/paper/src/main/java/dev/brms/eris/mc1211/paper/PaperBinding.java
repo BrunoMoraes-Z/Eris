@@ -1076,6 +1076,13 @@ public final class PaperBinding implements AutoCloseable {
                 () -> server.bridge().hooks().bucket().subscribe(blockEvents::onBucket),
                 org.bukkit.event.player.PlayerBucketEmptyEvent.class,
                 org.bukkit.event.player.PlayerBucketFillEvent.class);
+        // ADR-067: a block destroyed without a player, and the start of mining.
+        follow(
+                com.destroystokyo.paper.event.block.BlockDestroyEvent.class,
+                () -> blockHooks.destroy().subscribe(blockEvents::onDestroy));
+        follow(
+                org.bukkit.event.block.BlockDamageEvent.class,
+                () -> blockHooks.damage().subscribe(blockEvents::onDamage));
         // ADR-039: commands. PlayerCommand is not Vetoable: mods decide later, in CommandEvent.
         follow(
                 org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
@@ -1255,6 +1262,8 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.block.BlockSpreadEvent.class,
                     org.bukkit.event.block.BlockFromToEvent.class,
                     org.bukkit.event.block.BlockFormEvent.class,
+                    com.destroystokyo.paper.event.block.BlockDestroyEvent.class,
+                    org.bukkit.event.block.BlockDamageEvent.class,
                     org.bukkit.event.player.PlayerBucketEmptyEvent.class,
                     org.bukkit.event.player.PlayerBucketFillEvent.class,
                     org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
