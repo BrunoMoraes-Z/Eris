@@ -186,9 +186,10 @@ class WorldEditDifferentialTest {
 
     /**
      * {@code //regen} with and without a seed in the three dimensions, and its {@code //undo}
-     * (ADR-059 track F). The fixture runs every command twice on each server and writes {@code ?}
-     * where the two runs differ, because features that cross chunk borders can depend on the
-     * generation order; those positions are not compared, and their number is printed.
+     * (ADR-059 track F). The fixture runs every command four times on each server, twice with a
+     * selection one chunk larger, and writes {@code ?} where the runs differ, because features that
+     * cross chunk borders can depend on the generation order; those positions are not compared, and
+     * their number is printed.
      */
     @Test
     void regenIsTheSameInThreeDimensions() throws Exception {
