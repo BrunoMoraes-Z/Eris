@@ -244,10 +244,17 @@ public final class PluginService {
      * own watchdog and is not reproduced.
      */
     static void onStopped(ServerStoppedEvent event) {
+        stopped(event, running);
+    }
+
+    /**
+     * {@link #onStopped} with the service to release as a parameter, {@code null} for none. A test
+     * on a live server passes {@code null}: closing the bridge's reads cannot be undone.
+     */
+    static void stopped(ServerStoppedEvent event, PluginService service) {
         PlatformHooks.STOP_LOOP.setActive(false);
         PlatformHooks.DOMESTICATION.setActive(false);
         NegotiationGuard.disarm(); // a crash skips ServerStoppingEvent
-        PluginService service = running;
         if (service != null) {
             service.bridge.stopAsyncReads(); // the same: releases the readers of a crashed server
         }

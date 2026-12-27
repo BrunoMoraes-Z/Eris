@@ -153,8 +153,10 @@ public final class ConfigArmingGameTests {
 
     /**
      * E.3 item 4: {@code ServerStoppedEvent} disarms too, because a crash skips {@code
-     * ServerStoppingEvent}. The handler is called directly; the GameTest server is not a dedicated
-     * server, so it does nothing else here.
+     * ServerStoppingEvent}. The handler's body is called directly, without the running plugin
+     * service: it would close the shared bridge's asynchronous reads and chunk loads for good, and
+     * every later test would see a stopping server. The GameTest server is not a dedicated server,
+     * so it does nothing else here.
      */
     @GameTest(template = "empty", batch = "eris_config_arming_runtime")
     public static void aStoppedServerDisarms(GameTestHelper helper) {
@@ -171,9 +173,10 @@ public final class ConfigArmingGameTests {
         try {
             ConfigPongHold.publish(Runnable::run);
             NegotiationGuardState.set(true);
-            PluginService.onStopped(
+            PluginService.stopped(
                     new net.neoforged.neoforge.event.server.ServerStoppedEvent(
-                            helper.getLevel().getServer()));
+                            helper.getLevel().getServer()),
+                    null);
             flag = NegotiationGuardState.grantedPluginEnabled();
             port = ConfigPongHold.published();
         } finally {
