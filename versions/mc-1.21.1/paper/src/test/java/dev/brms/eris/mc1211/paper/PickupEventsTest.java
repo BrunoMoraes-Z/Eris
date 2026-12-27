@@ -308,6 +308,33 @@ class PickupEventsTest {
     }
 
     @Test
+    void aKeptViewEmptiedAndCountedAgainKeepsItsItem() {
+        List<org.bukkit.inventory.ItemStack> kept = new ArrayList<>();
+        on(
+                EntityPickupItemEvent.class,
+                e -> {
+                    kept.add(e.getItem().getItemStack());
+                    e.setCancelled(true);
+                });
+        ItemPickup refused = pickup(10, 4);
+        var entity = (FakeItems.FakeItemEntity) refused.itemEntity();
+        bridge.inventoryHooks.pickup.fire(refused);
+
+        kept.get(0).setAmount(0);
+        // As the game answers for an emptied stack: air, with nothing left of the item.
+        entity.stack = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
+        assertThat(kept.get(0).getType()).isEqualTo(Material.AIR);
+        kept.get(0).setAmount(5);
+
+        assertThat(kept.get(0).getType()).isEqualTo(Material.DIAMOND);
+        assertThat(entity.stack.toString()).startsWith("5x minecraft:diamond");
+
+        // A stack that was really put in its place is followed.
+        entity.stack = ItemSnapshot.of("minecraft:stone", 2);
+        assertThat(kept.get(0).getType()).isEqualTo(Material.STONE);
+    }
+
+    @Test
     void aViewTakenBeforeAStackWasSetKeepsTheFirstObject() {
         List<org.bukkit.inventory.ItemStack> kept = new ArrayList<>();
         on(
