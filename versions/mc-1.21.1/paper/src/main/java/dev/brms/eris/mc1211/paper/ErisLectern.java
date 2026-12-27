@@ -7,9 +7,10 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * A lectern state (ADR-062). The book is known only in the state a {@code
- * PlayerTakeLecternBookEvent} carries, read-only; the page, and the inventory of any other lectern
- * state, are not implemented.
+ * The lectern state a {@code PlayerTakeLecternBookEvent} carries (ADR-062), with the book
+ * read-only; the page is not implemented. {@code Block#getState} of a lectern stays a plain tile
+ * state: an inventory holder that cannot answer for its contents would break plugins that read any
+ * holder.
  */
 @SuppressWarnings({"unchecked", "removal", "deprecation"}) // erased stubs inherited
 public final class ErisLectern extends UnsupportedLectern {

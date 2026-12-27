@@ -1,9 +1,9 @@
 # 📊 Eris compatibility progress
 
-![Updated](https://img.shields.io/badge/updated-2026--12--26-blue) ![Source](https://img.shields.io/badge/numbers-paperCoverageReport-informational)
+![Updated](https://img.shields.io/badge/updated-2026--12--27-blue) ![Source](https://img.shields.io/badge/numbers-paperCoverageReport-informational)
 
 Where Eris stands against each target. Numbers come from a test or a generated report, never from an estimate.
-Coverage and events: `paperCoverageReport` on `main` at 62c4e536. Test results are carried over from the runs that recorded them.
+Coverage and events: `paperCoverageReport` on the branch `feature/vehicle-events` (riding, vehicle move and lectern events on top of `main`). Test results are carried over from the runs that recorded them.
 
 <a id="numbers"></a>
 
@@ -12,9 +12,9 @@ Coverage and events: `paperCoverageReport` on `main` at 62c4e536. Test results a
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
 | 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.5%** | 1384 | 4696 | 3312 |
-| ⚡ Events | `█████░░░░░░░░░░░░░░░` | **26.9%** | 108 | 402 | 294 |
-| 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **9.6%** | 69 | 721 | 652 |
-| 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.0%** | 252 | 721 | 469 |
+| ⚡ Events | `██████░░░░░░░░░░░░░░` | **28.4%** | 114 | 402 | 288 |
+| 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **9.7%** | 70 | 721 | 651 |
+| 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.1%** | 253 | 721 | 468 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
 | 🔧 CraftBukkit classes present by name | `█░░░░░░░░░░░░░░░░░░░` | **3.8%** | 30 | 784 | 754 |
 
@@ -26,7 +26,7 @@ Coverage and events: `paperCoverageReport` on `main` at 62c4e536. Test results a
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 28.1% of the methods |
-| 📜 Paper API | 🟡 | 29.5% of the whole API, 26.9% of the events |
+| 📜 Paper API | 🟡 | 29.5% of the whole API, 28.4% of the events |
 | 🚰 Spigot API | 🟡 | Partial (`spigot()` basics); not measured yet |
 | 🔧 CraftBukkit layer | 🟡 | 30 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
@@ -44,7 +44,7 @@ Coverage and events: `paperCoverageReport` on `main` at 62c4e536. Test results a
 
 | API layer | Methods | Events |
 |---|---|---|
-| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1211 / 4315 (28.1%) | 105 / 261 |
+| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1211 / 4315 (28.1%) | 111 / 261 |
 | 📜 **Paper** (`io.papermc.paper`) | `░░░░░░░░░░░░░░░░░░░░` 4 / 276 (1.4%) | 0 / 68 |
 | 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 19 / 105 (18.1%) | 3 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`) | not measured yet | not measured yet |
@@ -99,13 +99,13 @@ The rows add up to 1234, not 1384: methods implemented only through a subtype ar
 
 | Area | Progress | % | Done / Total |
 |---|---|---:|---:|
-| 🐾 Entity | `██████░░░░░░░░░░░░░░` | 29.0% | 36 / 124 |
-| 🧑 Player | `████░░░░░░░░░░░░░░░░` | 22.2% | 26 / 117 |
+| 🐾 Entity | `██████░░░░░░░░░░░░░░` | 30.6% | 38 / 124 |
+| 🧑 Player | `█████░░░░░░░░░░░░░░░` | 23.1% | 27 / 117 |
 | 🧊 Block | `███████░░░░░░░░░░░░░` | 32.8% | 20 / 61 |
 | 🎒 Inventory | `██████░░░░░░░░░░░░░░` | 28.0% | 7 / 25 |
 | 🌍 World and border | `█████░░░░░░░░░░░░░░░` | 22.7% | 5 / 22 |
 | 🖥️ Server | `██████░░░░░░░░░░░░░░` | 30.0% | 6 / 20 |
-| 🚤 Vehicle | `████░░░░░░░░░░░░░░░░` | 22.2% | 2 / 9 |
+| 🚤 Vehicle | `███████████░░░░░░░░░` | 55.6% | 5 / 9 |
 | 👤 Profile | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 5 |
 | ⚔️ Raid | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 4 |
 | 🖼️ Hanging | `████████████████████` | 100.0% | 3 / 3 |

@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.brms.eris.mc1211.platform.RidingGuard;
+import dev.brms.eris.mc1211.platform.RidingMixinSupport;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -34,7 +35,7 @@ abstract class ServerPlayerRidingMixin {
             ServerPlayer player,
             Operation<Void> original,
             @Local(argsOnly = true) ServerLevel level) {
-        if (level == player.level()) {
+        if (RidingMixinSupport.dismount() == null || level == player.level()) {
             original.call(player);
             return;
         }

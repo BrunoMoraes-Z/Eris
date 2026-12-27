@@ -137,6 +137,13 @@ class BlockContainerStateTest {
         return ((Container) block().getState()).getInventory();
     }
 
+    /** Its contents are not implemented, so it must not claim to hold an inventory (ADR-062). */
+    @Test
+    void aLecternIsNotAnInventoryHolderOutsideItsEvent() {
+        place(Material.LECTERN, 1);
+        assertThat(block().getState()).isNotInstanceOf(InventoryHolder.class);
+    }
+
     @Test
     void everyContainerBlockHasTheStatePaperGivesIt() {
         Map<Material, Class<? extends BlockState>> expected =

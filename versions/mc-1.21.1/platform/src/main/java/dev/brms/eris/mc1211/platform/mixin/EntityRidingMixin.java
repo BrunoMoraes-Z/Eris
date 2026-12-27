@@ -113,6 +113,10 @@ abstract class EntityRidingMixin implements RidingGuard {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;stopRiding()V"),
             require = 1)
     private void eris$switchMounts(Entity rider, Operation<Void> original) {
+        if (RidingMixinSupport.dismount() == null) {
+            original.call(rider);
+            return;
+        }
         eris$forced++;
         try {
             original.call(rider);
@@ -127,6 +131,10 @@ abstract class EntityRidingMixin implements RidingGuard {
      */
     @WrapMethod(method = "unRide()V", require = 1)
     private void eris$unRide(Operation<Void> original) {
+        if (RidingMixinSupport.dismount() == null) {
+            original.call();
+            return;
+        }
         eris$forced++;
         try {
             original.call();

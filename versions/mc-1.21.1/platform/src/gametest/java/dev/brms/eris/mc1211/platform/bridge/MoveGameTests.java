@@ -33,13 +33,18 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
+import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.projectile.ThrownEnderpearl;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -377,6 +382,78 @@ public final class MoveGameTests {
         }
         require(helper, !PlatformHooks.MOVE.active(), "the last subscriber leaving turns it off");
         helper.succeed();
+    }
+
+    /**
+     * ADR-030 slice 2: an animal the client drives. Paper's threshold and last position apply to
+     * the vehicle packet, and a cancel tells the client its old position.
+     */
+    @GameTest(template = "empty")
+    public static void aDrivenPigFiresTheMoveHook(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Rig rig = rig(helper);
+        ServerPlayer player = rig.player();
+        Vec3 start = base(helper);
+        Pig pig = EntityType.PIG.create(helper.getLevel());
+        pig.moveTo(start);
+        pig.setNoGravity(true);
+        helper.getLevel().addFreshEntity(pig);
+        List<PlayerMove> seen = new CopyOnWriteArrayList<>();
+        boolean[] cancel = {false};
+        Subscription subscription =
+                bridge.hooks()
+                        .move()
+                        .subscribe(e -> {
+                            seen.add(e);
+                            e.cancelled(cancel[0]);
+                        });
+        try {
+            place(rig, start);
+            player.setItemInHand(
+                    net.minecraft.world.InteractionHand.MAIN_HAND,
+                    new ItemStack(Items.CARROT_ON_A_STICK));
+            pig.equipSaddle(new ItemStack(Items.SADDLE), null);
+            require(helper, player.startRiding(pig, true), "setup");
+            require(helper, pig.getControllingPassenger() == player, "not controlling");
+            settle(rig);
+            // The connection learns the vehicle in its tick.
+            player.connection.tick();
+            settle(rig);
+            Vec3 from = pig.position();
+            // Mounting teleported the player, so the last position is the seat: the first packet,
+            // at the pig's own height, is a move, as on Paper.
+            drive(rig, pig, from);
+            seen.clear();
+            drive(rig, pig, from.add(0.03, 0, 0));
+            require(helper, seen.isEmpty(), "under the threshold: " + seen.size());
+            drive(rig, pig, from.add(0.3, 0, 0));
+            require(helper, seen.size() == 1, "one move: " + seen.size());
+            require(helper, seen.get(0).from().x() == from.x, "from " + seen.get(0).from());
+            require(helper, seen.get(0).to().x() == from.x + 0.3, "to " + seen.get(0).to());
+            cancel[0] = true;
+            positionPackets(rig);
+            drive(rig, pig, from.add(0.6, 0, 0));
+            require(helper, seen.size() == 2, "cancelled move: " + seen.size());
+            List<ClientboundPlayerPositionPacket> packets = positionPackets(rig);
+            require(
+                    helper,
+                    packets.stream().anyMatch(p -> p.getX() == from.x + 0.3),
+                    "the client was not told where it was: " + packets.size());
+            require(helper, player.getVehicle() == pig, "got off");
+        } finally {
+            subscription.close();
+            player.stopRiding();
+            pig.discard();
+            drop(helper, rig);
+        }
+        helper.succeed();
+    }
+
+    /** A vehicle position packet, as the client that drives the vehicle sends it. */
+    private static void drive(Rig rig, Entity vehicle, Vec3 to) {
+        Entity claimed = EntityType.ARMOR_STAND.create(vehicle.level());
+        claimed.moveTo(to.x, to.y, to.z, vehicle.getYRot(), vehicle.getXRot());
+        rig.player().connection.handleMoveVehicle(new ServerboundMoveVehiclePacket(claimed));
     }
 
     @GameTest(template = "empty")
