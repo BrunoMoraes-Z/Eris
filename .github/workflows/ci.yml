@@ -47,6 +47,11 @@ jobs:
         with:
           path: local/cache/service-plugins
           key: service-plugins-${{ hashFiles('test-plugins/service-plugins.properties') }}
+      # Paper's mapping file for WorldEditRegenTest, pinned in release.json. It contains Mojang
+      # mappings: neither cached nor uploaded.
+      - name: Fetch the pinned Paper mappings
+        shell: bash
+        run: ./gradlew :versions:mc-1.21.1:craftbukkit:fetchPaperMappings
       - name: Build
         shell: bash
         env:

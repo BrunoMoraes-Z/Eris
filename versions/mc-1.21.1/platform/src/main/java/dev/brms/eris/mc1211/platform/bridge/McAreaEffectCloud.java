@@ -163,22 +163,30 @@ final class McAreaEffectCloud implements AreaEffectCloudBridge {
     public void setPotion(CloudPotion potion) {
         AreaEffectCloud cloud = writable();
         // Built before anything changes: an unknown key changes nothing.
-        PotionContents contents = contentsOf(potion);
+        PotionContents contents =
+                contentsOf(
+                        potion,
+                        cloud == null
+                                ? PotionContents.EMPTY
+                                : ((AreaEffectCloudAccess) cloud).eris$potionContents());
         if (cloud != null) {
             cloud.setPotionContents(contents);
         }
     }
 
     /**
-     * The game's form of a potion.
+     * The game's form of a potion. An effect of {@code current} that the potion still has as it was
+     * read is kept, not rebuilt: the bridge form has no place for its hidden effect or the cures of
+     * mods.
      *
      * @throws IllegalArgumentException when the game has no such potion or effect
      */
-    static PotionContents contentsOf(CloudPotion potion) {
+    static PotionContents contentsOf(CloudPotion potion, PotionContents current) {
         Optional<Holder<Potion>> base = potion.potionKey().map(McAreaEffectCloud::base);
+        List<MobEffectInstance> unused = own(current);
         List<MobEffectInstance> effects = new ArrayList<>();
         for (EffectInfo info : potion.customEffects()) {
-            effects.add(effect(info));
+            effects.add(kept(unused, info).orElseGet(() -> effect(info)));
         }
         return new PotionContents(
                 base,
@@ -186,6 +194,29 @@ final class McAreaEffectCloud implements AreaEffectCloudBridge {
                         ? Optional.of(potion.color().getAsInt())
                         : Optional.empty(),
                 List.copyOf(effects));
+    }
+
+    /**
+     * The custom effects themselves. {@code customEffects()} answers copies, which have lost the
+     * hidden effect; {@code getAllEffects()} has the instances, after those of the base potion.
+     */
+    private static List<MobEffectInstance> own(PotionContents contents) {
+        List<MobEffectInstance> all = new ArrayList<>();
+        contents.getAllEffects().forEach(all::add);
+        all.subList(0, contents.potion().map(base -> base.value().getEffects().size()).orElse(0))
+                .clear();
+        return all;
+    }
+
+    /** Takes from {@code unused} the first effect that reads as {@code info}. */
+    private static Optional<MobEffectInstance> kept(
+            List<MobEffectInstance> unused, EffectInfo info) {
+        for (int i = 0; i < unused.size(); i++) {
+            if (McLivingEntity.info(unused.get(i)).equals(info)) {
+                return Optional.of(unused.remove(i));
+            }
+        }
+        return Optional.empty();
     }
 
     private static Holder<Potion> base(String key) {

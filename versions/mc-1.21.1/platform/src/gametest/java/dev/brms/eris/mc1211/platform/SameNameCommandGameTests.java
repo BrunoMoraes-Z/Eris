@@ -282,6 +282,10 @@ public final class SameNameCommandGameTests {
         ServerPlayer player = player(helper);
         CommandSourceStack op = opSource(player);
         CommandNode<CommandSourceStack> vanilla = root.rawChild("gamemode");
+        // A test spanning ticks may hold a bridge: start from the plain tree and give its overlay
+        // back at the end.
+        Map<String, CommandNode<CommandSourceStack>> held = root.overlay();
+        root.publishOverlay(Map.of());
         Set<String> treeBefore = childNames(clientTree(dispatcher, op));
         List<String> seen = new ArrayList<>();
         List<String> replies = new ArrayList<>();
@@ -406,6 +410,7 @@ public final class SameNameCommandGameTests {
                 seen.isEmpty() && player.gameMode.getGameModeForPlayer() == GameType.CREATIVE,
                 "vanilla did not run after the plugin was gone: " + seen);
         dispatcher.execute("gamemode survival", op);
+        root.publishOverlay(held);
         helper.succeed();
     }
 

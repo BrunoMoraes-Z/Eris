@@ -29,6 +29,26 @@ class CraftMerchantRecipeTest {
     }
 
     @Test
+    void anEmptySecondIngredientIsNone() {
+        // A stack of a type needs a server; only its emptiness matters here.
+        var first = stack(false);
+        var book = stack(false);
+        var empty = stack(true);
+        assertThat(CraftMerchantRecipe.second(List.of(first))).isEmpty();
+        assertThat(CraftMerchantRecipe.second(List.of(first, empty))).isEmpty();
+        assertThat(CraftMerchantRecipe.second(List.of(first, book))).containsSame(book);
+    }
+
+    private static org.bukkit.inventory.ItemStack stack(boolean empty) {
+        return new org.bukkit.inventory.ItemStack() {
+            @Override
+            public boolean isEmpty() {
+                return empty;
+            }
+        };
+    }
+
+    @Test
     void anOfferWithoutTheRewardKeepsEverythingElse() {
         MerchantOffer offer =
                 new MerchantOffer(

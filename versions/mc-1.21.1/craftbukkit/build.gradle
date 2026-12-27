@@ -334,15 +334,66 @@ def generateBlockForwards = tasks.register('generateBlockForwards', JavaExec) {
 }
 sourceSets.main.java.srcDir(generateBlockForwards.map { blockForwardsDir })
 
+// ---- Paper's mapping file, for WorldEditRegenTest ----------------------------------------------
+// The same dev-bundle and entry the server fetches on first need, pinned in release.json. The file
+// contains Mojang mappings: it goes to local/cache, is never committed and never packaged.
+def paperMappings = new groovy.json.JsonSlurper()
+        .parse(rootProject.file('versions/mc-1.21.1/release.json')).paperMappings
+def reobfTinyFile = rootProject.file('local/cache/reobf.tiny')
+tasks.register('fetchPaperMappings') {
+    group = 'verification'
+    description = 'Downloads the pinned Paper dev-bundle and keeps its mapping file in local/cache.'
+    inputs.file(rootProject.file('versions/mc-1.21.1/release.json'))
+    outputs.file(reobfTinyFile)
+    doLast {
+        def sha256 = { File file ->
+            java.security.MessageDigest.getInstance('SHA-256').digest(file.bytes)
+                    .collect { String.format('%02x', it & 0xff) }.join()
+        }
+        if (reobfTinyFile.isFile() && sha256(reobfTinyFile) == paperMappings.entrySha256) {
+            return
+        }
+        def bundle = new File(temporaryDir, 'dev-bundle.zip')
+        def extracted = new File(temporaryDir, 'reobf.tiny')
+        dev.brms.eris.buildlogic.PinnedDownload.fetch(
+                java.net.URI.create(paperMappings.archive.url),
+                bundle.toPath(),
+                paperMappings.archive.sha256,
+                'eris-testkit (development test harness)',
+                4,
+                java.time.Duration.ofSeconds(5))
+        new java.util.zip.ZipFile(bundle).withCloseable { zip ->
+            def entry = zip.getEntry(paperMappings.entry)
+            if (entry == null) {
+                throw new GradleException("${paperMappings.archive.url} has no ${paperMappings.entry}")
+            }
+            zip.getInputStream(entry).withCloseable { input ->
+                java.nio.file.Files.copy(input, extracted.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+        if (sha256(extracted) != paperMappings.entrySha256) {
+            throw new GradleException("${paperMappings.entry} does not have the pinned SHA-256")
+        }
+        reobfTinyFile.parentFile.mkdirs()
+        java.nio.file.Files.move(extracted.toPath(), reobfTinyFile.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        bundle.delete()
+    }
+}
+
 tasks.withType(Test).configureEach {
     // Bukkit.setServer can run once per JVM: every test class gets a fresh one.
     forkEvery = 1
     // WorldEditRegenTest (ADR-059 track F): the pinned WorldEdit jar and Paper's mapping file, which
-    // is never committed; the test is skipped without them.
+    // is never committed; the test is skipped without them, unless ERIS_REQUIRE_SERVICE_PLUGINS=1.
+    def requireFiles = providers.environmentVariable('ERIS_REQUIRE_SERVICE_PLUGINS').orElse('0').get()
+    systemProperty 'eris.requireServicePlugins', requireFiles
+    inputs.property('requireServicePlugins', requireFiles)
     systemProperty 'eris.servicePluginCache', rootProject.file('local/cache/service-plugins').absolutePath
     systemProperty 'eris.remap.reobfTiny', providers.systemProperty('eris.remap.reobfTiny')
             .getOrElse(rootProject.file('local/cache/reobf.tiny').absolutePath)
     inputs.files(rootProject.fileTree('local/cache') { include 'reobf.tiny', 'service-plugins/WorldEdit-*.jar' })
             .withPropertyName('regenTestFiles')
-    mustRunAfter ':test-plugins:fetchServicePlugins'
+    mustRunAfter ':test-plugins:fetchServicePlugins', 'fetchPaperMappings'
 }
