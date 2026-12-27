@@ -1,0 +1,5 @@
+name: PickupDrive
+version: '1.0'
+main: dev.brms.eris.fixture.pickupdrive.PickupDrivePlugin
+api-version: '1.21'
+softdepend: [WorldGuard]

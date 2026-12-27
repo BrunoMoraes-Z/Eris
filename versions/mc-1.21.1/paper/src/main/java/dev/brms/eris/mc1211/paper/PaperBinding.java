@@ -549,6 +549,29 @@ public final class PaperBinding implements AutoCloseable {
         itemEvents = new ItemEvents(server, manager);
         deathEvents = new DeathEvents(server, manager, logger);
         lazy(() -> entityHooks.itemMerge().subscribe(itemEvents::onMerge), ItemMergeEvent.class);
+        // ADR-067: the three pickup events and the arrow's. PlayerPickupArrowEvent is registered in
+        // PlayerPickupItemEvent's list, so one subscription serves both hooks.
+        lazy(
+                () -> {
+                    var inventory = server.bridge().inventoryHooks();
+                    Subscription items =
+                            inventory
+                                    .pickup()
+                                    .subscribe(
+                                            pickup -> inventoryEvents.onPickup(pickup),
+                                            this::pickupWantsCancelled);
+                    Subscription arrows =
+                            inventory
+                                    .arrowPickup()
+                                    .subscribe(pickup -> inventoryEvents.onArrowPickup(pickup));
+                    return () -> {
+                        items.close();
+                        arrows.close();
+                    };
+                },
+                org.bukkit.event.entity.EntityPickupItemEvent.class,
+                org.bukkit.event.player.PlayerPickupItemEvent.class,
+                org.bukkit.event.player.PlayerAttemptPickupItemEvent.class);
         lazy(
                 () -> entityHooks.itemDespawn().subscribe(itemEvents::onDespawn),
                 ItemDespawnEvent.class);
@@ -992,16 +1015,6 @@ public final class PaperBinding implements AutoCloseable {
                                                         org.bukkit.event.player.PlayerDropItemEvent
                                                                 .class)));
         follow(
-                org.bukkit.event.entity.EntityPickupItemEvent.class,
-                () ->
-                        hooks.pickup()
-                                .subscribe(
-                                        inventoryEvents::onPickup,
-                                        () ->
-                                                manager.hasCancelAwareListeners(
-                                                        org.bukkit.event.entity
-                                                                .EntityPickupItemEvent.class)));
-        follow(
                 org.bukkit.event.player.PlayerItemHeldEvent.class,
                 () ->
                         hooks.heldChange()
@@ -1217,6 +1230,15 @@ public final class PaperBinding implements AutoCloseable {
                 org.bukkit.event.block.BlockFormEvent.class);
     }
 
+    @SuppressWarnings("deprecation") // PlayerPickupItemEvent, which plugins still listen to
+    private boolean pickupWantsCancelled() {
+        return manager.hasCancelAwareListeners(org.bukkit.event.entity.EntityPickupItemEvent.class)
+                || manager.hasCancelAwareListeners(
+                        org.bukkit.event.player.PlayerPickupItemEvent.class)
+                || manager.hasCancelAwareListeners(
+                        org.bukkit.event.player.PlayerAttemptPickupItemEvent.class);
+    }
+
     /** Like {@link #follow(Class, Supplier)}, for one hook that feeds several Bukkit events. */
     @SafeVarargs
     private void followAny(
@@ -1251,7 +1273,6 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.inventory.InventoryDragEvent.class,
                     org.bukkit.event.inventory.InventoryCreativeEvent.class,
                     org.bukkit.event.player.PlayerDropItemEvent.class,
-                    org.bukkit.event.entity.EntityPickupItemEvent.class,
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     org.bukkit.event.inventory.InventoryMoveItemEvent.class,
                     org.bukkit.event.inventory.InventoryPickupItemEvent.class,

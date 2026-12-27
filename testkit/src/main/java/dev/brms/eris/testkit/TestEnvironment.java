@@ -236,6 +236,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.miningdrive");
     }
 
+    /** The {@code pickupdrive} fixture plugin: the pickup events (ADR-067). */
+    public static Path pickupDrivePlugin() {
+        return required("eris.test.fixture.pickupdrive");
+    }
+
     /** The {@code spigotdrive} fixture plugin: calls the Spigot layer of the API. */
     public static Path spigotDrivePlugin() {
         return required("eris.test.fixture.spigotdrive");

@@ -133,6 +133,8 @@
     "EntityCombustMixin",
     "BaseFireBlockCombustMixin",
     "AbstractArrowCombustMixin",
+    "AbstractArrowPickupMixin",
+    "ThrownTridentPickupMixin",
     "SmallFireballCombustMixin",
     "ZombieCombustMixin",
     "IgniteCombustMixin",

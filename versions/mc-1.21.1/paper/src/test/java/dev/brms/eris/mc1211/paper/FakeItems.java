@@ -658,6 +658,8 @@ final class FakeItems implements ItemBridge {
         final FakeBridge.FakeHook<ItemDrop> drop = new FakeBridge.FakeHook<>();
         final FakeBridge.FakeHook<ItemPickup> pickup = new FakeBridge.FakeHook<>();
         final FakeBridge.FakeHook<HeldSlotChange> held = new FakeBridge.FakeHook<>();
+        final FakeBridge.FakeHook<dev.brms.eris.bridge.ArrowPickup> arrowPickup =
+                new FakeBridge.FakeHook<>(); // ADR-067
         final FakeBridge.FakeHook<dev.brms.eris.bridge.InventoryMove> move =
                 new FakeBridge.FakeHook<>(); // ADR-039
         final FakeBridge.FakeHook<dev.brms.eris.bridge.InventoryPickup> pickupItem =
@@ -706,6 +708,11 @@ final class FakeItems implements ItemBridge {
         @Override
         public HookPoint<ItemPickup> pickup() {
             return pickup;
+        }
+
+        @Override
+        public HookPoint<dev.brms.eris.bridge.ArrowPickup> arrowPickup() {
+            return arrowPickup;
         }
 
         @Override

@@ -180,6 +180,9 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.ItemDrop(player, dropped, dropped.stack));
             bridge.inventoryHooks.pickup.fire(
                     new dev.brms.eris.bridge.ItemPickup(player, dropped, dropped.stack));
+            var stuck = new FakeItems.FakeItemEntity(bridge, dropped.stack);
+            bridge.inventoryHooks.arrowPickup.fire(
+                    new dev.brms.eris.bridge.ArrowPickup(player, stuck, dropped));
             bridge.inventoryHooks.held.fire(new dev.brms.eris.bridge.HeldSlotChange(player, 0, 1));
 
             // M3 blocks half: the block hooks.
