@@ -641,6 +641,7 @@ public final class PaperBinding implements AutoCloseable {
         hangingEvents = new HangingEvents(server, manager);
         vehicleEvents = new VehicleEvents(server, manager);
         lecternEvents = new LecternEvents(server, manager);
+        furnaceEvents = new FurnaceEvents(server, manager);
         // ADR-050: one hook for both weather events, the handler picks by kind.
         WeatherEvents weatherEvents = new WeatherEvents(server, manager);
         lazy(
@@ -942,6 +943,7 @@ public final class PaperBinding implements AutoCloseable {
     private HangingEvents hangingEvents;
     private VehicleEvents vehicleEvents;
     private LecternEvents lecternEvents;
+    private FurnaceEvents furnaceEvents;
     private EntityWorldEvents entityWorldEvents;
     private EggEvents eggEvents;
     private ItemEvents itemEvents;
@@ -1210,6 +1212,21 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.player.PlayerTakeLecternBookEvent.class,
                 () -> server.bridge().hooks().lecternTake().subscribe(lecternEvents::onTake));
+        // ADR-070: furnaces and brewing stands. FurnaceExtractEvent has the handler list of
+        // BlockExpEvent, which BlockBreakEvent listeners share.
+        var furnaces = hooks.furnaces();
+        follow(
+                org.bukkit.event.inventory.FurnaceBurnEvent.class,
+                () -> furnaces.burn().subscribe(furnaceEvents::onBurn));
+        follow(
+                org.bukkit.event.inventory.FurnaceExtractEvent.class,
+                () -> furnaces.extract().subscribe(furnaceEvents::onExtract));
+        follow(
+                org.bukkit.event.inventory.BrewingStandFuelEvent.class,
+                () -> furnaces.brewFuel().subscribe(furnaceEvents::onBrewFuel));
+        follow(
+                org.bukkit.event.inventory.BrewEvent.class,
+                () -> furnaces.brew().subscribe(furnaceEvents::onBrew));
         // ADR-062: one hook each, the vehicle event and the entity event.
         followAny(
                 dev.brms.eris.bridge.EntityMount.class,
@@ -1295,6 +1312,9 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.inventory.InventoryPickupItemEvent.class,
                     // BlockBreakEvent's handler list is BlockExpEvent's (Bukkit declares it there).
                     org.bukkit.event.block.BlockExpEvent.class,
+                    org.bukkit.event.inventory.FurnaceBurnEvent.class,
+                    org.bukkit.event.inventory.BrewingStandFuelEvent.class,
+                    org.bukkit.event.inventory.BrewEvent.class,
                     org.bukkit.event.block.BlockDropItemEvent.class,
                     org.bukkit.event.block.BlockPlaceEvent.class,
                     org.bukkit.event.block.BlockDispenseEvent.class,

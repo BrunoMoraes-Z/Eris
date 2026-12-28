@@ -88,6 +88,11 @@ public final class FiredEvents {
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     // ADR-039: hoppers
                     org.bukkit.event.inventory.InventoryMoveItemEvent.class,
+                    // ADR-070: furnaces and brewing stands
+                    org.bukkit.event.inventory.FurnaceBurnEvent.class,
+                    org.bukkit.event.inventory.FurnaceExtractEvent.class,
+                    org.bukkit.event.inventory.BrewingStandFuelEvent.class,
+                    org.bukkit.event.inventory.BrewEvent.class,
                     org.bukkit.event.inventory.InventoryPickupItemEvent.class,
                     // M3 blocks half
                     org.bukkit.event.block.BlockBreakEvent.class,

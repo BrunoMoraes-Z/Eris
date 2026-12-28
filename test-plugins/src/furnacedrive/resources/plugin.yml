@@ -1,0 +1,7 @@
+name: FurnaceDrive
+version: '1.0'
+main: dev.brms.eris.fixture.furnacedrive.FurnaceDrivePlugin
+api-version: '1.21'
+commands:
+  furnacedrive:
+    description: Drives furnaces and brewing stands.
