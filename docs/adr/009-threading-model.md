@@ -270,3 +270,12 @@ Paper fires `AsyncTabCompleteEvent` off the server thread for every completion r
 5. Lifecycle: the pool is created on first use, its threads are daemons and time out when idle. Requests still queued when the last subscriber leaves go to the game. Closing the bridge uses `shutdownNow`: queued requests are dropped unanswered. A failure of the hook machinery sends the request to the game; only overflow drops one.
 
 `PlayerHooks#localeChange` and `CommandBridge#selectEntities` passed the contract review.
+
+## Amendment G: the server ping is offered off the server thread (2026-12-28, ruling of `eris-architect`, not implemented)
+
+Paper fires `PaperServerListPingEvent` on the network thread, and the API marks the event as always asynchronous **[verified, build 133 and the API jar]**, so it cannot be fired on the server thread.
+
+1. `ServerInfoBridge#ping` becomes the third hook off the server thread (ADR-069 section 4). `ThreadContractTest` lists it when it is added. Its payload is confined to the firing thread.
+2. It runs on a pool of its own: 2 threads and a queue of 64, a first choice to be measured. No limit per address: behind a proxy every ping has the same one.
+3. A request over a limit, or one still queued when the bridge closes, is closed unanswered. Requests queued when the last subscriber leaves get the game's answer. A failure of the hook machinery also gives the game's answer.
+4. Threads are daemons, created on first use, and time out when idle.
