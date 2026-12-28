@@ -104,8 +104,14 @@ public final class BlockDropItemsGameTests {
         helper.getLevel().getServer().getPlayerList().remove(player);
     }
 
+    /**
+     * Inside the structure (16 by 16): only its chunks are certain to be entity-ticking, and
+     * elsewhere a query can miss an item or orb that was just spawned.
+     */
     private static BlockPos spot(GameTestHelper helper, int dx, int dz) {
-        return helper.absolutePos(new BlockPos(dx, 3, dz));
+        BlockPos pos = helper.absolutePos(new BlockPos(dx, 3, dz));
+        require(helper, helper.getLevel().isPositionEntityTicking(pos), "not ticking: " + pos);
+        return pos;
     }
 
     private static <N extends Event> Runnable listen(
@@ -199,7 +205,7 @@ public final class BlockDropItemsGameTests {
      */
     @GameTest(template = "empty", batch = "eris_drops")
     public static void experienceOrbsMergeSoTheTotalIsValueTimesCount(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 22, 2);
+        BlockPos pos = spot(helper, 2, 14);
         net.minecraft.world.phys.Vec3 at = Vec3.atCenterOf(pos);
         int merged = 0;
         int trials = 2000;
@@ -716,7 +722,7 @@ public final class BlockDropItemsGameTests {
     public static void aCreativeBreakPopsTheExperienceAPluginSet(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.CREATIVE);
-        BlockPos pos = spot(helper, 18, 2);
+        BlockPos pos = spot(helper, 6, 14);
         List<Integer> seeded = new ArrayList<>();
         AtomicInteger dropEvents = new AtomicInteger();
         boolean[] dropsOff = {false};
@@ -786,7 +792,7 @@ public final class BlockDropItemsGameTests {
     public static void aWrongToolBreakSeedsZeroAndPopsThePluginsExperience(GameTestHelper helper) {
         ErisGameBridge bridge = bridge(helper);
         ServerPlayer player = mockPlayer(helper, GameType.SURVIVAL);
-        BlockPos pos = spot(helper, 18, 6);
+        BlockPos pos = spot(helper, 10, 14);
         List<Integer> seeded = new ArrayList<>();
         int[] set = {-1};
         try (Rig ignored = new Rig(helper)) {
