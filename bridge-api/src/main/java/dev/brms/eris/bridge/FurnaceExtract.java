@@ -43,7 +43,10 @@ public final class FurnaceExtract {
         return experience;
     }
 
+    /** Setting the current value changes nothing; any other is kept in range. */
     public void experience(int experience) {
-        this.experience = Math.max(0, experience);
+        if (experience != this.experience) {
+            this.experience = Math.max(0, experience);
+        }
     }
 }

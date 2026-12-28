@@ -4,7 +4,11 @@ package dev.brms.eris.bridge;
 
 import java.util.Optional;
 
-/** The anvil side of an open view (ADR-070). */
+/**
+ * The anvil side of an open view (ADR-070).
+ *
+ * <p>After the menu closes the reads answer the last values and the writes do nothing.
+ */
 @MainThread
 public interface AnvilState {
 

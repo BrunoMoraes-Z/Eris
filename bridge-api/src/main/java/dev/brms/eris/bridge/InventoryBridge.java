@@ -109,4 +109,34 @@ public interface InventoryBridge {
      */
     @MainThread
     Object nativeHandle();
+
+    /** The anvil side when this is the container of an anvil view (ADR-070), else empty. */
+    @MainThread
+    default Optional<AnvilState> anvil() {
+        return Optional.empty();
+    }
+
+    /** The merchant side when this is the container of a trading view (ADR-070), else empty. */
+    @MainThread
+    default Optional<MerchantBridge> merchant() {
+        return Optional.empty();
+    }
+
+    /**
+     * The enchanting side when this is the container of an enchanting view (ADR-070), else empty.
+     */
+    @MainThread
+    default Optional<EnchantState> enchanting() {
+        return Optional.empty();
+    }
+
+    /**
+     * For a crafting or smithing container, the key of the recipe that matches the inputs
+     * <b>now</b>, never the one used last (ADR-070); empty otherwise. It may name a recipe that
+     * {@link RecipeDirectory#byKey} does not know.
+     */
+    @MainThread
+    default Optional<String> recipeKey() {
+        return Optional.empty();
+    }
 }

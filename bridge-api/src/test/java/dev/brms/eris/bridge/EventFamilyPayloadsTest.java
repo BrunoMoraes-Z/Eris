@@ -69,10 +69,35 @@ class EventFamilyPayloadsTest {
     }
 
     @Test
-    void aViewWithoutAStationOfItsOwnHasNeitherPart() {
-        OpenView view = new OpenView(Optional.empty(), "Crafting", null);
-        assertThat(view.anvil()).isEmpty();
-        assertThat(view.merchant()).isEmpty();
+    void aContainerHasNoStationPartUnlessThePlatformSaysSo() {
+        InventoryBridge container =
+                (InventoryBridge)
+                        java.lang.reflect.Proxy.newProxyInstance(
+                                InventoryBridge.class.getClassLoader(),
+                                new Class<?>[] {InventoryBridge.class},
+                                (proxy, method, args) ->
+                                        java.lang.reflect.InvocationHandler.invokeDefault(
+                                                proxy, method, args));
+        assertThat(container.anvil()).isEmpty();
+        assertThat(container.merchant()).isEmpty();
+        assertThat(container.enchanting()).isEmpty();
+        assertThat(container.recipeKey()).isEmpty();
+    }
+
+    @Test
+    void aResultNamesTheContainerThatHoldsItsSlot() {
+        InventoryBridge station = fake(InventoryBridge.class);
+        MenuResult result =
+                new MenuResult(
+                        fake(PlayerBridge.class),
+                        new OpenView(Optional.empty(), "Crafting", null),
+                        station,
+                        MenuResult.Kind.CRAFTING,
+                        0,
+                        Optional.empty(),
+                        false);
+        assertThat(result.station()).isSameAs(station);
+        assertThat(result.view().top()).isEmpty();
     }
 
     @Test
@@ -114,13 +139,17 @@ class EventFamilyPayloadsTest {
                         fake(LiveStack.class),
                         0,
                         given,
-                        7);
+                        7,
+                        Optional.of("minecraft:sharpness"),
+                        1);
         enchant.enchantments().put("minecraft:unbreaking", 3);
         enchant.levelCost(30);
         enchant.cancelled(true);
         assertThat(enchant.enchantments()).hasSize(2);
         assertThat(enchant.levelCost()).isEqualTo(30);
         assertThat(enchant.cancelled()).isTrue();
+        assertThat(enchant.hintKey()).contains("minecraft:sharpness");
+        assertThat(enchant.hintLevel()).isEqualTo(1);
     }
 
     @Test
@@ -130,7 +159,9 @@ class EventFamilyPayloadsTest {
         assertThat(burn.ticks()).isZero();
 
         FurnaceStart start = new FurnaceStart(BLOCK, fake(LiveStack.class), cooking(), 0);
-        assertThat(start.totalTicks()).isEqualTo(1);
+        assertThat(start.totalTicks()).isZero();
+        start.totalTicks(0);
+        assertThat(start.totalTicks()).isZero();
         start.totalTicks(-1);
         assertThat(start.totalTicks()).isEqualTo(1);
 
@@ -147,6 +178,34 @@ class EventFamilyPayloadsTest {
         FurnaceSmelt smelt = new FurnaceSmelt(BLOCK, fake(LiveStack.class), cooking(), STONE);
         smelt.result(ItemSnapshot.of("minecraft:glass", 2));
         assertThat(smelt.result().count()).isEqualTo(2);
+    }
+
+    @Test
+    void aValueTheGameGaveIsNeverChangedBehindItsBack() {
+        FurnaceBurn burn = new FurnaceBurn(BLOCK, fake(LiveStack.class), -1, false, true);
+        burn.ticks(-1);
+        assertThat(burn.ticks()).isEqualTo(-1);
+
+        BrewFuel fuel = new BrewFuel(BLOCK, fake(LiveStack.class), 200, true);
+        fuel.power(200);
+        assertThat(fuel.power()).isEqualTo(200);
+
+        FurnaceExtract extract = new FurnaceExtract(BLOCK, fake(PlayerBridge.class), STONE, 1, -3);
+        extract.experience(-3);
+        assertThat(extract.experience()).isEqualTo(-3);
+    }
+
+    @Test
+    void theRangeOfSuggestionsStaysInsideTheLine() {
+        Suggestions suggestions =
+                new Suggestions(fake(PlayerBridge.class), "/give ", 6, 0, List.of());
+        suggestions.range(1, 5);
+        assertThat(suggestions.start()).isEqualTo(1);
+        assertThat(suggestions.length()).isEqualTo(5);
+        for (int[] bad : new int[][] {{-1, 0}, {0, -1}, {1, 6}, {7, 0}, {1, Integer.MAX_VALUE}}) {
+            assertThatThrownBy(() -> suggestions.range(bad[0], bad[1]))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test

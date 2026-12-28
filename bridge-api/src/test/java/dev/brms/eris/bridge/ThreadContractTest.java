@@ -447,7 +447,12 @@ class ThreadContractTest {
     /** ADR-070: what the new hooks hand out can only be used on the main thread. */
     @Test
     void theViewsOfAdr070AreMainThreadAndTheHookAccessorsAnyThread() throws Exception {
-        for (Class<?> view : List.of(RaidBridge.class, MerchantBridge.class, AnvilState.class)) {
+        for (Class<?> view :
+                List.of(
+                        RaidBridge.class,
+                        MerchantBridge.class,
+                        AnvilState.class,
+                        EnchantState.class)) {
             assertThat(TYPES).contains(view);
             assertThat(view.isAnnotationPresent(MainThread.class)).as(view.getName()).isTrue();
         }
@@ -469,6 +474,16 @@ class ThreadContractTest {
                 }
             }
         }
+        for (String name : List.of("anvil", "merchant", "enchanting", "recipeKey")) {
+            assertThat(InventoryBridge.class.getMethod(name).isAnnotationPresent(MainThread.class))
+                    .as("InventoryBridge." + name)
+                    .isTrue();
+        }
+        assertThat(
+                        PlayerBridge.class
+                                .getMethod("craftingGrid")
+                                .isAnnotationPresent(MainThread.class))
+                .isTrue();
         for (String name : List.of("all", "byKey")) {
             assertThat(
                             java.util.Arrays.stream(RecipeDirectory.class.getDeclaredMethods())

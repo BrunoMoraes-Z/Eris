@@ -5,6 +5,7 @@ package dev.brms.eris.bridge;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /** A player is about to enchant an item (ADR-070). Cancelled: the game takes nothing. */
 public final class Enchanting {
@@ -16,6 +17,8 @@ public final class Enchanting {
     private final int button;
     private final Map<String, Integer> enchantments;
     private int levelCost;
+    private final Optional<String> hintKey;
+    private final int hintLevel;
     private boolean cancelled;
 
     public Enchanting(
@@ -25,7 +28,9 @@ public final class Enchanting {
             LiveStack item,
             int button,
             Map<String, Integer> enchantments,
-            int levelCost) {
+            int levelCost,
+            Optional<String> hintKey,
+            int hintLevel) {
         this.player = Objects.requireNonNull(player, "player");
         this.view = Objects.requireNonNull(view, "view");
         this.table = Objects.requireNonNull(table, "table");
@@ -33,6 +38,8 @@ public final class Enchanting {
         this.button = button;
         this.enchantments = new LinkedHashMap<>(enchantments);
         this.levelCost = levelCost;
+        this.hintKey = Objects.requireNonNull(hintKey, "hintKey");
+        this.hintLevel = hintLevel;
     }
 
     public PlayerBridge player() {
@@ -67,6 +74,16 @@ public final class Enchanting {
 
     public void levelCost(int levelCost) {
         this.levelCost = levelCost;
+    }
+
+    /** The enchantment the client was shown for this button, empty when it was shown none. */
+    public Optional<String> hintKey() {
+        return hintKey;
+    }
+
+    /** The level shown with {@link #hintKey()}. */
+    public int hintLevel() {
+        return hintLevel;
     }
 
     public boolean cancelled() {

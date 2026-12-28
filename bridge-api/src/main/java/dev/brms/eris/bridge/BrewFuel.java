@@ -33,8 +33,11 @@ public final class BrewFuel {
         return power;
     }
 
+    /** Setting the current value changes nothing; any other is kept in range. */
     public void power(int power) {
-        this.power = Math.max(0, Math.min(127, power));
+        if (power != this.power) {
+            this.power = Math.max(0, Math.min(127, power));
+        }
     }
 
     /** Whether the fuel is used up. */

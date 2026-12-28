@@ -36,8 +36,11 @@ public final class FurnaceBurn {
         return ticks;
     }
 
+    /** Setting the current value changes nothing; any other is kept in range. */
     public void ticks(int ticks) {
-        this.ticks = Math.max(0, ticks);
+        if (ticks != this.ticks) {
+            this.ticks = Math.max(0, ticks);
+        }
     }
 
     /** Whether the furnace lights. */

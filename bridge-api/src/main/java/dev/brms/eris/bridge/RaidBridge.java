@@ -9,6 +9,9 @@ import java.util.UUID;
 /**
  * A view of a raid, identified by its id in its world (ADR-070). Once the raid is gone the reads
  * answer the last values and the write does nothing.
+ *
+ * <p>At {@link RaidHooks#trigger()} the raid is not yet in the world's map: the view holds the raid
+ * itself, so the reads and the omen write work.
  */
 @MainThread
 public interface RaidBridge {

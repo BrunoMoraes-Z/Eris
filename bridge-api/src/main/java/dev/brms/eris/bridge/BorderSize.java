@@ -26,7 +26,10 @@ public final class BorderSize {
         return world;
     }
 
-    /** Whether the border moves to the new size over time. */
+    /**
+     * How the change started: whether the border was asked to move over time. After the hook an
+     * instant change with {@link #millis()} above 0 becomes a move.
+     */
     public boolean moving() {
         return moving;
     }

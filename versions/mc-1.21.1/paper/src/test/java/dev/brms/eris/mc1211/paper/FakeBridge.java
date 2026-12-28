@@ -651,6 +651,17 @@ final class FakeBridge implements GameBridge {
             cursor = stack;
         }
 
+        volatile FakeItems.FakeInventory craftingGrid;
+
+        @Override
+        public synchronized Optional<InventoryBridge> craftingGrid() {
+            if (craftingGrid == null) {
+                craftingGrid = new FakeItems.FakeInventory(game, 5, "minecraft:crafting");
+                craftingGrid.holder = this;
+            }
+            return Optional.of(craftingGrid);
+        }
+
         @Override
         public OpenView openView() {
             return view;

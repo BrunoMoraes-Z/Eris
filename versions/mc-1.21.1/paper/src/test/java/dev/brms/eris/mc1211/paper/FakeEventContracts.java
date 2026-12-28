@@ -3,6 +3,8 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.AnvilState;
+import dev.brms.eris.bridge.EnchantOffers;
+import dev.brms.eris.bridge.EnchantState;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.LocationRecord;
@@ -12,6 +14,7 @@ import dev.brms.eris.bridge.RaidBridge;
 import dev.brms.eris.bridge.RecipeDirectory;
 import dev.brms.eris.bridge.RecipeInfo;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -295,6 +298,34 @@ final class FakeEventContracts {
         }
     }
 
+    static final class FakeEnchantState implements EnchantState {
+        int seed;
+        private final EnchantOffers.Offer[] offers = new EnchantOffers.Offer[3];
+
+        @Override
+        public int seed() {
+            return seed;
+        }
+
+        @Override
+        public void seed(int value) {
+            seed = value;
+        }
+
+        @Override
+        public List<EnchantOffers.Offer> offers() {
+            return Arrays.asList(offers.clone());
+        }
+
+        @Override
+        public void offers(List<EnchantOffers.Offer> values) {
+            if (values.size() != offers.length) {
+                throw new IllegalArgumentException("offers must have 3 places");
+            }
+            values.toArray(offers);
+        }
+    }
+
     static final class FakeMerchant implements MerchantBridge {
         final List<MerchantTrade> trades = new ArrayList<>();
         EntityBridge trader;
@@ -306,7 +337,7 @@ final class FakeEventContracts {
         }
 
         @Override
-        public Optional<EntityBridge> trader() {
+        public Optional<EntityBridge> entity() {
             return Optional.ofNullable(trader);
         }
 

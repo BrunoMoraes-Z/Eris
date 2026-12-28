@@ -49,7 +49,11 @@ public final class WhitelistCheck {
         this.allowed = allowed;
     }
 
-    /** The refusal as component JSON; {@code null}: the game's own. */
+    /**
+     * The refusal as component JSON; {@code null}: the game's own. There is no "edited" flag: the
+     * platform compares with its own copy, and the binding writes back only what the plugin
+     * changed, never a value that only went from JSON to a component and back.
+     */
     public String messageJson() {
         return messageJson;
     }

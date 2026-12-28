@@ -7,8 +7,12 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Completions are about to be sent to a player (ADR-070). Only the entries can be changed; {@link
- * #start()} and {@link #length()} say which part of the line they replace.
+ * Completions are about to be sent to a player (ADR-070). The entries and the range they replace,
+ * {@link #start()} and {@link #length()}, can be changed.
+ *
+ * <p>There is no "edited" flag: the platform compares with its own copy, and the binding writes
+ * back only what the plugin changed, never a tooltip that only went from JSON to a component and
+ * back.
  */
 public final class Suggestions {
 
@@ -21,8 +25,8 @@ public final class Suggestions {
 
     private final PlayerBridge player;
     private final String line;
-    private final int start;
-    private final int length;
+    private int start;
+    private int length;
     private final List<Entry> entries;
     private boolean cancelled;
 
@@ -49,6 +53,20 @@ public final class Suggestions {
 
     public int length() {
         return length;
+    }
+
+    /**
+     * Changes the part of the line the entries replace.
+     *
+     * @throws IllegalArgumentException if either is negative or the end is past the line
+     */
+    public void range(int start, int length) {
+        if (start < 0 || length < 0 || length > line.length() - start) {
+            throw new IllegalArgumentException(
+                    "range " + start + "+" + length + " outside a line of " + line.length());
+        }
+        this.start = start;
+        this.length = length;
     }
 
     /** The completions; writable through the list itself. */

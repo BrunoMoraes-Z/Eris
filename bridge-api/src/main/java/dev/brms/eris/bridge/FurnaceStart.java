@@ -17,7 +17,7 @@ public final class FurnaceStart {
         this.block = Objects.requireNonNull(block, "block");
         this.source = Objects.requireNonNull(source, "source");
         this.recipe = Objects.requireNonNull(recipe, "recipe");
-        this.totalTicks = Math.max(1, totalTicks);
+        this.totalTicks = totalTicks;
     }
 
     public BlockRef block() {
@@ -38,7 +38,10 @@ public final class FurnaceStart {
         return totalTicks;
     }
 
+    /** Setting the current value changes nothing; any other is kept in range. */
     public void totalTicks(int totalTicks) {
-        this.totalTicks = Math.max(1, totalTicks);
+        if (totalTicks != this.totalTicks) {
+            this.totalTicks = Math.max(1, totalTicks);
+        }
     }
 }

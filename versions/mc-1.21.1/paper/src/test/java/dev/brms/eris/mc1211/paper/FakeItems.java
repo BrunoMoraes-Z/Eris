@@ -580,6 +580,10 @@ final class FakeItems implements ItemBridge {
         private final String menu;
         final List<PlayerBridge> viewers = new ArrayList<>();
         volatile PlayerBridge holder;
+        volatile FakeEventContracts.FakeAnvilState anvil;
+        volatile FakeEventContracts.FakeMerchant merchant;
+        volatile FakeEventContracts.FakeEnchantState enchanting;
+        volatile String recipeKey;
 
         FakeInventory(FakeBridge game, int size, String menu) {
             this.game = game;
@@ -649,6 +653,26 @@ final class FakeItems implements ItemBridge {
         @Override
         public void clear() {
             slots.clear();
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.AnvilState> anvil() {
+            return Optional.ofNullable(anvil);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.MerchantBridge> merchant() {
+            return Optional.ofNullable(merchant);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.EnchantState> enchanting() {
+            return Optional.ofNullable(enchanting);
+        }
+
+        @Override
+        public Optional<String> recipeKey() {
+            return Optional.ofNullable(recipeKey);
         }
 
         @Override

@@ -4,7 +4,13 @@ package dev.brms.eris.bridge;
 
 import java.util.Objects;
 
-/** A command line named no command, or did not parse (ADR-070). */
+/**
+ * A command line named no command, or did not parse (ADR-070).
+ *
+ * <p>There is no "edited" flag: the platform compares the message with its own copy, and the
+ * binding writes back only what the plugin changed, never a value that only went from JSON to a
+ * component and back.
+ */
 public final class UnknownCommand {
 
     private final CommandSenderBridge sender;

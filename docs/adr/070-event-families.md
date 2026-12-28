@@ -40,11 +40,12 @@ Track 0 of ADR-069 (item loss and the order of the close event) is merged (4f915
 ```java
 /** MenuHooks: prepare(), enchantOffers(), enchant(), tradeSelect() */
 
-/** A station computed its result. The platform wrote it into the result slot of top() first and
+/** A station computed its result. The platform wrote it into the result slot of station() first and
  *  reads that slot again after the hook, so the plugin's inventory and event agree. */
 public final class MenuResult {
     enum Kind { CRAFTING, ANVIL, SMITHING, GRINDSTONE, STONECUTTER, LOOM, CARTOGRAPHY }
     PlayerBridge player(); OpenView view(); Kind kind(); int resultSlot();
+    InventoryBridge station();      // holds resultSlot: top of view, or the player's craftingGrid()
     Optional<String> recipeKey();   // crafting: the recipe that matched now, never the last one
     boolean repair();
 }
@@ -54,11 +55,16 @@ public final class EnchantOffers {  // offers(): 3 places, writable, null for no
 }                                   // cancellable
 public final class Enchanting {     // enchantments(): key to level, writable; levelCost() writable
     PlayerBridge player(); OpenView view(); BlockRef table(); LiveStack item(); int button();
+    Optional<String> hintKey(); int hintLevel();   // from enchantClue/levelClue, clue -1: empty
 }                                   // cancellable
 public final class TradeSelect { PlayerBridge player(); OpenView view(); int index(); } // cancellable
-/** OpenView gets two members, for the views outside events too:
- *  Optional<AnvilState>: cost and item cost (both writable), rename text;
- *  Optional<MerchantBridge>: trades (read only), trader entity, selected index. */
+/** InventoryBridge gets four @MainThread defaults, for the views outside events too
+ *  (OpenView keeps its three components):
+ *  Optional<AnvilState> anvil(): cost and item cost (both writable), rename text;
+ *  Optional<MerchantBridge> merchant(): trades (read only), trader entity(), selected index;
+ *  Optional<EnchantState> enchanting(): seed (writable), 3 offers (read as a copy, written whole);
+ *  Optional<String> recipeKey(): crafting and smithing, the recipe matching the inputs now.
+ *  PlayerBridge gets Optional<InventoryBridge> craftingGrid(): 5 slots, result then grid. */
 
 /** FurnaceHooks: burn(), startSmelt(), smelt(), extract(), brewFuel(), brew(). All with BlockRef. */
 FurnaceBurn    { LiveStack fuel; int ticks; boolean burning; boolean consume; cancelled }
@@ -253,20 +259,25 @@ Contracts first, in one commit. Then small tracks, each with a platform and a bi
 
 Where the text above was silent or would not compile. The second list is for `eris-architect` to review.
 
-Changed to compile: nested types (`MenuResult.Kind`, `EnchantOffers.Offer`) are public; `GameBridge#recipes()` is a default that answers an empty directory; `OpenView` has two more components and keeps its three-argument constructor; `RecipeInfo.Smithing#group()` answers an empty string.
+Changed to compile: nested types (`MenuResult.Kind`, `EnchantOffers.Offer`) are public; `GameBridge#recipes()` is a default that answers an empty directory; `RecipeInfo.Smithing#group()` answers an empty string.
 
 Chosen here:
 
 - Accessors: `InventoryHooks#menus()` and `#furnaces()`; `WorldHooks#chunks()`, `#border()` and `#raids()`; `ServerInfoBridge#hooks()`; `ProfileBridge#hooks()`; `CommandBridge#unknownCommand()`; `PlayerHooks#suggestions()`; `VehicleHooks#tick()`, `#hitEntity()` and `#hitBlock()`.
-- `RaidBridge`: the members of `org.bukkit.Raid` without its boss bar and persistent data; only the omen level is written. `MerchantTrade` is `MerchantRecipe` without `ignoreDiscounts`, which the game has no field for. `AnvilState` and `MerchantBridge` hold what section "Contracts" lists.
+- Station views hang on `InventoryBridge`, not on `OpenView` (architect review). After the menu closes `AnvilState`, `MerchantBridge` and `EnchantState` answer the last values and their writes do nothing. `MenuResult#station()` covers the player's own screen, whose view has no top.
+- `RaidBridge`: the members of `org.bukkit.Raid` without its boss bar and persistent data; only the omen level is written. `MerchantTrade` is `MerchantRecipe` without `ignoreDiscounts`, which the game has no field for. `AnvilState`, `MerchantBridge` and `EnchantState` hold what section "Contracts" lists. At `trigger()` the raid is not yet in the world's map: the view holds the raid itself.
 - `CookingKind` and `Phase` are enums of their own.
-- Writable: what the tables name. In `GameRuleChange` only `value`; in `BorderSize` only `to` and `millis`; in `Suggestions` only the entries, so a plugin cannot change the replaced range; `ProfileLookup#answer` is ignored in the `AFTER` phase.
-- Payloads clamp: burn ticks and experience at 0 or more, total time at 1 or more, brewing power 0 to 127, a changed game event radius 0 to 64. `FurnaceStart` clamps the value it is built with too. `Brew#results()` and `EnchantOffers#offers()` are lists of fixed size 3, and their constructors refuse any other size.
+- Writable: what the tables name. In `GameRuleChange` only `value`; in `BorderSize` only `to` and `millis`; in `Suggestions` the entries and, through `range(start, length)`, the replaced range, which must lie in the line; `ProfileLookup#answer` is ignored in the `AFTER` phase.
+- Setters clamp a changed value and leave the current one alone, and no constructor clamps: burn ticks and experience at 0 or more, total time at 1 or more, brewing power 0 to 127, game event radius 0 to 64. `Brew#results()` and `EnchantOffers#offers()` are lists of fixed size 3, and their constructors refuse any other size.
 - The furnace and brewing payloads name their position `block`. `MerchantTrade#ingredients` are the base ones: demand, special price and multiplier are carried apart.
+- No payload has an "edited" flag. For `UnknownCommand`, `Suggestions` and the whitelist message the platform compares with its own copy, and the binding writes back only what the plugin changed, never a value that only went from JSON to a component and back.
+- `BorderSize#moving` is how the change started; after the hook an instant change with `millis` above 0 becomes a move.
+
+Not covered or open: `StonecutterView` has no contract; the pickup and collision flags of `VehicleEntityCollisionEvent` are not carried (track V to verify whether they are needed); `recipeKey` may name a recipe that `RecipeDirectory#byKey` does not know.
 
 ## Consequences
 
-- `bridge-api`: seven small hook interfaces (`MenuHooks`, `FurnaceHooks`, `ChunkHooks`, `BorderHooks`, `RaidHooks`, `ServerHooks`, `ProfileHooks`), additions to `WorldHooks`, `VehicleHooks`, `PlayerHooks`, `CommandBridge` and `OpenView`, and two views (`RaidBridge`, `MerchantBridge`). No change to the bootstrap ports or `ReleaseManifest`.
+- `bridge-api`: seven small hook interfaces (`MenuHooks`, `FurnaceHooks`, `ChunkHooks`, `BorderHooks`, `RaidHooks`, `ServerHooks`, `ProfileHooks`), additions to `WorldHooks`, `VehicleHooks`, `PlayerHooks`, `CommandBridge`, `InventoryBridge` and `PlayerBridge`, and four views (`RaidBridge`, `AnvilState`, `MerchantBridge`, `EnchantState`). No change to the bootstrap ports or `ReleaseManifest`.
 - With all tracks and ADR-069, 56 of the 68 rows are fired.
 - Cancellable `@Inject` is used only at the head of methods that return nothing or may refuse (border, push, whitelist, raid, entity unload), where no value can be changed instead.
 - The reference hybrids were not read for this ADR. Those that carry CraftBukkit inherit its sites; Eris leaves the chunk sites of the two platforms apart because the chunk systems differ.
