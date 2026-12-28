@@ -300,6 +300,13 @@ The four events are fired. Verified against the Paper 1.21.1 build 133 jar (`jav
 - **The pickup and collision flags are not needed.** No class of the server reads `isPickupCancelled` or `isCollisionCancelled` (searched in all 8601 classes of the patched jar): only `isCancelled` counts.
 - **`VehicleBlockCollisionEvent`** comes from `Entity#move`, with Paper's block (the vehicle's, one step towards where it was stopped; air is not reported) and the movement as it was asked for. It fires after `stepOn`, a few lines later than Paper. Paper also fires it for living `Vehicle`s (horses, pigs); the contract limits the hook to `VehicleEntity`, so Eris does not.
 - **Subscriptions.** Both collision events share the handler list of `VehicleCollisionEvent`, so a listener of one subscribes both hooks.
+- **A handler that removes a new entity refuses it**, as Paper's add does, so the item that placed it is kept. An arrow of a bow or crossbow removed this way is spent, as on Paper (a cancel still refunds it), and the bow is not worn. An entity sent to another dimension by the handler is not treated as refused.
+
+Follow-ups:
+
+- **Minecarts blocked by an entity** (above). A safe design: wrap the `getEntityCollisions` call of `Entity#collide` for minecarts and ask after the iteration. Never hook `canCollideWith` itself: it runs while the entities are iterated, and a handler there causes a `ConcurrentModificationException`.
+- A boat that a collision handler removes is still boarded in that tick.
+- After a cancelled `VehicleCreateEvent` for a joining player's saved ride, which Eris does not honour, the handle the plugin got answers `isValid()` false.
 
 ## Consequences
 

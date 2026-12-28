@@ -19,6 +19,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ProjectileWeaponItem;
@@ -143,7 +144,15 @@ abstract class ProjectileWeaponRefusalMixin {
             }
         }
         boolean added = original.call(level, entity);
-        if (!added && PluginSpawnRefusal.refused(entity)) {
+        if (!added && PluginSpawnRefusal.removedOnly(entity)) {
+            // As Paper: a handler that removes the arrow, to replace it with something of its
+            // own, spent the ammunition; the durability stays and the shot ends.
+            AmmoRefund.forget();
+            if (shooter instanceof Player player) {
+                PluginSpawnRefusal.resync(player);
+            }
+            ci.cancel();
+        } else if (!added && PluginSpawnRefusal.refused(entity)) {
             AmmoRefund.refused(shooter, weapon, shot, index, ammo, launched.get(), free.get());
             ci.cancel();
         } else {
