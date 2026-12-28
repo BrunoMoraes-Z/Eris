@@ -69,6 +69,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [067](067-pickup-mining-command-and-login-hooks.md) | Block destroy and damage, item and arrow pickup, console, RCON and command block commands, spawn location at login; player latency and respawn; contracts and tracks | Accepted; blocks and pickups implemented |
 | [068](068-worlds-created-by-plugins.md) | Worlds created, loaded and unloaded by plugins (`createWorld`, `unloadWorld`, Multiverse): an unregistered level in Paper's folder layout with the server's own generator; unload, contracts and tracks | Accepted; T1 implemented (storage and level data), nothing creates a world yet |
 | [069](069-statistics-recipes-command-list-and-ping.md) | Offline statistics, recipe listing, command list, server ping and game event for plugins | Accepted, not implemented |
+| [070](070-event-families.md) | Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle; contracts, deferred events and tracks | Accepted, not implemented |
 
 ## Template
 
