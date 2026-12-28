@@ -4,7 +4,8 @@ package dev.brms.eris.bridge;
 
 /**
  * The player lifecycle hook points the platform fires. All fire on the main thread except {@link
- * #preLogin()}, which fires on a platform thread that may block (see {@link PlayerPreLogin}).
+ * #preLogin()} and {@link #tabComplete()}, which fire on a platform thread that may block (see
+ * {@link PlayerPreLogin} and {@link PlayerTabComplete}).
  */
 public interface PlayerHooks {
 
@@ -28,7 +29,8 @@ public interface PlayerHooks {
     /**
      * After authentication, before the game's ban, whitelist and limit checks. <b>Not</b> the main
      * thread: handlers run on a platform login thread and may block; they must not touch game
-     * state. The one exception to {@link HookPoint#subscribe}'s thread rule.
+     * state. With {@link #tabComplete()}, an exception to {@link HookPoint#subscribe}'s thread
+     * rule.
      */
     @AnyThread
     HookPoint<PlayerPreLogin> preLogin();
@@ -111,6 +113,21 @@ public interface PlayerHooks {
     /** An egg a real player threw hit something (ADR-062). */
     @AnyThread
     default HookPoint<EggThrow> eggThrow() {
+        return HookPoint.none();
+    }
+
+    /** A player in the world is about to get another client language. */
+    @AnyThread
+    default HookPoint<PlayerLocaleChange> localeChange() {
+        return HookPoint.none();
+    }
+
+    /**
+     * A player's client asked for completions. <b>Not</b> the main thread: handlers run on a
+     * platform thread of their own (see {@link PlayerTabComplete}).
+     */
+    @AnyThread
+    default HookPoint<PlayerTabComplete> tabComplete() {
         return HookPoint.none();
     }
 }

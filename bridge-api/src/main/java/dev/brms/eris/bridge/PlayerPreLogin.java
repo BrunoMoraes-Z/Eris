@@ -7,11 +7,12 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * A player authenticated and wants to log in. Unlike every other hook it fires <b>off the server
- * thread</b>, on a platform thread that exists only while plugins run, after authentication and
- * before the game checks bans, the whitelist or the player limit: the subscribers may block (read a
- * database) without delaying the game, and the connection simply waits. The platform never blocks
- * the network or server thread for it, and the game's own 30 second login timeout keeps running.
+ * A player authenticated and wants to log in. Like {@link PlayerTabComplete}, and unlike every
+ * other hook, it fires <b>off the server thread</b>, on a platform thread that exists only while
+ * plugins run, after authentication and before the game checks bans, the whitelist or the player
+ * limit: the subscribers may block (read a database) without delaying the game, and the connection
+ * simply waits. The platform never blocks the network or server thread for it, and the game's own
+ * 30 second login timeout keeps running.
  *
  * <p>The binding may refuse the login ({@link #result(LoginResult)}, {@link #message(String)}) and
  * may replace the profile properties ({@link #profile(ProfileData)}: the id and the name of the

@@ -385,12 +385,14 @@ class ThreadContractTest {
     /**
      * Every player hook is {@code @AnyThread} to subscribe to, and the set is closed: a new hook
      * fails this test until its author decides, in {@link #OFF_MAIN_THREAD_HOOKS}, whether it may
-     * fire off the main thread. ADR-009 Amendment A allows exactly one: {@code preLogin}.
+     * fire off the main thread. ADR-009 Amendment A allows {@code preLogin}; its Amendment F adds
+     * {@code tabComplete}.
      */
-    private static final java.util.Set<String> OFF_MAIN_THREAD_HOOKS = java.util.Set.of("preLogin");
+    private static final java.util.Set<String> OFF_MAIN_THREAD_HOOKS =
+            java.util.Set.of("preLogin", "tabComplete");
 
     @Test
-    void playerHooksAreAnyThreadAndOnlyPreLoginMayFireOffTheMainThread() {
+    void playerHooksAreAnyThreadAndOnlyTheListedOnesFireOffTheMainThread() {
         java.util.Set<String> names =
                 java.util.Arrays.stream(PlayerHooks.class.getDeclaredMethods())
                         .peek(m ->
@@ -420,8 +422,10 @@ class ThreadContractTest {
                         "fish",
                         "lecternTake",
                         "eggThrow",
-                        "spawnLocation");
+                        "spawnLocation",
+                        "localeChange",
+                        "tabComplete");
         assertThat(names).containsAll(OFF_MAIN_THREAD_HOOKS);
-        assertThat(OFF_MAIN_THREAD_HOOKS).containsExactly("preLogin");
+        assertThat(OFF_MAIN_THREAD_HOOKS).containsExactlyInAnyOrder("preLogin", "tabComplete");
     }
 }

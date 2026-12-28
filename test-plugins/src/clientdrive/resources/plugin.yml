@@ -1,0 +1,10 @@
+name: ClientDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.clientdrive.ClientDrivePlugin
+api-version: '1.21'
+description: Eris fixture for the locale and tab completion events and for Server#selectEntities.
+commands:
+  cd:
+    description: Completes its arguments, sometimes before the game is asked.
+  sel:
+    description: Prints what a target selector picks.

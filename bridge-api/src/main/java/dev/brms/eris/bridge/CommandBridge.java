@@ -99,4 +99,21 @@ public interface CommandBridge {
         // ADR-034 Amendment B, platform track
         throw new UnsupportedOperationException("ADR-034 Amendment B");
     }
+
+    /**
+     * The entities a target selector picks, seen from {@code sender}: its world and position, as
+     * Paper's {@code Server#selectEntities}. The sender's permission to use selectors is <b>not</b>
+     * checked, as on Paper: the caller is a plugin, which decides that itself. A name or a UUID is
+     * a selector too. The text after the selector is refused.
+     *
+     * @return a new list in the order the game gives them
+     * @throws IllegalArgumentException if the selector does not parse, has trailing text, or the
+     *     sender cannot be mapped to a command source
+     * @throws IllegalStateException off the main thread
+     */
+    @MainThread
+    default java.util.List<EntityBridge> selectEntities(
+            CommandSenderBridge sender, String selector) {
+        throw new UnsupportedOperationException("selectEntities");
+    }
 }

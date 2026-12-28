@@ -511,6 +511,21 @@ public class ErisServer extends UnsupportedServer {
     }
 
     @Override
+    public java.util.List<org.bukkit.entity.Entity> selectEntities(
+            CommandSender sender, String selector) {
+        com.google.common.base.Preconditions.checkArgument(
+                selector != null, "selector cannot be null");
+        com.google.common.base.Preconditions.checkArgument(
+                sender != null, "CommandSender sender cannot be null");
+        java.util.List<org.bukkit.entity.Entity> found = new java.util.ArrayList<>();
+        for (dev.brms.eris.bridge.EntityBridge entity :
+                bridge.commands().selectEntities(toBridge(sender), selector)) {
+            found.add(objects().entity(entity));
+        }
+        return found;
+    }
+
+    @Override
     public boolean dispatchCommand(CommandSender sender, String commandLine)
             throws CommandException {
         // CraftServer#dispatchCommand (build 133, javap): checkArgument twice, then the async

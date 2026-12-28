@@ -53,7 +53,7 @@ record CommandCompletionRequest(String label, String arguments, String buffer, L
 
 - `buffer` and `position` are in the request because `TabCompleteEvent` and the four-argument `tabComplete` need them.
 - The split and the replaced range live in the record, tested once, so the platform and the binding cannot disagree.
-- The result is plain text. Tooltips exist only in `AsyncTabCompleteEvent`, which is not in this slice.
+- The result is plain text. Tooltips exist only in `AsyncTabCompleteEvent`, which is not in this slice (added for players by Amendment A).
 - `CommandHandler` stays a functional interface, and a handler that does not override the method behaves as today.
 
 ### 2. Platform (`BrigadierCommands`)
@@ -79,7 +79,7 @@ record CommandCompletionRequest(String label, String arguments, String buffer, L
 |---|---|---|
 | `TabCompleteEvent`, players | **yes** | Fires exactly at the call site of `tabComplete`; needs no hook |
 | `TabCompleteEvent`, console | no | Paper fires it for the whole console line, vanilla commands included; needs a hook in the console completer |
-| `AsyncTabCompleteEvent` | no, next slice | Packet level, for every command, off the main thread. Needs a Mixin ahead of the switch to the server thread and an ADR-009 amendment, because it would be the second off-thread hook |
+| `AsyncTabCompleteEvent` | no, next slice (players: Amendment A) | Packet level, for every command, off the main thread. Needs a Mixin ahead of the switch to the server thread and an ADR-009 amendment, because it would be the second off-thread hook |
 | `AsyncPlayerSendSuggestionsEvent` | no, with the one above | Packet level, for every command |
 | `PlayerCommandSendEvent`, `AsyncPlayerSendCommandsEvent` | no | They edit the command tree sent to the client, not completions |
 | `PlayerChatTabCompleteEvent` | never | Deprecated and documented as no longer fired |
@@ -118,7 +118,7 @@ Completion follows the node, so it always comes from the command that would run:
 
 - `bridge-api`: one default method, one record. No change in `plugin-runtime`, `boot`, bootstrap or `ReleaseManifest`.
 - A slow completer costs main-thread time per keystroke, as on Paper; the boundary counts it as a slow call.
-- `AsyncTabCompleteEvent` is the next slice. A plugin that offers completions only there still gets none.
+- `AsyncTabCompleteEvent` is the next slice. A plugin that offers completions only there still gets none. (Done for players: Amendment A.)
 
 ## Tracks
 
@@ -171,3 +171,11 @@ A mod-owned label cannot be compared with Paper; the GameTest covers it.
 
 - That a command block's and an RCON sender's position map to a `LocationRecord` without loss (neither asks for completions today).
 - Closed: the player-name fallback reads the served Paper view, which costs one `Files.readAttributes` of `eris.toml` per completion request that falls back (measured at about 22 microseconds on the development machine, Windows, under load). Accepted; no value is cached beyond the parsed file.
+
+## Amendment A: `AsyncTabCompleteEvent` for players (2026-12-28, accepted by `eris-architect` with changes)
+
+- The player half of the event deferred in section 4 is implemented (threading: ADR-009 Amendment F). The platform needs a Mixin at the head of `handleCustomCommandSuggestions`; it does nothing while no plugin subscribes.
+- Outcomes are Paper's: handled with completions sends them (offset after the last space, whole numbers sorted as numbers, tooltips kept, at most 1000); handled with none sends nothing; cancelled sends nothing, handled or not; anything else goes to the game.
+- Paper's tab-spam kick, length limit and `tab-complete` in `spigot.yml` stay unenforced, as in section "Known differences"; the pool's limits bound the work instead.
+- Still not fired: the console's `AsyncTabCompleteEvent` and `TabCompleteEvent` (they need a hook in NeoForge's console completer), `AsyncPlayerSendSuggestionsEvent` (it carries a Brigadier `Suggestions`, and the plugin layer has its own Brigadier copy) and `AsyncPlayerSendCommandsEvent`.
+- `CommandRegisteredEvent` is not a gap: Paper 1.21.1 build 133 constructs it only in `BukkitCommandWrapper`, and no class of that jar creates the wrapper **[verified, constant pools of every class]**. LuckPerms' command tree data goes through `AsyncPlayerSendCommandsEvent` (its commodore `PaperCommodore` listens to it).

@@ -970,6 +970,18 @@ final class FakeBridge implements GameBridge {
     /** When false, {@code senderOf} keeps the contract default (unsupported). */
     volatile boolean supportsSenderOf = true;
 
+    final SimpleHookPoint<dev.brms.eris.bridge.PlayerLocaleChange> localeChange =
+            new SimpleHookPoint<>("player.localeChange", System.getLogger("fake"));
+
+    final SimpleHookPoint<dev.brms.eris.bridge.PlayerTabComplete> tabComplete =
+            new SimpleHookPoint<>("player.tabComplete", System.getLogger("fake"));
+
+    /** What {@code selectEntities} answers. */
+    final List<dev.brms.eris.bridge.EntityBridge> selected = new CopyOnWriteArrayList<>();
+
+    /** Every {@code selectEntities}: sender, selector. */
+    final List<Object[]> selections = new CopyOnWriteArrayList<>();
+
     /** The console, RCON and command block hook of ADR-067. */
     final SimpleHookPoint<dev.brms.eris.bridge.ServerCommand> serverCommandHook =
             new SimpleHookPoint<>("command.server", System.getLogger("fake"));
@@ -981,6 +993,13 @@ final class FakeBridge implements GameBridge {
             public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.ServerCommand>
                     serverCommand() {
                 return serverCommandHook;
+            }
+
+            @Override
+            public List<dev.brms.eris.bridge.EntityBridge> selectEntities(
+                    dev.brms.eris.bridge.CommandSenderBridge sender, String selector) {
+                selections.add(new Object[] {sender, selector});
+                return new ArrayList<>(selected);
             }
 
             @Override
@@ -1175,6 +1194,16 @@ final class FakeBridge implements GameBridge {
             @Override
             public HookPoint<dev.brms.eris.bridge.PlayerCommand> command() {
                 return command;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.PlayerLocaleChange> localeChange() {
+                return localeChange;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.PlayerTabComplete> tabComplete() {
+                return tabComplete;
             }
         };
     }
