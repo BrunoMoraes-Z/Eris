@@ -96,6 +96,11 @@ final class ErisServerHooks implements ServerHooks {
         return checkPoint;
     }
 
+    /** Whether any tick listener is on the NeoForge bus; for the idle check of the tests. */
+    synchronized boolean listeningToTicks() {
+        return startListening || endListening;
+    }
+
     MinecraftServer server() {
         return server;
     }

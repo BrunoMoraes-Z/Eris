@@ -334,6 +334,34 @@ public final class NoPluginAllocationGameTests {
     }
 
     /** ADR-014 Amendment F: with no plugin the rule is off and a command check allocates 0 B. */
+    /**
+     * ADR-070: the tick events are the hot site of the server hooks, and without a subscriber they
+     * have no listener at all, so a tick pays nothing for them.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void serverTickHooksHaveNoListenerWhileIdle(GameTestHelper helper) {
+        ErisServerHooks hooks =
+                new ErisServerHooks(helper.getLevel().getServer(), System.getLogger("eris"));
+        try {
+            if (hooks.listeningToTicks()) {
+                helper.fail("listening with no subscriber");
+            }
+            var start = hooks.tickStart().subscribe(tick -> {});
+            var end = hooks.tickEnd().subscribe(tick -> {});
+            if (!hooks.listeningToTicks()) {
+                helper.fail("not listening with subscribers");
+            }
+            start.close();
+            end.close();
+            if (hooks.listeningToTicks()) {
+                helper.fail("a listener stayed after the last subscriber left");
+            }
+        } finally {
+            hooks.close();
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void commandCheckAllocatesNothingWithoutPlugins(GameTestHelper helper) {
         ServerPlayer player = player(helper);

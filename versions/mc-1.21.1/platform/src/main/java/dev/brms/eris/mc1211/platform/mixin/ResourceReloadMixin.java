@@ -22,11 +22,12 @@ abstract class ResourceReloadMixin {
     @WrapMethod(method = "reloadResources", require = 1)
     private CompletableFuture<Void> eris$reload(
             Collection<String> packs, Operation<CompletableFuture<Void>> original) {
+        if (!PlatformHooks.RELOADED.active()) {
+            return original.call(packs);
+        }
         boolean byCommand = ServerFlow.takeReloadCause();
         CompletableFuture<Void> reload = original.call(packs);
-        if (PlatformHooks.RELOADED.active()) {
-            ServerFlow.afterReload((MinecraftServer) (Object) this, reload, byCommand);
-        }
+        ServerFlow.afterReload((MinecraftServer) (Object) this, reload, byCommand);
         return reload;
     }
 }

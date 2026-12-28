@@ -3,13 +3,16 @@
 package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent;
 import com.destroystokyo.paper.event.server.ServerExceptionEvent;
 import com.destroystokyo.paper.event.server.ServerTickEndEvent;
 import com.destroystokyo.paper.event.server.ServerTickStartEvent;
+import com.destroystokyo.paper.exception.ServerCommandException;
 import com.destroystokyo.paper.exception.ServerEventException;
 import com.destroystokyo.paper.exception.ServerException;
+import com.destroystokyo.paper.exception.ServerPluginEnableDisableException;
 import com.destroystokyo.paper.exception.ServerSchedulerException;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.TickEnd;
@@ -32,6 +35,7 @@ import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.event.server.BroadcastMessageEvent;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -51,10 +55,12 @@ class ServerEventsTest {
     void theEventsFollowTheHooks(@TempDir Path tmp) throws Exception {
         Path plugins = tmp.resolve("plugins");
         Files.createDirectories(plugins);
-        Files.copy(
-                PaperBindingEndToEndTest.fixtureJar("hello"),
-                plugins.resolve("hello.jar"),
-                StandardCopyOption.REPLACE_EXISTING);
+        for (String fixture : List.of("hello", "failing")) {
+            Files.copy(
+                    PaperBindingEndToEndTest.fixtureJar(fixture),
+                    plugins.resolve(fixture + ".jar"),
+                    StandardCopyOption.REPLACE_EXISTING);
+        }
         bridge = new FakeBridge();
         try (PaperBinding binding =
                 new PaperBinding(
@@ -71,6 +77,8 @@ class ServerEventsTest {
             aBroadcastCanBeEditedAndCancelled();
             HandlerList.unregisterAll();
             failuresAreReportedAndItsOwnListenerIsOnlyLogged();
+            HandlerList.unregisterAll();
+            enableDisableAndDispatchedCommandsAreReportedOnce();
         }
     }
 
@@ -168,6 +176,49 @@ class ServerEventsTest {
                 .noneMatch(m -> m.contains("quiet"));
         assertThat(bridge.console.messages).anyMatch(m -> m.contains("edited"));
         assertThat(bridge.serverInfo.broadcasts).as("sent by the binding").hasSize(before);
+    }
+
+    private void enableDisableAndDispatchedCommandsAreReportedOnce() {
+        List<ServerException> reported = new ArrayList<>();
+        on(ServerExceptionEvent.class, e -> reported.add(e.getException()));
+        JavaPlugin failing = (JavaPlugin) Bukkit.getPluginManager().getPlugin("Failing");
+        PaperPluginInstance instance =
+                new PaperPluginInstance((ErisServer) Bukkit.getServer(), null, failing);
+        failing.setEnabled(false);
+        reported.clear();
+        assertThatThrownBy(instance::enable).hasMessageContaining("refuses to enable");
+        assertThat(reported)
+                .singleElement()
+                .isInstanceOfSatisfying(
+                        ServerPluginEnableDisableException.class,
+                        e -> assertThat(e.getResponsiblePlugin()).isSameAs(failing));
+
+        reported.clear();
+        System.setProperty("eris.fixture.failing.disable", "true");
+        try {
+            assertThatThrownBy(instance::disable).hasMessageContaining("refuses to disable");
+        } finally {
+            System.clearProperty("eris.fixture.failing.disable");
+        }
+        assertThat(reported).singleElement().isInstanceOf(ServerPluginEnableDisableException.class);
+
+        reported.clear();
+        Bukkit.getServer()
+                .getCommandMap()
+                .register(
+                        "test",
+                        new org.bukkit.command.Command("srvboom") {
+                            @Override
+                            public boolean execute(
+                                    org.bukkit.command.CommandSender sender,
+                                    String label,
+                                    String[] args) {
+                                throw new IllegalStateException("dispatched");
+                            }
+                        });
+        assertThatThrownBy(() -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "srvboom a"))
+                .isInstanceOf(org.bukkit.command.CommandException.class);
+        assertThat(reported).singleElement().isInstanceOf(ServerCommandException.class);
     }
 
     private void failuresAreReportedAndItsOwnListenerIsOnlyLogged() {
