@@ -74,7 +74,7 @@ final class FurnaceEvents {
             return;
         }
         Block block = block(hook.block());
-        if (block == null) {
+        if (block == null || !(block.getState(false) instanceof InventoryHolder stand)) {
             return;
         }
         BrewerInventory contents =
@@ -83,9 +83,7 @@ final class FurnaceEvents {
                                 .newInventory(
                                         hook.stand(),
                                         new Containers.StateHolder(
-                                                (InventoryHolder) block.getState(false),
-                                                InventoryType.BREWING,
-                                                block.getLocation()));
+                                                stand, InventoryType.BREWING, block.getLocation()));
         List<ItemStack> results = new ArrayList<>(3);
         for (ItemSnapshot result : hook.results()) {
             results.add(server.items().stack(result));

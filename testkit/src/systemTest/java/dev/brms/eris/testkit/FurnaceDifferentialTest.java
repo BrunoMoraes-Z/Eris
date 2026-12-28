@@ -44,7 +44,7 @@ class FurnaceDifferentialTest {
         result.requireMatch();
         // Equal lines alone would also pass if neither side fired.
         assertThat(result.markdown())
-                .contains("furnace: burn untouched lit=true", "COALx1", "furnace: breaks 0")
+                .contains("furnace: burn untouched lit=true", "fuel=COALx2", "furnace: breaks 0")
                 .containsPattern("furnace: brew edit slots=\\[.*DIAMONDx3")
                 .containsPattern("furnace: take 0 .*ErisBot/NETHERITE_SCRAPx2/4")
                 .containsPattern("furnace: take 2 output=- events=\\[\\]");

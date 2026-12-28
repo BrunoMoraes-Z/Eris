@@ -181,7 +181,7 @@ public final class FurnaceGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void theMixinsAreApplied(GameTestHelper helper) {
+    public static void theFurnaceMixinsAreApplied(GameTestHelper helper) {
         for (String mixin :
                 List.of(
                         "AbstractFurnaceBlockEntityMixin",
