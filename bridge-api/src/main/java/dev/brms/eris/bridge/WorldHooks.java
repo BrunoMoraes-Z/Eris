@@ -11,6 +11,12 @@ public interface WorldHooks {
     @AnyThread
     HookPoint<WorldUnload> unload();
 
+    /** A world is built and has no spawn yet (ADR-068). Default: a hook that never fires. */
+    @AnyThread
+    default HookPoint<WorldInit> init() {
+        return HookPoint.none();
+    }
+
     /** The rain or thunder of a world is about to change (ADR-050). */
     @AnyThread
     default HookPoint<WeatherChange> weather() {

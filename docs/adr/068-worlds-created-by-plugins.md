@@ -1,6 +1,6 @@
 # ADR-068: Worlds created, loaded and unloaded by plugins
 
-- Status: Accepted (owner, 2026-12-28); design by `eris-architect`. Nothing is implemented. The choices of the last section are the owner's
+- Status: Accepted (owner, 2026-12-28); design by `eris-architect`. Track T1 is implemented (see "T1 as built"); nothing creates a world yet. The choices of the last section are the owner's
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-015 (world names), ADR-032 (`eris.toml`), ADR-033 (plugin generators), ADR-055 (game rules, world folder), ADR-058 (Multiverse), ADR-059 (`RegenLevel`), ADR-064 (portals); ARCHITECTURE 4, 6.2, 8.3, 8.4, 9.2
 - Evidence: **[verified]** was read in the NeoForge 21.1.268 patched sources, in Paper 1.21.1 build 133 (decompiled locally), in the Multiverse-Core sources at tag 5.9.0, or in the public repositories of Youer (`1.21.1`), Arclight (`FeudalKings`) and Infiniverse (`1.21.1`). **[scan]** is a constant-pool scan or decompiled class of the 76-mod test pack. **[to verify]** is for the implementer. Nothing was run
@@ -293,6 +293,16 @@ In order; T3 and T4 can run in parallel after T2. The switch stays off until T6 
 5. **Own game time, as Paper.** See section 5.
 6. **Load created worlds at start by Eris.** Paper does not; the world would come back after its plugin was removed.
 7. **Write a data pack and ask for a restart.** Safest for mods, but it is not what `createWorld` promises.
+
+## T1 as built
+
+`versions/*/platform`, package `world`: `WorldNameRules`, `RuntimeStorageAccess`, `LevelDatFile`, `WorldStems`, `RuntimeLevelData`, `PluginWorld` (the entry point for T2). Points that section 4 left open:
+
+- The stored stem and the running stem are kept apart. The stored one is written back exactly as read.
+- A world with the server's terrain is marked in `level.dat` (`Data.ErisServerTerrain`, the environment), so that a data pack that changes the `NORMAL` preset cannot make it look like a custom stem. Without the mark (a folder from Paper) it is decided by content.
+- "A file with an unknown mod generator is read" holds for **other** dimensions. When the world's **own** stem does not decode completely (an unknown generator, block or biome, or no stem or seed; the game itself would read an unknown flat layer as air), the folder is refused as `UNREADABLE`.
+- Flat settings that cannot be read, or that name an unknown biome or structure set, refuse the creation as `FAILED`; the game would use its default terrain or plains instead.
+- The switch is a key in `eris.toml` only. Reading it belongs to the track that implements `create` (T2).
 
 ## Choices for the owner
 

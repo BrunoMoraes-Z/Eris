@@ -61,10 +61,10 @@ public interface WorldBridge {
     LocationRecord spawn();
 
     /**
-     * Sets the world spawn; returns {@code false} when the position was refused. The game keeps one
-     * spawn for all dimensions, the overworld's, so any other dimension refuses (ADR-058): the game
-     * would store nothing, but keep the chunks around the position loaded and point the compass of
-     * every player at it.
+     * Sets the world spawn; returns {@code false} when the position was refused. The overworld and
+     * a world a plugin created (ADR-068) each have their own spawn. The game keeps none for any
+     * other dimension, so those refuse (ADR-058): it would store nothing, but keep the chunks
+     * around the position loaded and point the compass of every player at it.
      */
     @MainThread
     boolean setSpawn(LocationRecord spawn);
@@ -762,5 +762,25 @@ public interface WorldBridge {
     default boolean placeFeature(
             int x, int y, int z, String featureKey, java.util.random.RandomGenerator random) {
         throw new UnsupportedOperationException("WorldBridge#placeFeature");
+    }
+
+    // --- ADR-068: the defaults throw until the platform implements them, then they go ---------
+
+    /** Saves the world, and waits for the disk when {@code flush} is set. */
+    @MainThread
+    default void save(boolean flush) {
+        throw new UnsupportedOperationException("WorldBridge#save");
+    }
+
+    /** Whether the server's autosave includes this world (racy snapshot). */
+    @AnyThread
+    default boolean autoSave() {
+        throw new UnsupportedOperationException("WorldBridge#autoSave");
+    }
+
+    /** Includes this world in the server's autosave or leaves it out. */
+    @MainThread
+    default void autoSave(boolean enabled) {
+        throw new UnsupportedOperationException("WorldBridge#autoSave");
     }
 }
