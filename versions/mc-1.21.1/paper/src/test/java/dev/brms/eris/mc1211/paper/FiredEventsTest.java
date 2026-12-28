@@ -114,6 +114,24 @@ class FiredEventsTest {
                                 true,
                                 dev.brms.eris.bridge.WeatherChange.Cause.COMMAND));
             }
+            // ADR-070: world state and border.
+            var worldBridge = overworld;
+            bridge.worldSave.fire(new dev.brms.eris.bridge.WorldSaving(worldBridge));
+            bridge.timeSkip.fire(
+                    new dev.brms.eris.bridge.TimeSkip(
+                            worldBridge, dev.brms.eris.bridge.TimeSkip.Cause.CUSTOM, 1));
+            bridge.spawnChange.fire(
+                    new dev.brms.eris.bridge.SpawnChanged(
+                            worldBridge, new LocationRecord(overworld.key(), 0, 64, 0, 0, 0)));
+            bridge.gameRule.fire(
+                    new dev.brms.eris.bridge.GameRuleChange(
+                            worldBridge, Optional.empty(), "doDaylightCycle", "false"));
+            bridge.bordersHooks.center.fire(
+                    new dev.brms.eris.bridge.BorderCenter(worldBridge, 0, 0, 1, 1));
+            bridge.bordersHooks.size.fire(
+                    new dev.brms.eris.bridge.BorderSize(worldBridge, false, 100, 50, 0));
+            bridge.bordersHooks.finish.fire(
+                    new dev.brms.eris.bridge.BorderFinish(worldBridge, 100, 50, 1000));
             bridge.lightning.fire(
                     new dev.brms.eris.bridge.LightningStrike(
                             new FakeWorlds.FakeBolt(

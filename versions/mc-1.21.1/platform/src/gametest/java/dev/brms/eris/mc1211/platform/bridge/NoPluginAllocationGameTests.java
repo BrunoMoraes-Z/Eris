@@ -1610,6 +1610,21 @@ public final class NoPluginAllocationGameTests {
     }
 
     /**
+     * ADR-070 track W: the one hook of the group that runs every tick, the end of the tick of a
+     * world border, allocates nothing on a border that stands still.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void borderTickAllocatesNothing(GameTestHelper helper) throws Throwable {
+        var border = new net.minecraft.world.level.border.WorldBorder();
+        long bytes = smallestRound(border::tick);
+        System.out.println("ERIS-ALLOC border tick bytes=" + bytes + "/" + PER_CALL_SAMPLES);
+        if (bytes != 0) {
+            helper.fail("the border tick allocates " + bytes + " B");
+        }
+        helper.succeed();
+    }
+
+    /**
      * ADR-058: the scoreboard hooks, measured on the merged methods alone, with no private viewer
      * and no private criterion allocate 0 B. The control only shows that the measurement sees one
      * 16 B object per call; {@code ScoreboardGameTests} shows that the hooks reach their code.

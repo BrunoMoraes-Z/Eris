@@ -682,6 +682,29 @@ public final class PaperBinding implements AutoCloseable {
                                                         org.bukkit.event.weather
                                                                 .LightningStrikeEvent.class)),
                 org.bukkit.event.weather.LightningStrikeEvent.class);
+        // ADR-070 track W: world state and border events.
+        var worldState = new WorldStateEvents(server, manager);
+        lazy(
+                () -> worldHooks.save().subscribe(worldState::onSave),
+                org.bukkit.event.world.WorldSaveEvent.class);
+        lazy(
+                () -> worldHooks.timeSkip().subscribe(worldState::onTimeSkip),
+                org.bukkit.event.world.TimeSkipEvent.class);
+        lazy(
+                () -> worldHooks.spawnChange().subscribe(worldState::onSpawnChange),
+                org.bukkit.event.world.SpawnChangeEvent.class);
+        lazy(
+                () -> worldHooks.gameRule().subscribe(worldState::onGameRule),
+                io.papermc.paper.event.world.WorldGameRuleChangeEvent.class);
+        lazy(
+                () -> worldHooks.border().center().subscribe(worldState::onBorderCenter),
+                io.papermc.paper.event.world.border.WorldBorderCenterChangeEvent.class);
+        lazy(
+                () -> worldHooks.border().size().subscribe(worldState::onBorderSize),
+                io.papermc.paper.event.world.border.WorldBorderBoundsChangeEvent.class);
+        lazy(
+                () -> worldHooks.border().finish().subscribe(worldState::onBorderFinish),
+                io.papermc.paper.event.world.border.WorldBorderBoundsChangeFinishEvent.class);
         // ADR-050: entity state. One subscription per hook, whichever of its events is heard.
         var entityState = entityHooks.entityState();
         var stateEvents = new EntityStateEvents(server, manager);

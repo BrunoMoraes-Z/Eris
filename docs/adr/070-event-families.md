@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", and track S, see "Track S as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are track S, see "Track S as implemented", and track W, see "Track W as landed"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -288,6 +288,17 @@ The eight events are fired. Verified against the Paper 1.21.1 build 133 jar and 
 - **`BroadcastMessageEvent`.** Only the `Server#broadcast` and `broadcastMessage` overloads. While a plugin listens, the binding collects the recipients and sends components itself; otherwise the platform's broadcast is unchanged, legacy text included.
 - **Known differences:** a failure raised while a `ServerExceptionEvent` is being delivered is not reported again, whatever raised it (Paper skips only failures of that event's own listeners); an empty kick message of the whitelist event falls back to the game's (Paper only on null); commands lower the name of an unknown offline player, as the game does and Paper does not; the reason argument of a ban message showed differently in a differential (Paper none, Eris the reason), so that step is covered by the GameTest alone.
 - **Not covered:** `ServerListPingEvent` (ADR-069) and the unknown-command and suggestion events (track U).
+
+## Track W as landed
+
+World state and border events (7), compared with Paper by `WorldStateDifferentialTest`. Where the code differs from the tables above:
+
+- The border changes are `@WrapMethod`, not a cancellable `@Inject`: values can be edited, and the guard has to cover the listeners that repeat a change on the other dimensions.
+- The finish event is delivered at the end of `WorldBorder#tick`, after the extent was replaced, not inside `MovingBorderExtent#update` (the type is not accessible). A move a listener starts there is kept; Paper overwrites it.
+- A move edited to 0 ms stays a move: listeners of the border get a 0 ms lerp and the finish event follows on the next tick, as on Paper build 133 [read]. An instant change given a duration becomes a move and is asked about a second time, as on Paper.
+- The border of a dimension that repeats another's move has no finish event of its own.
+- A plugin's game rule write is asked in `McWorld#setGameRule` (the binding no longer builds the event itself), with no sender.
+- `WorldBorder#reset` writes the center before the size, the order of Paper's `applySettings`.
 
 ## Consequences
 

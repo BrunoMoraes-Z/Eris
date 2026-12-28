@@ -44,8 +44,7 @@ import org.bukkit.plugin.Plugin;
  * of M3 and later throw a clear {@link UnsupportedOperationException}.
  *
  * <p>The thread rules are those of ADR-009 (see {@link AsyncGuard}). Known differences from Paper:
- * {@code setFullTime} fires no {@code TimeSkipEvent}; the world name of a modded dimension is
- * {@code namespace_path} (ADR-015).
+ * the world name of a modded dimension is {@code namespace_path} (ADR-015).
  *
  * <p>Public and non-final only so the CraftBukkit facade (ADR-012) can extend it; the constructor
  * is protected and nothing here is meant for plugins.
@@ -168,7 +167,6 @@ public class ErisWorld extends UnsupportedWorld {
         return bridge.dayTimeTotal();
     }
 
-    /** Paper's {@code setFullTime} also fires {@code TimeSkipEvent}; Eris does not (yet). */
     @Override
     public void setFullTime(long time) {
         AsyncGuard.run(server, "World#setFullTime", () -> bridge.dayTimeTotal(time));
@@ -902,19 +900,12 @@ public class ErisWorld extends UnsupportedWorld {
                 "game rule change", () -> writeGameRule(rule.getName(), String.valueOf(newValue)));
     }
 
-    /** Paper's order: the event first, then the value the event ends with. */
+    /** The platform asks {@code WorldGameRuleChangeEvent} first and writes what it ends with. */
     private boolean writeGameRule(String name, String value) {
         if (!isGameRule(name)) {
             return false;
         }
-        GameRule<?> rule = GameRule.getByName(name);
-        // A mod's rule has no constant for the event.
-        if (rule == null) {
-            return bridge.setGameRule(name, value);
-        }
-        var event =
-                new io.papermc.paper.event.world.WorldGameRuleChangeEvent(this, null, rule, value);
-        return event.callEvent() && bridge.setGameRule(name, event.getValue());
+        return bridge.setGameRule(name, value);
     }
 
     /**

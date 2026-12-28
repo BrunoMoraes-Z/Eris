@@ -11,11 +11,13 @@ import dev.brms.eris.bridge.ChunkCapture;
 import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.DimensionTraits;
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.GameRuleChange;
 import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.ParticleBurst;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.RayFluids;
+import dev.brms.eris.bridge.TimeSkip;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WeatherChange;
 import dev.brms.eris.bridge.WorldBridge;
@@ -626,7 +628,17 @@ final class McWorld implements WorldBridge {
         }
         // Paper's CraftWorld#setTime: move to the requested time of day, keeping the day count.
         long margin = Math.floorMod(ticks - current.getDayTime(), 24000L);
-        current.setDayTime(current.getDayTime() + margin);
+        skipDayTime(current, margin);
+    }
+
+    /** A plugin's time jump, which Paper announces as {@code TimeSkipEvent}. */
+    private void skipDayTime(ServerLevel current, long amount) {
+        TimeSkip skip = bridge.worldHooksImpl().timeSkip(current, TimeSkip.Cause.CUSTOM, amount);
+        if (skip == null) {
+            current.setDayTime(current.getDayTime() + amount);
+        } else if (!skip.cancelled()) {
+            current.setDayTime(current.getDayTime() + skip.amount());
+        }
     }
 
     @Override
@@ -640,7 +652,7 @@ final class McWorld implements WorldBridge {
         bridge.requireMainThread("world time");
         ServerLevel current = level;
         if (current != null) {
-            current.setDayTime(ticks);
+            skipDayTime(current, ticks - current.getDayTime());
         }
     }
 
@@ -1705,7 +1717,22 @@ final class McWorld implements WorldBridge {
         bridge.requireMainThread("game rule change");
         ServerLevel current = level;
         GameRules.Key<?> ruleKey = current == null ? null : ruleKey(ruleName);
-        return ruleKey != null && McWorldWrites.setGameRule(server, current, ruleKey, value);
+        if (ruleKey == null) {
+            return false;
+        }
+        GameRules.Value<?> rule = current.getGameRules().getRule(ruleKey);
+        if (rule instanceof GameRules.BooleanValue || rule instanceof GameRules.IntegerValue) {
+            // ADR-070: WorldGameRuleChangeEvent, with no sender for a plugin's own write.
+            GameRuleChange change =
+                    bridge.worldHooksImpl().askRule(this, Optional.empty(), ruleName, value);
+            if (change != null) {
+                if (change.cancelled()) {
+                    return false;
+                }
+                value = change.value();
+            }
+        }
+        return McWorldWrites.setGameRule(server, current, ruleKey, value);
     }
 
     @Override

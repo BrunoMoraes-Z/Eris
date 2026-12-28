@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.world;
 
 import com.google.common.collect.ImmutableList;
+import dev.brms.eris.mc1211.platform.WorldEventMixinSupport;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -169,8 +170,14 @@ public final class RuntimeLevel extends ServerLevel {
     @Override
     public void setDefaultSpawnPos(BlockPos pos, float angle) {
         BlockPos previous = levelData.getSpawnPos();
-        if (!previous.equals(pos) || levelData.getSpawnAngle() != angle) {
+        float previousAngle = levelData.getSpawnAngle();
+        if (!previous.equals(pos) || previousAngle != angle) {
             levelData.setSpawn(pos, angle);
+            // ADR-070: this override replaces the method the spawn Mixin wraps.
+            WorldEventMixinSupport.Handler handler = WorldEventMixinSupport.handler();
+            if (handler != null) {
+                handler.spawnChanged(this, previous, previousAngle);
+            }
             var packet = new ClientboundSetDefaultSpawnPositionPacket(pos, angle);
             for (ServerPlayer player : players()) {
                 player.connection.send(packet);
