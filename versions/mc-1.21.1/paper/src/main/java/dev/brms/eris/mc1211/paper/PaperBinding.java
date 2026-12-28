@@ -200,7 +200,10 @@ public final class PaperBinding implements AutoCloseable {
                         bridge.ticks()::isMainThread,
                         logger);
         manager.attach(runtime);
-        server.install(manager, new ErisScheduler(scheduler, manager::boundaryOf));
+        server.install(
+                manager,
+                new ErisScheduler(
+                        scheduler, manager::boundaryOf, manager.exceptions()::taskFailed));
     }
 
     /** The plugin scheduler, for the configuration-order port. */
@@ -641,6 +644,27 @@ public final class PaperBinding implements AutoCloseable {
         hangingEvents = new HangingEvents(server, manager);
         vehicleEvents = new VehicleEvents(server, manager);
         lecternEvents = new LecternEvents(server, manager);
+        // ADR-070: the server and the whitelist.
+        var serverHooks = server.bridge().serverInfo().hooks();
+        var serverEvents = new ServerEvents(server, manager);
+        lazy(
+                () -> serverHooks.tickStart().subscribe(serverEvents::onTickStart),
+                com.destroystokyo.paper.event.server.ServerTickStartEvent.class);
+        lazy(
+                () -> serverHooks.tickEnd().subscribe(serverEvents::onTickEnd),
+                com.destroystokyo.paper.event.server.ServerTickEndEvent.class);
+        lazy(
+                () -> serverHooks.reloaded().subscribe(serverEvents::onReloaded),
+                io.papermc.paper.event.server.ServerResourcesReloadedEvent.class);
+        lazy(
+                () -> serverHooks.whitelistToggle().subscribe(serverEvents::onWhitelistToggle),
+                com.destroystokyo.paper.event.server.WhitelistToggleEvent.class);
+        lazy(
+                () -> serverHooks.whitelistEntry().subscribe(serverEvents::onWhitelistEntry),
+                io.papermc.paper.event.server.WhitelistStateUpdateEvent.class);
+        lazy(
+                () -> serverHooks.whitelistCheck().subscribe(serverEvents::onWhitelistCheck),
+                com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent.class);
         // ADR-050: one hook for both weather events, the handler picks by kind.
         WeatherEvents weatherEvents = new WeatherEvents(server, manager);
         lazy(

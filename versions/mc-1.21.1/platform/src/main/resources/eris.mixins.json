@@ -6,6 +6,10 @@
   "plugin": "dev.brms.eris.mc1211.platform.mixin.ErisMixinPlugin",
   "mixins": [
     "BlockLootDiscardMixin",
+    "PlayerListWhitelistMixin",
+    "UserWhiteListMixin",
+    "ResourceReloadMixin",
+    "ReloadCommandMixin",
     "AbstractContainerMenuMixin",
     "AbstractHorseFlagsAccess",
     "AbstractHorseMixin",

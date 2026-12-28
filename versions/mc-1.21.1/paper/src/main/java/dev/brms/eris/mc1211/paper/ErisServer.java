@@ -1508,24 +1508,73 @@ public class ErisServer extends UnsupportedServer {
 
     // --- Broadcast ------------------------------------------------------------------------
 
+    /** The permission of {@code broadcastMessage}; Bukkit grants it to everyone. */
+    private static final String BROADCAST_USERS = "bukkit.broadcast.user";
+
     @Override
     public int broadcastMessage(String message) {
+        if (broadcastHeard()) {
+            return announce(fromLegacy(message), BROADCAST_USERS);
+        }
         return bridge.serverInfo().broadcast(message);
     }
 
     @Override
     public int broadcast(String message, String permission) {
+        if (broadcastHeard()) {
+            return announce(fromLegacy(message), permission);
+        }
         return bridge.serverInfo().broadcast(message, permission);
     }
 
     @Override
     public int broadcast(Component message) {
+        if (broadcastHeard()) {
+            return announce(message, BROADCAST_USERS);
+        }
         return bridge.serverInfo().broadcast(legacy(message));
     }
 
     @Override
     public int broadcast(Component message, String permission) {
+        if (broadcastHeard()) {
+            return announce(message, permission);
+        }
         return bridge.serverInfo().broadcast(legacy(message), permission);
+    }
+
+    private boolean broadcastHeard() {
+        return erisPluginManager()
+                .hasListeners(org.bukkit.event.server.BroadcastMessageEvent.class);
+    }
+
+    /** {@code CraftServer#broadcast}: collect the recipients, ask the plugins, then send. */
+    private int announce(Component message, String permission) {
+        java.util.Set<org.bukkit.command.CommandSender> recipients =
+                new java.util.LinkedHashSet<>();
+        recipients.add(getConsoleSender()); // as the game's own broadcast, always
+        boolean users = BROADCAST_USERS.equals(permission);
+        for (Object online : getOnlinePlayers()) {
+            Player player = (Player) online;
+            if (users && !player.isPermissionSet(permission) || player.hasPermission(permission)) {
+                recipients.add(player);
+            }
+        }
+        org.bukkit.event.server.BroadcastMessageEvent event =
+                new org.bukkit.event.server.BroadcastMessageEvent(
+                        !isPrimaryThread(), message, recipients);
+        erisPluginManager().callEvent(event);
+        if (event.isCancelled()) {
+            return 0;
+        }
+        for (org.bukkit.command.CommandSender recipient : recipients) {
+            recipient.sendMessage(event.message());
+        }
+        return recipients.size();
+    }
+
+    private static Component fromLegacy(String message) {
+        return LegacyComponentSerializer.legacySection().deserialize(message);
     }
 
     private static String legacy(Component message) {

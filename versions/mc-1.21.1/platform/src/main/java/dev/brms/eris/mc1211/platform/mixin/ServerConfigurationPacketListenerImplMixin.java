@@ -64,10 +64,10 @@ abstract class ServerConfigurationPacketListenerImplMixin {
             return original.call(list, address, profile);
         }
         LoginFlow.dropExpiredBans(list, address, profile);
-        Component verdict = original.call(list, address, profile);
+        LoginFlow.Verdict verdict = LoginFlow.check(() -> original.call(list, address, profile));
         LoginFlow.LoginDecision decision =
-                LoginFlow.login(list, address, profile, clientInformation, verdict);
-        Component refusal = decision == null ? verdict : decision.refusal();
+                LoginFlow.loginChecked(list, address, profile, clientInformation, verdict);
+        Component refusal = decision == null ? verdict.refusal() : decision.refusal();
         if (decision != null) {
             eris$player = decision.player();
         }

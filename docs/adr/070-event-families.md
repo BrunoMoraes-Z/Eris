@@ -277,6 +277,17 @@ Chosen here:
 
 Not covered or open: `StonecutterView` has no contract; the pickup and collision flags of `VehicleEntityCollisionEvent` are not carried (track V to verify whether they are needed); `recipeKey` may name a recipe that `RecipeDirectory#byKey` does not know.
 
+## Track S as implemented
+
+The eight events are fired. Verified against the Paper 1.21.1 build 133 jar and the NeoForge 21.1.268 sources:
+
+- **The login flow did not hold back a whitelist refusal by itself.** It postponed the first check only while `player.login` had a subscriber. It now also does while `server.whitelistCheck` has one; without that, a plugin that listens only to `ProfileWhitelistVerifyEvent` could never let anyone in. The check of the configuration phase is the only one that asks (`LoginFlow#check`), and the hook is `PlayerList#canPlayerLogin`'s call of `isWhiteListed`, so a ban is never lifted and the IP bans and the player limit are still asked. Paper asks in the same place and order.
+- **Refusal message.** The event's default is the game's translatable `multiplayer.disconnect.not_whitelisted`; Paper's is the `spigot.yml` text. A message a plugin sets replaces it and `PlayerLoginEvent` sees `KICK_WHITELIST` with it.
+- **Ticks.** NeoForge counts the tick before `ServerTickEvent.Pre`, so start and end carry the same number as on Paper. The listeners exist only while a plugin subscribes. The time left follows the tick rate (Paper subtracts from a fixed 50 ms and counts its catch-up time, which the game does not have).
+- **`ServerExceptionEvent`.** Reported where Paper reports: event handlers, tasks of the server thread (Paper reports none of the asynchronous ones), enabling and disabling, and commands typed on the console or RCON. `Bukkit.dispatchCommand` and `tabComplete` report through the API's own command map. A player's command does not report on Paper (Brigadier), so it does not here. `onLoad` and plugin messaging are not reported.
+- **`BroadcastMessageEvent`.** Only the `Server#broadcast` and `broadcastMessage` overloads. While a plugin listens, the binding collects the recipients and sends components itself; otherwise the platform's broadcast is unchanged, legacy text included.
+- **Not covered:** `ServerListPingEvent` (ADR-069) and the unknown-command and suggestion events (track U).
+
 ## Consequences
 
 - `bridge-api`: seven small hook interfaces (`MenuHooks`, `FurnaceHooks`, `ChunkHooks`, `BorderHooks`, `RaidHooks`, `ServerHooks`, `ProfileHooks`), additions to `WorldHooks`, `VehicleHooks`, `PlayerHooks`, `CommandBridge`, `InventoryBridge` and `PlayerBridge`, and four views (`RaidBridge`, `AnvilState`, `MerchantBridge`, `EnchantState`). No change to the bootstrap ports or `ReleaseManifest`.

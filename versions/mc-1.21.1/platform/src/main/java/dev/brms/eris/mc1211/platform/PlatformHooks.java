@@ -72,6 +72,18 @@ public final class PlatformHooks {
      */
     public static final Hook CRAFT_REMAINDER = new Hook();
 
+    /** The resource reload hook (ADR-070): on while a plugin subscribes. */
+    public static final Hook RELOADED = new Hook();
+
+    /** The whitelist toggle hook (ADR-070): on while a plugin subscribes. */
+    public static final Hook WHITELIST_TOGGLE = new Hook();
+
+    /** The whitelist add and remove hook (ADR-070): on while a plugin subscribes. */
+    public static final Hook WHITELIST_ENTRY = new Hook();
+
+    /** The whitelist login check hook (ADR-070): on while a plugin subscribes. */
+    public static final Hook WHITELIST_CHECK = new Hook();
+
     private PlatformHooks() {}
 
     /** Whether any hook is active. */

@@ -40,6 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * The "fired" flag of the coverage report is derived from {@link FiredEvents}: prove it is true.
  */
+@SuppressWarnings("deprecation") // broadcastMessage, among the paths that fire an event
 class FiredEventsTest {
 
     @Test
@@ -631,6 +632,25 @@ class FiredEventsTest {
                             player,
                             new dev.brms.eris.bridge.CommandCompletionRequest(
                                     "hello", "", "/hello ", player.location()));
+
+            // ADR-070: the server and the whitelist.
+            var serverHooks = bridge.serverHooks;
+            serverHooks.tickStart.fire(new dev.brms.eris.bridge.TickStart(1));
+            serverHooks.tickEnd.fire(new dev.brms.eris.bridge.TickEnd(1, 2.0, 3));
+            serverHooks.reloaded.fire(new dev.brms.eris.bridge.Reloaded(true));
+            serverHooks.whitelistToggle.fire(new dev.brms.eris.bridge.WhitelistToggle(true));
+            var listed = new ProfileData(player.uuid(), "Probe", java.util.List.of());
+            serverHooks.whitelistEntry.fire(new dev.brms.eris.bridge.WhitelistEntry(listed, true));
+            serverHooks.whitelistCheck.fire(
+                    new dev.brms.eris.bridge.WhitelistCheck(
+                            listed, true, false, false, "{\"text\":\"no\"}"));
+            Bukkit.broadcastMessage("all");
+            Bukkit.getScheduler()
+                    .runTask(
+                            plugin,
+                            () -> {
+                                throw new IllegalStateException("expected by this test");
+                            });
 
             bridge.quit.fire(new PlayerQuit(player));
             bridge.tick(1);

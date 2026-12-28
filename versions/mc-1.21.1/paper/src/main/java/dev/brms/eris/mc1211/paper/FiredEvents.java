@@ -52,6 +52,15 @@ public final class FiredEvents {
                     // Fired by the API's own services manager, which Eris uses unchanged.
                     ServiceRegisterEvent.class,
                     ServiceUnregisterEvent.class,
+                    // ADR-070: the server and the whitelist
+                    com.destroystokyo.paper.event.server.ServerTickStartEvent.class,
+                    com.destroystokyo.paper.event.server.ServerTickEndEvent.class,
+                    io.papermc.paper.event.server.ServerResourcesReloadedEvent.class,
+                    com.destroystokyo.paper.event.server.WhitelistToggleEvent.class,
+                    io.papermc.paper.event.server.WhitelistStateUpdateEvent.class,
+                    com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent.class,
+                    com.destroystokyo.paper.event.server.ServerExceptionEvent.class,
+                    org.bukkit.event.server.BroadcastMessageEvent.class,
                     // M2: worlds, entities, teleports
                     org.bukkit.event.world.WorldInitEvent.class,
                     WorldLoadEvent.class,

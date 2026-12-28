@@ -509,7 +509,7 @@ final class ErisCommandMap extends SimpleCommandMap {
         return new CommandHandler() {
             @Override
             public boolean execute(CommandSenderBridge sender, String label, String[] args) {
-                Runnable run = () -> command.execute(server.objects().sender(sender), label, args);
+                Runnable run = () -> ErisCommandMap.execute(server, command, sender, label, args);
                 FailureBoundary boundary = boundaryOf(command);
                 if (boundary != null) {
                     boundary.guarded("command /" + label, run::run);
@@ -549,6 +549,32 @@ final class ErisCommandMap extends SimpleCommandMap {
                         server, command, boundaryOf(command), sender, request);
             }
         };
+    }
+
+    /**
+     * Runs {@code command} as the platform asked. What a command the console or RCON typed throws
+     * is reported (ADR-070): Paper dispatches those through its command map, which reports, and a
+     * player's through Brigadier, which does not.
+     */
+    static void execute(
+            ErisServer server,
+            Command command,
+            CommandSenderBridge from,
+            String label,
+            String[] args) {
+        org.bukkit.command.CommandSender sender = server.objects().sender(from);
+        try {
+            command.execute(sender, label, args);
+        } catch (Throwable t) {
+            if (sender instanceof org.bukkit.command.ConsoleCommandSender
+                    || sender instanceof org.bukkit.command.RemoteConsoleCommandSender) {
+                String[] line = new String[args.length + 1];
+                line[0] = label;
+                System.arraycopy(args, 0, line, 1, args.length);
+                server.erisPluginManager().exceptions().commandFailed(command, sender, line, t);
+            }
+            throw t;
+        }
     }
 
     private FailureBoundary boundaryOf(Command command) {

@@ -20,6 +20,7 @@ import org.bukkit.plugin.RegisteredListener;
 final class ErisRegisteredListener extends RegisteredListener implements EventInvoker {
 
     private final FailureBoundary boundary;
+    private final ServerExceptions exceptions;
 
     private ErisRegisteredListener(
             Listener listener,
@@ -27,9 +28,11 @@ final class ErisRegisteredListener extends RegisteredListener implements EventIn
             EventPriority priority,
             Plugin plugin,
             boolean ignoreCancelled,
-            FailureBoundary boundary) {
+            FailureBoundary boundary,
+            ServerExceptions exceptions) {
         super(listener, executor, priority, plugin, ignoreCancelled);
         this.boundary = boundary;
+        this.exceptions = exceptions;
     }
 
     /** An {@code @EventHandler} method, bound as {@code invoker}, that takes {@code parameter}. */
@@ -40,7 +43,8 @@ final class ErisRegisteredListener extends RegisteredListener implements EventIn
             EventPriority priority,
             Plugin plugin,
             boolean ignoreCancelled,
-            FailureBoundary boundary) {
+            FailureBoundary boundary,
+            ServerExceptions exceptions) {
         EventExecutor executor =
                 (ignored, event) -> {
                     if (parameter.isInstance(event)) {
@@ -52,7 +56,7 @@ final class ErisRegisteredListener extends RegisteredListener implements EventIn
                     }
                 };
         return new ErisRegisteredListener(
-                listener, executor, priority, plugin, ignoreCancelled, boundary);
+                listener, executor, priority, plugin, ignoreCancelled, boundary, exceptions);
     }
 
     /**
@@ -66,9 +70,10 @@ final class ErisRegisteredListener extends RegisteredListener implements EventIn
             EventPriority priority,
             Plugin plugin,
             boolean ignoreCancelled,
-            FailureBoundary boundary) {
+            FailureBoundary boundary,
+            ServerExceptions exceptions) {
         return new ErisRegisteredListener(
-                listener, executor, priority, plugin, ignoreCancelled, boundary);
+                listener, executor, priority, plugin, ignoreCancelled, boundary, exceptions);
     }
 
     FailureBoundary boundary() {
@@ -80,7 +85,11 @@ final class ErisRegisteredListener extends RegisteredListener implements EventIn
         try {
             callEvent((Event) event);
         } catch (HandlerException wrapped) {
+            exceptions.eventFailed(this, (Event) event, wrapped);
             throw wrapped.getCause(); // the boundary logs what the handler threw
+        } catch (Throwable thrown) {
+            exceptions.eventFailed(this, (Event) event, thrown);
+            throw thrown;
         }
     }
 
