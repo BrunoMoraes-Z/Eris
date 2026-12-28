@@ -13,6 +13,7 @@ import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.management.ManagementFactory;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -123,6 +124,8 @@ public final class NoPluginAllocationGameTests {
     private static final int MEASURED = 50_000;
     private static final int ROUNDS = 5;
     private static final int PER_CALL_SAMPLES = 100_000;
+
+    private static volatile boolean booleanSink;
 
     /** A static field, so the control allocation escapes and C2 keeps it. */
     private static volatile Object sink;
@@ -937,6 +940,30 @@ public final class NoPluginAllocationGameTests {
             helper.getLevel().getServer().getPlayerList().remove(other);
             helper.getLevel().getServer().getPlayerList().remove(viewer);
             restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-070 track K: the two chunk lookups that carry an Eris injection allocate nothing without
+     * plugins, for a chunk that is there and for one that is not.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void chunkLookupsAllocateNothingWithoutPlugins(GameTestHelper helper) {
+        if (dev.brms.eris.mc1211.platform.ChunkMixinSupport.handler() != null) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+        var cache = helper.getLevel().getChunkSource();
+        var here = new net.minecraft.world.level.ChunkPos(helper.absolutePos(BlockPos.ZERO));
+        long bytes =
+                bytesPerCall(() -> {
+                    booleanSink = cache.hasChunk(here.x, here.z);
+                    booleanSink = cache.hasChunk(here.x + 9_000, here.z);
+                    sink = cache.getChunkNow(here.x + 9_000, here.z);
+                });
+        System.out.println("ERIS-ALLOC chunk lookups: " + bytes + " B/call");
+        if (bytes != 0) {
+            helper.fail("chunk lookups allocate " + bytes + " B/call without plugins");
         }
         helper.succeed();
     }
