@@ -305,6 +305,11 @@ public final class ErisGameBridge implements GameBridge {
         return hooks;
     }
 
+    /** The world of a loaded level, or null. */
+    McWorld worldOf(net.minecraft.server.level.ServerLevel level) {
+        return worlds.forLevel(level);
+    }
+
     MinecraftServer server() {
         return server;
     }

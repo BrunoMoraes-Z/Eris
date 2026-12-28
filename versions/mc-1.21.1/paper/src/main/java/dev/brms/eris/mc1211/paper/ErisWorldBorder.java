@@ -40,8 +40,9 @@ public class ErisWorldBorder extends UnsupportedWorldBorder {
                 server,
                 "WorldBorder#reset",
                 () -> {
-                    border.setSize(MAX_SIZE);
+                    // Paper's reset applies the default settings: the center first.
                     border.setCenter(0, 0);
+                    border.setSize(MAX_SIZE);
                     border.setDamageBuffer(5);
                     border.setDamageAmount(0.2);
                     border.setWarningTime(15);

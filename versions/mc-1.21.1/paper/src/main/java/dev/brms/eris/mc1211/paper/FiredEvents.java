@@ -147,6 +147,14 @@ public final class FiredEvents {
                     org.bukkit.event.weather.WeatherChangeEvent.class,
                     org.bukkit.event.weather.ThunderChangeEvent.class,
                     org.bukkit.event.weather.LightningStrikeEvent.class,
+                    // ADR-070: world state and border
+                    org.bukkit.event.world.WorldSaveEvent.class,
+                    org.bukkit.event.world.TimeSkipEvent.class,
+                    org.bukkit.event.world.SpawnChangeEvent.class,
+                    io.papermc.paper.event.world.WorldGameRuleChangeEvent.class,
+                    io.papermc.paper.event.world.border.WorldBorderCenterChangeEvent.class,
+                    io.papermc.paper.event.world.border.WorldBorderBoundsChangeEvent.class,
+                    io.papermc.paper.event.world.border.WorldBorderBoundsChangeFinishEvent.class,
                     // ADR-050: entity state
                     org.bukkit.event.entity.EntityCombustEvent.class,
                     org.bukkit.event.entity.EntityCombustByBlockEvent.class,

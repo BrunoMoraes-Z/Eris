@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed"; no hook is fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed"; of the hooks, track W fires (see "Track W as landed"). The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -276,6 +276,17 @@ Chosen here:
 - `BorderSize#moving` is how the change started; after the hook an instant change with `millis` above 0 becomes a move.
 
 Not covered or open: `StonecutterView` has no contract; the pickup and collision flags of `VehicleEntityCollisionEvent` are not carried (track V to verify whether they are needed); `recipeKey` may name a recipe that `RecipeDirectory#byKey` does not know.
+
+## Track W as landed
+
+World state and border events (7), compared with Paper by `WorldStateDifferentialTest`. Where the code differs from the tables above:
+
+- The border changes are `@WrapMethod`, not a cancellable `@Inject`: values can be edited, and the guard has to cover the listeners that repeat a change on the other dimensions.
+- The finish event is delivered at the end of `WorldBorder#tick`, after the extent was replaced, not inside `MovingBorderExtent#update` (the type is not accessible). A move a listener starts there is kept; Paper overwrites it.
+- A move edited to 0 ms stays a move: listeners of the border get a 0 ms lerp and the finish event follows on the next tick, as on Paper build 133 [read]. An instant change given a duration becomes a move and is asked about a second time, as on Paper.
+- The border of a dimension that repeats another's move has no finish event of its own.
+- A plugin's game rule write is asked in `McWorld#setGameRule` (the binding no longer builds the event itself), with no sender.
+- `WorldBorder#reset` writes the center before the size, the order of Paper's `applySettings`.
 
 ## Consequences
 
