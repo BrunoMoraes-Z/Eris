@@ -331,6 +331,10 @@ public final class ItemBridgeGameTests {
         menu.clicked(0, 0, ClickType.QUICK_MOVE, viewer);
         require(helper, target.getInventory().getItem(0).isEmpty(), "taken from the owner");
         require(helper, viewer.getInventory().countItem(Items.DIAMOND) == 5, "given once");
+        // A dead owner's items have dropped and the respawn builds a new inventory: no writes.
+        target.setHealth(0);
+        require(helper, !target.isRemoved() && !menu.stillValid(viewer), "closes on death");
+        target.setHealth(20);
         // Writes into the inventory of a player who has left would be lost: the menu closes.
         removePlayer(helper, target);
         require(helper, !menu.stillValid(viewer), "closes once the owner is gone");

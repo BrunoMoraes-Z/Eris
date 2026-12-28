@@ -108,7 +108,11 @@ final class EssProbe implements CommandExecutor {
         for (int slot = 0; slot < contents.length; slot++) {
             ItemStack stack = contents[slot];
             if (stack != null && !stack.getType().isAir()) {
-                items.add(slot + ":" + stack.getType() + "x" + stack.getAmount());
+                String named =
+                        stack.hasItemMeta() && stack.getItemMeta().hasDisplayName()
+                                ? "(" + stack.getItemMeta().getDisplayName() + ")"
+                                : "";
+                items.add(slot + ":" + stack.getType() + "x" + stack.getAmount() + named);
             }
         }
         return "probe state "

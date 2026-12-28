@@ -91,7 +91,8 @@ class EssentialsPlayersDifferentialTest {
                 "items=[0:DIAMONDx5]",
                 "items=[0:DIAMONDx5, 1:GOLD_INGOTx3, 20:EMERALDx7]",
                 "items=[0:IRON_INGOTx9]",
-                "title='Player'");
+                "title='Player'",
+                "0:STICKx1(Edge)");
     }
 
     @Test
@@ -241,6 +242,12 @@ class EssentialsPlayersDifferentialTest {
         stage.state("after refused clicks", ADMIN, PLAIN);
         plain.closeScreen();
         stage.plain.type("invsee Nobody");
+        stage.admin.type("invsee " + ADMIN);
+        // Item components typed on /give go through UnsafeValues#modifyItemStack.
+        stage.admin.type("essprobe clear " + PLAIN);
+        stage.admin.type(
+                "give " + PLAIN + " stick 1 [minecraft:custom_name='{\"text\":\"Edge\"}']");
+        stage.state("given with components", PLAIN);
     }
 
     private static List<String> signs(int port) throws Exception {

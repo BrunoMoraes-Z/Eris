@@ -147,5 +147,5 @@ Known differences from Paper:
 `HumanEntity#openInventory` of a `PlayerInventory` opens four rows over its first 36 slots with the title `Player`, as `CraftContainer` of build 133 does (EssentialsX `/invsee`). The menu is a `ChestMenu` subclass, which is how the platform tells whose inventory is on top: both halves are player inventories. In the binding that top is the owner's own `PlayerInventory` wrapper, so `getType` is `PLAYER` and `getHolder` the owner.
 
 - As Paper (`checkReachable = false`) there is no reach check.
-- Unlike Paper's flag, the menu closes once the owner's entity is removed (quit, respawn): a write into the old inventory would be lost.
+- Unlike Paper's flag, the menu closes once the owner dies or quits: a write into the old inventory would be lost.
 - Opening your own inventory stays refused, because a shift click would merge a stack with itself.

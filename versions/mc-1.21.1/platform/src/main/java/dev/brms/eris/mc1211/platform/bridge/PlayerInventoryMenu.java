@@ -14,8 +14,8 @@ import net.minecraft.world.inventory.MenuType;
  * inventory is on top, since the slots of both halves are player inventories.
  *
  * <p>Paper does not check reach for a plugin's open ({@code checkReachable = false}), so neither
- * does this menu. It does close once the owner is gone (quit, or respawned into a new entity),
- * because writes into the old inventory would be lost.
+ * does this menu. It does close once the owner dies or is gone (quit): the old inventory has
+ * dropped or will be discarded, so writes into it would be lost.
  */
 final class PlayerInventoryMenu extends ChestMenu {
 
@@ -34,6 +34,6 @@ final class PlayerInventoryMenu extends ChestMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        return !target.player.isRemoved();
+        return target.player.isAlive();
     }
 }

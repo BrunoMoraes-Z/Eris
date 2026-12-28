@@ -22,7 +22,7 @@
 **Another player's inventory (ADR-020, 2026-12-28).**
 
 - `openInventory` of the player's own `PlayerInventory` is refused (returns `null`): the menu would show every slot twice and a shift click would merge a stack with itself. Paper opens it.
-- A menu on another player's inventory closes when that player quits or respawns.
+- A menu on another player's inventory closes when that player dies or quits.
 
 **Destroying and mining (ADR-067, 2026-12-27).**
 
