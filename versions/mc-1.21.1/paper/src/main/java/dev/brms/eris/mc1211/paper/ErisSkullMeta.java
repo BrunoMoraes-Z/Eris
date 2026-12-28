@@ -29,14 +29,17 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
     }
 
     /** The profile compound, also for the short form that is only a name; null when none. */
-    private Map<String, Object> profile() {
-        Object tree = tree(PROFILE);
+    static Map<String, Object> profileMap(Object tree) {
         if (tree instanceof String name) {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("name", name);
             return map;
         }
         return tree instanceof Map<?, ?> map ? (Map<String, Object>) map : null;
+    }
+
+    private Map<String, Object> profile() {
+        return profileMap(tree(PROFILE));
     }
 
     private static UUID uuid(Object value) {
@@ -53,7 +56,9 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
         return new int[] {(int) (most >> 32), (int) most, (int) (least >> 32), (int) least};
     }
 
-    private void putProfile(UUID id, String name, Iterable<ProfileProperty> properties) {
+    /** The saved form of a profile, of an item and of a head block alike. */
+    static Map<String, Object> profileTag(
+            UUID id, String name, Iterable<ProfileProperty> properties) {
         Map<String, Object> map = new LinkedHashMap<>();
         if (id != null) {
             map.put("id", ints(id));
@@ -74,17 +79,21 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
         if (!list.isEmpty()) {
             map.put("properties", list);
         }
-        put(PROFILE, map);
+        return map;
     }
 
-    private PlayerProfile read() {
-        Map<String, Object> map = profile();
+    private void putProfile(UUID id, String name, Iterable<ProfileProperty> properties) {
+        put(PROFILE, profileTag(id, name, properties));
+    }
+
+    static PlayerProfile readProfile(ErisServer server, Object tree) {
+        Map<String, Object> map = profileMap(tree);
         if (map == null) {
             return null;
         }
         ErisPlayerProfile result =
                 new ErisPlayerProfile(
-                        server(),
+                        server,
                         uuid(map.get("id")),
                         map.get("name") instanceof String name ? name : null);
         if (map.get("properties") instanceof List<?> list) {
@@ -98,6 +107,23 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
             }
         }
         return result;
+    }
+
+    static OfflinePlayer owningPlayer(ErisServer server, Object tree) {
+        Map<String, Object> map = profileMap(tree);
+        if (map == null) {
+            return null;
+        }
+        UUID id = uuid(map.get("id"));
+        if (id != null) {
+            return server.getOfflinePlayer(id);
+        }
+        String name = map.get("name") instanceof String known ? known : null;
+        return name == null || name.isEmpty() ? null : server.getOfflinePlayer(name);
+    }
+
+    private PlayerProfile read() {
+        return readProfile(server(), tree(PROFILE));
     }
 
     private void write(PlayerProfile profile) {
@@ -138,16 +164,7 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
 
     @Override
     public OfflinePlayer getOwningPlayer() {
-        Map<String, Object> map = profile();
-        if (map == null) {
-            return null;
-        }
-        UUID id = uuid(map.get("id"));
-        if (id != null) {
-            return server().getOfflinePlayer(id);
-        }
-        String name = getOwner();
-        return name == null || name.isEmpty() ? null : server().getOfflinePlayer(name);
+        return owningPlayer(server(), tree(PROFILE));
     }
 
     @Override

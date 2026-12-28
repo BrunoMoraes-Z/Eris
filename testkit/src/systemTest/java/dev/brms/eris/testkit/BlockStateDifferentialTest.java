@@ -81,4 +81,46 @@ class BlockStateDifferentialTest {
                 .noneMatch(text -> text.contains("= threw "));
         assertThat(QuietLog.ofErisRun("block-states")).as("Eris log").isEmpty();
     }
+
+    /** Spawners, skulls, banners and signs, placed and as item meta. */
+    @Test
+    void typedBlockStatesBehaveAsOnPaper() throws Exception {
+        FixtureScript.Builder script =
+                FixtureScript.named("typed-block-states")
+                        .plugin(TestEnvironment.blockStateDrivePlugin())
+                        .awaitConsole("enabled", ".*bs: enabled.*")
+                        .console("forceload add 898 898 904 902", "force loaded")
+                        .consoleUntil(
+                                "execute if loaded 900 100 900", "Test passed.*", "Test failed")
+                        .console("bs typed", "bs: spawner = .*");
+        for (String line :
+                new String[] {
+                    "spawner live",
+                    "sign",
+                    "sign waxed",
+                    "skull",
+                    "wither skull",
+                    "banner",
+                    "item spawner",
+                    "item sign",
+                    "item shield"
+                }) {
+            script.awaitConsole(line, "bs: " + line + " = .*");
+        }
+        script.awaitConsole("done", "bs: typed done")
+                // The data of the item itself, as the game stored it.
+                .console("data get block 902 100 900 Items", ".*block data.*");
+
+        Result result = DifferentialRun.both(script.stop().build());
+        System.out.println(result.markdown());
+
+        assertThat(result.failures()).isEmpty();
+        assertThat(result.eris().observations())
+                .containsExactlyElementsOf(result.reference().observations());
+        assertThat(result.eris().observations())
+                .extracting(Observation::text)
+                .anyMatch(text -> text.contains("after=ZOMBIE/minecraft:zombie delay=55"))
+                .noneMatch(text -> text.contains("= threw "));
+        assertThat(QuietLog.ofErisRun("typed-block-states")).as("Eris log").isEmpty();
+    }
 }

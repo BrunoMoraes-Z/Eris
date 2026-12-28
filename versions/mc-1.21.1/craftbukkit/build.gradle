@@ -330,6 +330,9 @@ def generateBlockForwards = tasks.register('generateBlockForwards', JavaExec) {
             stateForward('CraftSmokerBase', 'org.bukkit.block.Smoker', 'smokerDelegate'),
             stateForward('CraftBrewingStandBase', 'org.bukkit.block.BrewingStand', 'brewingStandDelegate'),
             stateForward('CraftBedBase', 'org.bukkit.block.Bed', 'bedDelegate'),
+            stateForward('CraftCreatureSpawnerBase', 'org.bukkit.block.CreatureSpawner', 'creatureSpawnerDelegate'),
+            stateForward('CraftSkullBase', 'org.bukkit.block.Skull', 'skullDelegate'),
+            stateForward('CraftBannerBase', 'org.bukkit.block.Banner', 'bannerDelegate'),
     ]
 }
 sourceSets.main.java.srcDir(generateBlockForwards.map { blockForwardsDir })

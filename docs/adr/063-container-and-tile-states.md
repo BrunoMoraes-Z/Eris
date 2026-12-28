@@ -1,6 +1,6 @@
 # ADR-063: Container and tile block states
 
-- Status: accepted for the binding (no `bridge-api` change); the contract in "Proposed" is not implemented
+- Status: accepted for the binding (no `bridge-api` change); the `bridge-api` pair of Amendment A needs `eris-architect` review
 - Date: 2026-12-26
 - Relates to: ADR-022 (block states, Amendment E), ADR-019 Amendment A (block entity data), ADR-039 (holders of transfers)
 
@@ -33,6 +33,28 @@ Facts, read with `javap` on the Paper 1.21.1 build 133 server jar: `CraftBlockEn
 - `BlockState#copy` of Paper is not placed, so its `update` does nothing. A copy in Eris writes no item either, but still writes the block, the loot and the persistent data (as before).
 - The furnace inventory of a hopper event is a plain inventory, and the holder of an open furnace's inventory is null (both as before).
 
-## Proposed (needs `eris-architect`, not implemented)
+## Amendment A: spawners, skulls, banners and signs (2026-12-28, the bridge pair needs `eris-architect` review)
 
-Spawners, skulls, banners, command blocks, beacons, lecterns, jukeboxes, custom names, locks, furnace and brewing timers and sign colour and glow need block entity data the bridge does not carry. One pair on `WorldBridge` would cover them, close to how Paper's snapshot works: `@AnyThread Optional<byte[]> blockEntityData(x, y, z)` (the game's saved tag without position, in the byte form of ADR-019) and `@MainThread boolean setBlockEntityData(x, y, z, byte[])` (loads it into a block entity of the same type and marks it changed). Open points: the client update, and which keys a plugin write may change on a mod's block entity.
+`WorldBridge` gains one pair: `@AnyThread Optional<byte[]> blockEntityData(x, y, z)` and `@MainThread boolean setBlockEntityData(x, y, z, type, byte[])`, both with a default that does nothing.
+
+1. Only the vanilla `mob_spawner`, `skull`, `banner`, `sign` and `hanging_sign` block entities on vanilla blocks. A mod's block entity, and every other vanilla one, is neither read nor written.
+2. Only the keys of the type cross the bridge (listed on the method). Mod attachments, `NeoForgeData` and `PublicBukkitValues` are never read or accepted.
+3. A write overlays the given keys on what the live block entity saves now and loads that. `neoforge:attachments` and `NeoForgeData` are taken out before loading (NeoForge loads them only when present, so the live objects stay); `PublicBukkitValues` stays in, because loading without it clears it. The block entity is marked changed and the clients are sent its data.
+4. Off the server thread a read waits for the server thread: a live block entity is not serialised elsewhere.
+5. The typed data travels in `StateData`, so `copy`, `getState(false)`, `update` and the CraftBukkit facade treat it as they treat persistent data. A snapshot writes all its keys (last writer wins, as `CraftBlockEntityState#applyTo`); the owner of a head is written to player heads only.
+6. Item meta: `BlockStateMeta#getBlockState` answers a detached state for spawners, signs (PDC included) and shields (a `Banner`); `setBlockState` stores it in `block_entity_data`, or for a shield in `base_color` and `banner_patterns`. `ShieldMeta` is implemented. No bridge change.
+
+Read with `javap` on Paper 1.21.1 build 133 and the pinned NeoForge: `CraftCreatureSpawner`, `CraftSkull`, `CraftBanner`, `CraftSign`, `CraftSignSide`, `CraftMetaBlockState`, `CraftMetaShield`, `BaseSpawner`, and the `loadAdditional` of `BlockEntity`, `SkullBlockEntity`, `BannerBlockEntity` and `SignBlockEntity`.
+
+`WorldBridge#sign` and `#setSign` are no longer used by the binding (`setSign` refuses a waxed sign, which Paper writes). Removing them is left to the architect.
+
+### Differences from Paper
+
+- Spawner delays above 32767 are saved as 32767: Paper keeps them in keys of its own that the game does not read.
+- `getSpawnedEntity`, `setSpawnedEntity`, the potential spawns, `setSpawnedItem`, `isActivated` and `resetTimer` throw (they need entity snapshots).
+- `Skull#setOwner` does not ask Mojang: a name that is not online gets the id the server knows it by, where Paper answers false for a name its profile cache cannot resolve.
+- Banner patterns a data pack defines inline are not listed and stay on the block; Paper drops them on `update`.
+- The allowed editor of a sign is absent and `setAllowedEditorUniqueId` throws; `getTargetSide` and `getInteractableSideFor` answer the front (as before).
+- Sign line JSON is written by Adventure's serializer; the game saves it again in its own form on a placed sign, but an item keeps the text as written.
+- `BlockStateMeta` of the other block items (chest, furnace and the rest) still throws.
+- Command blocks, beacons, lecterns, jukeboxes, custom names of containers, locks and timers are still not carried.

@@ -146,7 +146,7 @@ The rows add up to 1249, not 1401: methods implemented only through a subtype ar
 - [x] Portal and block growth events (ADR-064); a Multiverse portal comparison with Paper is still open
 - [x] Projectile hit, bow and potion events (ADR-065)
 - [x] 158 `Entity`, `LivingEntity`, `World` and particle methods (ADR-066)
-- [ ] Block entity data: spawners, skulls, banners, signs
+- [x] Block entity data: spawners, skulls, banners, signs (ADR-063 Amendment A); command blocks, beacons, lecterns and jukeboxes are still open
 - [ ] NMS: Paper-only members, packets and profiles
 - [ ] Several players at once, long runs and heavy load on modpacks
 

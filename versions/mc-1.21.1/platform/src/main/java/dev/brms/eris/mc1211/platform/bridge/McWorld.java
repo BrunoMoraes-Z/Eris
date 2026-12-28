@@ -21,6 +21,7 @@ import dev.brms.eris.bridge.WeatherChange;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.bridge.WorldEnvironment;
 import dev.brms.eris.mc1211.platform.BlockEntityPluginData;
+import dev.brms.eris.mc1211.platform.BlockEntityTypedData;
 import dev.brms.eris.mc1211.platform.LevelPvpOverride;
 import dev.brms.eris.mc1211.platform.LightningMixinSupport;
 import java.util.ArrayList;
@@ -966,6 +967,32 @@ final class McWorld implements WorldBridge {
                     return lootOf(entity);
                 },
                 () -> lootOf(current.getBlockEntity(pos)));
+    }
+
+    @Override
+    public Optional<byte[]> blockEntityData(int x, int y, int z) {
+        ServerLevel current = level;
+        if (current == null) {
+            return Optional.empty();
+        }
+        BlockPos pos = new BlockPos(x, y, z);
+        return read(
+                "block read",
+                x,
+                z,
+                // Saving a live block entity belongs to the server thread.
+                chunk -> {
+                    throw new IllegalStateException("Block entity data is read on the server");
+                },
+                () -> BlockEntityTypedData.read(current, current.getBlockEntity(pos)));
+    }
+
+    @Override
+    public boolean setBlockEntityData(int x, int y, int z, String type, byte[] nbt) {
+        bridge.requireMainThread("block entity data");
+        ServerLevel current = level;
+        return current != null
+                && BlockEntityTypedData.write(current, new BlockPos(x, y, z), type, nbt);
     }
 
     @Override

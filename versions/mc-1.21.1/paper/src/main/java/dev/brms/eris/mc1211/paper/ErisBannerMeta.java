@@ -40,7 +40,7 @@ class ErisBannerMeta extends ErisItemMeta implements BannerMeta {
         }
     }
 
-    private static Object write(Pattern pattern) {
+    static Object write(Pattern pattern) {
         ErisDataContainerView.require(pattern, "pattern");
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("color", pattern.getColor().name().toLowerCase(Locale.ROOT));
@@ -64,16 +64,20 @@ class ErisBannerMeta extends ErisItemMeta implements BannerMeta {
                 : new Pattern(DyeColor.valueOf(color.toUpperCase(Locale.ROOT)), type);
     }
 
-    @Override
-    public List<Pattern> getPatterns() {
+    static List<Pattern> readAll(List<Object> raw) {
         List<Pattern> result = new ArrayList<>();
-        for (Object raw : raw()) {
-            Pattern pattern = read(raw);
+        for (Object entry : raw) {
+            Pattern pattern = read(entry);
             if (pattern != null) {
                 result.add(pattern);
             }
         }
         return result;
+    }
+
+    @Override
+    public List<Pattern> getPatterns() {
+        return readAll(raw());
     }
 
     @Override

@@ -1017,6 +1017,9 @@ final class ErisObjects {
             StateData held,
             String name) {
         return switch (name) {
+            case "SPAWNER" ->
+                    new ErisCreatureSpawner(
+                            block, data, placed, pluginData(block, data, placed, held));
             case "BARREL" ->
                     new ErisBarrel(
                             block, data, placed, loot, pluginData(block, data, placed, held));
@@ -1040,6 +1043,14 @@ final class ErisObjects {
                     new ErisBrewingStand(
                             block, data, placed, pluginData(block, data, placed, held));
             default -> {
+                String type = EntityData.typeOf(data.blockKey());
+                if (EntityData.BANNER.equals(type)) {
+                    yield new ErisBanner(
+                            block, data, placed, pluginData(block, data, placed, held));
+                }
+                if (EntityData.SKULL.equals(type)) {
+                    yield new ErisSkull(block, data, placed, pluginData(block, data, placed, held));
+                }
                 if (name.endsWith("SHULKER_BOX")) {
                     yield new ErisShulkerBox(
                             block, data, placed, loot, pluginData(block, data, placed, held));
@@ -1049,6 +1060,28 @@ final class ErisObjects {
                         : null;
             }
         };
+    }
+
+    /** The state of an item's block data: no block, only the tags it carries. */
+    static ErisBlockState detachedState(ErisBlockData data, StateData held, ErisServer server) {
+        CraftFacade facade = server.objects().facade;
+        ErisTileState typed =
+                switch (held.entity().type()) {
+                    case EntityData.SPAWNER -> new ErisCreatureSpawner(null, data, false, held);
+                    case EntityData.BANNER -> new ErisBanner(null, data, false, held);
+                    default -> null;
+                };
+        ErisBlockState state;
+        if (typed != null) {
+            typed.detachFrom(server);
+            state = facade == null ? typed : facade.newTileState(null, data, false, typed);
+        } else {
+            ErisSign sign = new ErisSign(null, data, false, held);
+            sign.detachFrom(server);
+            state = facade == null ? sign : facade.newSignState(null, data, false, sign);
+        }
+        state.detachFrom(server);
+        return state;
     }
 
     private static StateData pluginData(

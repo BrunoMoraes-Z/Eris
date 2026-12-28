@@ -763,4 +763,46 @@ public interface WorldBridge {
             int x, int y, int z, String featureKey, java.util.random.RandomGenerator random) {
         throw new UnsupportedOperationException("WorldBridge#placeFeature");
     }
+
+    // --- block entity data of the typed states ---------------------------------------------------
+
+    /**
+     * The data of the block entity at the position that the Paper API exposes as typed state, for
+     * the vanilla spawner, skull, banner, sign and hanging sign only: the keys below, as the game
+     * saves them, in the form of {@link #blockPersistentData}. A key the game does not save is
+     * absent. Nothing else of the block entity is read, neither mod attachments nor plugin data.
+     *
+     * <ul>
+     *   <li>{@code minecraft:mob_spawner}: {@code Delay}, {@code MinSpawnDelay}, {@code
+     *       MaxSpawnDelay}, {@code SpawnCount}, {@code MaxNearbyEntities}, {@code
+     *       RequiredPlayerRange}, {@code SpawnRange}, {@code SpawnData}, {@code SpawnPotentials}
+     *   <li>{@code minecraft:skull}: {@code profile}, {@code note_block_sound}, {@code custom_name}
+     *   <li>{@code minecraft:banner}: {@code patterns}, {@code CustomName}
+     *   <li>{@code minecraft:sign}, {@code minecraft:hanging_sign}: {@code front_text}, {@code
+     *       back_text}, {@code is_waxed}
+     * </ul>
+     *
+     * <p>Empty for any other block entity (a mod's included), for no block entity and for an
+     * unloaded world. Off the server thread this waits for the server thread: a live block entity
+     * is never serialised elsewhere.
+     */
+    @AnyThread
+    default Optional<byte[]> blockEntityData(int x, int y, int z) {
+        return Optional.empty();
+    }
+
+    /**
+     * Writes keys of {@link #blockEntityData} over the block entity at the position, if it is of
+     * the given type ({@code minecraft:mob_spawner}, ...). Keys that are not in {@code nbt} keep
+     * their value, and so does everything else the block entity holds: mod attachments, {@code
+     * NeoForgeData} and plugin data. Keys outside the list of the type are ignored. The block
+     * entity is marked changed and the clients are sent its new data.
+     *
+     * @return {@code false} when nothing was written: unloaded world, no block entity, another type
+     *     or a mod's block
+     */
+    @MainThread
+    default boolean setBlockEntityData(int x, int y, int z, String type, byte[] nbt) {
+        return false;
+    }
 }

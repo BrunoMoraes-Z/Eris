@@ -8,6 +8,7 @@ import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Banner;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.metadata.MetadataValue;
@@ -26,6 +27,18 @@ public class ErisBlockState extends UnsupportedBlockState {
     private final ErisBlock block;
     private volatile ErisBlockData data;
     private final boolean placed;
+    // The server of a detached state, which has no block to ask.
+    private ErisServer server;
+
+    public final void detachFrom(ErisServer owner) {
+        this.server = owner;
+    }
+
+    /** The server of the state, of the block or of the item. */
+    public final ErisServer stateServer() {
+        return block == null ? server : block.erisServer();
+    }
+
     // A copy of a state: its update writes no item.
     private boolean copied;
 
@@ -35,9 +48,21 @@ public class ErisBlockState extends UnsupportedBlockState {
         this.placed = placed;
     }
 
+    /** Whether this is the state of an item, which has no block. */
+    public final boolean isDetached() {
+        return block == null;
+    }
+
+    private ErisBlock requirePlaced() {
+        if (block == null) {
+            throw new IllegalStateException("The blockState must be placed to call this method");
+        }
+        return block;
+    }
+
     @Override
     public Block getBlock() {
-        return block;
+        return requirePlaced();
     }
 
     /** A copy, as Paper: changing it does not change the snapshot until it is set back. */
@@ -72,37 +97,46 @@ public class ErisBlockState extends UnsupportedBlockState {
 
     @Override
     public World getWorld() {
-        return block.getWorld();
+        return requirePlaced().getWorld();
     }
 
     @Override
     public int getX() {
-        return block.getX();
+        return block == null ? 0 : block.getX();
     }
 
     @Override
     public int getY() {
-        return block.getY();
+        return block == null ? 0 : block.getY();
     }
 
     @Override
     public int getZ() {
-        return block.getZ();
+        return block == null ? 0 : block.getZ();
     }
 
     @Override
     public Location getLocation() {
-        return block.getLocation();
+        return block == null ? new Location(null, 0, 0, 0) : block.getLocation();
     }
 
     @Override
     public Location getLocation(Location loc) {
-        return block.getLocation(loc);
+        if (block != null) {
+            return block.getLocation(loc);
+        }
+        if (loc != null) {
+            loc.setWorld(null);
+            loc.set(0, 0, 0);
+            loc.setYaw(0);
+            loc.setPitch(0);
+        }
+        return loc;
     }
 
     @Override
     public org.bukkit.Chunk getChunk() {
-        return block.getChunk();
+        return requirePlaced().getChunk();
     }
 
     @Override
@@ -151,6 +185,9 @@ public class ErisBlockState extends UnsupportedBlockState {
                 }
             } finally {
                 writeData();
+                if (carried != null && carried.typed() != null) {
+                    carried.typed().write(data.blockKey());
+                }
                 if (carried != null && carried.data() != null && carried.data().length > 0) {
                     this.block
                             .bridge()
@@ -193,10 +230,11 @@ public class ErisBlockState extends UnsupportedBlockState {
                 held != null && held.isLive()
                         ? block.bridge().blockPersistentData(x, y, z).orElse(null)
                         : null;
-        return new Carried(loot, items, bytes);
+        EntityData typed = held != null && held.isLive() ? held.entity() : null;
+        return new Carried(loot, items, bytes, typed == null ? null : typed.copy());
     }
 
-    private record Carried(BlockLoot loot, SnapshotItems items, byte[] data) {}
+    private record Carried(BlockLoot loot, SnapshotItems items, byte[] data, EntityData typed) {}
 
     /**
      * Writes the loot a plugin set, after the block. A block that holds no loot takes none, as
@@ -230,6 +268,11 @@ public class ErisBlockState extends UnsupportedBlockState {
     @Override
     public ErisBlockState copy() {
         StateData held = stateData();
+        if (block == null) {
+            ErisBlockState copy = ErisObjects.detachedState(data, held.copy(), server);
+            copyBaseColor(copy);
+            return copy;
+        }
         ErisBlockState copy =
                 block.erisServer()
                         .objects()
@@ -248,7 +291,15 @@ public class ErisBlockState extends UnsupportedBlockState {
         if (items != null) {
             copy.adoptSnapshotItems(items.copy());
         }
+        copyBaseColor(copy);
         return copy;
+    }
+
+    // A banner's base colour is a field of the state, not of its tags.
+    private void copyBaseColor(ErisBlockState copy) {
+        if (this instanceof Banner from && copy instanceof Banner to) {
+            to.setBaseColor(from.getBaseColor());
+        }
     }
 
     /** The persistent data of a state that has a container; null for the others. */
@@ -271,54 +322,59 @@ public class ErisBlockState extends UnsupportedBlockState {
 
     @Override
     public boolean isCollidable() {
-        return block.isCollidable();
+        return requirePlaced().isCollidable();
     }
 
     @Override
     public byte getLightLevel() {
-        return block.getLightLevel();
+        return requirePlaced().getLightLevel();
     }
 
     @Override
     public void setMetadata(String key, MetadataValue value) {
-        block.setMetadata(key, value);
+        requirePlaced().setMetadata(key, value);
     }
 
     @Override
     public List<MetadataValue> getMetadata(String key) {
-        return block.getMetadata(key);
+        return requirePlaced().getMetadata(key);
     }
 
     @Override
     public boolean hasMetadata(String key) {
-        return block.hasMetadata(key);
+        return requirePlaced().hasMetadata(key);
     }
 
     @Override
     public void removeMetadata(String key, Plugin plugin) {
-        block.removeMetadata(key, plugin);
+        requirePlaced().removeMetadata(key, plugin);
     }
 
     @Override
     public boolean equals(Object other) {
+        if (block == null) {
+            return this == other;
+        }
         return other instanceof ErisBlockState state
-                && state.block.equals(block)
+                && block.equals(state.block)
                 && state.data.equals(data);
     }
 
     @Override
     public int hashCode() {
-        return block.hashCode() * 31 + data.hashCode();
+        return block == null
+                ? System.identityHashCode(this)
+                : block.hashCode() * 31 + data.hashCode();
     }
 
     @Override
     public String toString() {
         return "CraftBlockState{pos="
-                + block.getX()
+                + getX()
                 + ","
-                + block.getY()
+                + getY()
                 + ","
-                + block.getZ()
+                + getZ()
                 + ",data="
                 + data.state()
                 + "}";
