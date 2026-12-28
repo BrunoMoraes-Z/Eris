@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`; nothing is implemented. The Java below is text only and has not been compiled
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed"; no hook is fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -248,6 +248,21 @@ Contracts first, in one commit. Then small tracks, each with a platform and a bi
 - **At once:** F0 and C. After C: P1, and S, K, W, R, V, U, B and M, all independent. After P1: P2, A, E, T and ADR-069 track 3; then X. L, N and G fill gaps.
 - **Suggested order of value:** F0, C, P1; then K, B, S, W; then A, X, E; then the rest.
 - Coding runs in parallel, tests one Gradle run at a time per machine. Shared files (`PlatformHooks`, `PaperBinding`, `FiredEvents`, `FakeBridge`, `eris.mixins.json`) are resolved by whoever merges second. After F0 and C land, no track edits `bridge-api` without the architect.
+
+## Contracts as landed (track C)
+
+Where the text above was silent or would not compile. The second list is for `eris-architect` to review.
+
+Changed to compile: nested types (`MenuResult.Kind`, `EnchantOffers.Offer`) are public; `GameBridge#recipes()` is a default that answers an empty directory; `OpenView` has two more components and keeps its three-argument constructor; `RecipeInfo.Smithing#group()` answers an empty string.
+
+Chosen here:
+
+- Accessors: `InventoryHooks#menus()` and `#furnaces()`; `WorldHooks#chunks()`, `#border()` and `#raids()`; `ServerInfoBridge#hooks()`; `ProfileBridge#hooks()`; `CommandBridge#unknownCommand()`; `PlayerHooks#suggestions()`; `VehicleHooks#tick()`, `#hitEntity()` and `#hitBlock()`.
+- `RaidBridge`: the members of `org.bukkit.Raid` without its boss bar and persistent data; only the omen level is written. `MerchantTrade` is `MerchantRecipe` without `ignoreDiscounts`, which the game has no field for. `AnvilState` and `MerchantBridge` hold what section "Contracts" lists.
+- `CookingKind` and `Phase` are enums of their own.
+- Writable: what the tables name. In `GameRuleChange` only `value`; in `BorderSize` only `to` and `millis`; in `Suggestions` only the entries, so a plugin cannot change the replaced range; `ProfileLookup#answer` is ignored in the `AFTER` phase.
+- Payloads clamp: burn ticks and experience at 0 or more, total time at 1 or more, brewing power 0 to 127, a changed game event radius 0 to 64. `FurnaceStart` clamps the value it is built with too. `Brew#results()` and `EnchantOffers#offers()` are lists of fixed size 3, and their constructors refuse any other size.
+- The furnace and brewing payloads name their position `block`. `MerchantTrade#ingredients` are the base ones: demand, special price and multiplier are carried apart.
 
 ## Consequences
 

@@ -425,8 +425,57 @@ class ThreadContractTest {
                         "eggThrow",
                         "spawnLocation",
                         "localeChange",
-                        "tabComplete");
+                        "tabComplete",
+                        "suggestions");
         assertThat(names).containsAll(OFF_MAIN_THREAD_HOOKS);
         assertThat(OFF_MAIN_THREAD_HOOKS).containsExactlyInAnyOrder("preLogin", "tabComplete");
+    }
+
+    /**
+     * ADR-009 Amendment H: the two profile hooks fire on the thread that makes the lookup. The set
+     * stays closed: a new profile hook fails here until the architect decides.
+     */
+    @Test
+    void theProfileHooksAreTheOnesAmendmentHLetsOffTheMainThread() {
+        assertThat(
+                        java.util.Arrays.stream(ProfileHooks.class.getDeclaredMethods())
+                                .filter(m -> HookPoint.class == m.getReturnType())
+                                .map(Method::getName))
+                .containsExactlyInAnyOrder("lookup", "fill");
+    }
+
+    /** ADR-070: what the new hooks hand out can only be used on the main thread. */
+    @Test
+    void theViewsOfAdr070AreMainThreadAndTheHookAccessorsAnyThread() throws Exception {
+        for (Class<?> view : List.of(RaidBridge.class, MerchantBridge.class, AnvilState.class)) {
+            assertThat(TYPES).contains(view);
+            assertThat(view.isAnnotationPresent(MainThread.class)).as(view.getName()).isTrue();
+        }
+        for (Class<?> hooks :
+                List.of(
+                        MenuHooks.class,
+                        FurnaceHooks.class,
+                        ChunkHooks.class,
+                        BorderHooks.class,
+                        RaidHooks.class,
+                        ServerHooks.class,
+                        ProfileHooks.class)) {
+            assertThat(TYPES).contains(hooks);
+            for (Method method : hooks.getDeclaredMethods()) {
+                if (!method.isSynthetic()) {
+                    assertThat(method.isAnnotationPresent(AnyThread.class))
+                            .as(hooks.getSimpleName() + "." + method.getName())
+                            .isTrue();
+                }
+            }
+        }
+        for (String name : List.of("all", "byKey")) {
+            assertThat(
+                            java.util.Arrays.stream(RecipeDirectory.class.getDeclaredMethods())
+                                    .filter(m -> m.getName().equals(name))
+                                    .allMatch(m -> m.isAnnotationPresent(MainThread.class)))
+                    .as(name)
+                    .isTrue();
+        }
     }
 }

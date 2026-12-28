@@ -676,6 +676,20 @@ final class FakeItems implements ItemBridge {
         final FakeBridge.FakeHook<dev.brms.eris.bridge.InventoryPickup> pickupItem =
                 new FakeBridge.FakeHook<>();
 
+        final FakeEventContracts.FakeMenuHooks menus = new FakeEventContracts.FakeMenuHooks();
+        final FakeEventContracts.FakeFurnaceHooks furnaces =
+                new FakeEventContracts.FakeFurnaceHooks();
+
+        @Override
+        public dev.brms.eris.bridge.MenuHooks menus() {
+            return menus;
+        }
+
+        @Override
+        public dev.brms.eris.bridge.FurnaceHooks furnaces() {
+            return furnaces;
+        }
+
         @Override
         public HookPoint<dev.brms.eris.bridge.InventoryMove> moveItem() {
             return move;

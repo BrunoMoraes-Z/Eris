@@ -18,6 +18,11 @@ import java.util.UUID;
 /** Fixed server facts, with broadcasts delivered to the fake players and the console. */
 final class FakeServerInfo implements ServerInfoBridge {
     @Override
+    public dev.brms.eris.bridge.ServerHooks hooks() {
+        return game.serverHooks;
+    }
+
+    @Override
     public int spawnProtectionRadius() {
         return spawnProtection;
     }

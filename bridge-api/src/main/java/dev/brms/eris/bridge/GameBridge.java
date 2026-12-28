@@ -129,4 +129,10 @@ public interface GameBridge {
     default MachineBridge machines() {
         return MachineBridge.none();
     }
+
+    /** The recipes (ADR-069). Default: none, until the platform lists them. */
+    @AnyThread
+    default RecipeDirectory recipes() {
+        return RecipeDirectory.none();
+    }
 }

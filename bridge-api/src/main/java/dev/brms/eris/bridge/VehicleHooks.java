@@ -45,6 +45,24 @@ public interface VehicleHooks {
         return HookPoint.none();
     }
 
+    /** A vehicle was ticked (ADR-070). Hot. */
+    @AnyThread
+    default HookPoint<VehicleTick> tick() {
+        return HookPoint.none();
+    }
+
+    /** A vehicle and an entity are about to collide (ADR-070). */
+    @AnyThread
+    default HookPoint<VehicleHitEntity> hitEntity() {
+        return HookPoint.none();
+    }
+
+    /** A vehicle hit a block (ADR-070). */
+    @AnyThread
+    default HookPoint<VehicleHitBlock> hitBlock() {
+        return HookPoint.none();
+    }
+
     /** The instance without any event. */
     @AnyThread
     static VehicleHooks none() {

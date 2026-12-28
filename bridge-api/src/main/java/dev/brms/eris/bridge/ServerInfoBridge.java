@@ -138,4 +138,10 @@ public interface ServerInfoBridge {
      */
     @MainThread
     void setPlayerIdleTimeout(int minutes);
+
+    /** Server hooks (ADR-070). Default: hooks that never fire. */
+    @AnyThread
+    default ServerHooks hooks() {
+        return ServerHooks.none();
+    }
 }
