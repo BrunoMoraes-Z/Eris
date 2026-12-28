@@ -545,6 +545,12 @@ public final class GrowthGameTests {
         BlockPos pos = scene(helper);
         set(helper, pos.below(), Blocks.STONE.defaultBlockState());
         set(helper, pos.north(), Blocks.STONE.defaultBlockState());
+        // Frosted ice melts only in raw brightness above 7 (FrostedIceBlock#tick), and the
+        // GameTest server runs the daylight cycle: pin noon, or a long run reaches dusk.
+        ServerLevel level = helper.getLevel();
+        long before = level.getDayTime();
+        level.setDayTime(6000);
+        level.updateSkyBrightness();
         try (Listener listener = new Listener(helper)) {
             BlockState ice =
                     Blocks.FROSTED_ICE.defaultBlockState().setValue(BlockStateProperties.AGE_3, 3);
@@ -572,6 +578,9 @@ public final class GrowthGameTests {
             BlockState ore = Blocks.REDSTONE_ORE.defaultBlockState();
             set(helper, pos, ore.setValue(BlockStateProperties.LIT, true));
             fades(helper, listener, pos, ore, () -> randomTick(helper, pos));
+        } finally {
+            level.setDayTime(before);
+            level.updateSkyBrightness();
         }
         helper.succeed();
     }
