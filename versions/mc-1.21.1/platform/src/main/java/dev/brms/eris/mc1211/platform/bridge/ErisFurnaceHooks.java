@@ -212,10 +212,12 @@ final class ErisFurnaceHooks
                             computed);
             brewHook.fire(payload);
             // The game reads the ingredient after the plugins: another stack in its place would
-            // be eaten, and results would come from an empty one for free.
+            // be eaten, and results would come from an empty one for free. It reads the list it
+            // had before them, which a reload of the stand's data leaves behind.
             if (payload.cancelled()
                     || stand.isRemoved()
                     || items.get(3) != ingredient
+                    || stand.getItem(3) != ingredient
                     || ingredient.isEmpty()) {
                 return new FurnaceMixinSupport.BrewAnswer(true, null);
             }

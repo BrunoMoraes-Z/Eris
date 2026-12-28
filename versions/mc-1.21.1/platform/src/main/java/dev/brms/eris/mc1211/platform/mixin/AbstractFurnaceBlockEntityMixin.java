@@ -83,7 +83,8 @@ abstract class AbstractFurnaceBlockEntityMixin {
             int flags,
             Operation<Boolean> original,
             @Local(argsOnly = true) AbstractFurnaceBlockEntity furnace) {
-        return FurnaceMixinSupport.furnaceStays(furnace) && original.call(level, pos, state, flags);
+        return FurnaceMixinSupport.mayWriteState(furnace)
+                && original.call(level, pos, state, flags);
     }
 
     /**

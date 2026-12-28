@@ -680,6 +680,91 @@ public final class FurnaceGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
+    public static void aBrokenBlockStaysBrokenWhenItsLastListenerLeaves(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        AbstractFurnaceBlockEntity furnace = loaded(level, base, new ItemStack(Items.COAL, 3));
+        furnace.loadWithComponents(litOnce(level, furnace), level.registryAccess());
+        Subscription[] burn = new Subscription[1];
+        burn[0] =
+                hooks(helper)
+                        .burn()
+                        .subscribe(event -> {
+                            burn[0].close();
+                            level.destroyBlock(base, false);
+                        });
+        tick(level, furnace);
+        require(helper, level.getBlockState(base).isAir(), "the furnace is back");
+        require(helper, lying(level, base, Items.COAL) == 3, "coal");
+        clearEntities(level, base);
+
+        BrewingStandBlockEntity stand = stand(level, base);
+        stand.setItem(4, new ItemStack(Items.BLAZE_POWDER, 3));
+        stand.setItem(0, water());
+        Subscription[] fuel = new Subscription[1];
+        fuel[0] =
+                hooks(helper)
+                        .brewFuel()
+                        .subscribe(event -> {
+                            fuel[0].close();
+                            level.destroyBlock(base, false);
+                        });
+        tick(level, stand, 1);
+        require(helper, level.getBlockState(base).isAir(), "the stand is back after its fuel");
+        require(helper, lying(level, base, Items.BLAZE_POWDER) == 3, "powder");
+        clearEntities(level, base);
+
+        BrewingStandBlockEntity brewing = brewing(level, base);
+        Subscription[] brew = new Subscription[1];
+        brew[0] =
+                hooks(helper)
+                        .brew()
+                        .subscribe(event -> {
+                            brew[0].close();
+                            level.destroyBlock(base, false);
+                        });
+        tick(level, brewing, 401);
+        require(helper, level.getBlockState(base).isAir(), "the stand is back after its brew");
+        require(helper, lying(level, base, Items.POTION) == 3, "bottles");
+        clearEntities(level, base);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aStandReloadedByTheBrewHandlerDropsNothing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        BrewingStandBlockEntity stand = stand(level, base);
+        for (int i = 0; i < 3; i++) {
+            stand.setItem(i, PotionContents.createItemStack(Items.SPLASH_POTION, Potions.WATER));
+        }
+        // Dragon breath leaves a bottle behind, which a brew from an orphaned list would drop.
+        stand.setItem(3, new ItemStack(Items.DRAGON_BREATH, 4));
+        stand.setItem(4, new ItemStack(Items.BLAZE_POWDER, 1));
+        int[] asked = {0};
+        try (Subscription ignored =
+                hooks(helper)
+                        .brew()
+                        .subscribe(brew -> {
+                            asked[0]++;
+                            stand.loadWithComponents(
+                                    stand.saveWithoutMetadata(level.registryAccess()),
+                                    level.registryAccess());
+                        })) {
+            tick(level, stand, 401);
+        }
+        require(helper, asked[0] == 1, "brewed " + asked[0]);
+        require(helper, lying(level, base, Items.GLASS_BOTTLE) == 0, "a free bottle dropped");
+        require(helper, stand.getItem(3).getCount() == 4, "breath " + stand.getItem(3));
+        for (int i = 0; i < 3; i++) {
+            require(helper, stand.getItem(i).is(Items.SPLASH_POTION), "bottle " + stand.getItem(i));
+        }
+        stand.clearContent();
+        clearEntities(level, base);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
     public static void aStandBrokenByTheBrewHandlerStaysBroken(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos base = origin(helper);

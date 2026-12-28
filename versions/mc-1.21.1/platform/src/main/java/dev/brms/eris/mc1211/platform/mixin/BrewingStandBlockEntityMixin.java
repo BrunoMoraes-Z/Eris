@@ -86,7 +86,7 @@ abstract class BrewingStandBlockEntityMixin {
             int flags,
             Operation<Boolean> original,
             @Local(argsOnly = true) BrewingStandBlockEntity stand) {
-        return FurnaceMixinSupport.standStays(stand) && original.call(level, pos, state, flags);
+        return FurnaceMixinSupport.mayWriteState(stand) && original.call(level, pos, state, flags);
     }
 
     /**

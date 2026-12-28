@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 
 /**
@@ -68,6 +69,8 @@ public final class FurnaceMixinSupport {
     private static boolean consumeFuel = true;
     private static ItemStack[] brewEdits;
     private static Taking taking;
+    // A block that was gone when a plugin's handler returned.
+    private static BlockEntity removedByPlugin;
 
     private FurnaceMixinSupport() {}
 
@@ -101,6 +104,9 @@ public final class FurnaceMixinSupport {
         Burn handler = burn;
         BurnAnswer answer = handler == null ? null : handler.burn(furnace, stack, ticks);
         keepFurnaceFuel = answer != null && answer.keepFuel();
+        if (handler != null) {
+            noteRemoved(furnace);
+        }
         return answer == null ? ticks : answer.ticks();
     }
 
@@ -119,14 +125,16 @@ public final class FurnaceMixinSupport {
 
     /**
      * Whether a tick may still write its block state: a plugin may have removed the block while it
-     * was asked, and the state the tick holds would put it back.
+     * was asked, and the state the tick holds would put it back. Only what was noted when a handler
+     * returned counts, so that the handler may have left since, and a block that a mod removes
+     * during a tick behaves as without Eris.
      */
-    public static boolean furnaceStays(AbstractFurnaceBlockEntity furnace) {
-        return burn == null || !furnace.isRemoved();
+    public static boolean mayWriteState(BlockEntity block) {
+        return block != removedByPlugin || !block.isRemoved();
     }
 
-    public static boolean standStays(BrewingStandBlockEntity stand) {
-        return (fuel == null && brew == null) || !stand.isRemoved();
+    private static void noteRemoved(BlockEntity block) {
+        removedByPlugin = block != null && block.isRemoved() ? block : null;
     }
 
     // --- brewing fuel ---------------------------------------------------------------------
@@ -137,6 +145,9 @@ public final class FurnaceMixinSupport {
         FuelAnswer answer = handler == null ? null : handler.fuel(stand, stack);
         fuelPower = answer == null || answer.power() == 20 ? -1 : answer.power();
         consumeFuel = answer == null || answer.consume();
+        if (handler != null) {
+            noteRemoved(stand);
+        }
         return answer == null || answer.power() > 0;
     }
 
@@ -154,7 +165,12 @@ public final class FurnaceMixinSupport {
     /** True refuses the brew before anything is taken. */
     public static boolean brewRefused(Level level, BlockPos pos, NonNullList<ItemStack> items) {
         Brew handler = brew;
-        BrewAnswer answer = handler == null ? null : handler.brew(level, pos, items);
+        BrewAnswer answer = null;
+        if (handler != null) {
+            BlockEntity stand = level.getBlockEntity(pos);
+            answer = handler.brew(level, pos, items);
+            noteRemoved(stand);
+        }
         brewEdits = answer == null ? null : answer.edits();
         return answer != null && answer.refused();
     }
