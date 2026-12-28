@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.EntityDeath;
+import dev.brms.eris.bridge.EntityKind;
 import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.EntityTeleport;
 import dev.brms.eris.bridge.GameBridge;
@@ -55,6 +56,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Cancellable;
 import org.bukkit.event.Event;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
@@ -76,6 +78,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.server.RemoteServerCommandEvent;
 import org.bukkit.event.server.ServerCommandEvent;
 import org.bukkit.event.server.ServerLoadEvent;
+import org.bukkit.event.vehicle.VehicleCreateEvent;
 import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.event.world.WorldUnloadEvent;
 
@@ -551,9 +554,12 @@ public final class PaperBinding implements AutoCloseable {
                                                 manager.hasCancelAwareListeners(
                                                                 EntitySpawnEvent.class)
                                                         || manager.hasCancelAwareListeners(
-                                                                CreatureSpawnEvent.class)),
+                                                                CreatureSpawnEvent.class)
+                                                        || manager.hasCancelAwareListeners(
+                                                                VehicleCreateEvent.class)),
                 EntitySpawnEvent.class,
-                CreatureSpawnEvent.class);
+                CreatureSpawnEvent.class,
+                VehicleCreateEvent.class);
         itemEvents = new ItemEvents(server, manager);
         deathEvents = new DeathEvents(server, manager, logger);
         lazy(() -> entityHooks.itemMerge().subscribe(itemEvents::onMerge), ItemMergeEvent.class);
@@ -1254,6 +1260,18 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.vehicle.VehicleMoveEvent.class,
                 () -> vehicles.move().subscribe(vehicleEvents::onMove));
+        // ADR-070: the tick and the two collisions, which share VehicleCollisionEvent's list.
+        follow(
+                org.bukkit.event.vehicle.VehicleUpdateEvent.class,
+                () -> vehicles.tick().subscribe(vehicleEvents::onTick));
+        followAny(
+                dev.brms.eris.bridge.VehicleHitEntity.class,
+                () -> vehicles.hitEntity().subscribe(vehicleEvents::onHitEntity),
+                org.bukkit.event.vehicle.VehicleEntityCollisionEvent.class);
+        followAny(
+                dev.brms.eris.bridge.VehicleHitBlock.class,
+                () -> vehicles.hitBlock().subscribe(vehicleEvents::onHitBlock),
+                org.bukkit.event.vehicle.VehicleBlockCollisionEvent.class);
         follow(
                 org.bukkit.event.player.PlayerTakeLecternBookEvent.class,
                 () -> server.bridge().hooks().lecternTake().subscribe(lecternEvents::onTake));
@@ -1376,6 +1394,8 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.vehicle.VehicleEnterEvent.class,
                     org.bukkit.event.vehicle.VehicleExitEvent.class,
                     org.bukkit.event.vehicle.VehicleMoveEvent.class,
+                    org.bukkit.event.vehicle.VehicleUpdateEvent.class,
+                    org.bukkit.event.vehicle.VehicleCollisionEvent.class,
                     org.bukkit.event.entity.EntityMountEvent.class,
                     org.bukkit.event.entity.EntityDismountEvent.class,
                     org.bukkit.event.player.PlayerInteractEvent.class,
@@ -1481,7 +1501,8 @@ public final class PaperBinding implements AutoCloseable {
     /**
      * Paper picks the event class by entity kind; the bridge does not carry the spawn reason, so a
      * living entity gets {@code CreatureSpawnEvent} with {@code DEFAULT}, a projectile {@code
-     * ProjectileLaunchEvent} and every other entity {@code EntitySpawnEvent}; a dropped item gets
+     * ProjectileLaunchEvent}, a vehicle that is not alive {@code VehicleCreateEvent} (not an {@code
+     * EntitySpawnEvent}) and every other entity {@code EntitySpawnEvent}; a dropped item gets
      * {@code ItemSpawnEvent} ({@link ItemEvents}). The reason is {@code DEFAULT} unless a plugin
      * spawned it through {@code World#spawnEntity} ({@link PluginSpawn}).
      */
@@ -1508,17 +1529,25 @@ public final class PaperBinding implements AutoCloseable {
             return;
         }
         boolean living = spawn.entity() instanceof LivingEntityBridge;
-        if (!manager.wants(
-                living ? CreatureSpawnEvent.class : EntitySpawnEvent.class, spawn.vetoed())) {
+        // A pig or a horse is a Bukkit Vehicle too, and is a creature spawn first, as on Paper.
+        Class<? extends Event> type =
+                living
+                        ? CreatureSpawnEvent.class
+                        : vehicleKind(spawn.entity().entityKind())
+                                ? VehicleCreateEvent.class
+                                : EntitySpawnEvent.class;
+        if (!manager.wants(type, spawn.vetoed())) {
             return;
         }
         Entity entity = server.objects().entity(spawn.entity());
-        EntitySpawnEvent event;
+        Event event;
         if (living) {
             event = new CreatureSpawnEvent((LivingEntity) entity, PluginSpawn.current());
         } else if (entity instanceof org.bukkit.entity.Projectile) {
             // As Paper: a projectile is launched, not just spawned (the same handler list).
             event = new org.bukkit.event.entity.ProjectileLaunchEvent(entity);
+        } else if (type == VehicleCreateEvent.class) {
+            event = new VehicleCreateEvent((org.bukkit.entity.Vehicle) entity);
         } else {
             event = new EntitySpawnEvent(entity);
         }
@@ -1526,10 +1555,18 @@ public final class PaperBinding implements AutoCloseable {
         if (spawn.vetoed()) {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
         }
-        spawn.cancelled(event.isCancelled());
-        if (event.isCancelled() && entity instanceof ErisEntity refused) {
+        boolean cancelled = ((Cancellable) event).isCancelled();
+        spawn.cancelled(cancelled);
+        if (cancelled && entity instanceof ErisEntity refused) {
             refused.notAdded(); // Paper hands such an entity back with isValid() false
         }
+    }
+
+    private static boolean vehicleKind(EntityKind kind) {
+        return kind == EntityKind.MINECART
+                || kind == EntityKind.BOAT
+                || kind == EntityKind.CHEST_BOAT
+                || kind == EntityKind.VEHICLE;
     }
 
     private void onEntityDeath(EntityDeath death) {

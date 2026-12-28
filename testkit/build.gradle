@@ -99,6 +99,7 @@ dependencies {
     fixtureRepoFiles project(path: ':test-plugins', configuration: 'fixtureRepoElements')
 }
 def serverdriveFixtureJar = project(':test-plugins').tasks.named('serverdriveJar').flatMap { it.archiveFile }
+def vehiclelifedriveFixtureJar = project(':test-plugins').tasks.named('vehiclelifedriveJar').flatMap { it.archiveFile }
 def loginFixtureJar = project(':test-plugins').tasks.named('loginJar').flatMap { it.archiveFile }
 def configProbeFixtureJar = project(':test-plugins').tasks.named('configprobeJar').flatMap { it.archiveFile }
 def dropsDriveFixtureJar = project(':test-plugins').tasks.named('dropsdriveJar').flatMap { it.archiveFile }
@@ -237,6 +238,8 @@ tasks.named('test') {
         systemProperty 'eris.test.fixture.repo', configurations.fixtureRepoFiles.singleFile.absolutePath
         dependsOn ':test-plugins:loginJar'
         systemProperty 'eris.test.fixture.login', loginFixtureJar.get().asFile.absolutePath
+        dependsOn ':test-plugins:vehiclelifedriveJar'
+        systemProperty 'eris.test.fixture.vehiclelifedrive', vehiclelifedriveFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:serverdriveJar'
         systemProperty 'eris.test.fixture.serverdrive', serverdriveFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:reflectJar', ':test-plugins:configprobeJar', ':test-plugins:joinmsgJar', ':test-plugins:msgprobeJar', ':test-plugins:skindriveJar', ':test-plugins:dispatchdriveJar', ':test-plugins:dropsdriveJar', ':test-plugins:lpdriveJar'

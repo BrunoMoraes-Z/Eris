@@ -7,6 +7,9 @@ import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -336,6 +339,80 @@ public final class SpawnRefusalGameTests {
                 "dispensed arrow",
                 new ItemStack(Items.ARROW, 2),
                 SpawnRefusalGameTests::dispense);
+        helper.succeed();
+    }
+
+    /** A plugin that removes every spawn around this test without cancelling it. */
+    private static Subscription remove(GameTestHelper helper, List<UUID> removed) {
+        ErisGameBridge bridge = PluginService.bridge();
+        if (bridge == null) {
+            helper.fail("The plugin service has no live bridge");
+        }
+        Consumer<EntitySpawn> listener =
+                spawn -> {
+                    var where = spawn.entity().location();
+                    if (near(helper, where.x(), where.y(), where.z())) {
+                        removed.add(spawn.entity().uuid());
+                        spawn.entity().remove();
+                    }
+                };
+        return bridge.entityHooks().spawn().subscribe(listener, () -> true);
+    }
+
+    private static void keptWhenRemoved(
+            GameTestHelper helper, String name, ItemStack held, Use use) {
+        clear(helper);
+        List<UUID> removed = new ArrayList<>();
+        try (Subscription plugin = remove(helper, removed)) {
+            int left = use.left(helper, held.copy());
+            require(helper, !removed.isEmpty(), name + " removed: nothing spawned");
+            require(helper, left == held.getCount(), name + " removed: left " + left);
+            require(helper, entities(helper) == 0, name + " removed: an entity appeared");
+        }
+        for (UUID id : removed) {
+            require(helper, helper.getLevel().getEntity(id) == null, name + " removed: found");
+        }
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void vehiclesAHandlerRemovesStayInTheHand(GameTestHelper helper) {
+        helper.setBlock(FLOOR, Blocks.STONE);
+        for (var item :
+                new net.minecraft.world.item.Item[] {Items.OAK_BOAT, Items.OAK_CHEST_BOAT}) {
+            keptWhenRemoved(
+                    helper, item.toString(), new ItemStack(item, 2), SpawnRefusalGameTests::use);
+        }
+        keptWhenRemoved(
+                helper, "snowball", new ItemStack(Items.SNOWBALL, 2), SpawnRefusalGameTests::use);
+        helper.setBlock(FLOOR, Blocks.RAIL);
+        for (var item :
+                new net.minecraft.world.item.Item[] {
+                    Items.MINECART, Items.CHEST_MINECART, Items.TNT_MINECART
+                }) {
+            keptWhenRemoved(
+                    helper, item.toString(), new ItemStack(item, 2), SpawnRefusalGameTests::useOn);
+        }
+        helper.setBlock(FLOOR, Blocks.AIR);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void dispensesAHandlerRemovesStayInTheDispenser(GameTestHelper helper) {
+        BlockPos front = DISPENSER.south();
+        helper.setBlock(front, Blocks.WATER);
+        keptWhenRemoved(
+                helper,
+                "dispensed boat",
+                new ItemStack(Items.OAK_BOAT, 2),
+                SpawnRefusalGameTests::dispense);
+        helper.setBlock(front.below(), Blocks.STONE);
+        helper.setBlock(front, Blocks.RAIL);
+        keptWhenRemoved(
+                helper,
+                "dispensed minecart",
+                new ItemStack(Items.MINECART, 2),
+                SpawnRefusalGameTests::dispense);
+        helper.setBlock(front, Blocks.AIR);
         helper.succeed();
     }
 

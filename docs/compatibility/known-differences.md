@@ -155,6 +155,13 @@
 - `VehicleEventDifferentialTest` compares them with Paper build 133, WorldGuard 7.0.12 and GriefPrevention 16.18.5 (a fall is covered by GameTests only).
 - Difference: a vehicle a handler removes during either event is not damaged or destroyed further.
 
+**Vehicle creation, tick and collisions (ADR-070 track V).**
+
+- `VehicleCreateEvent` replaces `EntitySpawnEvent` for boats, minecarts and mod vehicles, as on Paper. `VehicleUpdateEvent`, `VehicleEntityCollisionEvent` and `VehicleBlockCollisionEvent` fire.
+- `VehicleLifeDifferentialTest` compares them with Paper build 133.
+- A handler that removes a new entity instead of cancelling refuses it, as on Paper: the placing item is kept; a shot arrow is spent.
+- Differences: update and move fire after the entity's tick; a minecart merely blocked by an entity is not asked, so a refusal does not let it pass through; cart against cart is asked once; horses and pigs get no block collision event; a mod's minecart collision handler takes the question out of the direct push.
+
 **Spawners, skulls, banners and signs (ADR-063 Amendment A).**
 
 - `CreatureSpawner`, `Skull`, `Banner` and `Sign` states read and write these vanilla block entities only; `update` keeps mod attachments, `NeoForgeData` and plugin data.
