@@ -78,6 +78,22 @@ final class EntityData {
         return null;
     }
 
+    /**
+     * Refuses a state of a typed block entity off the server thread, as Paper does when the block
+     * entity is not there for another thread.
+     */
+    static void requireTile(ErisBlock block) {
+        if (!block.erisServer().isPrimaryThread()) {
+            throw new IllegalStateException("Tile is null, asynchronous access? " + block);
+        }
+    }
+
+    /** Whether data of {@code type} can serve a state of {@code other}. */
+    static boolean sameFamily(String type, String other) {
+        return type.equals(other)
+                || type.endsWith("sign") && other != null && other.endsWith("sign");
+    }
+
     static EntityData capture(ErisBlock block, String blockKey, boolean placed) {
         String type = typeOf(blockKey);
         if (type == null) {
@@ -133,6 +149,7 @@ final class EntityData {
         if (!live) {
             return tags;
         }
+        requireTile(block);
         Map<String, Object> read = read(block, type);
         return read == null ? new LinkedHashMap<>() : read;
     }

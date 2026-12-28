@@ -1,6 +1,6 @@
 # ADR-063: Container and tile block states
 
-- Status: accepted for the binding (no `bridge-api` change); the `bridge-api` pair of Amendment A needs `eris-architect` review
+- Status: accepted for the binding (no `bridge-api` change); Amendment A accepted by `eris-architect` with changes
 - Date: 2026-12-26
 - Relates to: ADR-022 (block states, Amendment E), ADR-019 Amendment A (block entity data), ADR-039 (holders of transfers)
 
@@ -33,23 +33,24 @@ Facts, read with `javap` on the Paper 1.21.1 build 133 server jar: `CraftBlockEn
 - `BlockState#copy` of Paper is not placed, so its `update` does nothing. A copy in Eris writes no item either, but still writes the block, the loot and the persistent data (as before).
 - The furnace inventory of a hopper event is a plain inventory, and the holder of an open furnace's inventory is null (both as before).
 
-## Amendment A: spawners, skulls, banners and signs (2026-12-28, the bridge pair needs `eris-architect` review)
+## Amendment A: spawners, skulls, banners and signs (2026-12-28, accepted by `eris-architect` with changes)
 
 `WorldBridge` gains one pair: `@AnyThread Optional<byte[]> blockEntityData(x, y, z)` and `@MainThread boolean setBlockEntityData(x, y, z, type, byte[])`, both with a default that does nothing.
 
 1. Only the vanilla `mob_spawner`, `skull`, `banner`, `sign` and `hanging_sign` block entities on vanilla blocks. A mod's block entity, and every other vanilla one, is neither read nor written.
 2. Only the keys of the type cross the bridge (listed on the method). Mod attachments, `NeoForgeData` and `PublicBukkitValues` are never read or accepted.
 3. A write overlays the given keys on what the live block entity saves now and loads that. `neoforge:attachments` and `NeoForgeData` are taken out before loading (NeoForge loads them only when present, so the live objects stay); `PublicBukkitValues` stays in, because loading without it clears it. The block entity is marked changed and the clients are sent its data.
-4. Off the server thread a read waits for the server thread: a live block entity is not serialised elsewhere.
+4. `blockEntityData` is main thread only and reads the block entity directly. Off the server thread `getState()` and `getState(false)` of a sign, spawner, skull or banner throw `IllegalStateException` with Paper's text, "Tile is null, asynchronous access?" (`CraftBlockStates$BlockEntityStateFactory#createBlockState`), before any block entity is asked for: waiting for the server thread would hang a server thread that joins the task. A snapshot made on the server thread stays readable and editable on any thread. The other state types are unchanged.
 5. The typed data travels in `StateData`, so `copy`, `getState(false)`, `update` and the CraftBukkit facade treat it as they treat persistent data. A snapshot writes all its keys (last writer wins, as `CraftBlockEntityState#applyTo`); the owner of a head is written to player heads only, where a state without one takes it off (an empty `profile` string, turned into `setOwner(null)` by the platform).
 6. Item meta: `BlockStateMeta#getBlockState` answers a detached state for spawners, signs (PDC included) and shields (a `Banner`); `setBlockState` stores it in `block_entity_data`, or for a shield in `base_color` and `banner_patterns`. `ShieldMeta` is implemented. No bridge change.
 
 Read with `javap` on Paper 1.21.1 build 133 and the pinned NeoForge: `CraftCreatureSpawner`, `CraftSkull`, `CraftBanner`, `CraftSign`, `CraftSignSide`, `CraftMetaBlockState`, `CraftMetaShield`, `BaseSpawner`, and the `loadAdditional` of `BlockEntity`, `SkullBlockEntity`, `BannerBlockEntity` and `SignBlockEntity`.
 
-`WorldBridge#sign` and `#setSign` are no longer used by the binding (`setSign` refuses a waxed sign, which Paper writes). Removing them is left to the architect.
+`WorldBridge#sign`, `#setSign` and `SignText` are removed: the binding reads and writes signs through this pair, and `setSign` refused a waxed sign, which Paper writes. `GameplayHooks#signEdit` and `SignEdit` are unrelated and stay. Both new methods are abstract.
 
 ### Differences from Paper
 
+- A live state (`getState(false)`) of these four blocks also throws when its data is read off the server thread; on Paper it reads the block entity itself from that thread.
 - Spawner delays above 32767 are saved as 32767: Paper keeps them in keys of its own that the game does not read.
 - `getSpawnedEntity`, `setSpawnedEntity`, the potential spawns, `setSpawnedItem`, `isActivated` and `resetTimer` throw (they need entity snapshots).
 - `Skull#setOwner` does not ask Mojang: a name that is not online gets the id the server knows it by, where Paper answers false for a name its profile cache cannot resolve.

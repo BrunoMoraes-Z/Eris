@@ -105,7 +105,8 @@ class BlockStateDifferentialTest {
                     "item sign",
                     "item shield",
                     "item placed spawner",
-                    "item placed sign"
+                    "item placed sign",
+                    "sign async"
                 }) {
             script.awaitConsole(line, "bs: " + line + " = .*");
         }
@@ -149,7 +150,8 @@ class BlockStateDifferentialTest {
                 .extracting(Observation::text)
                 .anyMatch(text -> text.contains("after=ZOMBIE/minecraft:zombie delay=55"))
                 .noneMatch(text -> text.contains("= threw "))
-                .noneMatch(text -> text.contains("Test failed"));
+                .noneMatch(text -> text.contains("Test failed"))
+                .anyMatch(text -> text.contains("sign async = snapshot=IllegalStateError Tile"));
         assertThat(QuietLog.ofErisRun("typed-block-states")).as("Eris log").isEmpty();
     }
 }

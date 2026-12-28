@@ -190,20 +190,6 @@ public interface WorldBridge {
     int light(int x, int y, int z, LightKind kind);
 
     /**
-     * The text of the sign at the position, or empty when the block has no sign block entity. A
-     * racy read of a loaded chunk from any thread, like {@link #blockState} (ADR-022).
-     */
-    @AnyThread
-    Optional<SignText> sign(int x, int y, int z);
-
-    /**
-     * Replaces the four lines (JSON text components) of one side of the sign at the position, the
-     * way an edit does (waxed signs are left alone). Returns whether a sign took the text.
-     */
-    @MainThread
-    boolean setSign(int x, int y, int z, boolean front, List<String> linesJson);
-
-    /**
      * The inventory of the container block at the position, or empty when the block has none (a
      * chest, barrel, shulker box, hopper, a mod's machine that exposes a {@code Container}). With
      * {@code combined} a double chest answers one inventory of both halves, as Bukkit's {@code
@@ -783,27 +769,26 @@ public interface WorldBridge {
      * </ul>
      *
      * <p>Empty for any other block entity (a mod's included), for no block entity and for an
-     * unloaded world. Off the server thread this waits for the server thread: a live block entity
-     * is never serialised elsewhere.
+     * unloaded world. Loads the chunk. The caller owns the array. Server thread only: a live block
+     * entity is never serialised elsewhere.
      */
-    @AnyThread
-    default Optional<byte[]> blockEntityData(int x, int y, int z) {
-        return Optional.empty();
-    }
+    @MainThread
+    Optional<byte[]> blockEntityData(int x, int y, int z);
 
     /**
      * Writes keys of {@link #blockEntityData} over the block entity at the position, if it is of
-     * the given type ({@code minecraft:mob_spawner}, ...). Keys that are not in {@code nbt} keep
-     * their value, and so does everything else the block entity holds: mod attachments, {@code
-     * NeoForgeData} and plugin data. Keys outside the list of the type are ignored. The block
-     * entity is marked changed and the clients are sent its new data. A skull's {@code profile}
-     * given as an empty string takes the owner off the head.
+     * the given type ({@code minecraft:mob_spawner}, ...). A key that is not in {@code nbt} keeps
+     * its value, and so does everything else the block entity holds: mod attachments, {@code
+     * NeoForgeData} and plugin data. Keys outside the list of the type are ignored. An empty {@code
+     * patterns} list takes the patterns off a banner. A skull's {@code profile} given as an empty
+     * string takes the owner off the head; no other key has such a form. The block entity is marked
+     * changed and the clients are sent its new data. Loads the chunk.
      *
-     * @return {@code false} when nothing was written: unloaded world, no block entity, another type
-     *     or a mod's block
+     * @return {@code false} when nothing was written: unloaded world, no block entity, another
+     *     type, a mod's block or an empty compound
+     * @throws IllegalArgumentException when {@code nbt} is null or not exactly one compound;
+     *     nothing is changed
      */
     @MainThread
-    default boolean setBlockEntityData(int x, int y, int z, String type, byte[] nbt) {
-        return false;
-    }
+    boolean setBlockEntityData(int x, int y, int z, String type, byte[] nbt);
 }

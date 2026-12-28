@@ -457,6 +457,55 @@ class BlockEntityDataTest {
         assertThat(read.getBaseColor()).isEqualTo(DyeColor.PURPLE);
     }
 
+    private static final List<Material> TILE_ONLY =
+            List.of(Material.OAK_SIGN, Material.PLAYER_HEAD, Material.RED_BANNER, Material.SPAWNER);
+
+    @Test
+    void offTheServerThreadTheTypedStatesAreRefusedAsOnPaper() throws Exception {
+        for (Material type : TILE_ONLY) {
+            fake().entityData.clear();
+            Block block = place(type);
+            BlockState snapshot = block.getState();
+            BlockState live = block.getState(false);
+            offThread(() -> {
+                for (boolean useSnapshot : new boolean[] {true, false}) {
+                    assertThatThrownBy(() -> block.getState(useSnapshot))
+                            .as(type + " " + useSnapshot)
+                            .isInstanceOf(IllegalStateException.class)
+                            .hasMessageStartingWith("Tile is null, asynchronous access? ");
+                }
+                // A snapshot taken on the server thread stays readable and editable.
+                read(snapshot);
+                assertThatThrownBy(() -> read(live)).isInstanceOf(IllegalStateException.class);
+            });
+        }
+    }
+
+    private static void read(BlockState state) {
+        switch (state) {
+            case Sign sign -> {
+                sign.getLine(0);
+                sign.setLine(0, "edited");
+            }
+            case Skull skull -> skull.hasOwner();
+            case Banner banner -> banner.getPatterns();
+            case CreatureSpawner spawner -> spawner.getDelay();
+            default -> throw new AssertionError("Not a typed state: " + state);
+        }
+    }
+
+    @Test
+    void aCopyOfAStateChangedToAnotherTypedBlockStartsEmpty() {
+        for (Material type : TILE_ONLY) {
+            fake().entityData.clear();
+            BlockState state = place(Material.CHEST).getState();
+            state.setType(type);
+            BlockState copy = state.copy();
+            read(copy);
+            assertThat(copy.update(true)).isTrue();
+        }
+    }
+
     @Test
     void aCopyHasItsOwnContainer() {
         Block block = place(Material.OAK_SIGN);

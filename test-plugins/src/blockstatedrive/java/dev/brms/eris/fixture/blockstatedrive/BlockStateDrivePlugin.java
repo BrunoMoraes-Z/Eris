@@ -203,7 +203,29 @@ public final class BlockStateDrivePlugin extends JavaPlugin {
         guarded("item shield", () -> itemShield(block));
         guarded("item placed spawner", () -> placedSpawnerItem(block));
         guarded("item placed sign", () -> placedSignItem(block));
-        getLogger().info("bs: typed done");
+        // Off the server thread a sign has no block entity to give.
+        Block sign = fresh(block, Material.OAK_SIGN);
+        getServer()
+                .getScheduler()
+                .runTaskAsynchronously(
+                        this,
+                        () -> {
+                            guarded(
+                                    "sign async",
+                                    () ->
+                                            "snapshot="
+                                                    + asyncFailure(() -> sign.getState())
+                                                    + " live="
+                                                    + asyncFailure(() -> sign.getState(false)));
+                            getLogger().info("bs: typed done");
+                        });
+    }
+
+    // The class and the start of the message: Paper goes on to describe its own block.
+    private static String asyncFailure(Runnable run) {
+        String failure = failure(run);
+        int end = failure.indexOf('?');
+        return end < 0 ? failure : failure.substring(0, end);
     }
 
     private static String spawnerText(CreatureSpawner s) {

@@ -10,7 +10,10 @@ import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.TestModBlocks;
+import java.util.Arrays;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -192,6 +195,44 @@ public final class BlockEntityTypedDataGameTests {
                     entity.saveWithFullMetadata(registries).equals(before),
                     block + " changed");
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void typedDataRefusesBadBytesAndOtherThreads(GameTestHelper helper) {
+        BlockEntity spawner = place(helper, Blocks.SPAWNER);
+        WorldBridge world = world(helper);
+        BlockPos at = helper.absolutePos(AT);
+        var registries = helper.getLevel().registryAccess();
+        CompoundTag before = spawner.saveWithFullMetadata(registries);
+
+        for (byte[] bad : new byte[][] {null, {1, 2, 3}, {0}}) {
+            try {
+                world.setBlockEntityData(
+                        at.getX(), at.getY(), at.getZ(), "minecraft:mob_spawner", bad);
+                helper.fail("accepted " + Arrays.toString(bad));
+            } catch (IllegalArgumentException expected) {
+                require(
+                        helper,
+                        spawner.saveWithFullMetadata(registries).equals(before),
+                        "changed by bad bytes");
+            }
+        }
+
+        // The server thread is joining the task: a read that waited for it would hang here.
+        String refusal =
+                CompletableFuture.supplyAsync(
+                                () -> {
+                                    try {
+                                        world.blockEntityData(at.getX(), at.getY(), at.getZ());
+                                        return "read";
+                                    } catch (IllegalStateException e) {
+                                        return e.getMessage();
+                                    }
+                                })
+                        .orTimeout(5, TimeUnit.SECONDS)
+                        .join();
+        require(helper, "Asynchronous block entity data!".equals(refusal), refusal);
         helper.succeed();
     }
 

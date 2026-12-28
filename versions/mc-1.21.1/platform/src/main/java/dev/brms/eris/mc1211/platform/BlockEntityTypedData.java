@@ -67,10 +67,13 @@ public final class BlockEntityTypedData {
         return Optional.of(PluginDataBytes.write(out));
     }
 
-    /** Server thread only. */
+    /**
+     * Server thread only; {@code level} is null for an unloaded world. The bytes are parsed first,
+     * so bad ones are refused wherever they go.
+     */
     public static boolean write(ServerLevel level, BlockPos pos, String type, byte[] nbt) {
         CompoundTag values = PluginDataBytes.parse(nbt, "Block entity");
-        BlockEntity entity = level.getBlockEntity(pos);
+        BlockEntity entity = level == null ? null : level.getBlockEntity(pos);
         if (entity == null || values == null) {
             return false;
         }

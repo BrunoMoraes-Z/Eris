@@ -22,7 +22,6 @@ class GameplayContractTest {
                         ExplosionBlocks.class,
                         PistonMove.class,
                         SignEdit.class,
-                        SignText.class,
                         BlockCoord.class)) {
             assertThat(Modifier.isFinal(type.getModifiers())).as(type.getSimpleName()).isTrue();
         }
@@ -33,10 +32,6 @@ class GameplayContractTest {
         List<String> three = List.of("a", "b", "c");
         List<String> four = List.of("a", "b", "c", "d");
 
-        assertThatThrownBy(() -> new SignText(three, four, false))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new SignText(four, three, false))
-                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new SignEdit(null, "w", new BlockCoord(0, 0, 0), true, three))
                 .isInstanceOf(IllegalArgumentException.class);
         SignEdit edit = new SignEdit(null, "w", new BlockCoord(0, 0, 0), true, four);

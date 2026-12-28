@@ -907,8 +907,17 @@ final class ErisObjects {
 
     /** A block state snapshot; a placed one reads the pending loot of its block once. */
     ErisBlockState blockState(ErisBlock block, ErisBlockData data, boolean placed) {
+        if (placed) {
+            requireTileOfTypedBlock(block, data);
+        }
         return blockState(
                 block, data, placed, placed ? pendingLoot(block, data) : null, false, null, placed);
+    }
+
+    private static void requireTileOfTypedBlock(ErisBlock block, ErisBlockData data) {
+        if (EntityData.typeOf(data.blockKey()) != null) {
+            EntityData.requireTile(block);
+        }
     }
 
     /** The state that holds a container in a transfer event: it takes no items until asked. */
@@ -927,6 +936,7 @@ final class ErisObjects {
 
     /** {@code getState(false)}: a placed state whose persistent data is the block entity's. */
     ErisBlockState liveBlockState(ErisBlock block, ErisBlockData data) {
+        requireTileOfTypedBlock(block, data);
         return blockState(
                 block,
                 data,
@@ -1086,7 +1096,15 @@ final class ErisObjects {
 
     private static StateData pluginData(
             ErisBlock block, ErisBlockData data, boolean placed, StateData held) {
-        return held != null ? held : StateData.capture(block, data.blockKey(), placed);
+        String type = EntityData.typeOf(data.blockKey());
+        if (held != null
+                && (type == null
+                        || held.entity() != null
+                                && EntityData.sameFamily(held.entity().type(), type))) {
+            return held;
+        }
+        // A copy of a state whose block data was changed to another family starts empty.
+        return StateData.capture(block, data.blockKey(), placed && held == null);
     }
 
     /** The holder state of a block without a typed state, for an item transfer (ADR-039). */

@@ -411,17 +411,6 @@ final class FakeWorlds implements WorldDirectory {
             }
         }
 
-        // The sign states read and write through blockEntityData.
-        @Override
-        public Optional<dev.brms.eris.bridge.SignText> sign(int x, int y, int z) {
-            return Optional.empty();
-        }
-
-        @Override
-        public boolean setSign(int x, int y, int z, boolean front, List<String> linesJson) {
-            return false;
-        }
-
         @Override
         public Optional<byte[]> blockEntityData(int x, int y, int z) {
             game.requireMain("block entity data");

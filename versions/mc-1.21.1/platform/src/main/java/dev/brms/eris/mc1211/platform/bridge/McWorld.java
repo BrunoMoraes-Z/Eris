@@ -971,28 +971,19 @@ final class McWorld implements WorldBridge {
 
     @Override
     public Optional<byte[]> blockEntityData(int x, int y, int z) {
+        bridge.requireMainThread("block entity data");
         ServerLevel current = level;
         if (current == null) {
             return Optional.empty();
         }
-        BlockPos pos = new BlockPos(x, y, z);
-        return read(
-                "block read",
-                x,
-                z,
-                // Saving a live block entity belongs to the server thread.
-                chunk -> {
-                    throw new IllegalStateException("Block entity data is read on the server");
-                },
-                () -> BlockEntityTypedData.read(current, current.getBlockEntity(pos)));
+        return BlockEntityTypedData.read(current, current.getBlockEntity(new BlockPos(x, y, z)));
     }
 
     @Override
     public boolean setBlockEntityData(int x, int y, int z, String type, byte[] nbt) {
         bridge.requireMainThread("block entity data");
         ServerLevel current = level;
-        return current != null
-                && BlockEntityTypedData.write(current, new BlockPos(x, y, z), type, nbt);
+        return BlockEntityTypedData.write(current, new BlockPos(x, y, z), type, nbt);
     }
 
     @Override
@@ -1120,73 +1111,6 @@ final class McWorld implements WorldBridge {
 
     private LevelChunk loadedChunk(ServerLevel current, BlockPos pos) {
         return current.getChunkSource().getChunkNow(pos.getX() >> 4, pos.getZ() >> 4);
-    }
-
-    @Override
-    public Optional<dev.brms.eris.bridge.SignText> sign(int x, int y, int z) {
-        ServerLevel current = level;
-        if (current == null) {
-            return Optional.empty();
-        }
-        BlockPos pos = new BlockPos(x, y, z);
-        LevelChunk chunk = loadedChunk(current, pos);
-        if (chunk == null
-                || !(chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK)
-                        instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign)) {
-            return Optional.empty();
-        }
-        return Optional.of(
-                new dev.brms.eris.bridge.SignText(
-                        signLines(current, sign.getFrontText()),
-                        signLines(current, sign.getBackText()),
-                        sign.isWaxed()));
-    }
-
-    private static List<String> signLines(
-            ServerLevel current, net.minecraft.world.level.block.entity.SignText text) {
-        List<String> lines = new ArrayList<>(4);
-        for (int i = 0; i < 4; i++) {
-            lines.add(
-                    net.minecraft.network.chat.Component.Serializer.toJson(
-                            text.getMessage(i, false), current.registryAccess()));
-        }
-        return lines;
-    }
-
-    @Override
-    public boolean setSign(int x, int y, int z, boolean front, List<String> linesJson) {
-        bridge.requireMainThread("sign change");
-        ServerLevel current = level;
-        if (current == null || linesJson.size() != 4) {
-            return false;
-        }
-        BlockPos pos = new BlockPos(x, y, z);
-        LevelChunk chunk = loadedChunk(current, pos);
-        if (chunk == null
-                || !(chunk.getBlockEntity(pos, LevelChunk.EntityCreationType.CHECK)
-                        instanceof net.minecraft.world.level.block.entity.SignBlockEntity sign)
-                || sign.isWaxed()) {
-            return false;
-        }
-        List<net.minecraft.network.chat.Component> components = new ArrayList<>(4);
-        for (String json : linesJson) {
-            var component =
-                    net.minecraft.network.chat.Component.Serializer.fromJson(
-                            json, current.registryAccess());
-            components.add(
-                    component == null ? net.minecraft.network.chat.Component.empty() : component);
-        }
-        sign.updateText(
-                text -> {
-                    for (int i = 0; i < 4; i++) {
-                        text = text.setMessage(i, components.get(i));
-                    }
-                    return text;
-                },
-                front);
-        var state = current.getBlockState(pos);
-        current.sendBlockUpdated(pos, state, state, 3);
-        return true;
     }
 
     @Override
