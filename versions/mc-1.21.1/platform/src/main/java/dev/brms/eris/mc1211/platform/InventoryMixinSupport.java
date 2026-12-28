@@ -42,7 +42,24 @@ public final class InventoryMixinSupport {
         boolean creative(ServerPlayer player, int slot, ItemStack stack);
     }
 
+    /** The close of a player's menu, before the game removes it (ADR-069). */
+    public interface Closing {
+        /** Fires the close; never throws. {@code menu} is still the player's open menu. */
+        void closing(ServerPlayer player, AbstractContainerMenu menu);
+    }
+
     private static volatile Handler handler;
+    private static volatile Closing closing;
+
+    /** The close handler, or null when no plugin listens to the close. */
+    public static Closing closing() {
+        return closing;
+    }
+
+    /** Installs or clears the close handler. */
+    public static void closing(Closing value) {
+        closing = value;
+    }
 
     private InventoryMixinSupport() {}
 

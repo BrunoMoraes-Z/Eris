@@ -1,0 +1,7 @@
+name: StationDrive
+version: '1.0'
+main: dev.brms.eris.fixture.stationdrive.StationDrivePlugin
+api-version: '1.21'
+commands:
+  station:
+    description: Drives the workstation windows.

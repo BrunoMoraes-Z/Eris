@@ -26,6 +26,13 @@
 - As on Paper, `getItem` and `setItem` of that view use the menu's raw slots (36 above the viewer's inventory), while `getInventory(raw)`, `convertSlot` and the clicked slot of the event count the top inventory's 41. So `getClickedInventory().setItem(getSlot(), ...)` on raw slots 36 to 40 writes the owner's armour and off hand, on Paper too.
 - `InventoryView#countSlots` counts 36 slots for the player's inventory in every view; Paper counts 41.
 
+**Workstation windows opened by a plugin (ADR-069 track 0, 2026-12-28).**
+
+- The menu runs at the player's position, not at the `Location` given to `openWorkbench`, `openAnvil` and the others: an anvil opened over a real anvil does not wear it.
+- A player who dies with such a window open drops its contents when the player respawns or quits; Paper drops them, and fires `InventoryCloseEvent`, at the death.
+- The top inventory has Paper's slots (a workbench: the result, then the grid), but its type is `CHEST` and it is no `CraftingInventory`, `AnvilInventory` and so on. EssentialsX's `/recipe` asks for type `WORKBENCH` to empty the window on close: it needs the type before the command is made to work (ADR-069 track 3).
+- There is no `openEnchanting`.
+
 **Destroying and mining (ADR-067, 2026-12-27).**
 
 - When the caller of `destroyBlock` asked for no drops, a cancel of `BlockDestroyEvent` and `setWillDrop(true)` are ignored (Paper applies both). The event still fires. Such callers, Create's wrench among them, hand out the items themselves and ignore the answer, so either would duplicate them.

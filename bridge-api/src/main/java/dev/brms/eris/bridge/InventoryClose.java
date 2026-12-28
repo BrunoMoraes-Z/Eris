@@ -5,8 +5,8 @@ package dev.brms.eris.bridge;
 import java.util.Optional;
 
 /**
- * A player closed a container (or left while it was open), fired on the main thread, not
- * cancellable.
+ * A player is closing a container (or leaving while it is open), fired on the main thread before
+ * the game removes the menu, not cancellable.
  *
  * @param player the player
  * @param top the container above the player inventory, empty for the player's own screen
