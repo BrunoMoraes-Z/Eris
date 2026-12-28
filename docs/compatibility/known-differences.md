@@ -155,6 +155,13 @@
 - `VehicleEventDifferentialTest` compares them with Paper build 133, WorldGuard 7.0.12 and GriefPrevention 16.18.5 (a fall is covered by GameTests only).
 - Difference: a vehicle a handler removes during either event is not damaged or destroyed further.
 
+**Spawners, skulls, banners and signs (ADR-063 Amendment A).**
+
+- `CreatureSpawner`, `Skull`, `Banner` and `Sign` states read and write these vanilla block entities only; `update` keeps mod attachments, `NeoForgeData` and plugin data.
+- Spawner delays above 32767 are saved as 32767; the entity snapshot and potential spawn members of `CreatureSpawner` throw; `Skull#setOwner` asks no profile service; inline banner patterns are kept instead of dropped; a sign has no allowed editor and `getTargetSide` answers the front.
+- `BlockStateMeta` answers a state for spawner, sign and shield items only.
+- Off the server thread, `getState` of a spawner, skull, banner or sign throws as on Paper (a sign state was readable there before). Unlike on Paper, reading a live state (`getState(false)`) of these blocks there throws too.
+
 **Minecarts (ADR-057 track 5, steps 1 and 2).**
 
 - Every cart, a mod's by its game class, is a `Minecart` and a `Vehicle` with all of the interface's members; `spawn(location, Minecart.class)` spawns the plain cart.

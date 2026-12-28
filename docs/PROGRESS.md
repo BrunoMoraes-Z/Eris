@@ -3,7 +3,7 @@
 ![Updated](https://img.shields.io/badge/updated-2026--12--28-blue) ![Source](https://img.shields.io/badge/numbers-paperCoverageReport-informational)
 
 Where Eris stands against each target. Numbers come from a test or a generated report, never from an estimate.
-Coverage and events: `paperCoverageReport` with the locale and tab completion events. Test results are carried over from the runs that recorded them.
+Coverage and events: `paperCoverageReport` with the block entity data states. Test results are carried over from the runs that recorded them.
 
 <a id="numbers"></a>
 
@@ -11,12 +11,12 @@ Coverage and events: `paperCoverageReport` with the locale and tab completion ev
 
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
-| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.9%** | 1405 | 4696 | 3291 |
+| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **30.8%** | 1448 | 4696 | 3248 |
 | ⚡ Events | `██████░░░░░░░░░░░░░░` | **30.8%** | 124 | 403 | 279 |
-| 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **10.0%** | 72 | 721 | 649 |
+| 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **10.4%** | 75 | 721 | 646 |
 | 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.4%** | 255 | 721 | 466 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
-| 🔧 CraftBukkit classes present by name | `█░░░░░░░░░░░░░░░░░░░` | **3.8%** | 30 | 784 | 754 |
+| 🔧 CraftBukkit classes present by name | `██░░░░░░░░░░░░░░░░░░` | **10.8%** | 85 | 784 | 699 |
 
 <a id="goals"></a>
 
@@ -25,10 +25,10 @@ Coverage and events: `paperCoverageReport` with the locale and tab completion ev
 | Goal | Status | Where it stands |
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
-| 🪣 Bukkit API | 🟡 | 31.5% of the methods |
-| 📜 Paper API | 🟡 | 29.9% of the whole API, 30.8% of the events |
+| 🪣 Bukkit API | 🟡 | 32.5% of the methods |
+| 📜 Paper API | 🟡 | 30.8% of the whole API, 30.8% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
-| 🔧 CraftBukkit layer | 🟡 | 30 of 784 class names |
+| 🔧 CraftBukkit layer | 🟡 | 85 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
 | 📡 Packets (ProtocolLib) | 🟡 | Works in tests; no real NeoForge client yet |
 | 📚 Plugin libraries and JDBC drivers | ✅ | Same as Paper in differential tests |
@@ -44,7 +44,7 @@ Coverage and events: `paperCoverageReport` with the locale and tab completion ev
 
 | API layer | Methods | Events |
 |---|---|---|
-| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1361 / 4315 (31.5%) | 118 / 261 |
+| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1404 / 4315 (32.5%) | 118 / 261 |
 | 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 0 / 68 |
 | 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 5 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `████████████████████` 37 / 37 (100%) | 1 / 1 |
@@ -78,7 +78,7 @@ Details: [Paper API](compatibility/paper-api.md) · [Plugin roadmap](PLUGIN-ROAD
 | 🐾 Entities | `█████░░░░░░░░░░░░░░░` | 23.7% | 365 / 1542 |
 | 🌍 Core (`Server`, `World`, `Bukkit`) | `██████████░░░░░░░░░░` | 50.1% | 373 / 745 |
 | 🎒 Inventories and items | `█████░░░░░░░░░░░░░░░` | 25.6% | 163 / 637 |
-| 🧊 Blocks | `████░░░░░░░░░░░░░░░░` | 19.7% | 115 / 585 |
+| 🧊 Blocks | `█████░░░░░░░░░░░░░░░` | 24.1% | 141 / 585 |
 | 🏆 Scoreboards | `████████████████████` | 100.0% | 113 / 113 |
 | ⚙️ Configuration | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 80 |
 | 🔌 Plugins | `████████░░░░░░░░░░░░` | 38.0% | 27 / 71 |
@@ -91,7 +91,7 @@ Details: [Paper API](compatibility/paper-api.md) · [Plugin roadmap](PLUGIN-ROAD
 | ✉️ Plugin messaging¹ | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 22 |
 | 📁 Other packages | `█░░░░░░░░░░░░░░░░░░░` | 3.0% | 20 / 657 |
 
-The rows add up to 1249, not 1401: methods implemented only through a subtype are not credited to their area.
+The rows add up to 1279, not 1448: methods implemented only through a subtype are not credited to their area.
 
 ¹ `sendPluginMessage` and `PluginMessageListener` work; the report does not credit them to these interfaces.
 
@@ -146,7 +146,7 @@ The rows add up to 1249, not 1401: methods implemented only through a subtype ar
 - [x] Portal and block growth events (ADR-064); a Multiverse portal comparison with Paper is still open
 - [x] Projectile hit, bow and potion events (ADR-065)
 - [x] 158 `Entity`, `LivingEntity`, `World` and particle methods (ADR-066)
-- [ ] Block entity data: spawners, skulls, banners, signs
+- [x] Block entity data: spawners, skulls, banners, signs (ADR-063 Amendment A); command blocks, beacons, lecterns and jukeboxes are still open
 - [ ] NMS: Paper-only members, packets and profiles
 - [ ] Several players at once, long runs and heavy load on modpacks
 

@@ -13,7 +13,6 @@ import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.PistonMove;
 import dev.brms.eris.bridge.PlayerInteract;
 import dev.brms.eris.bridge.SignEdit;
-import dev.brms.eris.bridge.SignText;
 import dev.brms.eris.bridge.Vec3d;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,6 +20,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -494,16 +494,18 @@ class GameplayTest {
         world.blocks.put(
                 FakeWorlds.FakeWorld.at(2, 64, 2),
                 "minecraft:oak_sign[rotation=0,waterlogged=false]");
-        world.signs.put(
+        world.putEntityTags(
                 FakeWorlds.FakeWorld.at(2, 64, 2),
-                new SignText(
-                        List.of(
-                                "{\"text\":\"[Shop]\",\"color\":\"red\"}",
-                                "{\"text\":\"1\"}",
-                                "{\"text\":\"\"}",
-                                "{\"text\":\"\"}"),
-                        List.of("\"\"", "\"\"", "\"\"", "\"\""),
-                        false));
+                new java.util.LinkedHashMap<>(
+                        Map.of(
+                                "front_text",
+                                Map.of(
+                                        "messages",
+                                        List.of(
+                                                "{\"text\":\"[Shop]\",\"color\":\"red\"}",
+                                                "{\"text\":\"1\"}",
+                                                "{\"text\":\"\"}",
+                                                "{\"text\":\"\"}")))));
         Block block = Bukkit.getWorld("world").getBlockAt(2, 64, 2);
         assertThat(block.getType()).isEqualTo(Material.OAK_SIGN);
 
@@ -515,9 +517,10 @@ class GameplayTest {
         sign.line(3, Component.text("stone"));
         assertThat(sign.update()).isTrue();
 
-        SignText stored = world.signs.get(FakeWorlds.FakeWorld.at(2, 64, 2));
-        assertThat(stored.frontJson().get(2)).contains("B 5:S 3");
-        assertThat(stored.frontJson().get(3)).contains("stone");
+        Object front = world.entityTags(FakeWorlds.FakeWorld.at(2, 64, 2)).get("front_text");
+        List<?> messages = (List<?>) ((Map<?, ?>) front).get("messages");
+        assertThat((String) messages.get(2)).contains("B 5:S 3");
+        assertThat((String) messages.get(3)).contains("stone");
         assertThat(((Sign) block.getState()).getSide(Side.FRONT).getLine(3)).isEqualTo("stone");
         assertThat(sign.getBlock()).isEqualTo(block);
     }

@@ -907,8 +907,17 @@ final class ErisObjects {
 
     /** A block state snapshot; a placed one reads the pending loot of its block once. */
     ErisBlockState blockState(ErisBlock block, ErisBlockData data, boolean placed) {
+        if (placed) {
+            requireTileOfTypedBlock(block, data);
+        }
         return blockState(
                 block, data, placed, placed ? pendingLoot(block, data) : null, false, null, placed);
+    }
+
+    private static void requireTileOfTypedBlock(ErisBlock block, ErisBlockData data) {
+        if (EntityData.typeOf(data.blockKey()) != null) {
+            EntityData.requireTile(block);
+        }
     }
 
     /** The state that holds a container in a transfer event: it takes no items until asked. */
@@ -927,6 +936,7 @@ final class ErisObjects {
 
     /** {@code getState(false)}: a placed state whose persistent data is the block entity's. */
     ErisBlockState liveBlockState(ErisBlock block, ErisBlockData data) {
+        requireTileOfTypedBlock(block, data);
         return blockState(
                 block,
                 data,
@@ -1017,6 +1027,9 @@ final class ErisObjects {
             StateData held,
             String name) {
         return switch (name) {
+            case "SPAWNER" ->
+                    new ErisCreatureSpawner(
+                            block, data, placed, pluginData(block, data, placed, held));
             case "BARREL" ->
                     new ErisBarrel(
                             block, data, placed, loot, pluginData(block, data, placed, held));
@@ -1040,6 +1053,14 @@ final class ErisObjects {
                     new ErisBrewingStand(
                             block, data, placed, pluginData(block, data, placed, held));
             default -> {
+                String type = EntityData.typeOf(data.blockKey());
+                if (EntityData.BANNER.equals(type)) {
+                    yield new ErisBanner(
+                            block, data, placed, pluginData(block, data, placed, held));
+                }
+                if (EntityData.SKULL.equals(type)) {
+                    yield new ErisSkull(block, data, placed, pluginData(block, data, placed, held));
+                }
                 if (name.endsWith("SHULKER_BOX")) {
                     yield new ErisShulkerBox(
                             block, data, placed, loot, pluginData(block, data, placed, held));
@@ -1051,9 +1072,39 @@ final class ErisObjects {
         };
     }
 
+    /** The state of an item's block data: no block, only the tags it carries. */
+    static ErisBlockState detachedState(ErisBlockData data, StateData held, ErisServer server) {
+        CraftFacade facade = server.objects().facade;
+        ErisTileState typed =
+                switch (held.entity().type()) {
+                    case EntityData.SPAWNER -> new ErisCreatureSpawner(null, data, false, held);
+                    case EntityData.BANNER -> new ErisBanner(null, data, false, held);
+                    default -> null;
+                };
+        ErisBlockState state;
+        if (typed != null) {
+            typed.detachFrom(server);
+            state = facade == null ? typed : facade.newTileState(null, data, false, typed);
+        } else {
+            ErisSign sign = new ErisSign(null, data, false, held);
+            sign.detachFrom(server);
+            state = facade == null ? sign : facade.newSignState(null, data, false, sign);
+        }
+        state.detachFrom(server);
+        return state;
+    }
+
     private static StateData pluginData(
             ErisBlock block, ErisBlockData data, boolean placed, StateData held) {
-        return held != null ? held : StateData.capture(block, data.blockKey(), placed);
+        String type = EntityData.typeOf(data.blockKey());
+        if (held != null
+                && (type == null
+                        || held.entity() != null
+                                && EntityData.sameFamily(held.entity().type(), type))) {
+            return held;
+        }
+        // A copy of a state whose block data was changed to another family starts empty.
+        return StateData.capture(block, data.blockKey(), placed && held == null);
     }
 
     /** The holder state of a block without a typed state, for an item transfer (ADR-039). */

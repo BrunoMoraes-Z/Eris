@@ -2,11 +2,14 @@
 
 package dev.brms.eris.mc1211.paper;
 
-import dev.brms.eris.bridge.SignText;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedSign;
-import java.util.ArrayList;
+import java.util.AbstractList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -17,56 +20,26 @@ import org.bukkit.entity.Player;
 import org.bukkit.persistence.PersistentDataContainer;
 
 /**
- * A snapshot of a sign (M4): both sides' lines as Adventure components, read from the block entity
- * when {@code getState} ran and written back by {@link #update}. Legacy accessors use the section
- * sign. The persistent data container is that of {@link StateData}. Known differences from Paper:
- * dye colour and glowing text are not tracked (black, not glowing), the allowed editor is always
- * absent, and {@code setWaxed} is kept on the snapshot only.
+ * A sign state (M4): both sides' lines, colour and glowing, and the waxed flag, over the tags of
+ * the sign block entity ({@link EntityData}). Only the lines a plugin sets are encoded again; the
+ * others go back as they were read. Legacy accessors use the section sign. Known differences from
+ * Paper: the allowed editor is always absent and {@code getTargetSide} answers the front.
  */
 @SuppressWarnings({"unchecked", "removal", "deprecation"})
 public final class ErisSign extends UnsupportedSign {
 
     private static final LegacyComponentSerializer LEGACY =
             LegacyComponentSerializer.legacySection();
+    private static final String WAXED = "is_waxed";
 
-    private final Component[] front = blank();
-    private final Component[] back = blank();
-    private boolean waxed;
-    private final SignSide frontSide = new Face(front);
-    private final SignSide backSide = new Face(back);
+    private final SignSide frontSide = new Face("front_text");
+    private final SignSide backSide = new Face("back_text");
 
     private final StateData pluginData;
 
     ErisSign(ErisBlock block, ErisBlockData data, boolean placed, StateData pluginData) {
         super(block, data, placed);
         this.pluginData = pluginData;
-        if (placed) {
-            block.bridge().sign(block.getX(), block.getY(), block.getZ()).ifPresent(this::load);
-        }
-    }
-
-    private static Component[] blank() {
-        Component[] lines = new Component[4];
-        java.util.Arrays.fill(lines, Component.empty());
-        return lines;
-    }
-
-    private void load(SignText text) {
-        GsonComponentSerializer gson = GsonComponentSerializer.gson();
-        for (int i = 0; i < 4; i++) {
-            front[i] = gson.deserialize(text.frontJson().get(i));
-            back[i] = gson.deserialize(text.backJson().get(i));
-        }
-        waxed = text.waxed();
-    }
-
-    private static List<String> json(Component[] lines) {
-        GsonComponentSerializer gson = GsonComponentSerializer.gson();
-        List<String> out = new ArrayList<>(4);
-        for (Component line : lines) {
-            out.add(gson.serialize(line));
-        }
-        return out;
     }
 
     @Override
@@ -84,22 +57,23 @@ public final class ErisSign extends UnsupportedSign {
         return !pluginData.isLive();
     }
 
-    @Override
-    public boolean update(boolean force, boolean applyPhysics) {
-        boolean updated = super.update(force, applyPhysics);
-        if (updated) {
-            writeText();
-        }
-        return updated;
+    private Map<String, Object> view() {
+        return pluginData.entity().view();
     }
 
-    /** Writes the lines of both sides to the block, once the block itself was updated. */
-    public void writeText() {
-        if (isPlaced() && !waxed) {
-            ErisBlock block = (ErisBlock) getBlock();
-            block.bridge().setSign(getX(), getY(), getZ(), true, json(front));
-            block.bridge().setSign(getX(), getY(), getZ(), false, json(back));
-        }
+    private void edit(Consumer<Map<String, Object>> change) {
+        pluginData.entity().edit(change);
+    }
+
+    /** The saved form of a side nothing was written on. */
+    static Map<String, Object> blankSide() {
+        Map<String, Object> side = new LinkedHashMap<>();
+        side.put(
+                "messages",
+                new java.util.ArrayList<Object>(List.of("\"\"", "\"\"", "\"\"", "\"\"")));
+        side.put("color", "black");
+        side.put("has_glowing_text", (byte) 0);
+        return side;
     }
 
     private static void checkLine(int index) {
@@ -140,42 +114,49 @@ public final class ErisSign extends UnsupportedSign {
 
     @Override
     public boolean isEditable() {
-        return !waxed;
+        return !isWaxed();
     }
 
     @Override
     public void setEditable(boolean editable) {
-        this.waxed = !editable;
+        setWaxed(!editable);
     }
 
     @Override
     public boolean isWaxed() {
-        return waxed;
+        return EntityData.number(view(), WAXED, 0) != 0;
     }
 
     @Override
     public void setWaxed(boolean waxed) {
-        this.waxed = waxed;
+        edit(tags -> tags.put(WAXED, (byte) (waxed ? 1 : 0)));
     }
 
     @Override
     public boolean isGlowingText() {
-        return false;
+        return frontSide.isGlowingText();
     }
 
     @Override
-    public void setGlowingText(boolean glowing) {}
+    public void setGlowingText(boolean glowing) {
+        frontSide.setGlowingText(glowing);
+    }
 
     @Override
     public DyeColor getColor() {
-        return DyeColor.BLACK;
+        return frontSide.getColor();
     }
 
     @Override
-    public void setColor(DyeColor color) {}
+    public void setColor(DyeColor color) {
+        frontSide.setColor(color);
+    }
 
     @Override
     public SignSide getSide(Side side) {
+        if (side == null) {
+            throw new IllegalArgumentException("side == null");
+        }
         return side == Side.FRONT ? frontSide : backSide;
     }
 
@@ -200,37 +181,107 @@ public final class ErisSign extends UnsupportedSign {
     }
 
     /** One side of the sign. */
-    private static final class Face
-            extends dev.brms.eris.mc1211.paper.generated.UnsupportedSignSide {
+    private final class Face extends dev.brms.eris.mc1211.paper.generated.UnsupportedSignSide {
 
-        private final Component[] lines;
+        private final String key;
 
-        Face(Component[] lines) {
-            this.lines = lines;
+        Face(String key) {
+            this.key = key;
         }
 
+        private Map<String, Object> side() {
+            Map<String, Object> side = EntityData.map(view().get(key));
+            return side == null ? new LinkedHashMap<>() : side;
+        }
+
+        private List<Object> messages(Map<String, Object> side) {
+            List<Object> messages = EntityData.list(side.get("messages"));
+            while (messages.size() < 4) {
+                messages.add("\"\"");
+            }
+            return messages;
+        }
+
+        /** A side that was never saved gets the vanilla form with the change. */
+        private void change(Consumer<Map<String, Object>> change) {
+            edit(tags -> {
+                Map<String, Object> side = new LinkedHashMap<>();
+                Map<String, Object> old = EntityData.map(tags.get(key));
+                if (old != null) {
+                    side.putAll(old);
+                }
+                side.put("messages", messages(side));
+                side.putIfAbsent("color", "black");
+                side.putIfAbsent("has_glowing_text", (byte) 0);
+                change.accept(side);
+                tags.put(key, side);
+            });
+        }
+
+        private Component read(int index) {
+            Object json = messages(side()).get(index);
+            return GsonComponentSerializer.gson().deserialize((String) json);
+        }
+
+        private void write(int index, Component line) {
+            String json = GsonComponentSerializer.gson().serialize(line);
+            change(side -> {
+                List<Object> messages = messages(side);
+                messages.set(index, json);
+                side.put("messages", messages);
+                if (side.get("filtered_messages") != null) {
+                    List<Object> filtered = EntityData.list(side.get("filtered_messages"));
+                    if (index < filtered.size()) {
+                        filtered.set(index, json);
+                        side.put("filtered_messages", filtered);
+                    }
+                }
+            });
+        }
+
+        /** Backed by the state, as Paper's: setting an element sets the line. */
         @Override
         public List<Component> lines() {
-            return List.of(lines.clone());
+            return new AbstractList<>() {
+                @Override
+                public Component get(int index) {
+                    return Face.this.line(index);
+                }
+
+                @Override
+                public Component set(int index, Component line) {
+                    Component old = Face.this.line(index);
+                    Face.this.line(index, line);
+                    return old;
+                }
+
+                @Override
+                public int size() {
+                    return 4;
+                }
+            };
         }
 
         @Override
         public Component line(int index) {
             checkLine(index);
-            return lines[index];
+            return read(index);
         }
 
         @Override
         public void line(int index, Component line) {
+            if (line == null) {
+                throw new IllegalArgumentException("Line cannot be null");
+            }
             checkLine(index);
-            lines[index] = line == null ? Component.empty() : line;
+            write(index, line);
         }
 
         @Override
         public String[] getLines() {
             String[] out = new String[4];
             for (int i = 0; i < 4; i++) {
-                out[i] = LEGACY.serialize(lines[i]);
+                out[i] = LEGACY.serialize(read(i));
             }
             return out;
         }
@@ -238,29 +289,38 @@ public final class ErisSign extends UnsupportedSign {
         @Override
         public String getLine(int index) {
             checkLine(index);
-            return LEGACY.serialize(lines[index]);
+            return LEGACY.serialize(read(index));
         }
 
         @Override
         public void setLine(int index, String line) {
             checkLine(index);
-            lines[index] = line == null ? Component.empty() : LEGACY.deserialize(line);
+            write(index, line == null ? Component.empty() : LEGACY.deserialize(line));
         }
 
         @Override
         public boolean isGlowingText() {
-            return false;
+            return EntityData.number(side(), "has_glowing_text", 0) != 0;
         }
 
         @Override
-        public void setGlowingText(boolean glowing) {}
+        public void setGlowingText(boolean glowing) {
+            change(side -> side.put("has_glowing_text", (byte) (glowing ? 1 : 0)));
+        }
 
         @Override
         public DyeColor getColor() {
-            return DyeColor.BLACK;
+            return side().get("color") instanceof String name
+                    ? DyeColor.valueOf(name.toUpperCase(Locale.ROOT))
+                    : DyeColor.BLACK;
         }
 
         @Override
-        public void setColor(DyeColor color) {}
+        public void setColor(DyeColor color) {
+            if (color == null) {
+                throw new IllegalArgumentException("color");
+            }
+            change(side -> side.put("color", color.name().toLowerCase(Locale.ROOT)));
+        }
     }
 }

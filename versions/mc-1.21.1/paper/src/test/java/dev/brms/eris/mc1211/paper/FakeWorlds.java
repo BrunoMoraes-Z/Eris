@@ -384,33 +384,64 @@ final class FakeWorlds implements WorldDirectory {
             return kind == dev.brms.eris.bridge.LightKind.SKY ? 15 : 0;
         }
 
-        /** Sign texts by position, and container block inventories by position. */
-        final Map<String, dev.brms.eris.bridge.SignText> signs =
-                new java.util.concurrent.ConcurrentHashMap<>();
+        /** The typed block entity data by position, and container block inventories. */
+        final Map<String, byte[]> entityData = new java.util.concurrent.ConcurrentHashMap<>();
+
+        /** The writes of typed data, as {@code position,type}. */
+        final List<String> entityWrites = new CopyOnWriteArrayList<>();
 
         final Map<String, dev.brms.eris.bridge.InventoryBridge> containers =
                 new java.util.concurrent.ConcurrentHashMap<>();
 
-        @Override
-        public Optional<dev.brms.eris.bridge.SignText> sign(int x, int y, int z) {
-            game.requireMain("sign read");
-            return Optional.ofNullable(signs.get(at(x, y, z)));
+        /** The stored tags of a position, never null. */
+        Map<String, Object> entityTags(String key) {
+            byte[] bytes = entityData.get(key);
+            try {
+                return bytes == null ? new java.util.LinkedHashMap<>() : NbtBytes.read(bytes);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+
+        void putEntityTags(String key, Map<String, Object> tags) {
+            try {
+                entityData.put(key, NbtBytes.write(tags));
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
         }
 
         @Override
-        public boolean setSign(int x, int y, int z, boolean front, List<String> linesJson) {
-            game.requireMain("sign change");
-            dev.brms.eris.bridge.SignText old = signs.get(at(x, y, z));
-            if (old == null || old.waxed()) {
+        public Optional<byte[]> blockEntityData(int x, int y, int z) {
+            game.requireMain("block entity data");
+            String key = at(x, y, z);
+            if (!entityData.containsKey(key) && !blockEntities.contains(key)) {
+                return Optional.empty();
+            }
+            Map<String, Object> tags = entityTags(key);
+            try {
+                return Optional.of(NbtBytes.write(tags));
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        }
+
+        @Override
+        public boolean setBlockEntityData(int x, int y, int z, String type, byte[] nbt) {
+            game.requireMain("block entity data");
+            String key = at(x, y, z);
+            if (!entityData.containsKey(key) && !blockEntities.contains(key)) {
                 return false;
             }
-            signs.put(
-                    at(x, y, z),
-                    front
-                            ? new dev.brms.eris.bridge.SignText(
-                                    linesJson, old.backJson(), old.waxed())
-                            : new dev.brms.eris.bridge.SignText(
-                                    old.frontJson(), linesJson, old.waxed()));
+            Map<String, Object> tags = entityTags(key);
+            try {
+                tags.putAll(NbtBytes.read(nbt));
+                tags.remove("profile", "");
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+            putEntityTags(key, tags);
+            entityWrites.add(key + "," + type);
             return true;
         }
 
@@ -448,6 +479,7 @@ final class FakeWorlds implements WorldDirectory {
             blocks.put(at(x, y, z), "minecraft:air");
             blockEntities.remove(at(x, y, z));
             blockData.remove(at(x, y, z));
+            entityData.remove(at(x, y, z));
             return true;
         }
 

@@ -15,7 +15,7 @@
 | Measure | Value | Source |
 |---|---|---|
 | CraftBukkit top-level classes in Paper 1.21.1 | 784 (block 305, entity 174, inventory 106, util 41, root 29, legacy 27, others 102) | pinned Paper build 133 jar |
-| Present in Eris | 30 top-level class names of Paper's 784 (compared by name: source files of the `craftbukkit` module against the pinned jar). How many are functional was not re-measured. Eris also has helper classes that are not Paper's | pinned Paper build 133 jar; `FacadeShapeTest`, `NmsGameTests`, `NmsFacadeTest` |
+| Present in Eris | 85 top-level class names of Paper's 784 (compared by name: source files of the `craftbukkit` module against the pinned jar). How many are functional was not re-measured. Eris also has helper classes that are not Paper's | pinned Paper build 133 jar; `FacadeShapeTest`, `NmsGameTests`, `NmsFacadeTest` |
 | Members implemented | `CraftServer#getServer/getHandle`, `CraftWorld#getHandle` (`ServerLevel`), `CraftChunk#getHandle(ChunkStatus)`, `CraftEntity#getHandle/getHandleRaw`, the covariant `getHandle()` chain down to `CraftPlayer#getHandle` (`ServerPlayer`), `CraftHumanEntity#perm`, and every `LivingEntity` and `Player` member of the binding by forwarding | same, plus `NmsGameTests.craftEntitiesOfMobsAndWorlds` |
 | Classes plugins actually need | not measured; first list comes from target-plugin call sites (N1/N2) | PLUGIN-ROADMAP §4.1 |
 | Cost with no granted plugin | 0: no facade loader, no extraction (`.eris/runtime/craftbukkit` absent), no log line; `PluginService` checks one optional file | `PluginAcceptanceTest` |
@@ -37,7 +37,7 @@ Missing:
   - Driven by WorldEdit, SkinsRestorer and EssentialsX call sites.
 - [ ] Call-site report of which `Craft*` members the target plugins use, to turn the 784 into a measurable target.
 
-- 30 of the 784 top-level class names of Paper present, compared by name against the pinned jar, among them `CraftServer`, `CraftWorld`, `CraftChunk`, the entity, block, item and inventory classes; how many are functional was not re-measured (`VanillaCommandWrapper` has only `getListener`)
+- 85 of the 784 top-level class names of Paper present, compared by name against the pinned jar, among them `CraftServer`, `CraftWorld`, `CraftChunk`, the entity, block, item and inventory classes; how many are functional was not re-measured (`VanillaCommandWrapper` has only `getListener`)
 
 N2 classes started: `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftItem`, `CraftMagicNumbers`, `CraftBlock`, `CraftBlockState`, `CraftBlockData`.
 

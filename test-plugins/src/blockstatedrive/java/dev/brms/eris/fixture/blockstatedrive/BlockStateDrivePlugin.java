@@ -2,33 +2,51 @@
 
 package dev.brms.eris.fixture.blockstatedrive;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
 import java.util.List;
 import java.util.StringJoiner;
+import java.util.UUID;
+import net.kyori.adventure.text.Component;
+import org.bukkit.DyeColor;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.SkullType;
+import org.bukkit.block.Banner;
 import org.bukkit.block.Barrel;
 import org.bukkit.block.Bed;
 import org.bukkit.block.BlastFurnace;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.BrewingStand;
 import org.bukkit.block.Chest;
 import org.bukkit.block.Container;
 import org.bukkit.block.Crafter;
+import org.bukkit.block.CreatureSpawner;
 import org.bukkit.block.Dispenser;
 import org.bukkit.block.Dropper;
 import org.bukkit.block.Furnace;
 import org.bukkit.block.Hopper;
 import org.bukkit.block.ShulkerBox;
+import org.bukkit.block.Sign;
+import org.bukkit.block.Skull;
 import org.bukkit.block.Smoker;
 import org.bukkit.block.TileState;
+import org.bukkit.block.banner.Pattern;
+import org.bukkit.block.banner.PatternType;
+import org.bukkit.block.sign.Side;
+import org.bukkit.block.sign.SignSide;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.EntityType;
 import org.bukkit.inventory.BrewerInventory;
 import org.bukkit.inventory.FurnaceInventory;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BannerMeta;
+import org.bukkit.inventory.meta.BlockStateMeta;
+import org.bukkit.inventory.meta.ShieldMeta;
 import org.bukkit.loot.Lootable;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -37,6 +55,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Prints what the block states of ADR-063 answer, for the differential with Paper. Each line is one
  * observation; {@code bs run} does everything on the server thread on one block.
  */
+@SuppressWarnings({"deprecation", "removal"}) // the calls plugins still make
 public final class BlockStateDrivePlugin extends JavaPlugin {
 
     private static final List<Material> TYPES =
@@ -67,6 +86,10 @@ public final class BlockStateDrivePlugin extends JavaPlugin {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args[0].equals("typed")) {
+            typed();
+            return true;
+        }
         if (!args[0].equals("run")) {
             at(args);
             return true;
@@ -162,6 +185,412 @@ public final class BlockStateDrivePlugin extends JavaPlugin {
             result = "threw " + e.getClass().getSimpleName() + " " + e.getMessage();
         }
         getLogger().info("bs: " + label + " = " + result);
+    }
+
+    // --- spawners, skulls, banners and signs ---------------------------------------------------
+
+    private void typed() {
+        Block block = getServer().getWorlds().get(0).getBlockAt(900, 100, 900);
+        guarded("spawner", () -> spawner(fresh(block, Material.SPAWNER)));
+        guarded("spawner live", () -> spawnerLive(fresh(block, Material.SPAWNER)));
+        guarded("sign", () -> sign(fresh(block, Material.OAK_SIGN)));
+        guarded("sign waxed", () -> waxed(fresh(block, Material.OAK_HANGING_SIGN)));
+        guarded("skull", () -> skull(fresh(block, Material.PLAYER_HEAD)));
+        guarded("wither skull", () -> otherSkull(fresh(block, Material.WITHER_SKELETON_SKULL)));
+        guarded("banner", () -> banner(fresh(block, Material.RED_BANNER)));
+        guarded("item spawner", () -> itemSpawner(block));
+        guarded("item sign", () -> itemSign(block));
+        guarded("item shield", () -> itemShield(block));
+        guarded("item placed spawner", () -> placedSpawnerItem(block));
+        guarded("item placed sign", () -> placedSignItem(block));
+        // Off the server thread a sign has no block entity to give.
+        Block sign = fresh(block, Material.OAK_SIGN);
+        getServer()
+                .getScheduler()
+                .runTaskAsynchronously(
+                        this,
+                        () -> {
+                            guarded(
+                                    "sign async",
+                                    () ->
+                                            "snapshot="
+                                                    + asyncFailure(() -> sign.getState())
+                                                    + " live="
+                                                    + asyncFailure(() -> sign.getState(false)));
+                            getLogger().info("bs: typed done");
+                        });
+    }
+
+    // The class and the start of the message: Paper goes on to describe its own block.
+    private static String asyncFailure(Runnable run) {
+        String failure = failure(run);
+        int end = failure.indexOf('?');
+        return end < 0 ? failure : failure.substring(0, end);
+    }
+
+    private static String spawnerText(CreatureSpawner s) {
+        return s.getSpawnedType()
+                + "/"
+                + s.getCreatureTypeName()
+                + " delay="
+                + s.getDelay()
+                + " min="
+                + s.getMinSpawnDelay()
+                + " max="
+                + s.getMaxSpawnDelay()
+                + " count="
+                + s.getSpawnCount()
+                + " near="
+                + s.getMaxNearbyEntities()
+                + " player="
+                + s.getRequiredPlayerRange()
+                + " range="
+                + s.getSpawnRange();
+    }
+
+    private static String failure(Runnable run) {
+        try {
+            run.run();
+            return "ok";
+        } catch (RuntimeException e) {
+            // The quiet log check reads "Exception" in any line as a failure.
+            return e.getClass().getSimpleName().replace("Exception", "Error")
+                    + " "
+                    + e.getMessage();
+        }
+    }
+
+    private static String spawner(Block block) {
+        CreatureSpawner state = (CreatureSpawner) block.getState();
+        String fresh = spawnerText(state);
+        CreatureSpawner stale = (CreatureSpawner) block.getState();
+        state.setSpawnedType(EntityType.ZOMBIE);
+        state.setMinSpawnDelay(40);
+        state.setMaxSpawnDelay(90);
+        state.setDelay(55);
+        state.setSpawnCount(2);
+        state.setMaxNearbyEntities(3);
+        state.setRequiredPlayerRange(1);
+        state.setSpawnRange(5);
+        String before = spawnerText((CreatureSpawner) block.getState());
+        boolean updated = state.update();
+        String after = spawnerText((CreatureSpawner) block.getState());
+        CreatureSpawner copy = (CreatureSpawner) state.copy();
+        copy.setSpawnedType(EntityType.COW);
+        String copied = spawnerText(copy) + " original=" + state.getSpawnedType();
+        // The snapshot taken before wins when it is written last.
+        stale.update();
+        String reverted = spawnerText((CreatureSpawner) block.getState());
+        state.update();
+        CreatureSpawner empty = (CreatureSpawner) block.getState();
+        empty.setSpawnedType(null);
+        empty.update();
+        CreatureSpawner named = (CreatureSpawner) block.getState();
+        String cleared = spawnerText(named);
+        named.setCreatureTypeByName("Skeleton");
+        return "fresh="
+                + fresh
+                + " unwritten="
+                + before
+                + " updated="
+                + updated
+                + " after="
+                + after
+                + " copy="
+                + copied
+                + " stale="
+                + reverted
+                + " cleared="
+                + cleared
+                + " named="
+                + named.getSpawnedType()
+                + " min="
+                + failure(() -> named.setMinSpawnDelay(1000))
+                + " max="
+                + failure(() -> named.setMaxSpawnDelay(0))
+                + " unknown="
+                + failure(() -> named.setSpawnedType(EntityType.UNKNOWN));
+    }
+
+    private static String spawnerLive(Block block) {
+        CreatureSpawner live = (CreatureSpawner) block.getState(false);
+        live.setSpawnedType(EntityType.PIG);
+        live.setDelay(77);
+        CreatureSpawner read = (CreatureSpawner) block.getState();
+        return read.getSpawnedType() + " " + read.getDelay() + " snapshot=" + live.isSnapshot();
+    }
+
+    private static String side(SignSide side) {
+        // Consoles differ in how they print the section sign.
+        return String.join("|", side.getLines()).replace('\u00a7', '&')
+                + " color="
+                + side.getColor()
+                + " glow="
+                + side.isGlowingText();
+    }
+
+    private static String sign(Block block) {
+        Sign state = (Sign) block.getState();
+        String fresh = side(state.getSide(Side.FRONT)) + " waxed=" + state.isWaxed();
+        state.setLine(0, "\u00a7cred");
+        state.line(1, Component.text("plain"));
+        state.setLine(2, null);
+        state.setColor(DyeColor.LIGHT_BLUE);
+        state.setGlowingText(true);
+        state.getSide(Side.BACK).setLine(3, "back");
+        state.getSide(Side.BACK).setColor(DyeColor.LIME);
+        state.lines().set(2, Component.text("set"));
+        boolean updated = state.update();
+        Sign read = (Sign) block.getState();
+        return "fresh="
+                + fresh
+                + " updated="
+                + updated
+                + " front="
+                + side(read.getSide(Side.FRONT))
+                + " back="
+                + side(read.getSide(Side.BACK))
+                + " null="
+                + failure(() -> read.line(0, null))
+                + " range="
+                + failure(() -> read.setLine(4, "x")).split(" ")[0];
+    }
+
+    private static String waxed(Block block) {
+        Sign state = (Sign) block.getState();
+        state.setWaxed(true);
+        state.setLine(0, "first");
+        state.update();
+        Sign second = (Sign) block.getState();
+        boolean was = second.isWaxed();
+        second.setLine(0, "second");
+        second.update();
+        Sign third = (Sign) block.getState();
+        third.setEditable(true);
+        third.update();
+        Sign last = (Sign) block.getState();
+        return was + " " + second.getLine(0) + " " + last.getLine(0) + " " + last.isWaxed();
+    }
+
+    private static String skullText(Skull skull) {
+        return skull.hasOwner()
+                + " "
+                + skull.getOwner()
+                + " "
+                + (skull.getOwnerProfile() == null ? null : skull.getOwnerProfile().getUniqueId())
+                + " "
+                + skull.getSkullType()
+                + " "
+                + skull.getRotation()
+                + " "
+                + skull.getNoteBlockSound();
+    }
+
+    private String skull(Block block) {
+        Skull state = (Skull) block.getState();
+        String fresh = skullText(state);
+        PlayerProfile profile = getServer().createProfile(new UUID(1L, 2L), "eris");
+        state.setOwnerProfile(profile);
+        state.setNoteBlockSound(NamespacedKey.minecraft("entity.pig.ambient"));
+        state.setRotation(BlockFace.EAST);
+        boolean updated = state.update();
+        Skull read = (Skull) block.getState();
+        String after = skullText(read);
+        read.setOwnerProfile(null);
+        read.setNoteBlockSound(null);
+        String unwritten = skullText(read);
+        read.update();
+        return "fresh="
+                + fresh
+                + " updated="
+                + updated
+                + " after="
+                + after
+                + " unwritten="
+                + unwritten
+                + " cleared="
+                + skullText((Skull) block.getState())
+                + " long="
+                + state.setOwner("a_name_of_more_than_16")
+                + " type="
+                + failure(() -> state.setSkullType(SkullType.ZOMBIE))
+                + " null="
+                + failure(() -> state.setOwningPlayer(null)).split(" ")[0];
+    }
+
+    private String otherSkull(Block block) {
+        Skull state = (Skull) block.getState();
+        state.setOwnerProfile(getServer().createProfile(new UUID(1L, 2L), "eris"));
+        state.update();
+        return skullText((Skull) block.getState());
+    }
+
+    private static String bannerText(Banner banner) {
+        StringJoiner patterns = new StringJoiner(",");
+        for (Pattern pattern : banner.getPatterns()) {
+            patterns.add(pattern.getColor() + ":" + pattern.getPattern().getKey());
+        }
+        return banner.getBaseColor() + " " + banner.numberOfPatterns() + " [" + patterns + "]";
+    }
+
+    private static String banner(Block block) {
+        Banner state = (Banner) block.getState();
+        String fresh = bannerText(state);
+        state.addPattern(new Pattern(DyeColor.BLUE, PatternType.STRIPE_TOP));
+        state.addPattern(new Pattern(DyeColor.WHITE, PatternType.CROSS));
+        state.addPattern(new Pattern(DyeColor.BLACK, PatternType.BORDER));
+        state.setPattern(1, new Pattern(DyeColor.GREEN, PatternType.RHOMBUS));
+        state.removePattern(0);
+        state.setBaseColor(DyeColor.YELLOW);
+        String unwritten = bannerText(state);
+        boolean updated = state.update();
+        Banner read = (Banner) block.getState();
+        String after = bannerText(read) + " block=" + block.getType();
+        read.setPatterns(List.of());
+        read.update();
+        return "fresh="
+                + fresh
+                + " unwritten="
+                + unwritten
+                + " updated="
+                + updated
+                + " after="
+                + after
+                + " emptied="
+                + bannerText((Banner) block.getState());
+    }
+
+    private String itemSpawner(Block block) {
+        ItemStack item = new ItemStack(Material.SPAWNER);
+        BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
+        String before =
+                meta.hasBlockState() + " " + spawnerText((CreatureSpawner) meta.getBlockState());
+        CreatureSpawner state = (CreatureSpawner) meta.getBlockState();
+        state.setSpawnedType(EntityType.BLAZE);
+        state.setDelay(33);
+        String unchanged =
+                String.valueOf(((CreatureSpawner) meta.getBlockState()).getSpawnedType());
+        meta.setBlockState(state);
+        item.setItemMeta(meta);
+        BlockStateMeta read = (BlockStateMeta) item.getItemMeta();
+        CreatureSpawner got = (CreatureSpawner) read.getBlockState();
+        // The item's data reaches a placed block as the plugin copies it.
+        Block placed = fresh(block, Material.SPAWNER);
+        CreatureSpawner target = (CreatureSpawner) placed.getState();
+        target.setSpawnedType(got.getSpawnedType());
+        target.setDelay(got.getDelay());
+        target.update();
+        store(block, 0, item);
+        return before
+                + " unchanged="
+                + unchanged
+                + " has="
+                + read.hasBlockState()
+                + " got="
+                + spawnerText(got)
+                + " placed="
+                + got.isPlaced()
+                + " x="
+                + got.getX()
+                + " block="
+                + failure(got::getBlock).split(" ")[0]
+                + " update="
+                + got.update()
+                + " world="
+                + spawnerText((CreatureSpawner) placed.getState())
+                + " wrong="
+                + failure(() -> read.setBlockState((Sign) signState())).split(" ")[0];
+    }
+
+    private static BlockState signState() {
+        return ((BlockStateMeta) new ItemStack(Material.OAK_SIGN).getItemMeta()).getBlockState();
+    }
+
+    private static Inventory chestBeside(Block block) {
+        Block chest = block.getRelative(2, 0, 0);
+        if (chest.getType() != Material.CHEST) {
+            chest.setType(Material.CHEST, false);
+        }
+        return ((Chest) chest.getState()).getInventory();
+    }
+
+    private static void store(Block block, int slot, ItemStack item) {
+        chestBeside(block).setItem(slot, item);
+    }
+
+    private static String placedSpawnerItem(Block block) {
+        CreatureSpawner placed = (CreatureSpawner) fresh(block, Material.SPAWNER).getState();
+        placed.setSpawnedType(EntityType.PIG);
+        NamespacedKey key = new NamespacedKey("test", "a");
+        placed.getPersistentDataContainer().set(key, PersistentDataType.STRING, "b");
+        ItemStack item = new ItemStack(Material.SPAWNER);
+        BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
+        meta.setBlockState(placed);
+        item.setItemMeta(meta);
+        store(block, 3, item);
+        CreatureSpawner read =
+                (CreatureSpawner) ((BlockStateMeta) item.getItemMeta()).getBlockState();
+        return read.getSpawnedType()
+                + " data="
+                + read.getPersistentDataContainer().get(key, PersistentDataType.STRING);
+    }
+
+    private static String placedSignItem(Block block) {
+        Sign placed = (Sign) fresh(block, Material.OAK_SIGN).getState();
+        placed.setLine(1, "placed");
+        NamespacedKey key = new NamespacedKey("test", "a");
+        placed.getPersistentDataContainer().set(key, PersistentDataType.STRING, "b");
+        ItemStack item = new ItemStack(Material.OAK_SIGN);
+        BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
+        meta.setBlockState(placed);
+        item.setItemMeta(meta);
+        store(block, 4, item);
+        Sign read = (Sign) ((BlockStateMeta) item.getItemMeta()).getBlockState();
+        return read.getLine(1)
+                + " data="
+                + read.getPersistentDataContainer().get(key, PersistentDataType.STRING);
+    }
+
+    private static String itemSign(Block block) {
+        ItemStack item = new ItemStack(Material.OAK_SIGN);
+        BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
+        Sign state = (Sign) meta.getBlockState();
+        String fresh = side(state.getSide(Side.FRONT));
+        state.setLine(0, "kept");
+        state.getPersistentDataContainer()
+                .set(new NamespacedKey("test", "a"), PersistentDataType.STRING, "b");
+        meta.setBlockState(state);
+        item.setItemMeta(meta);
+        store(block, 1, item);
+        Sign read = (Sign) ((BlockStateMeta) item.getItemMeta()).getBlockState();
+        return fresh
+                + " read="
+                + read.getLine(0)
+                + " data="
+                + read.getPersistentDataContainer()
+                        .get(new NamespacedKey("test", "a"), PersistentDataType.STRING);
+    }
+
+    private static String itemShield(Block block) {
+        ItemStack item = new ItemStack(Material.SHIELD);
+        BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
+        Banner state = (Banner) meta.getBlockState();
+        String fresh = meta.hasBlockState() + " " + bannerText(state);
+        state.setBaseColor(DyeColor.PURPLE);
+        state.addPattern(new Pattern(DyeColor.ORANGE, PatternType.CREEPER));
+        meta.setBlockState(state);
+        item.setItemMeta(meta);
+        store(block, 2, item);
+        BlockStateMeta read = (BlockStateMeta) item.getItemMeta();
+        return fresh
+                + " has="
+                + read.hasBlockState()
+                + " state="
+                + bannerText((Banner) read.getBlockState())
+                + " patterns="
+                + ((BannerMeta) read).numberOfPatterns()
+                + " base="
+                + ((ShieldMeta) read).getBaseColor();
     }
 
     private static Block fresh(Block block, Material type) {

@@ -78,6 +78,9 @@ public final class StateData {
     private final String kind;
     private final boolean live;
 
+    // The typed data of a spawner, skull, banner or sign; null for the other blocks.
+    private final EntityData entity;
+
     // Snapshot only, guarded by this: the bytes read (null when nothing was read), the parsed or
     // changed compound, and whether a plugin changed it.
     private final byte[] captured;
@@ -86,21 +89,46 @@ public final class StateData {
 
     private volatile PersistentDataContainer container;
 
-    private StateData(ErisBlock block, String kind, boolean live, byte[] captured) {
+    private StateData(
+            ErisBlock block, String kind, boolean live, byte[] captured, EntityData entity) {
         this.block = block;
         this.kind = kind;
         this.live = live;
         this.captured = captured;
+        this.entity = entity;
     }
 
     /** A detached copy of what the block entity holds now. */
     static StateData capture(ErisBlock block, String blockKey, boolean placed) {
         String kind = kindOf(blockKey);
-        return new StateData(block, kind, false, placed ? read(block, kind) : null);
+        return new StateData(
+                block,
+                kind,
+                false,
+                placed ? read(block, kind) : null,
+                EntityData.capture(block, blockKey, placed));
     }
 
     static StateData live(ErisBlock block, String blockKey) {
-        return new StateData(block, kindOf(blockKey), true, null);
+        return new StateData(block, kindOf(blockKey), true, null, EntityData.live(block, blockKey));
+    }
+
+    /** The data of an item's block state: no block, only what the item carries. */
+    static StateData detached(String blockKey, EntityData entity) {
+        return new StateData(null, kindOf(blockKey), false, null, entity);
+    }
+
+    /** The plugin data as tags, unsaved changes included; null for an item's block state. */
+    Map<String, Object> pluginTags() {
+        if (block == null) {
+            return null;
+        }
+        return parse(live ? read(block, kind) : pending());
+    }
+
+    /** The typed data, null for a block that has none. */
+    EntityData entity() {
+        return entity;
     }
 
     /** The bytes of the block entity of a kind, or null when there is none at the position. */
@@ -119,11 +147,12 @@ public final class StateData {
 
     /** A detached state data with the content of this one, as {@code BlockState#copy} has. */
     StateData copy() {
+        EntityData typed = entity == null ? null : entity.copy();
         if (live) {
-            return new StateData(block, kind, false, read(block, kind));
+            return new StateData(block, kind, false, read(block, kind), typed);
         }
         synchronized (this) {
-            StateData copy = new StateData(block, kind, false, captured);
+            StateData copy = new StateData(block, kind, false, captured, typed);
             copy.tags = tags == null ? null : ErisDataContainerView.deepCopy(tags);
             copy.changed = changed;
             return copy;
@@ -133,7 +162,9 @@ public final class StateData {
     PersistentDataContainer container() {
         PersistentDataContainer current = container;
         if (current == null) {
-            current = new ErisPersistentDataContainer(live ? new Live() : new Snapshot());
+            ErisDataContainerView.Store store =
+                    block == null ? new Item() : live ? new Live() : new Snapshot();
+            current = new ErisPersistentDataContainer(store);
             container = current;
         }
         return current;
@@ -141,8 +172,11 @@ public final class StateData {
 
     /** What {@code update} does after the block: replaces the data of the block entity. */
     void write(String blockKey) {
-        if (live || !kindOf(blockKey).equals(kind)) {
+        if (live || block == null || !kindOf(blockKey).equals(kind)) {
             return;
+        }
+        if (entity != null) {
+            entity.write(blockKey);
         }
         byte[] bytes = pending();
         if (bytes != null) {
@@ -214,6 +248,34 @@ public final class StateData {
             synchronized (StateData.this) {
                 ErisDataContainerView.Store.super.update(change);
             }
+        }
+
+        @Override
+        public void check(String name, Object tag) {
+            checkStorable(name, tag);
+        }
+    }
+
+    /** The plugin data of an item's block state, kept in its tags. */
+    private final class Item implements ErisDataContainerView.Store {
+
+        private static final String KEY = "PublicBukkitValues";
+
+        @Override
+        public Map<String, Object> load() {
+            Map<String, Object> values = EntityData.map(entity.view().get(KEY));
+            return values == null ? new LinkedHashMap<>() : ErisDataContainerView.deepCopy(values);
+        }
+
+        @Override
+        public void save(Map<String, Object> value) {
+            entity.edit(tags -> {
+                if (value.isEmpty()) {
+                    tags.remove(KEY);
+                } else {
+                    tags.put(KEY, ErisDataContainerView.deepCopy(value));
+                }
+            });
         }
 
         @Override

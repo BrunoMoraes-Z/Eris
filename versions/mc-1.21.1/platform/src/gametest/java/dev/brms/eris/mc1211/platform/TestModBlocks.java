@@ -119,6 +119,14 @@ public final class TestModBlocks {
     public static final java.util.concurrent.atomic.AtomicInteger BOX_CHANGED =
             new java.util.concurrent.atomic.AtomicInteger();
 
+    /** A mod's data attached to vanilla block entities. */
+    public static final net.neoforged.neoforge.attachment.AttachmentType<
+                    net.neoforged.neoforge.items.ItemStackHandler>
+            ATTACHMENT =
+                    net.neoforged.neoforge.attachment.AttachmentType.serializable(
+                                    () -> new net.neoforged.neoforge.items.ItemStackHandler(1))
+                            .build();
+
     private TestModBlocks() {}
 
     @SubscribeEvent
@@ -144,6 +152,12 @@ public final class TestModBlocks {
                     BOX = new BoxBlock(BlockBehaviour.Properties.of().strength(1.0f));
                     helper.register(ResourceLocation.fromNamespaceAndPath("erismod", "box"), BOX);
                 });
+        event.register(
+                net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES,
+                helper ->
+                        helper.register(
+                                ResourceLocation.fromNamespaceAndPath("erismod", "attached"),
+                                ATTACHMENT));
         event.register(
                 Registries.BLOCK_ENTITY_TYPE,
                 helper -> {

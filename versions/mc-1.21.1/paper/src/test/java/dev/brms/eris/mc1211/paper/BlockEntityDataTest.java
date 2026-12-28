@@ -5,7 +5,6 @@ package dev.brms.eris.mc1211.paper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import dev.brms.eris.bridge.SignText;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,14 +12,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.FutureTask;
 import org.bukkit.Bukkit;
+import org.bukkit.DyeColor;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.SkullType;
+import org.bukkit.block.Banner;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
+import org.bukkit.block.CreatureSpawner;
 import org.bukkit.block.Hopper;
 import org.bukkit.block.Sign;
+import org.bukkit.block.Skull;
 import org.bukkit.block.TileState;
+import org.bukkit.block.banner.Pattern;
+import org.bukkit.block.banner.PatternType;
+import org.bukkit.entity.EntityType;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BlockStateMeta;
+import org.bukkit.inventory.meta.ShieldMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 import org.junit.jupiter.api.AfterAll;
@@ -36,7 +47,7 @@ import org.junit.jupiter.api.io.TempDir;
  * state classes.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@SuppressWarnings("deprecation") // setLine
+@SuppressWarnings({"deprecation", "removal"}) // the calls plugins still make
 class BlockEntityDataTest {
 
     private static final String AT = "3,70,3";
@@ -56,6 +67,49 @@ class BlockEntityDataTest {
     void start(@TempDir Path tmp) throws IOException {
         game.blocks.add("trapped_chest", Map.of(), false, true, true, true, "minecraft:chest");
         game.blocks.add("oak_hanging_sign", Map.of(), false, false, false, true, "minecraft:stick");
+        game.blocks.add("spawner", Map.of(), false, true, false, true, "minecraft:spawner");
+        game.blocks.add(
+                "player_head",
+                Map.of("rotation", List.of("0", "4", "8", "12")),
+                false,
+                false,
+                false,
+                true,
+                "minecraft:player_head");
+        game.blocks.add(
+                "skeleton_skull",
+                Map.of("rotation", List.of("0", "4", "8", "12")),
+                false,
+                false,
+                false,
+                true,
+                "minecraft:skeleton_skull");
+        game.blocks.add(
+                "red_banner",
+                Map.of("rotation", List.of("0", "4")),
+                false,
+                false,
+                false,
+                true,
+                "minecraft:red_banner");
+        game.items.add("minecraft:spawner", 64, 0, "minecraft:spawner");
+        game.items.add("minecraft:shield", 1, 336, null);
+        game.blocks.add(
+                "purple_banner",
+                Map.of("rotation", List.of("0", "4")),
+                false,
+                false,
+                false,
+                true,
+                "minecraft:purple_banner");
+        game.blocks.add(
+                "white_banner",
+                Map.of("rotation", List.of("0", "4")),
+                false,
+                false,
+                false,
+                true,
+                "minecraft:white_banner");
         binding = binding(tmp);
         binding.start();
     }
@@ -71,7 +125,7 @@ class BlockEntityDataTest {
         world.blocks.clear();
         world.blockEntities.clear();
         world.blockData.clear();
-        world.signs.clear();
+        world.entityData.clear();
         game.tick(1);
     }
 
@@ -224,19 +278,232 @@ class BlockEntityDataTest {
     }
 
     @Test
-    void aWaxedSignKeepsItsTextAndTakesTheData() {
+    void aWaxedSignTakesTheTextAndTheDataAsOnPaper() {
         Block block = place(Material.OAK_SIGN);
-        List<String> lines = List.of("\"a\"", "\"\"", "\"\"", "\"\"");
-        SignText text = new SignText(lines, lines, true);
-        fake().signs.put(AT, text);
         Sign sign = (Sign) block.getState();
+        sign.setWaxed(true);
+        sign.update();
 
+        sign = (Sign) block.getState();
         sign.setLine(0, "changed");
         put(sign, "a", "1");
         sign.update();
 
-        assertThat(fake().signs.get(AT)).isEqualTo(text);
-        assertThat(read(block.getState(), "a")).isEqualTo("1");
+        Sign read = (Sign) block.getState();
+        assertThat(read.getLine(0)).isEqualTo("changed");
+        assertThat(read.isWaxed()).isTrue();
+        assertThat(read(read, "a")).isEqualTo("1");
+    }
+
+    @Test
+    void aSpawnerStateEditsOnlyWhatItSetsAndKeepsTheSpawnData() {
+        Block block = place(Material.SPAWNER);
+        fake().putEntityTags(
+                        AT,
+                        new java.util.LinkedHashMap<>(
+                                Map.of(
+                                        "SpawnData",
+                                        Map.of(
+                                                "entity",
+                                                Map.of("id", "minecraft:pig", "Size", 3)))));
+        CreatureSpawner state = (CreatureSpawner) block.getState();
+        assertThat(state.getSpawnedType()).isEqualTo(EntityType.PIG);
+
+        state.setSpawnedType(EntityType.ZOMBIE);
+        state.setDelay(100000);
+        assertThat(((CreatureSpawner) block.getState()).getSpawnedType()).isEqualTo(EntityType.PIG);
+        assertThat(state.update()).isTrue();
+
+        CreatureSpawner read = (CreatureSpawner) block.getState();
+        assertThat(read.getSpawnedType()).isEqualTo(EntityType.ZOMBIE);
+        assertThat(read.getDelay()).isEqualTo(32767);
+        assertThat(fake().entityTags(AT).get("SpawnData").toString()).contains("Size");
+
+        read.setSpawnedType(null);
+        read.update();
+        assertThat(((CreatureSpawner) block.getState()).getSpawnedType()).isNull();
+        assertThatThrownBy(() -> read.setMaxSpawnDelay(0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> read.setSpawnedType(EntityType.UNKNOWN))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aLiveSpawnerWritesAtOnceAndACopyDoesNot() {
+        Block block = place(Material.SPAWNER);
+        CreatureSpawner live = (CreatureSpawner) block.getState(false);
+        live.setSpawnCount(9);
+        assertThat(((CreatureSpawner) block.getState()).getSpawnCount()).isEqualTo(9);
+
+        CreatureSpawner copy = (CreatureSpawner) live.copy();
+        copy.setSpawnCount(1);
+        assertThat(((CreatureSpawner) block.getState()).getSpawnCount()).isEqualTo(9);
+    }
+
+    @Test
+    void aHeadTakesAnOwnerAndRotationAndAnotherSkullNoOwner() {
+        Block head = place(Material.PLAYER_HEAD);
+        Skull skull = (Skull) head.getState();
+        skull.setOwnerProfile(Bukkit.createProfile(new java.util.UUID(1, 2), "eris"));
+        skull.setRotation(BlockFace.SOUTH);
+        assertThat(skull.update()).isTrue();
+        Skull read = (Skull) head.getState();
+        assertThat(read.getOwner()).isEqualTo("eris");
+        assertThat(read.getRotation()).isEqualTo(BlockFace.SOUTH);
+        assertThat(read.getSkullType()).isEqualTo(SkullType.PLAYER);
+        read.setOwnerProfile(null);
+        read.update();
+        assertThat(((Skull) head.getState()).hasOwner()).isFalse();
+
+        fake().entityData.clear();
+        Block other = place(Material.SKELETON_SKULL);
+        Skull plain = (Skull) other.getState();
+        plain.setOwnerProfile(Bukkit.createProfile(new java.util.UUID(1, 2), "eris"));
+        plain.update();
+        assertThat(((Skull) other.getState()).hasOwner()).isFalse();
+    }
+
+    @Test
+    void aBannerKeepsItsPatternsAndItsBaseColourIsTheBlocks() {
+        Block block = place(Material.RED_BANNER);
+        Banner banner = (Banner) block.getState();
+        banner.addPattern(new Pattern(DyeColor.BLUE, PatternType.STRIPE_TOP));
+        banner.setBaseColor(DyeColor.YELLOW);
+        assertThat(banner.update()).isTrue();
+
+        Banner read = (Banner) block.getState();
+        assertThat(read.getBaseColor()).isEqualTo(DyeColor.RED);
+        assertThat(read.getPatterns()).hasSize(1);
+        read.setPatterns(List.of());
+        read.update();
+        assertThat(((Banner) block.getState()).numberOfPatterns()).isZero();
+    }
+
+    @Test
+    void editingListedPatternsNeverTouchesAnUnlistedOne() {
+        Block block = place(Material.RED_BANNER);
+        Object unlisted = Map.of("color", "red", "pattern", "somemod:swirl");
+        Object listed = Map.of("color", "blue", "pattern", "minecraft:stripe_top");
+        fake().putEntityTags(
+                        AT,
+                        new java.util.LinkedHashMap<>(
+                                Map.of("patterns", List.of(unlisted, listed))));
+        Banner banner = (Banner) block.getState();
+        assertThat(banner.numberOfPatterns()).isEqualTo(1);
+
+        banner.setPattern(0, new Pattern(DyeColor.GREEN, PatternType.CROSS));
+        banner.update();
+        assertThat(fake().entityTags(AT).get("patterns").toString()).contains("somemod:swirl");
+
+        banner = (Banner) block.getState();
+        assertThat(banner.removePattern(0).getColor()).isEqualTo(DyeColor.GREEN);
+        banner.update();
+        assertThat(fake().entityTags(AT).get("patterns").toString()).contains("somemod:swirl");
+        Banner last = (Banner) block.getState();
+        assertThatThrownBy(() -> last.removePattern(0))
+                .isInstanceOf(IndexOutOfBoundsException.class);
+    }
+
+    @Test
+    void aSpawnerItemAnswersADetachedStateThatIsSetBack() {
+        ItemStack item = new ItemStack(Material.SPAWNER);
+        BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
+        CreatureSpawner state = (CreatureSpawner) meta.getBlockState();
+        assertThat(state.isPlaced()).isFalse();
+        assertThat(state.getDelay()).isEqualTo(20);
+        assertThatThrownBy(state::getBlock).isInstanceOf(IllegalStateException.class);
+        state.setSpawnedType(EntityType.BLAZE);
+        assertThat(((CreatureSpawner) meta.getBlockState()).getSpawnedType()).isNull();
+
+        meta.setBlockState(state);
+        item.setItemMeta(meta);
+        BlockStateMeta read = (BlockStateMeta) item.getItemMeta();
+        assertThat(read.hasBlockState()).isTrue();
+        CreatureSpawner got = (CreatureSpawner) read.getBlockState();
+        assertThat(got.getSpawnedType()).isEqualTo(EntityType.BLAZE);
+        assertThat(((CreatureSpawner) got.copy()).getSpawnedType()).isEqualTo(EntityType.BLAZE);
+    }
+
+    @Test
+    void aPlacedStateSetOnAnItemTakesItsPluginData() {
+        Block block = place(Material.SPAWNER);
+        CreatureSpawner placed = (CreatureSpawner) block.getState();
+        placed.setSpawnedType(EntityType.PIG);
+        put(placed, "a", "1");
+        ItemStack item = new ItemStack(Material.SPAWNER);
+        BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
+        meta.setBlockState(placed);
+        item.setItemMeta(meta);
+
+        BlockState read = ((BlockStateMeta) item.getItemMeta()).getBlockState();
+        assertThat(((CreatureSpawner) read).getSpawnedType()).isEqualTo(EntityType.PIG);
+        assertThat(read(read, "a")).isEqualTo("1");
+    }
+
+    @Test
+    void aShieldItemAnswersItsBanner() {
+        ItemStack item = new ItemStack(Material.SHIELD);
+        BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
+        Banner banner = (Banner) meta.getBlockState();
+        banner.setBaseColor(DyeColor.PURPLE);
+        banner.addPattern(new Pattern(DyeColor.ORANGE, PatternType.CREEPER));
+        meta.setBlockState(banner);
+        item.setItemMeta(meta);
+
+        ShieldMeta shield = (ShieldMeta) item.getItemMeta();
+        assertThat(shield.getBaseColor()).isEqualTo(DyeColor.PURPLE);
+        assertThat(shield.numberOfPatterns()).isEqualTo(1);
+        Banner read = (Banner) ((BlockStateMeta) item.getItemMeta()).getBlockState();
+        assertThat(read.getBaseColor()).isEqualTo(DyeColor.PURPLE);
+    }
+
+    private static final List<Material> TILE_ONLY =
+            List.of(Material.OAK_SIGN, Material.PLAYER_HEAD, Material.RED_BANNER, Material.SPAWNER);
+
+    @Test
+    void offTheServerThreadTheTypedStatesAreRefusedAsOnPaper() throws Exception {
+        for (Material type : TILE_ONLY) {
+            fake().entityData.clear();
+            Block block = place(type);
+            BlockState snapshot = block.getState();
+            BlockState live = block.getState(false);
+            offThread(() -> {
+                for (boolean useSnapshot : new boolean[] {true, false}) {
+                    assertThatThrownBy(() -> block.getState(useSnapshot))
+                            .as(type + " " + useSnapshot)
+                            .isInstanceOf(IllegalStateException.class)
+                            .hasMessageStartingWith("Tile is null, asynchronous access? ");
+                }
+                // A snapshot taken on the server thread stays readable and editable.
+                read(snapshot);
+                assertThatThrownBy(() -> read(live)).isInstanceOf(IllegalStateException.class);
+            });
+        }
+    }
+
+    private static void read(BlockState state) {
+        switch (state) {
+            case Sign sign -> {
+                sign.getLine(0);
+                sign.setLine(0, "edited");
+            }
+            case Skull skull -> skull.hasOwner();
+            case Banner banner -> banner.getPatterns();
+            case CreatureSpawner spawner -> spawner.getDelay();
+            default -> throw new AssertionError("Not a typed state: " + state);
+        }
+    }
+
+    @Test
+    void aCopyOfAStateChangedToAnotherTypedBlockStartsEmpty() {
+        for (Material type : TILE_ONLY) {
+            fake().entityData.clear();
+            BlockState state = place(Material.CHEST).getState();
+            state.setType(type);
+            BlockState copy = state.copy();
+            read(copy);
+            assertThat(copy.update(true)).isTrue();
+        }
     }
 
     @Test

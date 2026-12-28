@@ -190,20 +190,6 @@ public interface WorldBridge {
     int light(int x, int y, int z, LightKind kind);
 
     /**
-     * The text of the sign at the position, or empty when the block has no sign block entity. A
-     * racy read of a loaded chunk from any thread, like {@link #blockState} (ADR-022).
-     */
-    @AnyThread
-    Optional<SignText> sign(int x, int y, int z);
-
-    /**
-     * Replaces the four lines (JSON text components) of one side of the sign at the position, the
-     * way an edit does (waxed signs are left alone). Returns whether a sign took the text.
-     */
-    @MainThread
-    boolean setSign(int x, int y, int z, boolean front, List<String> linesJson);
-
-    /**
      * The inventory of the container block at the position, or empty when the block has none (a
      * chest, barrel, shulker box, hopper, a mod's machine that exposes a {@code Container}). With
      * {@code combined} a double chest answers one inventory of both halves, as Bukkit's {@code
@@ -763,6 +749,48 @@ public interface WorldBridge {
             int x, int y, int z, String featureKey, java.util.random.RandomGenerator random) {
         throw new UnsupportedOperationException("WorldBridge#placeFeature");
     }
+
+    // --- block entity data of the typed states ---------------------------------------------------
+
+    /**
+     * The data of the block entity at the position that the Paper API exposes as typed state, for
+     * the vanilla spawner, skull, banner, sign and hanging sign only: the keys below, as the game
+     * saves them, in the form of {@link #blockPersistentData}. A key the game does not save is
+     * absent. Nothing else of the block entity is read, neither mod attachments nor plugin data.
+     *
+     * <ul>
+     *   <li>{@code minecraft:mob_spawner}: {@code Delay}, {@code MinSpawnDelay}, {@code
+     *       MaxSpawnDelay}, {@code SpawnCount}, {@code MaxNearbyEntities}, {@code
+     *       RequiredPlayerRange}, {@code SpawnRange}, {@code SpawnData}, {@code SpawnPotentials}
+     *   <li>{@code minecraft:skull}: {@code profile}, {@code note_block_sound}, {@code custom_name}
+     *   <li>{@code minecraft:banner}: {@code patterns}, {@code CustomName}
+     *   <li>{@code minecraft:sign}, {@code minecraft:hanging_sign}: {@code front_text}, {@code
+     *       back_text}, {@code is_waxed}
+     * </ul>
+     *
+     * <p>Empty for any other block entity (a mod's included), for no block entity and for an
+     * unloaded world. Loads the chunk. The caller owns the array. Server thread only: a live block
+     * entity is never serialised elsewhere.
+     */
+    @MainThread
+    Optional<byte[]> blockEntityData(int x, int y, int z);
+
+    /**
+     * Writes keys of {@link #blockEntityData} over the block entity at the position, if it is of
+     * the given type ({@code minecraft:mob_spawner}, ...). A key that is not in {@code nbt} keeps
+     * its value, and so does everything else the block entity holds: mod attachments, {@code
+     * NeoForgeData} and plugin data. Keys outside the list of the type are ignored. An empty {@code
+     * patterns} list takes the patterns off a banner. A skull's {@code profile} given as an empty
+     * string takes the owner off the head; no other key has such a form. The block entity is marked
+     * changed and the clients are sent its new data. Loads the chunk.
+     *
+     * @return {@code false} when nothing was written: unloaded world, no block entity, another
+     *     type, a mod's block or an empty compound
+     * @throws IllegalArgumentException when {@code nbt} is null or not exactly one compound;
+     *     nothing is changed
+     */
+    @MainThread
+    boolean setBlockEntityData(int x, int y, int z, String type, byte[] nbt);
 
     // --- ADR-068: the defaults throw until the platform implements them, then they go ---------
 

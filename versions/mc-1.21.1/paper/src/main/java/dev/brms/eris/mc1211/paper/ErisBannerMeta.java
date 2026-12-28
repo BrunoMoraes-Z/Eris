@@ -40,7 +40,7 @@ class ErisBannerMeta extends ErisItemMeta implements BannerMeta {
         }
     }
 
-    private static Object write(Pattern pattern) {
+    static Object write(Pattern pattern) {
         ErisDataContainerView.require(pattern, "pattern");
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("color", pattern.getColor().name().toLowerCase(Locale.ROOT));
@@ -64,16 +64,34 @@ class ErisBannerMeta extends ErisItemMeta implements BannerMeta {
                 : new Pattern(DyeColor.valueOf(color.toUpperCase(Locale.ROOT)), type);
     }
 
-    @Override
-    public List<Pattern> getPatterns() {
+    /**
+     * The place in {@code raw} of the pattern listed at {@code index}: an entry without a listed
+     * pattern (defined inline) is skipped, so that an edit never lands on it.
+     */
+    static int rawIndex(List<Object> raw, int index) {
+        int listed = 0;
+        for (int i = 0; i < raw.size(); i++) {
+            if (read(raw.get(i)) != null && listed++ == index) {
+                return i;
+            }
+        }
+        throw new IndexOutOfBoundsException("Pattern " + index + " of " + listed);
+    }
+
+    static List<Pattern> readAll(List<Object> raw) {
         List<Pattern> result = new ArrayList<>();
-        for (Object raw : raw()) {
-            Pattern pattern = read(raw);
+        for (Object entry : raw) {
+            Pattern pattern = read(entry);
             if (pattern != null) {
                 result.add(pattern);
             }
         }
         return result;
+    }
+
+    @Override
+    public List<Pattern> getPatterns() {
+        return readAll(raw());
     }
 
     @Override
@@ -92,13 +110,13 @@ class ErisBannerMeta extends ErisItemMeta implements BannerMeta {
 
     @Override
     public Pattern getPattern(int index) {
-        return read(raw().get(index));
+        return getPatterns().get(index);
     }
 
     @Override
     public Pattern removePattern(int index) {
         List<Object> result = raw();
-        Pattern removed = read(result.remove(index));
+        Pattern removed = read(result.remove(rawIndex(result, index)));
         putRaw(result);
         return removed;
     }
@@ -106,13 +124,13 @@ class ErisBannerMeta extends ErisItemMeta implements BannerMeta {
     @Override
     public void setPattern(int index, Pattern pattern) {
         List<Object> result = raw();
-        result.set(index, write(pattern));
+        result.set(rawIndex(result, index), write(pattern));
         putRaw(result);
     }
 
     @Override
     public int numberOfPatterns() {
-        return raw().size();
+        return getPatterns().size();
     }
 
     @Override
