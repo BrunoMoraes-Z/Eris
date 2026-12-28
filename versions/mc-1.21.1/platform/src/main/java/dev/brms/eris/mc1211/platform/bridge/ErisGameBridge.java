@@ -23,6 +23,7 @@ import dev.brms.eris.bridge.ServerInfoBridge;
 import dev.brms.eris.bridge.TickSource;
 import dev.brms.eris.bridge.WorldDirectory;
 import dev.brms.eris.bridge.WorldHooks;
+import dev.brms.eris.bridge.WorldLifecycle;
 import dev.brms.eris.meta.ErisVersion;
 import java.util.ArrayList;
 import java.util.List;
@@ -91,6 +92,7 @@ public final class ErisGameBridge implements GameBridge {
     private final McProfiles profiles;
     private final McServerInfo serverInfo;
     private final McWorlds worlds;
+    private final ErisWorldLifecycle worldLifecycle;
     private final ChunkLoads chunkLoads;
     private final McPluginMessaging pluginMessaging;
     private final McBossBars bossBars;
@@ -143,6 +145,13 @@ public final class ErisGameBridge implements GameBridge {
                 new McServerInfo(server, permissions, offlinePlayers, this::requireMainThread);
         this.chunkLoads = new ChunkLoads(this);
         this.worlds = new McWorlds(this, worldHooks);
+        this.worldLifecycle =
+                new ErisWorldLifecycle(
+                        server,
+                        worlds,
+                        worldHooks,
+                        serverInfo.worldContainer(),
+                        () -> WorldSettings.createWorlds);
         this.pluginMessaging = new McPluginMessaging(this, logger);
         this.bossBars = new McBossBars(this);
         this.scoreboards =
@@ -566,6 +575,11 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public WorldDirectory worlds() {
         return worlds;
+    }
+
+    @Override
+    public WorldLifecycle worldLifecycle() {
+        return worldLifecycle;
     }
 
     @Override

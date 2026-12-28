@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform;
 
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
 import dev.brms.eris.mc1211.platform.bridge.VetoSettings;
+import dev.brms.eris.mc1211.platform.bridge.WorldSettings;
 import dev.brms.eris.meta.config.ErisConfigFile;
 import dev.brms.eris.meta.config.PluginGrantSettings;
 import dev.brms.eris.plugin.BuiltIn;
@@ -512,6 +513,8 @@ public final class PluginService {
                             LOGGER));
             // ADR-031: which plugin cancels are final against mods, read before any plugin event.
             VetoSettings.load(root.resolve(ErisConfigFile.FILE_NAME), LOGGER);
+            // ADR-068: whether plugins may create worlds; off unless switched on.
+            WorldSettings.load(root.resolve(ErisConfigFile.FILE_NAME), LOGGER);
             System.Logger logger = new Slf4jSystemLogger("eris");
             bridge = new ErisGameBridge(server, logger);
             PlatformHooks.DOMESTICATION.setActive(true);

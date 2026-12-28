@@ -5,8 +5,8 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.bridge.WorldDirectory;
-import dev.brms.eris.bridge.WorldLoad;
 import dev.brms.eris.bridge.WorldUnload;
+import dev.brms.eris.mc1211.platform.world.RuntimeLevel;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,7 +31,8 @@ import net.neoforged.neoforge.event.level.LevelEvent;
  * (not cancellable). The bridge is built at {@code ServerAboutToStart}, before the levels exist, so
  * the vanilla worlds arrive through the Load event like any other; levels already loaded when the
  * bridge is built are replayed silently. Naming, environment and UID rules are in {@link
- * WorldNames}.
+ * WorldNames}. A world a plugin created (ADR-068) keeps the plugin's name and its own folder, and
+ * is forgotten when it unloads.
  */
 final class McWorlds implements WorldDirectory {
 
@@ -113,13 +114,17 @@ final class McWorlds implements WorldDirectory {
         synchronized (lock) {
             world = all.get(key);
             if (world == null) {
-                Path dir = McWorldWrites.folderOf(level.dimension(), levelDir);
+                RuntimeLevel made = level instanceof RuntimeLevel created ? created : null;
+                Path dir =
+                        made != null
+                                ? made.folder()
+                                : McWorldWrites.folderOf(level.dimension(), levelDir);
                 String effects = level.dimensionType().effectsLocation().toString();
                 world =
                         new McWorld(
                                 bridge,
                                 level,
-                                names.nameFor(key),
+                                made != null ? made.worldName() : names.nameFor(key),
                                 WorldNames.readOrCreateUid(dir, true),
                                 WorldNames.environment(effects),
                                 dir);
@@ -130,6 +135,24 @@ final class McWorlds implements WorldDirectory {
             publish(world);
         }
         return world;
+    }
+
+    /** Attaches a level that is being created, before any mod is told of it. */
+    McWorld attachCreated(ServerLevel level) {
+        return attach(level);
+    }
+
+    /** Drops a world for good: the next one of its key may be another folder, seed and UUID. */
+    void forget(McWorld world) {
+        bridge.chunkLoads().drain(world.key());
+        synchronized (lock) {
+            if (all.remove(world.key(), world)) {
+                List<WorldBridge> list = new ArrayList<>(snapshot.list());
+                list.remove(world);
+                install(list);
+            }
+        }
+        world.detach();
     }
 
     private void publish(McWorld added) {
@@ -167,8 +190,10 @@ final class McWorlds implements WorldDirectory {
         }
         McWorld world = attach(level);
         refreshPlayers();
-        if (hooks.load().hasSubscribers()) {
-            hooks.fireLoad(new WorldLoad(world));
+        // A world being created has its events fired by its creator, with the spawn between them.
+        if (!(level instanceof RuntimeLevel made && made.creating())) {
+            hooks.fireInit(world);
+            hooks.fireLoad(world);
         }
     }
 
@@ -184,18 +209,24 @@ final class McWorlds implements WorldDirectory {
         if (world == null) {
             return;
         }
+        RuntimeLevel made = level instanceof RuntimeLevel created ? created : null;
         try {
-            if (hooks.unload().hasSubscribers()) {
+            // Plugins never heard of the load of a world whose creation failed.
+            if (hooks.unload().hasSubscribers() && !(made != null && made.creating())) {
                 hooks.fireUnload(new WorldUnload(world));
             }
         } finally {
-            bridge.chunkLoads().drain(world.key());
-            synchronized (lock) {
-                List<WorldBridge> list = new ArrayList<>(snapshot.list());
-                list.remove(world);
-                install(list);
+            if (made != null) {
+                forget(world);
+            } else {
+                bridge.chunkLoads().drain(world.key());
+                synchronized (lock) {
+                    List<WorldBridge> list = new ArrayList<>(snapshot.list());
+                    list.remove(world);
+                    install(list);
+                }
+                world.detach();
             }
-            world.detach();
         }
     }
 

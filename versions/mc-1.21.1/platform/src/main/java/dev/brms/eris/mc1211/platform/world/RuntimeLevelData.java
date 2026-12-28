@@ -35,6 +35,11 @@ public final class RuntimeLevelData implements ServerLevelData {
         return own;
     }
 
+    /** Whether this world's own terrain is flat. */
+    boolean isFlat() {
+        return own.isFlatWorld();
+    }
+
     /** The seed and the structures flag of this world, not the server's. */
     public WorldOptions worldOptions() {
         return own.worldGenOptions();
