@@ -115,6 +115,7 @@ public final class ErisGameBridge implements GameBridge {
         this.console = new McConsole(server);
         this.ticks = new ServerTicks(server);
         this.commands = new BrigadierCommands(server, this::sender);
+        commands.entities(this::entity);
         this.playerStates = new ErisPlayerStateHooks(this, logger);
         this.playerActions = new ErisPlayerActionHooks(this, logger);
         this.shearFish = new ErisShearFishHooks(this, logger);
@@ -444,6 +445,7 @@ public final class ErisGameBridge implements GameBridge {
             return; // its UUID may be the one of a player
         }
         clientStates.forget(player.getUUID());
+        hooks.clientPackets().forget(player.getUUID());
         visibility.forgetViewer(player.getUUID());
         McPlayer left = players.remove(player.getUUID());
         if (left != null) {

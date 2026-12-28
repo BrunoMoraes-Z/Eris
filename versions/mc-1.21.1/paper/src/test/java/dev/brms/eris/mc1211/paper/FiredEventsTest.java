@@ -619,6 +619,11 @@ class FiredEventsTest {
             // ADR-039 T5
             bridge.command.fire(new dev.brms.eris.bridge.PlayerCommand(player, "/hello"));
 
+            bridge.localeChange.fire(new dev.brms.eris.bridge.PlayerLocaleChange(player, "pt_br"));
+            var typed = new dev.brms.eris.bridge.PlayerTabComplete(player, "/hel");
+            java.util.concurrent.CompletableFuture.runAsync(() -> bridge.tabComplete.fire(typed))
+                    .get();
+
             // ADR-041: completion of a plugin command.
             bridge.commands
                     .get("hello")

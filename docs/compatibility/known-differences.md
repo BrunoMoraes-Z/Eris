@@ -92,7 +92,7 @@
 - No differential against Paper.
 
 **Open items:**
-- Argument completion of plugin commands (ADR-041) works; `AsyncTabCompleteEvent`, `AsyncPlayerSendSuggestionsEvent` and the console `TabCompleteEvent` are not fired, so a plugin that offers completions only there gets none.
+- Argument completion of plugin commands (ADR-041) works, and `AsyncTabCompleteEvent` fires for players. `AsyncPlayerSendSuggestionsEvent`, `AsyncPlayerSendCommandsEvent` and the console's `AsyncTabCompleteEvent` and `TabCompleteEvent` are not fired. Paper's tab-spam kick and length limit are not enforced; a player with 8 requests waiting gets no answer to more.
 - ProtocolLib on a user's Java 25: no action needed, fixed (see [ProtocolLib](plugins.md)).
 
 **Modded entity types and biomes (ADR-057 track 1, 2026-12-25).**

@@ -35,10 +35,10 @@ Eris is a **hybrid Minecraft server distribution**, in the lineage of MCPC+, The
 
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
-| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.9%** | 1402 | 4696 | 3294 |
-| ⚡ Events | `██████░░░░░░░░░░░░░░` | **30.3%** | 122 | 403 | 281 |
+| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.9%** | 1403 | 4696 | 3293 |
+| ⚡ Events | `██████░░░░░░░░░░░░░░` | **30.8%** | 124 | 403 | 279 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **10.0%** | 72 | 721 | 649 |
-| 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.2%** | 254 | 721 | 467 |
+| 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.4%** | 255 | 721 | 466 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
 | 🔧 CraftBukkit classes present by name | `█░░░░░░░░░░░░░░░░░░░` | **3.8%** | 30 | 784 | 754 |
 
@@ -48,7 +48,7 @@ Eris is a **hybrid Minecraft server distribution**, in the lineage of MCPC+, The
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 31.5% of the methods |
-| 📜 Paper API | 🟡 | 29.9% of the whole API, 30.3% of the events |
+| 📜 Paper API | 🟡 | 29.9% of the whole API, 30.8% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 30 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |

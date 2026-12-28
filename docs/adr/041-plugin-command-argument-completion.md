@@ -171,3 +171,11 @@ A mod-owned label cannot be compared with Paper; the GameTest covers it.
 
 - That a command block's and an RCON sender's position map to a `LocationRecord` without loss (neither asks for completions today).
 - Closed: the player-name fallback reads the served Paper view, which costs one `Files.readAttributes` of `eris.toml` per completion request that falls back (measured at about 22 microseconds on the development machine, Windows, under load). Accepted; no value is cached beyond the parsed file.
+
+## Amendment A: `AsyncTabCompleteEvent` for players (2026-12-28, proposed by the Paper track, pending `eris-architect` review)
+
+- The player half of the event deferred in section 4 is implemented (threading: ADR-009 Amendment F). The platform needs a Mixin at the head of `handleCustomCommandSuggestions`; it does nothing while no plugin subscribes.
+- Outcomes are Paper's: handled with completions sends them (offset after the last space, whole numbers sorted as numbers, tooltips kept, at most 1000); handled with none, or cancelled, sends nothing; anything else goes to the game.
+- Paper's tab-spam kick, length limit and `tab-complete` in `spigot.yml` stay unenforced, as in section "Known differences"; the pool's limits bound the work instead.
+- Still not fired: the console's `AsyncTabCompleteEvent` and `TabCompleteEvent` (they need a hook in NeoForge's console completer), `AsyncPlayerSendSuggestionsEvent` (it carries a Brigadier `Suggestions`, and the plugin layer has its own Brigadier copy) and `AsyncPlayerSendCommandsEvent`.
+- `CommandRegisteredEvent` is not a gap: Paper 1.21.1 build 133 constructs it only in `BukkitCommandWrapper`, and no class of that jar creates the wrapper **[verified, constant pools of every class]**. LuckPerms' command tree data goes through `AsyncPlayerSendCommandsEvent` (its commodore `PaperCommodore` listens to it).

@@ -253,3 +253,18 @@ SkinsRestorer 15.12.7 builds its `/skins` GUI on a common-pool thread (`Bukkit.c
    **Choice for `eris-architect`:** accept these (implemented), or allow off-thread writes only while the slot still holds the object, which refuses calls Paper accepts and still leaves the check-then-write window.
 4. Player, ender chest, block, entity and mod containers keep the guard (Paper races there; Eris throws). Opening and closing stay on the server thread.
 5. This supersedes, for the methods of point 1, the sentence of Amendment B point 4 that keeps them `@MainThread` for touching "menus, entities or the codec's `TagParser`": they touch no menu or entity, and each parse builds its own reader (`ItemParser`, `WireSnbt`, which has no mutable static state).
+
+## Amendment F: completion requests are offered off the server thread (2026-12-28, proposed by the Paper track, pending `eris-architect` review)
+
+### Context
+
+Paper fires `AsyncTabCompleteEvent` off the server thread for every completion request of a player, before the line is parsed **[verified, build 133, `ServerGamePacketListenerImpl#handleCustomCommandSuggestions0`]**. LuckPerms 5.5.96 completes `/lp` from it.
+
+### Ruling asked for
+
+1. `PlayerHooks#tabComplete` is the second hook that does not fire on the server thread (`ThreadContractTest` lists both). Its payload (`PlayerTabComplete`) is confined to the firing thread.
+2. The platform takes a request from the network thread only while a plugin subscribes, fires the hook on a pool of its own (2 threads, a queue of 256, 8 waiting requests per player) and, when nobody answered or cancelled it, hands the packet back to the game on the server thread as `PacketUtils#ensureRunningOnSameThread` does.
+3. A request over either limit is dropped unanswered. Handing it to the game would let a flood get past a plugin that cancels completion.
+4. `Player#hasPermission` and the other reads a listener makes there follow the rules of an async task.
+
+`PlayerHooks#localeChange` and `CommandBridge#selectEntities` are ordinary main-thread members of the same change and need no ruling on threading, only the contract review.

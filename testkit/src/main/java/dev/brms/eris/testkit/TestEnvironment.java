@@ -428,6 +428,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.tabdrive");
     }
 
+    /** The {@code clientdrive} fixture plugin: locale, completion events and selectors. */
+    public static Path clientdrivePlugin() {
+        return required("eris.test.fixture.clientdrive");
+    }
+
     /** The {@code cmddrive} fixture plugin: cancels and rewrites typed commands (ADR-039 T5). */
     public static Path cmddrivePlugin() {
         return required("eris.test.fixture.cmddrive");

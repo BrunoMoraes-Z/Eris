@@ -1110,6 +1110,12 @@ public final class PaperBinding implements AutoCloseable {
                 () -> server.bridge().commands().serverCommand().subscribe(this::onServerCommand),
                 org.bukkit.event.server.ServerCommandEvent.class,
                 org.bukkit.event.server.RemoteServerCommandEvent.class);
+        follow(
+                org.bukkit.event.player.PlayerLocaleChangeEvent.class,
+                () -> server.bridge().hooks().localeChange().subscribe(this::onLocaleChange));
+        follow(
+                com.destroystokyo.paper.event.server.AsyncTabCompleteEvent.class,
+                () -> server.bridge().hooks().tabComplete().subscribe(this::onTabComplete));
         // ADR-039: commands. PlayerCommand is not Vetoable: mods decide later, in CommandEvent.
         follow(
                 org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
@@ -1302,6 +1308,8 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.player.PlayerBucketEmptyEvent.class,
                     org.bukkit.event.player.PlayerBucketFillEvent.class,
                     org.bukkit.event.player.PlayerCommandPreprocessEvent.class,
+                    org.bukkit.event.player.PlayerLocaleChangeEvent.class,
+                    com.destroystokyo.paper.event.server.AsyncTabCompleteEvent.class,
                     org.bukkit.event.server.ServerCommandEvent.class,
                     org.bukkit.event.server.RemoteServerCommandEvent.class,
                     org.bukkit.event.player.PlayerInteractEntityEvent.class,
@@ -1588,6 +1596,38 @@ public final class PaperBinding implements AutoCloseable {
         if (!Objects.equals(result, initial)) {
             join.joinMessageJson(lineJson(result));
         }
+    }
+
+    private void onLocaleChange(dev.brms.eris.bridge.PlayerLocaleChange change) {
+        manager.callEvent(
+                new org.bukkit.event.player.PlayerLocaleChangeEvent(
+                        server.objects().player(change.player()), change.locale()));
+    }
+
+    /**
+     * Fires on the platform's completion thread, never on the server thread. Paper's event for a
+     * player: the sender, the whole line, always marked as a command, and no location.
+     */
+    private void onTabComplete(dev.brms.eris.bridge.PlayerTabComplete request) {
+        var event =
+                new com.destroystokyo.paper.event.server.AsyncTabCompleteEvent(
+                        server.objects().player(request.player()), request.buffer(), true, null);
+        manager.callEvent(event);
+        request.handled(event.isHandled());
+        request.cancelled(event.isCancelled());
+        if (event.isCancelled()) {
+            return;
+        }
+        var gson = GsonComponentSerializer.gson();
+        List<dev.brms.eris.bridge.PlayerTabComplete.Completion> completions = new ArrayList<>();
+        for (var completion : event.completions()) {
+            Component tooltip = completion.tooltip();
+            completions.add(
+                    new dev.brms.eris.bridge.PlayerTabComplete.Completion(
+                            completion.suggestion(),
+                            tooltip == null ? null : gson.serialize(tooltip)));
+        }
+        request.completions(completions);
     }
 
     private void onPluginMessage(dev.brms.eris.bridge.PluginMessageIn message) {

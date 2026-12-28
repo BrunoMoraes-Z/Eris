@@ -3,8 +3,10 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import com.mojang.brigadier.tree.CommandNode;
@@ -40,6 +42,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -75,6 +79,9 @@ import org.slf4j.LoggerFactory;
  * A).
  */
 final class BrigadierCommands implements CommandBridge {
+
+    /** The game's level for using selectors. */
+    private static final int SELECTOR_LEVEL = 2;
 
     private static final Logger LOGGER = LoggerFactory.getLogger("eris");
 
@@ -112,6 +119,7 @@ final class BrigadierCommands implements CommandBridge {
             new WeakHashMap<>();
     private final Object lock = new Object();
     private final ServerCommands serverCommands;
+    private Function<Entity, EntityBridge> entities;
     // Set by close(): nothing is published after the overlay was withdrawn.
     private volatile boolean closed;
     private final CommandPolicy policy;
@@ -235,6 +243,43 @@ final class BrigadierCommands implements CommandBridge {
             LOGGER.error("Command '{}' threw while being dispatched; isolated", label, t);
         }
         return true;
+    }
+
+    /** How {@link #selectEntities} wraps what it found; set by the game bridge. */
+    void entities(Function<Entity, EntityBridge> entities) {
+        this.entities = entities;
+    }
+
+    /**
+     * Paper's {@code CraftServer#selectEntities}: it parses with selectors allowed and without the
+     * permission check of the sender. NeoForge's {@code EntitySelector} checks the source it is
+     * given, so it gets a copy at the level that passes; position, level and entity stay.
+     */
+    @Override
+    public List<EntityBridge> selectEntities(CommandSenderBridge sender, String selector) {
+        Objects.requireNonNull(selector, "selector");
+        Objects.requireNonNull(sender, "sender");
+        if (!server.isSameThread()) {
+            throw new IllegalStateException("Asynchronous entity selection!");
+        }
+        StringReader reader = new StringReader(selector);
+        List<? extends Entity> found;
+        try {
+            EntitySelector parsed = EntityArgument.entities().parse(reader);
+            found =
+                    parsed.findEntities(
+                            SenderSources.stackOf(sender).withMaximumPermission(SELECTOR_LEVEL));
+        } catch (CommandSyntaxException e) {
+            throw new IllegalArgumentException("Could not parse selector: " + selector, e);
+        }
+        if (reader.canRead()) {
+            throw new IllegalArgumentException("Spurious trailing data in selector: " + selector);
+        }
+        List<EntityBridge> wrapped = new ArrayList<>(found.size());
+        for (Entity entity : found) {
+            wrapped.add(entities.apply(entity));
+        }
+        return wrapped;
     }
 
     /**

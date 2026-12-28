@@ -43,6 +43,9 @@ public final class FiredEvents {
                     PlayerKickEvent.class,
                     PlayerQuitEvent.class,
                     AsyncPlayerChatEvent.class,
+                    // Client settings and completion packets.
+                    org.bukkit.event.player.PlayerLocaleChangeEvent.class,
+                    com.destroystokyo.paper.event.server.AsyncTabCompleteEvent.class,
                     PluginEnableEvent.class,
                     PluginDisableEvent.class,
                     ServerLoadEvent.class,

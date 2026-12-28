@@ -112,6 +112,7 @@ final class ErisHooks implements PlayerHooks {
     private final ActivatingHookPoint<PlayerCommand> commandActive;
     private final TypedCommands typedCommands;
     private final ErisLoginPlace loginPlace;
+    private final ErisClientPacketHooks clientPackets;
     // Server thread only: the player a plugin's respawn is replacing right now.
     private ServerPlayer pluginRespawn;
     private final Object loginPoolLock = new Object();
@@ -136,6 +137,7 @@ final class ErisHooks implements PlayerHooks {
         this.commandActive = new ActivatingHookPoint<>(command, this::syncCommand);
         this.typedCommands = new TypedCommands(bridge, command, logger);
         this.loginPlace = new ErisLoginPlace(bridge, logger);
+        this.clientPackets = new ErisClientPacketHooks(bridge, logger);
         NeoForge.EVENT_BUS.addListener(joinListener);
         NeoForge.EVENT_BUS.addListener(quitListener);
         NeoForge.EVENT_BUS.addListener(CHAT_PRIORITY, true, ServerChatEvent.class, chatListener);
@@ -299,6 +301,20 @@ final class ErisHooks implements PlayerHooks {
         return commandActive;
     }
 
+    @Override
+    public HookPoint<dev.brms.eris.bridge.PlayerLocaleChange> localeChange() {
+        return clientPackets.localeChange();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.PlayerTabComplete> tabComplete() {
+        return clientPackets.tabComplete();
+    }
+
+    ErisClientPacketHooks clientPackets() {
+        return clientPackets;
+    }
+
     TypedCommands typedCommands() {
         return typedCommands;
     }
@@ -383,6 +399,7 @@ final class ErisHooks implements PlayerHooks {
 
     void close() {
         loginPlace.close();
+        clientPackets.close();
         LoginFlow.uninstall(this);
         CommandMixinSupport.clear(typedCommands);
         synchronized (loginPoolLock) {
