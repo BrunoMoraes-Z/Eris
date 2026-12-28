@@ -56,7 +56,7 @@ public final class PlaceCancelGameTests {
 
     @GameTest(template = "empty")
     public static void aRefusedHoeOnRootedDirtDropsNoRootsAndCostsNothing(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 1, Blocks.ROOTED_DIRT.defaultBlockState());
+        BlockPos pos = spot(helper, 0, Blocks.ROOTED_DIRT.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         try (Subscription ignored = refuse(e -> {})) {
             useOn(player, new ItemStack(Items.IRON_HOE), pos);
@@ -72,7 +72,7 @@ public final class PlaceCancelGameTests {
 
     @GameTest(template = "empty")
     public static void anAcceptedHoeOnRootedDirtDropsAndWears(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 4, Blocks.ROOTED_DIRT.defaultBlockState());
+        BlockPos pos = spot(helper, 1, Blocks.ROOTED_DIRT.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         int[] seen = {-1};
         try (Subscription ignored = subscribe(e -> seen[0] = held(player).getDamageValue())) {
@@ -90,7 +90,7 @@ public final class PlaceCancelGameTests {
 
     @GameTest(template = "empty")
     public static void aRefusedLastUseOfAToolKeepsItWhole(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 7, Blocks.DIRT.defaultBlockState());
+        BlockPos pos = spot(helper, 2, Blocks.DIRT.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         ItemStack hoe = new ItemStack(Items.IRON_HOE);
         int last = hoe.getMaxDamage() - 1;
@@ -107,7 +107,7 @@ public final class PlaceCancelGameTests {
 
     @GameTest(template = "empty")
     public static void aRefusedFlintAndSteelIsNotWorn(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 10, Blocks.STONE.defaultBlockState());
+        BlockPos pos = spot(helper, 3, Blocks.STONE.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         try {
             try (Subscription ignored = refuse(e -> {})) {
@@ -128,7 +128,7 @@ public final class PlaceCancelGameTests {
 
     @GameTest(template = "empty")
     public static void aRefusedFilledChestSpillsNothing(GameTestHelper helper) {
-        BlockPos floor = spot(helper, 13, Blocks.STONE.defaultBlockState());
+        BlockPos floor = spot(helper, 4, Blocks.STONE.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         ItemStack chest = new ItemStack(Items.CHEST);
         chest.set(
@@ -160,7 +160,7 @@ public final class PlaceCancelGameTests {
      */
     @GameTest(template = "empty")
     public static void aRefusedModdedUseLeavesTheInventoryAsItWas(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 16, Blocks.DIRT.defaultBlockState());
+        BlockPos pos = spot(helper, 5, Blocks.DIRT.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         ItemStack hoe = new ItemStack(Items.IRON_HOE);
         ItemStack material = new ItemStack(Items.COBBLESTONE, 10);
@@ -203,7 +203,7 @@ public final class PlaceCancelGameTests {
 
     @GameTest(template = "empty")
     public static void whatAPluginDoesToTheStackInTheEventStays(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 19, Blocks.DIRT.defaultBlockState());
+        BlockPos pos = spot(helper, 6, Blocks.DIRT.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         Consumer<BlockPlace> rename =
                 e -> held(player).set(DataComponents.CUSTOM_NAME, Component.literal("plugin"));
@@ -228,7 +228,7 @@ public final class PlaceCancelGameTests {
     /** Without a listener the game is left alone: nothing is recorded and roots drop. */
     @GameTest(template = "empty", batch = "eris_place_no_listener")
     public static void withoutAListenerNothingIsRecorded(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 22, Blocks.ROOTED_DIRT.defaultBlockState());
+        BlockPos pos = spot(helper, 7, Blocks.ROOTED_DIRT.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         int[] depth = {-1};
         Consumer<BlockEvent.EntityPlaceEvent> mod =
@@ -261,7 +261,7 @@ public final class PlaceCancelGameTests {
      */
     @GameTest(template = "empty")
     public static void aRefusedContainerUpgradeKeepsTheContents(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 25, Blocks.CHEST.defaultBlockState());
+        BlockPos pos = spot(helper, 8, Blocks.CHEST.defaultBlockState());
         container(helper, pos).setItem(0, new ItemStack(Items.DIAMOND, 5));
         ServerPlayer player = mockPlayer(helper);
         Consumer<BlockEvent.BlockToolModificationEvent> upgrade =
@@ -281,7 +281,7 @@ public final class PlaceCancelGameTests {
     /** The contents are dropped before the block is replaced (Iron Furnaces' upgrade). */
     @GameTest(template = "empty")
     public static void aRefusedUpgradeThatDropsTheContentsKeepsThem(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 28, Blocks.FURNACE.defaultBlockState());
+        BlockPos pos = spot(helper, 9, Blocks.FURNACE.defaultBlockState());
         container(helper, pos).setItem(0, new ItemStack(Items.RAW_IRON, 5));
         ServerPlayer player = mockPlayer(helper);
         Consumer<BlockEvent.BlockToolModificationEvent> upgrade =
@@ -306,7 +306,7 @@ public final class PlaceCancelGameTests {
     /** The contents are handed to the player before the block is replaced. */
     @GameTest(template = "empty")
     public static void aRefusedUpgradeThatHandsOverTheContentsKeepsThem(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 31, Blocks.CHEST.defaultBlockState());
+        BlockPos pos = spot(helper, 10, Blocks.CHEST.defaultBlockState());
         container(helper, pos).setItem(0, new ItemStack(Items.EMERALD, 5));
         ServerPlayer player = mockPlayer(helper);
         Consumer<BlockEvent.BlockToolModificationEvent> upgrade =
@@ -371,7 +371,7 @@ public final class PlaceCancelGameTests {
     /** A click on a container must not reopen the duplication of a filled chest item. */
     @GameTest(template = "empty")
     public static void aRefusedFilledChestAgainstAContainerSpillsNothing(GameTestHelper helper) {
-        BlockPos clicked = spot(helper, 34, Blocks.BARREL.defaultBlockState());
+        BlockPos clicked = spot(helper, 11, Blocks.BARREL.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         ItemStack chest = new ItemStack(Items.CHEST);
         chest.set(
@@ -396,7 +396,7 @@ public final class PlaceCancelGameTests {
     @GameTest(template = "empty")
     public static void aRefusedPlacementFromADetachedStackLeavesTheHandAlone(
             GameTestHelper helper) {
-        BlockPos pos = spot(helper, 37, Blocks.STONE.defaultBlockState());
+        BlockPos pos = spot(helper, 12, Blocks.STONE.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         ItemStack satchel = new ItemStack(Items.SHULKER_BOX);
         satchel.set(
@@ -439,7 +439,7 @@ public final class PlaceCancelGameTests {
     /** What dies during a refused use stays dead, so its loot stays. */
     @GameTest(template = "empty")
     public static void theLootOfADeathDuringARefusedUseStays(GameTestHelper helper) {
-        BlockPos pos = spot(helper, 40, Blocks.DIRT.defaultBlockState());
+        BlockPos pos = spot(helper, 13, Blocks.DIRT.defaultBlockState());
         ServerPlayer player = mockPlayer(helper);
         Pig pig = EntityType.PIG.create(helper.getLevel());
         pig.moveTo(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5);
@@ -505,9 +505,15 @@ public final class PlaceCancelGameTests {
         return helper.getLevel().getBlockState(pos);
     }
 
-    /** A block of its own with air above. */
-    private static BlockPos spot(GameTestHelper helper, int dx, BlockState state) {
-        BlockPos pos = helper.absolutePos(new BlockPos(dx, 16, 1));
+    /**
+     * A block of its own with air above, inside the test's structure. Only the chunks of the
+     * structure are certain to be entity-ticking: elsewhere a spawned item can be in a section that
+     * no query sees yet, so it looks lost, and "nothing dropped" passes for nothing.
+     */
+    private static BlockPos spot(GameTestHelper helper, int index, BlockState state) {
+        BlockPos pos =
+                helper.absolutePos(new BlockPos(1 + 3 * (index % 5), 16, 1 + 3 * (index / 5)));
+        require(helper, helper.getLevel().isPositionEntityTicking(pos), "not ticking: " + pos);
         set(helper, pos, state);
         set(helper, pos.above(), Blocks.AIR.defaultBlockState());
         return pos;
