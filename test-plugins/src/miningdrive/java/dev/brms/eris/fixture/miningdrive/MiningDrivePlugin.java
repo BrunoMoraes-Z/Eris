@@ -33,6 +33,12 @@ public final class MiningDrivePlugin extends JavaPlugin implements Listener {
     private static final int X = 202;
     private static final int Z = 201;
 
+    /**
+     * The support cases drop items, and the bot is in survival: the column they use is out of its
+     * pickup reach, or a random drop velocity decides whether the report still finds the item.
+     */
+    private static final int DESTROY_X = 205;
+
     private final Deque<Runnable> steps = new ArrayDeque<>();
 
     private World world;
@@ -148,8 +154,10 @@ public final class MiningDrivePlugin extends JavaPlugin implements Listener {
         cancel = false;
         drop = null;
         instaBreak = null;
-        world.getBlockAt(X, Y + 1, Z).setType(Material.AIR, false);
-        world.getBlockAt(X, Y, Z).setType(Material.STONE, false);
+        for (int x : new int[] {X, DESTROY_X}) {
+            world.getBlockAt(x, Y + 1, Z).setType(Material.AIR, false);
+            world.getBlockAt(x, Y, Z).setType(Material.STONE, false);
+        }
         world.getEntitiesByClass(Item.class).forEach(Item::remove);
     }
 
@@ -157,13 +165,13 @@ public final class MiningDrivePlugin extends JavaPlugin implements Listener {
             String name, Material block, boolean wet, boolean refused, Boolean willDrop) {
         steps.add(() -> {
             reset();
-            world.getBlockAt(X, Y + 1, Z).setType(block, false);
+            world.getBlockAt(DESTROY_X, Y + 1, Z).setType(block, false);
             if (wet) {
                 var data =
                         (org.bukkit.block.data.Waterlogged)
-                                world.getBlockAt(X, Y + 1, Z).getBlockData();
+                                world.getBlockAt(DESTROY_X, Y + 1, Z).getBlockData();
                 data.setWaterlogged(true);
-                world.getBlockAt(X, Y + 1, Z).setBlockData(data, false);
+                world.getBlockAt(DESTROY_X, Y + 1, Z).setBlockData(data, false);
             }
         });
         steps.add(() -> {
@@ -171,7 +179,7 @@ public final class MiningDrivePlugin extends JavaPlugin implements Listener {
             drop = willDrop;
             destroyed = "no event";
             // The support goes, with physics.
-            world.getBlockAt(X, Y, Z).setType(Material.AIR);
+            world.getBlockAt(DESTROY_X, Y, Z).setType(Material.AIR);
         });
         steps.add(() ->
                 say(
@@ -180,7 +188,7 @@ public final class MiningDrivePlugin extends JavaPlugin implements Listener {
                                 + ": "
                                 + destroyed
                                 + " block="
-                                + world.getBlockAt(X, Y + 1, Z).getType()
+                                + world.getBlockAt(DESTROY_X, Y + 1, Z).getType()
                                 + " dropped="
                                 + drops()));
     }

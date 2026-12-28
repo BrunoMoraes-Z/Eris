@@ -65,7 +65,11 @@ class BlockDestroyDamageDifferentialTest {
                     .doesNotContain("(missing)");
         }
         // The events did fire on the reference.
-        soft.assertThat(line(result.reference(), "destroy/torch/allowed")).contains("new=");
+        soft.assertThat(line(result.reference(), "destroy/torch/allowed"))
+                .contains("new=")
+                .contains("dropped=[TORCHx1]");
+        soft.assertThat(line(result.reference(), "destroy/sign/waterlogged"))
+                .contains("dropped=[OAK_SIGNx1]");
         soft.assertThat(line(result.reference(), "damage/stone/allowed")).contains("face=");
         soft.assertAll();
     }
