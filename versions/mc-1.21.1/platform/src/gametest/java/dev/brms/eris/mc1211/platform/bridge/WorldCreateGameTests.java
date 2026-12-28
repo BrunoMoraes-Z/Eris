@@ -19,6 +19,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
@@ -27,11 +28,13 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
@@ -238,6 +241,13 @@ public final class WorldCreateGameTests {
                                             == nether.getChunkSource().getGenerator(),
                             "one generator");
                     check(!blocks(a).equals(blocks(b)), "two terrains");
+                    // With the server's seed a third world makes what the server's own dimension
+                    // makes,
+                    // so the worlds before it did not disturb the generator they share.
+                    worlds.ready(request("t2_nether_same", WorldEnvironment.NETHER, seed, false));
+                    check(
+                            blocks(worlds.level("t2_nether_same")).equals(blocks(nether)),
+                            "the server's nether is as without them");
                     check(
                             column(nether).equals(before) && nether.getSeed() == seed,
                             "nether as before");
@@ -405,6 +415,89 @@ public final class WorldCreateGameTests {
                     check(
                             overworld.getGameRules().getInt(GameRules.RULE_SPAWN_CHUNK_RADIUS) != 0,
                             "the server's rule stays");
+                });
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "world_create", timeoutTicks = 600)
+    public static void theSpawnSearchFeedsTheWatchdog(GameTestHelper helper) {
+        withWorlds(
+                helper,
+                worlds -> {
+                    List<Long> late = new ArrayList<>();
+                    worlds.listen(
+                            LevelEvent.CreateSpawnPosition.class,
+                            event -> {
+                                if (isRuntime(event.getLevel(), "t2_watchdog")) {
+                                    // As after half a minute of searching.
+                                    worlds.server.nextTickTimeNanos =
+                                            Util.getNanos() - 30_000_000_000L;
+                                }
+                            });
+                    // LOWEST: after the listener that feeds.
+                    Consumer<ChunkEvent.Load> watch =
+                            event -> {
+                                if (isRuntime(event.getLevel(), "t2_watchdog")) {
+                                    late.add(Util.getNanos() - worlds.server.nextTickTimeNanos);
+                                }
+                            };
+                    NeoForge.EVENT_BUS.addListener(
+                            EventPriority.LOWEST, false, ChunkEvent.Load.class, watch);
+                    try {
+                        worlds.ready(flat("t2_watchdog"));
+                    } finally {
+                        NeoForge.EVENT_BUS.unregister(watch);
+                    }
+                    check(!late.isEmpty(), "the search completed a chunk");
+                    check(late.get(0) < 5_000_000_000L, "fed at the first chunk: " + late.get(0));
+                });
+        helper.succeed();
+    }
+
+    /** As while the server is still making its levels: the key is registered, no level is. */
+    @GameTest(template = "empty", batch = "world_create")
+    public static void aDimensionOfTheServerThatIsNotLoadedKeepsItsKey(GameTestHelper helper) {
+        withWorlds(
+                helper,
+                worlds -> {
+                    ServerLevel end = worlds.server.getLevel(ServerLevel.END);
+                    remove(worlds.server, ServerLevel.END);
+                    try {
+                        check(
+                                reason(worlds.create(keyed("t2_end", "minecraft:the_end")))
+                                        == WorldCreation.Reason.NAME_OR_KEY_TAKEN,
+                                "the key of a dimension that is not loaded");
+                        check(!Files.exists(worlds.container.resolve("t2_end")), "nothing written");
+                    } finally {
+                        put(worlds.server, end);
+                    }
+                });
+        helper.succeed();
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void remove(MinecraftServer server, ResourceKey<Level> key) {
+        server.forgeGetWorldMap().remove(key);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void put(MinecraftServer server, ServerLevel level) {
+        server.forgeGetWorldMap().put(level.dimension(), level);
+        server.markWorldsDirty();
+    }
+
+    /** A level discarded while its spawn chunks are still being made lets go of them. */
+    @GameTest(template = "empty", batch = "world_create", timeoutTicks = 600)
+    public static void discardingDuringGenerationDoesNotRunIntoTheDrainLimit(
+            GameTestHelper helper) {
+        withWorlds(
+                helper,
+                worlds -> {
+                    worlds.ready(request("t2_busy", WorldEnvironment.NORMAL, SEED, true));
+                    long start = System.nanoTime();
+                    worlds.discard("t2_busy");
+                    long taken = System.nanoTime() - start;
+                    check(taken < 8_000_000_000L, "drained in " + taken / 1_000_000 + " ms");
                 });
         helper.succeed();
     }

@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.WorldRequest;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import java.io.IOException;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.minecraft.Util;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
@@ -18,6 +19,7 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.world.chunk.ForcedChunkManager;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,9 +79,7 @@ public final class RuntimeLevels {
             NeoForge.EVENT_BUS.post(new LevelEvent.Load(level));
             feed(server);
             if (!data.isInitialized()) {
-                // Asks mods too (LevelEvent.CreateSpawnPosition), and may generate many chunks.
-                MinecraftServer.setInitialSpawn(
-                        level, data, data.worldOptions().generateBonusChest(), false);
+                initialSpawn(server, level, data);
                 data.setInitialized(true);
                 feed(server);
             }
@@ -118,6 +118,28 @@ public final class RuntimeLevels {
     @SuppressWarnings("deprecation")
     private static void markDirty(MinecraftServer server) {
         server.markWorldsDirty();
+    }
+
+    /**
+     * The game's own search, which asks mods first (LevelEvent.CreateSpawnPosition) and may
+     * generate many chunks in one call. Each chunk it completes is posted on the server thread and
+     * feeds the watchdog.
+     */
+    private static void initialSpawn(
+            MinecraftServer server, RuntimeLevel level, RuntimeLevelData data) {
+        Consumer<ChunkEvent.Load> progress =
+                event -> {
+                    if (event.getLevel() == level && server.isSameThread()) {
+                        feed(server);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(ChunkEvent.Load.class, progress);
+        try {
+            MinecraftServer.setInitialSpawn(
+                    level, data, data.worldOptions().generateBonusChest(), false);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(progress);
+        }
     }
 
     private static boolean spawnsMonsters(MinecraftServer server, RuntimeLevel level) {
@@ -180,7 +202,10 @@ public final class RuntimeLevels {
             long slice = System.nanoTime() + DRAIN_SLICE_MILLIS * 1_000_000L;
             chunks.removeTicketsOnClosing();
             chunks.tick(() -> System.nanoTime() - slice < 0, false);
-            while (System.nanoTime() - slice < 0 && chunks.pollTask()) {
+            // A slice of its own: unloads that are not ready queue themselves again and use up the
+            // first, as in ServerStopMixin.
+            long poll = System.nanoTime() + DRAIN_SLICE_MILLIS * 1_000_000L;
+            while (System.nanoTime() - poll < 0 && chunks.pollTask()) {
                 // The chunk system's own queued tasks, which release what a chunk still holds.
             }
             feed(server);

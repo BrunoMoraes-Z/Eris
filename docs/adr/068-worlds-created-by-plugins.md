@@ -325,7 +325,10 @@ Points that sections 1 and 6 left open:
 - The `init` hook now fires for every level, right before `load`; no binding subscribes it yet. T5 must take `WorldInitEvent` from it and stop firing it from `load`.
 - `WorldLifecycle#unload` still throws and `canUnload` answers false (T3).
 
-Known limits: a level whose constructor throws releases the folder but not what the constructor had already opened; the stall on the main thread is logged per world and has not yet been measured on the test pack.
+- A key of the server's `LEVEL_STEM` registry is refused even while its level is not loaded yet.
+- While the initial spawn is searched, each chunk it completes feeds the watchdog.
+
+Known limits: if the chunks of a discarded level do not finish within the 10 seconds, `close` still saves them with an unbounded unload drain (the loop `ServerStopMixin` describes), which can hang while a chunk is not ready for saving; T3 has to solve this. Also, a level whose constructor throws releases the folder but not what the constructor had already opened; the stall on the main thread is logged per world and has not yet been measured on the test pack.
 
 ## Choices for the owner
 

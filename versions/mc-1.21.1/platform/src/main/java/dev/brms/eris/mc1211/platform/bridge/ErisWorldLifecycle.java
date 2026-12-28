@@ -106,6 +106,12 @@ final class ErisWorldLifecycle implements WorldLifecycle {
                                     + " or the key "
                                     + id);
         }
+        // Still to be loaded: a plugin can ask while the server is making its own levels.
+        if (server.registryAccess().registryOrThrow(Registries.LEVEL_STEM).containsKey(id)) {
+            return refused(
+                    WorldCreation.Reason.NAME_OR_KEY_TAKEN,
+                    "The key " + id + " is that of a dimension of the server");
+        }
         try {
             List<Path> loaded = loadedFolders();
             Path folder = WorldNameRules.folder(request.name(), container, loaded);
