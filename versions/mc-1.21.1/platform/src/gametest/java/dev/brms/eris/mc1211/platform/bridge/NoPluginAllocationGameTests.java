@@ -334,6 +334,34 @@ public final class NoPluginAllocationGameTests {
     }
 
     /** ADR-014 Amendment F: with no plugin the rule is off and a command check allocates 0 B. */
+    /**
+     * ADR-070: the tick events are the hot site of the server hooks, and without a subscriber they
+     * have no listener at all, so a tick pays nothing for them.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void serverTickHooksHaveNoListenerWhileIdle(GameTestHelper helper) {
+        ErisServerHooks hooks =
+                new ErisServerHooks(helper.getLevel().getServer(), System.getLogger("eris"));
+        try {
+            if (hooks.listeningToTicks()) {
+                helper.fail("listening with no subscriber");
+            }
+            var start = hooks.tickStart().subscribe(tick -> {});
+            var end = hooks.tickEnd().subscribe(tick -> {});
+            if (!hooks.listeningToTicks()) {
+                helper.fail("not listening with subscribers");
+            }
+            start.close();
+            end.close();
+            if (hooks.listeningToTicks()) {
+                helper.fail("a listener stayed after the last subscriber left");
+            }
+        } finally {
+            hooks.close();
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void commandCheckAllocatesNothingWithoutPlugins(GameTestHelper helper) {
         ServerPlayer player = player(helper);
@@ -1577,6 +1605,21 @@ public final class NoPluginAllocationGameTests {
             dev.brms.eris.mc1211.platform.WeatherMixinSupport.set(weatherBefore);
             dev.brms.eris.mc1211.platform.LightningMixinSupport.setActive(lightningBefore);
             restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-070 track W: the one hook of the group that runs every tick, the end of the tick of a
+     * world border, allocates nothing on a border that stands still.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void borderTickAllocatesNothing(GameTestHelper helper) throws Throwable {
+        var border = new net.minecraft.world.level.border.WorldBorder();
+        long bytes = smallestRound(border::tick);
+        System.out.println("ERIS-ALLOC border tick bytes=" + bytes + "/" + PER_CALL_SAMPLES);
+        if (bytes != 0) {
+            helper.fail("the border tick allocates " + bytes + " B");
         }
         helper.succeed();
     }

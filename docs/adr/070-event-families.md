@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed"; no hook is fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are track S, see "Track S as implemented", and track W, see "Track W as landed"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -99,7 +99,9 @@ A furnace payload carries its recipe as `RecipeInfo.Cooking` built from any `Abs
 | `BrewingStandFuelEvent` | `serverTick`: the blaze powder test (cancel), the 20, the `shrink` | Power 0 to 127 (saved as a byte). Power 0 consumes nothing | None |
 | `BrewEvent` | `doBrew`: value of `onPotionAttemptBrew`, only when no mod answered true | Cancel answers true before anything is taken; three results | Results beyond three are ignored |
 
-**The copy in the crafting grid [read, not run].** When no recipe matches, `RecipeManager#getRemainingItemsFor` returns the stacks of the grid themselves. `ResultSlot#onTake` takes one from the place and then grows the same object by its own count: a place with 16 items holds 30 after one craft. The game never gets there, because without a recipe there is no result. A plugin's own result gets there. It is reachable **today**, because a plugin can already write slot 0 of a workbench. Rule: while plugins run, when the list holds the grid's own stacks and no recipe matches, the remaining items are empty. It ships first, as a fix with a GameTest that fails today (track F0). Forbidding such results is not an option: Eris has no `addRecipe`, so this is how plugins make custom recipes.
+**The copy in the crafting grid [measured, fixed in track F0].** When no recipe matches, `RecipeManager#getRemainingItemsFor` returns the stacks of the grid themselves. `ResultSlot#onTake` takes one from the place and then grows the same object by its own count: a place with 16 items holds 30 after one craft. The game never gets there, because without a recipe there is no result. A plugin's own result gets there. It is reachable **today**, because a plugin can already write slot 0 of a workbench. Rule: while plugins run, when the list holds the grid's own stacks and no recipe matches, the remaining items are empty. It ships first, as a fix with a GameTest that fails today (track F0). Forbidding such results is not an option: Eris has no `addRecipe`, so this is how plugins make custom recipes.
+
+**Where Eris differs from Paper.** Paper build 133 has the same `onTake` and the same answer without a recipe, and duplicates too: 16 in one place reads 30 after the click on both Paper and an unfixed Eris. Eris reads 15 (`CraftRemainderDifferentialTest`); duplicating items is not behaviour to copy. The fix is in `ResultSlot#onTake`, so it covers the placed and the plugin-opened table and the 2x2 grid. A menu of a mod that overrides `onTake` (the Twilight Forest uncrafting table) keeps its own behaviour.
 
 **Differences to record.** The game lets a player take an anvil result only when the cost is above 0; Paper also at 0. Eris does not loosen it. `setMaximumRepairCost` and `bypassEnchantmentLevelRestriction` stay unsupported.
 
@@ -178,7 +180,7 @@ Suggestions    { PlayerBridge player; String line; int start, length; List<Entry
 | `ServerResourcesReloadedEvent` | After the reload finished, in a task (`tell`), with the cause noted in `ReloadCommand` | Same signal clears the recipe list of ADR-069 |
 | `WhitelistToggleEvent` | Head of `PlayerList#setUsingWhiteList` | |
 | `WhitelistStateUpdateEvent` | `StoredUserList#add` and `remove(K)`, `UserWhiteList` only | A mod that edits the list is asked too. Loading the file is not |
-| `ProfileWhitelistVerifyEvent` | Value of `isWhiteListed` in `PlayerList#canPlayerLogin` (`DedicatedPlayerList` overrides the method itself), only during the call of the configuration phase | NeoForge calls `canPlayerLogin` twice per login, Paper once **[read]**. Asking in both could let a player in and refuse him later. The second call is where Eris fires `PlayerLoginEvent`; `LoginFlow` holds back a refusal of the first **[to verify for the whitelist]**. May let in or refuse. Profile and IP bans are separate checks and stay |
+| `ProfileWhitelistVerifyEvent` | Value of `isWhiteListed` in `PlayerList#canPlayerLogin` (`DedicatedPlayerList` overrides the method itself), only during the call of the configuration phase | NeoForge calls `canPlayerLogin` twice per login, Paper once **[read]**. Asking in both could let a player in and refuse him later. The second call is where Eris fires `PlayerLoginEvent`; `LoginFlow` holds back a refusal of the first (verified and fixed for the whitelist, see "Track S as implemented"). May let in or refuse. Profile and IP bans are separate checks and stay |
 | `ServerExceptionEvent` | Binding, in the failure boundary, scheduler, command and enable paths | An exception from its own listener is only logged |
 | `BroadcastMessageEvent` | Binding: `Server#broadcast` and `broadcastMessage` collect the recipients, ask, then send components | Asynchronous when called off the server thread |
 | `UnknownCommandEvent` | `Commands#finishParsing`, conditions on both `sendFailure` calls, one decision | Unedited: both game messages go out as today. Every syntax error passes here, as on Paper |
@@ -282,6 +284,29 @@ Not covered or open: `StonecutterView` has no contract; the pickup and collision
 - A station's `holderBlock` is the block it stands on, or where the player stood when a plugin opened it. The fields behind the three state views are access transformer entries, no Mixin.
 - As on Paper (differential), empty slots of a crafting inventory's `getContents` are air stacks, so `firstEmpty` is -1 and `addItem` only tops up stacks; the holder of a crafting window is its player, and of the other block stations a `BlockInventoryHolder` of the block (the player's position for a plugin-opened one), an enchanting table included; a trading window stands where the trading entity does.
 - `MaximumRepairCost` is read as 40 and not written; `StonecutterView` and `LoomView` members and `getRecipe()` with a matching recipe throw.
+
+## Track S as implemented
+
+The eight events are fired. Verified against the Paper 1.21.1 build 133 jar and the NeoForge 21.1.268 sources:
+
+- **The login flow did not hold back a whitelist refusal by itself.** It postponed the first check only while `player.login` had a subscriber. It now also does while `server.whitelistCheck` has one; without that, a plugin that listens only to `ProfileWhitelistVerifyEvent` could never let anyone in. The check of the configuration phase is the only one that asks (`LoginFlow#check`), and the hook is `PlayerList#canPlayerLogin`'s call of `isWhiteListed`, so a ban is never lifted and the IP bans and the player limit are still asked. Paper asks in the same place and order.
+- **Refusal message.** The event's default is the game's translatable `multiplayer.disconnect.not_whitelisted`; Paper's is the `spigot.yml` text. A message a plugin sets replaces it and `PlayerLoginEvent` sees `KICK_WHITELIST` with it.
+- **Ticks.** NeoForge counts the tick before `ServerTickEvent.Pre`, so start and end carry the same number as on Paper. The listeners exist only while a plugin subscribes. The time left follows the tick rate (Paper subtracts from a fixed 50 ms and counts its catch-up time, which the game does not have).
+- **`ServerExceptionEvent`.** Reported where Paper reports: event handlers, tasks of the server thread (Paper reports none of the asynchronous ones), enabling and disabling, and commands typed on the console or RCON. `Bukkit.dispatchCommand` and `tabComplete` report through the API's own command map. A player's command does not report on Paper (Brigadier), so it does not here. `onLoad` and plugin messaging are not reported.
+- **`BroadcastMessageEvent`.** Only the `Server#broadcast` and `broadcastMessage` overloads. While a plugin listens, the binding collects the recipients and sends components itself; otherwise the platform's broadcast is unchanged, legacy text included.
+- **Known differences:** a failure raised while a `ServerExceptionEvent` is being delivered is not reported again, whatever raised it (Paper skips only failures of that event's own listeners); an empty kick message of the whitelist event falls back to the game's (Paper only on null); commands lower the name of an unknown offline player, as the game does and Paper does not; the reason argument of a ban message showed differently in a differential (Paper none, Eris the reason), so that step is covered by the GameTest alone.
+- **Not covered:** `ServerListPingEvent` (ADR-069) and the unknown-command and suggestion events (track U).
+
+## Track W as landed
+
+World state and border events (7), compared with Paper by `WorldStateDifferentialTest`. Where the code differs from the tables above:
+
+- The border changes are `@WrapMethod`, not a cancellable `@Inject`: values can be edited, and the guard has to cover the listeners that repeat a change on the other dimensions.
+- The finish event is delivered at the end of `WorldBorder#tick`, after the extent was replaced, not inside `MovingBorderExtent#update` (the type is not accessible). A move a listener starts there is kept; Paper overwrites it.
+- A move edited to 0 ms stays a move: listeners of the border get a 0 ms lerp and the finish event follows on the next tick, as on Paper build 133 [read]. An instant change given a duration becomes a move and is asked about a second time, as on Paper.
+- The border of a dimension that repeats another's move has no finish event of its own.
+- A plugin's game rule write is asked in `McWorld#setGameRule` (the binding no longer builds the event itself), with no sender.
+- `WorldBorder#reset` writes the center before the size, the order of Paper's `applySettings`.
 
 ## Consequences
 

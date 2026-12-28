@@ -65,6 +65,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.asynctail");
     }
 
+    /** The {@code serverdrive} fixture plugin: the server and whitelist events (ADR-070). */
+    public static Path serverdrivePlugin() {
+        return required("eris.test.fixture.serverdrive");
+    }
+
     /**
      * The login fixture plugin jar ({@code eris.test.fixture.login}): reports and steers the
      * pre-login, login and kick events by player name.
@@ -214,6 +219,11 @@ public final class TestEnvironment {
     /** The {@code weatherdrive} fixture plugin: drives weather and lightning (ADR-050). */
     public static Path weatherDrivePlugin() {
         return required("eris.test.fixture.weatherdrive");
+    }
+
+    /** The {@code worlddrive} fixture plugin: drives the world and border events (ADR-070). */
+    public static Path worldDrivePlugin() {
+        return required("eris.test.fixture.worlddrive");
     }
 
     /** The {@code statedrive} fixture plugin: stages entity state changes (ADR-050). */

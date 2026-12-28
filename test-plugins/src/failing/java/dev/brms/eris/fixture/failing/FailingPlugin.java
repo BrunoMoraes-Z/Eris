@@ -16,5 +16,8 @@ public final class FailingPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         getServer().getConsoleSender().sendMessage("failing: disabled");
+        if (Boolean.getBoolean("eris.fixture.failing.disable")) {
+            throw new IllegalStateException("failing fixture refuses to disable");
+        }
     }
 }

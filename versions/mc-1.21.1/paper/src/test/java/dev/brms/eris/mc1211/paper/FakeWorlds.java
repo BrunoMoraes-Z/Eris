@@ -337,6 +337,17 @@ final class FakeWorlds implements WorldDirectory {
             if (!rules.containsKey(name)) {
                 return false;
             }
+            // As the platform: the hook first, then the value it ends with (ADR-070).
+            if (game.gameRule.hasSubscribers()) {
+                var change =
+                        new dev.brms.eris.bridge.GameRuleChange(
+                                this, java.util.Optional.empty(), name, value);
+                game.gameRule.fire(change);
+                if (change.cancelled()) {
+                    return false;
+                }
+                value = change.value();
+            }
             ruleWrites.add(name + "=" + value);
             rules.put(name, value);
             return true;

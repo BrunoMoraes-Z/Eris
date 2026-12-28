@@ -200,7 +200,10 @@ public final class PaperBinding implements AutoCloseable {
                         bridge.ticks()::isMainThread,
                         logger);
         manager.attach(runtime);
-        server.install(manager, new ErisScheduler(scheduler, manager::boundaryOf));
+        server.install(
+                manager,
+                new ErisScheduler(
+                        scheduler, manager::boundaryOf, manager.exceptions()::taskFailed));
     }
 
     /** The plugin scheduler, for the configuration-order port. */
@@ -641,6 +644,27 @@ public final class PaperBinding implements AutoCloseable {
         hangingEvents = new HangingEvents(server, manager);
         vehicleEvents = new VehicleEvents(server, manager);
         lecternEvents = new LecternEvents(server, manager);
+        // ADR-070: the server and the whitelist.
+        var serverHooks = server.bridge().serverInfo().hooks();
+        var serverEvents = new ServerEvents(server, manager);
+        lazy(
+                () -> serverHooks.tickStart().subscribe(serverEvents::onTickStart),
+                com.destroystokyo.paper.event.server.ServerTickStartEvent.class);
+        lazy(
+                () -> serverHooks.tickEnd().subscribe(serverEvents::onTickEnd),
+                com.destroystokyo.paper.event.server.ServerTickEndEvent.class);
+        lazy(
+                () -> serverHooks.reloaded().subscribe(serverEvents::onReloaded),
+                io.papermc.paper.event.server.ServerResourcesReloadedEvent.class);
+        lazy(
+                () -> serverHooks.whitelistToggle().subscribe(serverEvents::onWhitelistToggle),
+                com.destroystokyo.paper.event.server.WhitelistToggleEvent.class);
+        lazy(
+                () -> serverHooks.whitelistEntry().subscribe(serverEvents::onWhitelistEntry),
+                io.papermc.paper.event.server.WhitelistStateUpdateEvent.class);
+        lazy(
+                () -> serverHooks.whitelistCheck().subscribe(serverEvents::onWhitelistCheck),
+                com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent.class);
         // ADR-050: one hook for both weather events, the handler picks by kind.
         WeatherEvents weatherEvents = new WeatherEvents(server, manager);
         lazy(
@@ -658,6 +682,29 @@ public final class PaperBinding implements AutoCloseable {
                                                         org.bukkit.event.weather
                                                                 .LightningStrikeEvent.class)),
                 org.bukkit.event.weather.LightningStrikeEvent.class);
+        // ADR-070 track W: world state and border events.
+        var worldState = new WorldStateEvents(server, manager);
+        lazy(
+                () -> worldHooks.save().subscribe(worldState::onSave),
+                org.bukkit.event.world.WorldSaveEvent.class);
+        lazy(
+                () -> worldHooks.timeSkip().subscribe(worldState::onTimeSkip),
+                org.bukkit.event.world.TimeSkipEvent.class);
+        lazy(
+                () -> worldHooks.spawnChange().subscribe(worldState::onSpawnChange),
+                org.bukkit.event.world.SpawnChangeEvent.class);
+        lazy(
+                () -> worldHooks.gameRule().subscribe(worldState::onGameRule),
+                io.papermc.paper.event.world.WorldGameRuleChangeEvent.class);
+        lazy(
+                () -> worldHooks.border().center().subscribe(worldState::onBorderCenter),
+                io.papermc.paper.event.world.border.WorldBorderCenterChangeEvent.class);
+        lazy(
+                () -> worldHooks.border().size().subscribe(worldState::onBorderSize),
+                io.papermc.paper.event.world.border.WorldBorderBoundsChangeEvent.class);
+        lazy(
+                () -> worldHooks.border().finish().subscribe(worldState::onBorderFinish),
+                io.papermc.paper.event.world.border.WorldBorderBoundsChangeFinishEvent.class);
         // ADR-050: entity state. One subscription per hook, whichever of its events is heard.
         var entityState = entityHooks.entityState();
         var stateEvents = new EntityStateEvents(server, manager);

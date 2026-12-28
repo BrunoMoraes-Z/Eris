@@ -600,6 +600,13 @@ public final class DifferentialRun {
         if (shiftClick.find()) {
             return MinimalClient.Walk.shiftClick(Integer.parseInt(shiftClick.group(1)));
         }
+        Matcher clickSlot = FixtureScript.CLICK_SLOT_CUE.matcher(text);
+        if (clickSlot.find()) {
+            return MinimalClient.Walk.clickSlot(
+                    Integer.parseInt(clickSlot.group(1)),
+                    Integer.parseInt(clickSlot.group(2)),
+                    Integer.parseInt(clickSlot.group(3)));
+        }
         Matcher dig = FixtureScript.DIG_CUE.matcher(text);
         if (dig.find()) {
             return MinimalClient.Walk.dig(

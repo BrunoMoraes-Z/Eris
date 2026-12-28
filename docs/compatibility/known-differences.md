@@ -109,8 +109,8 @@
 **World writes, redstone power and experience (ADR-055, 2026-12-25).**
 
 - Biome writes (`World#setBiome`, `Block#setBiome`), `World#refreshChunk`, the block power queries, game rule writes with `WorldGameRuleChangeEvent`, `giveExp` with `applyMending`, the live world folder, and components (hex colours, hover, click) through every `sendMessage` overload.
-- Covered by GameTests and binding tests; no differential against Paper.
-- Known differences: game rules are one set for all dimensions; an integer rule outside its range or text that does not parse is refused; `/gamerule` does not fire the event; `PlayerItemMendEvent` does not fire; the `ChatType.Bound` overloads send the bare component; nether and end folders are inside the level folder, and `Server#getWorldContainer` is not the parent of a world folder with a nested `level-name` or `--universe`.
+- Covered by GameTests and binding tests; only the game rule writes have a differential against Paper (`WorldStateDifferentialTest`).
+- Known differences: game rules are one set for all dimensions; an integer rule outside its range or text that does not parse is refused; `PlayerItemMendEvent` does not fire; the `ChatType.Bound` overloads send the bare component; nether and end folders are inside the level folder, and `Server#getWorldContainer` is not the parent of a world folder with a nested `level-name` or `--universe`.
 - Action bar, titles, Adventure sounds and the component tab list, lost at that time, were fixed by ADR-056 (below).
 
 **Action bar, titles, sounds and tab list texts (ADR-056, 2026-12-25).**

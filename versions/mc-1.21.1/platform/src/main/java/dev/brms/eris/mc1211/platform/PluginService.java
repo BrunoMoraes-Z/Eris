@@ -113,6 +113,7 @@ public final class PluginService {
     static void onAboutToStart(ServerAboutToStartEvent event) {
         PlatformHooks.STOP_LOOP.setActive(false);
         PlatformHooks.DOMESTICATION.setActive(false);
+        PlatformHooks.CRAFT_REMAINDER.setActive(false);
         ran = false; // per server instance: a flag left by an earlier server never leaks into
         // this one
         NegotiationGuard.disarm(); // nor the armed flag (ADR-018 E.3)
@@ -134,6 +135,7 @@ public final class PluginService {
         // On while the plugins were enabling; off again if the start failed.
         if (running == null) {
             PlatformHooks.DOMESTICATION.setActive(false);
+            PlatformHooks.CRAFT_REMAINDER.setActive(false);
         }
     }
 
@@ -255,6 +257,7 @@ public final class PluginService {
     static void stopped(ServerStoppedEvent event, PluginService service) {
         PlatformHooks.STOP_LOOP.setActive(false);
         PlatformHooks.DOMESTICATION.setActive(false);
+        PlatformHooks.CRAFT_REMAINDER.setActive(false);
         NegotiationGuard.disarm(); // a crash skips ServerStoppingEvent
         if (service != null) {
             service.bridge.stopAsyncReads(); // the same: releases the readers of a crashed server
@@ -518,6 +521,7 @@ public final class PluginService {
             System.Logger logger = new Slf4jSystemLogger("eris");
             bridge = new ErisGameBridge(server, logger);
             PlatformHooks.DOMESTICATION.setActive(true);
+            PlatformHooks.CRAFT_REMAINDER.setActive(true);
             if (nms == null && builtIns.isEmpty()) {
                 binding.start(bridge, layer, plugins, logger);
             } else {

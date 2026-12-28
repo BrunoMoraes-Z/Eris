@@ -11,10 +11,10 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
-| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **30.8%** | 1448 | 4696 | 3248 |
-| ⚡ Events | `██████░░░░░░░░░░░░░░` | **30.8%** | 124 | 403 | 279 |
-| 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **10.4%** | 75 | 721 | 646 |
-| 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.4%** | 255 | 721 | 466 |
+| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **31.8%** | 1495 | 4696 | 3201 |
+| ⚡ Events | `███████░░░░░░░░░░░░░` | **34.5%** | 139 | 403 | 264 |
+| 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **11.8%** | 85 | 721 | 636 |
+| 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **36.3%** | 262 | 721 | 459 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
 | 🔧 CraftBukkit classes present by name | `██░░░░░░░░░░░░░░░░░░` | **10.8%** | 85 | 784 | 699 |
 
@@ -25,8 +25,8 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 | Goal | Status | Where it stands |
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
-| 🪣 Bukkit API | 🟡 | 32.5% of the methods |
-| 📜 Paper API | 🟡 | 30.8% of the whole API, 30.8% of the events |
+| 🪣 Bukkit API | 🟡 | 33.6% of the methods |
+| 📜 Paper API | 🟡 | 31.8% of the whole API, 34.5% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 85 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
@@ -44,9 +44,9 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | API layer | Methods | Events |
 |---|---|---|
-| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1404 / 4315 (32.5%) | 118 / 261 |
-| 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 0 / 68 |
-| 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 5 / 73 |
+| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1451 / 4315 (33.6%) | 122 / 261 |
+| 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 6 / 68 |
+| 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 10 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `████████████████████` 37 / 37 (100%) | 1 / 1 |
 
 ¹ Includes the members Paper added to Bukkit interfaces. These rows also credit members implemented through a subtype, so they add up to the total; the higher Bukkit and Paper figures than before come from that change of counting.
@@ -77,7 +77,7 @@ Details: [Paper API](compatibility/paper-api.md) · [Plugin roadmap](PLUGIN-ROAD
 |---|---|---:|---:|
 | 🐾 Entities | `█████░░░░░░░░░░░░░░░` | 23.7% | 365 / 1542 |
 | 🌍 Core (`Server`, `World`, `Bukkit`) | `██████████░░░░░░░░░░` | 50.1% | 373 / 745 |
-| 🎒 Inventories and items | `█████░░░░░░░░░░░░░░░` | 25.6% | 163 / 637 |
+| 🎒 Inventories and items | `███████░░░░░░░░░░░░░` | 32.8% | 209 / 637 |
 | 🧊 Blocks | `█████░░░░░░░░░░░░░░░` | 24.1% | 141 / 585 |
 | 🏆 Scoreboards | `████████████████████` | 100.0% | 113 / 113 |
 | ⚙️ Configuration | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 80 |
@@ -91,7 +91,7 @@ Details: [Paper API](compatibility/paper-api.md) · [Plugin roadmap](PLUGIN-ROAD
 | ✉️ Plugin messaging¹ | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 22 |
 | 📁 Other packages | `█░░░░░░░░░░░░░░░░░░░` | 3.0% | 20 / 657 |
 
-The rows add up to 1279, not 1448: methods implemented only through a subtype are not credited to their area.
+The rows add up to 1325, not 1495: methods implemented only through a subtype are not credited to their area.
 
 ¹ `sendPluginMessage` and `PluginMessageListener` work; the report does not credit them to these interfaces.
 
@@ -105,10 +105,10 @@ The rows add up to 1279, not 1448: methods implemented only through a subtype ar
 | 🧑 Player | `█████░░░░░░░░░░░░░░░` | 26.3% | 31 / 118 |
 | 🧊 Block | `███████░░░░░░░░░░░░░` | 36.1% | 22 / 61 |
 | 🎒 Inventory | `██████░░░░░░░░░░░░░░` | 28.0% | 7 / 25 |
-| 🌍 World and border | `█████░░░░░░░░░░░░░░░` | 22.7% | 5 / 22 |
-| 🖥️ Server | `████████░░░░░░░░░░░░` | 40.0% | 8 / 20 |
+| 🌍 World and border | `███████████░░░░░░░░░` | 54.5% | 12 / 22 |
+| 🖥️ Server | `███████████████░░░░░` | 75.0% | 15 / 20 |
 | 🚤 Vehicle | `███████████░░░░░░░░░` | 55.6% | 5 / 9 |
-| 👤 Profile | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 5 |
+| 👤 Profile | `████░░░░░░░░░░░░░░░░` | 20.0% | 1 / 5 |
 | ⚔️ Raid | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 4 |
 | 🖼️ Hanging | `████████████████████` | 100.0% | 3 / 3 |
 | 🌦️ Weather | `████████████████████` | 100.0% | 3 / 3 |
