@@ -3,3 +3,6 @@ version: 1.0.0
 main: dev.brms.eris.fixture.chunkevdrive.ChunkEvDrivePlugin
 api-version: '1.21'
 description: Eris fixture that drives the chunk, chunk entity and player chunk events (ADR-070).
+commands:
+  chunksdone:
+    description: The bot says this when a walk ends.

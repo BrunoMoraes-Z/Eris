@@ -60,6 +60,8 @@ public final class ChunkEvDrivePlugin extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
+        // The bot says this when a walk ends.
+        getCommand("chunksdone").setExecutor((sender, command, label, args) -> true);
         say("enabled");
     }
 
@@ -72,6 +74,8 @@ public final class ChunkEvDrivePlugin extends JavaPlugin implements Listener {
         bot = event.getPlayer();
         world = bot.getWorld();
         bot.sendMessage("wg: welcome");
+        // Without it the client takes one batch of chunks and the game sends no more.
+        bot.sendMessage("wg: ack chunks");
         after(40, this::start);
     }
 
@@ -148,6 +152,10 @@ public final class ChunkEvDrivePlugin extends JavaPlugin implements Listener {
 
     private boolean contains(java.util.List<Entity> entities) {
         return entities.stream().anyMatch(entity -> entity.getUniqueId().equals(stand));
+    }
+
+    private void walk(double x, double z) {
+        bot.sendMessage("wg: walk " + x + " " + z + " chunksdone");
     }
 
     private Block chestBlock() {
@@ -228,11 +236,14 @@ public final class ChunkEvDrivePlugin extends JavaPlugin implements Listener {
         say("reload: entities had the stand=" + entitiesLoaded);
         bot.setGameMode(GameMode.SPECTATOR);
         bot.teleport(new Location(world, (X << 4) + 8, 150, (Z << 4) + 8));
+        // The game moves a player's chunk tickets on a movement packet.
+        after(10, () -> walk((X << 4) + 9, (Z << 4) + 8));
         after(
                 100,
                 () -> {
                     say("player: load=" + sent);
                     bot.teleport(home);
+                    after(10, () -> walk(home.getX() + 1, home.getZ()));
                     after(
                             100,
                             () -> {
