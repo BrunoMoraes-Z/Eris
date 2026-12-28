@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import com.google.common.primitives.Ints;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import dev.brms.eris.bridge.PlayerLocaleChange;
 import dev.brms.eris.bridge.PlayerTabComplete;
@@ -35,7 +36,7 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
 final class ErisClientPacketHooks
         implements ClientPacketMixinSupport.Locales, ClientPacketMixinSupport.Completions {
 
-    private static final int THREADS = 2;
+    private static final int THREADS = 4;
     private static final int QUEUE = 256;
     private static final int PER_PLAYER = 8;
 
@@ -169,25 +170,30 @@ final class ErisClientPacketHooks
             ServerGamePacketListenerImpl listener,
             ServerPlayer player,
             ServerboundCommandSuggestionPacket packet) {
-        PlayerTabComplete request = null;
         try {
-            request = new PlayerTabComplete(bridge.wrap(player), packet.getCommand());
+            // Never wrap: the player may have left while the request waited, and wrapping would
+            // list them as online again.
+            PlayerTabComplete request =
+                    new PlayerTabComplete(bridge.ownerPlayer(player), packet.getCommand());
             complete.fire(request);
+            if (request.cancelled()) {
+                return;
+            }
+            if (request.handled()) {
+                if (!request.completions().isEmpty()) {
+                    send(listener, packet, request.completions());
+                }
+                return;
+            }
         } catch (RuntimeException e) {
             // Never the line: it may hold a password. The game answers as without plugins.
             logger.log(System.Logger.Level.WARNING, "The tab completion hook failed", e);
-            request = null;
         }
-        if (request != null && request.handled()) {
-            if (!request.completions().isEmpty()) {
-                send(listener, packet, request.completions());
-            }
-            return;
+        try {
+            handOver(listener, packet);
+        } catch (RuntimeException e) {
+            logger.log(System.Logger.Level.WARNING, "A completion request was not handed back", e);
         }
-        if (request != null && request.cancelled()) {
-            return;
-        }
-        handOver(listener, packet);
     }
 
     /** As {@code PacketUtils#ensureRunningOnSameThread} queues a packet for the server thread. */
@@ -220,7 +226,8 @@ final class ErisClientPacketHooks
                             ? null
                             : Texts.json(
                                     completion.tooltipJson(), bridge.server().registryAccess());
-            Integer number = asInt(completion.text());
+            // As Paper: a leading plus sign does not make a number.
+            Integer number = Ints.tryParse(completion.text());
             if (number != null) {
                 builder.suggest(number, tooltip);
             } else {
@@ -237,13 +244,5 @@ final class ErisClientPacketHooks
                             suggestions.getRange(), suggestions.getList().subList(0, LIMIT));
         }
         listener.send(new ClientboundCommandSuggestionsPacket(packet.getId(), suggestions));
-    }
-
-    private static Integer asInt(String text) {
-        try {
-            return Integer.valueOf(text);
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 }

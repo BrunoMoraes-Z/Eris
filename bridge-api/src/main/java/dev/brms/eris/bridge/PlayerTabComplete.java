@@ -13,9 +13,9 @@ import java.util.Objects;
  * <p>After the handlers return, the platform does what Paper does with the outcome:
  *
  * <ul>
- *   <li>{@link #handled()}: the game is not asked; {@link #completions()} are sent, and nothing is
- *       sent when the list is empty;
- *   <li>cancelled and not handled: nothing is sent;
+ *   <li>{@link #cancelled()}: nothing is sent;
+ *   <li>else {@link #handled()}: the game is not asked; {@link #completions()} are sent, and
+ *       nothing is sent when the list is empty;
  *   <li>otherwise the request goes to the game on the main thread, as without plugins.
  * </ul>
  *

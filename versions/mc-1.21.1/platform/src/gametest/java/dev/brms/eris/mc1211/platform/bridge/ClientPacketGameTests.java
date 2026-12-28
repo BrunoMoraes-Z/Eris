@@ -9,11 +9,14 @@ import dev.brms.eris.bridge.PlayerTabComplete;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ClientPacketMixinSupport;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
+import dev.brms.eris.mc1211.platform.MixinAudit;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -150,6 +153,10 @@ public final class ClientPacketGameTests {
 
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void aCompletionRequestIsOfferedOffTheMainThread(GameTestHelper helper) {
+        require(
+                helper,
+                MixinAudit.isApplied("ServerGamePacketListenerImplClientMixin"),
+                "ServerGamePacketListenerImplClientMixin was not applied");
         ErisGameBridge bridge = bridge(helper);
         Mock mock = mock(helper);
         List<String> seen = new CopyOnWriteArrayList<>();
@@ -169,6 +176,7 @@ public final class ClientPacketGameTests {
                                                 new PlayerTabComplete.Completion("bee", null),
                                                 new PlayerTabComplete.Completion("10", null),
                                                 new PlayerTabComplete.Completion("2", null),
+                                                new PlayerTabComplete.Completion("+5", null),
                                                 new PlayerTabComplete.Completion(
                                                         "ant", "{\"text\":\"tip\"}")));
                                 request.handled(true);
@@ -206,7 +214,7 @@ public final class ClientPacketGameTests {
                                 suggestions.getList().stream()
                                         .map(Suggestion::getText)
                                         .toList()
-                                        .equals(List.of("2", "10", "ant", "bee")),
+                                        .equals(List.of("+5", "2", "10", "ant", "bee")),
                                 "order " + suggestions.getList());
                         require(
                                 helper,
@@ -217,8 +225,8 @@ public final class ClientPacketGameTests {
                         require(
                                 helper,
                                 Component.literal("tip")
-                                        .equals(suggestions.getList().get(2).getTooltip()),
-                                "tooltip " + suggestions.getList().get(2).getTooltip());
+                                        .equals(suggestions.getList().get(3).getTooltip()),
+                                "tooltip " + suggestions.getList().get(3).getTooltip());
                         require(helper, answer(mock, 2) == null, "an empty answer was sent");
                         require(
                                 helper,
@@ -234,6 +242,58 @@ public final class ClientPacketGameTests {
                         subscription.close();
                         bridge.close();
                         remove(helper, mock);
+                    }
+                    helper.succeed();
+                });
+    }
+
+    /** A player who left while a request waited for a pool thread is not listed again. */
+    // A batch of its own: the Mixin switch is global and this test holds it for some ticks.
+    @GameTest(template = "empty", batch = "eris_tab_queue", timeoutTicks = 200)
+    public static void aQueuedRequestOfAPlayerWhoLeftListsNobody(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        Mock busy = mock(helper);
+        Mock leaver = mock(helper);
+        UUID gone = leaver.player().getUUID();
+        CountDownLatch release = new CountDownLatch(1);
+        List<String> seen = new CopyOnWriteArrayList<>();
+        Subscription subscription =
+                bridge.hooks()
+                        .tabComplete()
+                        .subscribe(request -> {
+                            seen.add(request.buffer());
+                            request.handled(true);
+                            if (request.buffer().startsWith("/erisbusy")) {
+                                try {
+                                    release.await(10, TimeUnit.SECONDS);
+                                } catch (InterruptedException e) {
+                                    Thread.currentThread().interrupt();
+                                }
+                            }
+                        });
+        // One per pool thread, so that the next one waits in the queue.
+        for (int i = 0; i < 4; i++) {
+            request(busy, i, "/erisbusy " + i);
+        }
+        request(leaver, 9, "/erisleft ");
+        remove(helper, leaver);
+        bridge.forget(leaver.player());
+        boolean waited = !seen.contains("/erisleft ");
+        release.countDown();
+        helper.runAfterDelay(
+                20,
+                () -> {
+                    try {
+                        require(helper, waited, "the request did not wait in the queue");
+                        require(helper, seen.contains("/erisleft "), "seen " + seen);
+                        require(
+                                helper,
+                                !bridge.hasPlayerWrapper(gone),
+                                "a player who left is listed again");
+                    } finally {
+                        subscription.close();
+                        bridge.close();
+                        remove(helper, busy);
                     }
                     helper.succeed();
                 });
