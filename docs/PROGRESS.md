@@ -11,7 +11,7 @@ Coverage and events: `paperCoverageReport` with the locale and tab completion ev
 
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
-| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.9%** | 1403 | 4696 | 3293 |
+| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.9%** | 1405 | 4696 | 3291 |
 | ⚡ Events | `██████░░░░░░░░░░░░░░` | **30.8%** | 124 | 403 | 279 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **10.0%** | 72 | 721 | 649 |
 | 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.4%** | 255 | 721 | 466 |
@@ -44,7 +44,7 @@ Coverage and events: `paperCoverageReport` with the locale and tab completion ev
 
 | API layer | Methods | Events |
 |---|---|---|
-| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1359 / 4315 (31.5%) | 118 / 261 |
+| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1361 / 4315 (31.5%) | 118 / 261 |
 | 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 0 / 68 |
 | 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 5 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `████████████████████` 37 / 37 (100%) | 1 / 1 |
@@ -126,7 +126,7 @@ The rows add up to 1249, not 1401: methods implemented only through a subtype ar
 |---|:---:|---|
 | Vault 1.7.3 | ✅ | Matches Paper |
 | PlaceholderAPI 2.11.7 | ✅ | Matches Paper |
-| EssentialsX + Spawn | 🟡 | The M3 command list matches; `/tpa`, `/nick`, `/balance`, `/pay` not driven |
+| EssentialsX + Spawn | 🟡 | The M3 command list, `/tpa`, `/nick`, `/balance`, `/pay`, `/invsee` and six sign types match; recipes, offline statistics and some events missing |
 | GriefPrevention 16.18.5 | 🟡 | Protection scenario matches |
 | ChestShop 3.12.2 | 🟡 | Shop scenario with real trades matches |
 | WorldGuard 7.0.12 | 🟡 | Scripted region run matches |

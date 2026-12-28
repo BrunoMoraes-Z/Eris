@@ -692,17 +692,27 @@ public class ErisPlayer extends UnsupportedPlayer {
     @Override
     public void displayName(Component name) {
         this.displayName = name;
+        this.legacyDisplayName = null;
     }
+
+    /**
+     * The legacy text a plugin set, whose last colour codes {@code getDisplayName} keeps (Paper
+     * {@code DisplayNames#getLegacy}): the serializer drops a trailing reset.
+     */
+    private volatile String legacyDisplayName;
 
     @Override
     public String getDisplayName() {
-        return LegacyComponentSerializer.legacySection().serialize(displayName());
+        String serialized = LegacyComponentSerializer.legacySection().serialize(displayName());
+        String set = legacyDisplayName;
+        return set == null ? serialized : serialized + org.bukkit.ChatColor.getLastColors(set);
     }
 
     @Override
     public void setDisplayName(String name) {
         this.displayName =
                 name == null ? null : LegacyComponentSerializer.legacySection().deserialize(name);
+        this.legacyDisplayName = name;
     }
 
     /** {@code CraftPlayer#teleport} refuses a player with no health or a removed one. */
@@ -806,7 +816,10 @@ public class ErisPlayer extends UnsupportedPlayer {
         if (erisInventory.bridge() instanceof ErisMachineSlots) {
             return null;
         }
-        String title = erisInventory.title() == null ? "Chest" : erisInventory.title();
+        // Paper titles an untitled player inventory with its type's default title.
+        String untitled =
+                erisInventory instanceof org.bukkit.inventory.PlayerInventory ? "Player" : "Chest";
+        String title = erisInventory.title() == null ? untitled : erisInventory.title();
         server.objects().pin(erisInventory);
         boolean opened = bridge.open(erisInventory.bridge(), title);
         // A plugin that cancelled InventoryOpenEvent closed the screen again: Paper returns null.
@@ -1830,12 +1843,21 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     @Override
     public String getPlayerListName() {
-        return bridge.tabListName().orElse(getName());
+        // Paper keeps a component and reads it back as legacy text, which drops trailing codes.
+        return bridge.tabListName()
+                .map(name ->
+                        LegacyComponentSerializer.legacySection()
+                                .serialize(
+                                        LegacyComponentSerializer.legacySection()
+                                                .deserialize(name)))
+                .orElse(getName());
     }
 
     @Override
     public void setPlayerListName(String name) {
-        AsyncGuard.run(server, "Player#setPlayerListName", () -> bridge.setTabListName(name));
+        // The player's own name is the default, as in CraftPlayer#setPlayerListName.
+        String listed = getName().equals(name) ? null : name;
+        AsyncGuard.run(server, "Player#setPlayerListName", () -> bridge.setTabListName(listed));
     }
 
     private static void validateSpeed(float value) {

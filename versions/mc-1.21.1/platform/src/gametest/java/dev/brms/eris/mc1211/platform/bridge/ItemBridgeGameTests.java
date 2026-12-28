@@ -40,7 +40,9 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.util.Unit;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
@@ -302,6 +304,41 @@ public final class ItemBridgeGameTests {
         } finally {
             removePlayer(helper, mock);
         }
+        helper.succeed();
+    }
+
+    /** What a plugin's {@code openInventory(otherPlayer.getInventory())} opens (ADR-020). */
+    @GameTest(template = "empty")
+    public static void anotherPlayersInventoryOpensAndIsTheTopOfTheView(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        ServerPlayer viewer = mockPlayer(helper);
+        ServerPlayer target = mockPlayer(helper);
+        target.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 5));
+        target.getInventory().setItem(20, new ItemStack(Items.EMERALD, 7));
+        PlayerBridge watching = bridge.ownerPlayer(viewer);
+        require(helper, !watching.open(watching.inventory(), "Player"), "not your own");
+        InventoryBridge owned = bridge.ownerPlayer(target).inventory();
+        require(helper, watching.open(owned, "Player"), "the inventory opens");
+        AbstractContainerMenu menu = viewer.containerMenu;
+        require(helper, menu.getType() == MenuType.GENERIC_9x4, "four rows: " + menu.getType());
+        require(helper, menu.slots.get(0).getItem().getCount() == 5, "the hotbar is first");
+        require(helper, menu.slots.get(20).getItem().is(Items.EMERALD), "slot 20 is slot 20");
+        require(helper, watching.openView().top().equals(Optional.of(owned)), "the view's top");
+        require(helper, owned.viewers().contains(watching), "a viewer of the inventory");
+        // Paper does not check reach for a plugin's open.
+        target.setPos(target.getX() + 100, target.getY(), target.getZ());
+        require(helper, menu.stillValid(viewer), "no reach check");
+        menu.clicked(0, 0, ClickType.QUICK_MOVE, viewer);
+        require(helper, target.getInventory().getItem(0).isEmpty(), "taken from the owner");
+        require(helper, viewer.getInventory().countItem(Items.DIAMOND) == 5, "given once");
+        // A dead owner's items have dropped and the respawn builds a new inventory: no writes.
+        target.setHealth(0);
+        require(helper, !target.isRemoved() && !menu.stillValid(viewer), "closes on death");
+        target.setHealth(20);
+        // Writes into the inventory of a player who has left would be lost: the menu closes.
+        removePlayer(helper, target);
+        require(helper, !menu.stillValid(viewer), "closes once the owner is gone");
+        removePlayer(helper, viewer);
         helper.succeed();
     }
 

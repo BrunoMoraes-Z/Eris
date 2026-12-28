@@ -112,6 +112,48 @@ public final class ErisUnsafeValues extends UnsupportedUnsafeValues {
         return 3955;
     }
 
+    /**
+     * {@code CraftMagicNumbers#modifyItemStack} (build 133): {@code arguments} is a whole {@code
+     * /give} item argument, of which only the component list is applied over the stack, which is
+     * returned; text the game cannot parse is logged and leaves it as it was.
+     */
+    @Override
+    public org.bukkit.inventory.ItemStack modifyItemStack(
+            org.bukkit.inventory.ItemStack stack, String arguments) {
+        ErisServer server = server();
+        ItemSnapshot current = server.items().snapshotOf(stack);
+        ItemSnapshot parsed;
+        try {
+            parsed = server.bridge().items().parse(arguments);
+        } catch (IllegalArgumentException e) {
+            System.getLogger("eris")
+                    .log(System.Logger.Level.ERROR, "Exception modifying ItemStack", e);
+            return stack;
+        }
+        if (current.isEmpty()) {
+            return stack;
+        }
+        ItemSnapshot modified = current;
+        for (var component : parsed.set().entrySet()) {
+            modified = modified.withComponent(component.getKey(), component.getValue());
+        }
+        for (String component : parsed.removed()) {
+            modified = modified.withoutComponent(component, true);
+        }
+        stack.setItemMeta(server.items().stack(modified).getItemMeta());
+        return stack;
+    }
+
+    /** The biome's registry key, a mod's or a data pack's included, as Paper answers. */
+    @Override
+    public org.bukkit.NamespacedKey getBiomeKey(
+            org.bukkit.RegionAccessor accessor, int x, int y, int z) {
+        if (!(accessor instanceof ErisWorld world)) {
+            throw new IllegalArgumentException("Only a world can be asked for a biome");
+        }
+        return org.bukkit.NamespacedKey.fromString(world.biomeKeyAt(x, y, z));
+    }
+
     @Override
     public org.bukkit.inventory.ItemStack createEmptyStack() {
         return server().items().empty();

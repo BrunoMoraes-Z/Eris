@@ -28,6 +28,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -488,6 +489,85 @@ class ItemsTest {
         assertThat(left).containsOnlyKeys(0, 1);
         assertThat(left.get(0).getAmount()).isEqualTo(5);
         assertThat(left.get(1).getAmount()).isEqualTo(3);
+    }
+
+    @Test
+    void theBiomeKeyIsTheRegistryKeyOfTheBiomeAtThePosition() {
+        org.bukkit.World world = Bukkit.getWorlds().get(0);
+        world.setBiome(1, 2, 3, org.bukkit.block.Biome.DESERT);
+
+        assertThat(Bukkit.getUnsafe().getBiomeKey(world, 1, 2, 3))
+                .isEqualTo(NamespacedKey.minecraft("desert"));
+    }
+
+    @Test
+    void modifyItemStackAppliesTheComponentsOfAGiveArgument() {
+        ItemStack stick = new ItemStack(Material.STICK, 7);
+
+        var named =
+                Bukkit.getUnsafe()
+                        .modifyItemStack(
+                                stick, "stick[minecraft:custom_name='{\"text\":\"Edge\"}']");
+
+        assertThat(named).isSameAs(stick);
+        assertThat(named.getAmount()).isEqualTo(7);
+        assertThat(named.getItemMeta().getDisplayName()).isEqualTo("Edge");
+        // A component list without the item is no item argument: Paper logs it and changes nothing.
+        ItemStack plain = new ItemStack(Material.STICK);
+        Bukkit.getUnsafe().modifyItemStack(plain, "[minecraft:custom_name='{\"text\":\"x\"}']");
+        assertThat(plain).isEqualTo(new ItemStack(Material.STICK));
+    }
+
+    @Test
+    void anotherPlayersInventoryOpensAsThatPlayersInventory() {
+        Player viewer = player("nina");
+        Player target = player("olaf");
+
+        var view = viewer.openInventory(target.getInventory());
+
+        assertThat(view.getTopInventory()).isSameAs(target.getInventory());
+        assertThat(view.getTopInventory().getHolder()).isEqualTo(target);
+        assertThat(view.getTopInventory().getType()).isEqualTo(InventoryType.PLAYER);
+        assertThat(view.getOriginalTitle()).isEqualTo("Player");
+    }
+
+    @Test
+    void theRawSlotsOfAnotherPlayersInventoryAreTheMenusSlots() {
+        Player viewer = player("quinn");
+        Player owner = player("rosa");
+        owner.getInventory().setItem(36, new ItemStack(Material.DIAMOND_SWORD));
+        viewer.getInventory().setItem(9, new ItemStack(Material.DIAMOND, 3));
+        viewer.getInventory().setItem(14, new ItemStack(Material.ENDER_PEARL, 4));
+
+        var view = viewer.openInventory(owner.getInventory());
+
+        // The menu shows 36 slots of the owner, so raw 36 is the viewer's first main slot.
+        assertThat(view.getItem(36).getType()).isEqualTo(Material.DIAMOND);
+        assertThat(view.getItem(41).getType()).isEqualTo(Material.ENDER_PEARL);
+        view.setItem(36, null);
+        assertThat(viewer.getInventory().getItem(9)).isNull();
+        assertThat(owner.getInventory().getItem(36).getType()).isEqualTo(Material.DIAMOND_SWORD);
+        assertThatThrownBy(() -> view.setItem(72, null))
+                .isInstanceOf(IndexOutOfBoundsException.class);
+        // As Paper: these count the 41 slots of the top inventory.
+        assertThat(view.getInventory(36)).isSameAs(owner.getInventory());
+        assertThat(view.convertSlot(41)).isEqualTo(9);
+    }
+
+    @Test
+    void theDisplayNameKeepsItsTrailingCodeAndTheListNameDoesNot() {
+        Player player = player("paul");
+
+        player.setDisplayName("\u00a7cRed\u00a7r");
+        player.setPlayerListName("\u00a7cRed\u00a7r");
+
+        // Paper build 133: DisplayNames#getLegacy and CraftChatMessage.fromComponent.
+        assertThat(player.getDisplayName()).isEqualTo("\u00a7cRed\u00a7r");
+        assertThat(player.getPlayerListName()).isEqualTo("\u00a7cRed");
+        player.setDisplayName(null);
+        player.setPlayerListName("paul");
+        assertThat(player.getDisplayName()).isEqualTo("paul");
+        assertThat(player.getPlayerListName()).isEqualTo("paul");
     }
 
     @Test

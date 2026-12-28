@@ -418,7 +418,18 @@ final class FakeItems implements ItemBridge {
         if (!items.containsKey(key)) {
             throw new IllegalArgumentException("Unknown item " + key);
         }
-        return ItemSnapshot.of(key, 1);
+        ItemSnapshot parsed = ItemSnapshot.of(key, 1);
+        if (bracket < 0) {
+            return parsed;
+        }
+        // One component is enough for the tests: {@code [name=value]} or {@code [!name]}.
+        String component = text.substring(bracket + 1, text.length() - 1);
+        if (component.startsWith("!")) {
+            return parsed.withoutComponent(component.substring(1), true);
+        }
+        int equals = component.indexOf('=');
+        return parsed.withComponent(
+                component.substring(0, equals), component.substring(equals + 1));
     }
 
     @Override

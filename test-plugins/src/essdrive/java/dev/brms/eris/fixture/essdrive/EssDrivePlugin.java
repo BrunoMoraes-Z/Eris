@@ -34,6 +34,7 @@ public final class EssDrivePlugin extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
+        getCommand("essprobe").setExecutor(new EssProbe());
         say("enabled");
     }
 

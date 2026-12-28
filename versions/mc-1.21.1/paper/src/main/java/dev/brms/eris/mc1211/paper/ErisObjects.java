@@ -1171,6 +1171,17 @@ final class ErisObjects {
         if (existing != null) {
             return existing;
         }
+        // The inventory of a player is the player's own wrapper (a PlayerInventory), also when it
+        // is the top of another player's view.
+        Optional<PlayerBridge> owner =
+                bridgeInventory
+                        .holderEntity()
+                        .filter(PlayerBridge.class::isInstance)
+                        .map(PlayerBridge.class::cast)
+                        .filter(p -> p.inventory().equals(bridgeInventory));
+        if (owner.isPresent() && player(owner.get()).getInventory() instanceof ErisInventory own) {
+            return own;
+        }
         org.bukkit.inventory.InventoryHolder holder =
                 bridgeInventory
                         .holderEntity()
