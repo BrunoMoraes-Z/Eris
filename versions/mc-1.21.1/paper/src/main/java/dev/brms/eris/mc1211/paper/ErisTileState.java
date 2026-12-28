@@ -7,8 +7,8 @@ import org.bukkit.persistence.PersistentDataContainer;
 
 /**
  * The state of a block with a block entity (ADR-063): a {@code TileState}, so its persistent data
- * container can be used (ADR-019). Spawners, skulls, banners and the other blocks whose own data
- * the bridge does not carry answer this class, a mod's block entity included.
+ * container can be used (ADR-019). The blocks without a typed state of their own answer this class,
+ * a mod's block entity included.
  */
 @SuppressWarnings({"unchecked", "removal", "deprecation"}) // erased stubs inherited
 public class ErisTileState extends UnsupportedTileState {

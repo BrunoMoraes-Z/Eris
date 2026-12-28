@@ -109,14 +109,14 @@ public final class ErisBanner extends UnsupportedBanner {
     @Override
     public Pattern removePattern(int index) {
         Pattern removed = getPattern(index);
-        change(list -> list.remove(index));
+        change(list -> list.remove(ErisBannerMeta.rawIndex(list, index)));
         return removed;
     }
 
     @Override
     public void setPattern(int index, Pattern pattern) {
         Object raw = ErisBannerMeta.write(pattern);
-        change(list -> list.set(index, raw));
+        change(list -> list.set(ErisBannerMeta.rawIndex(list, index), raw));
     }
 
     @Override

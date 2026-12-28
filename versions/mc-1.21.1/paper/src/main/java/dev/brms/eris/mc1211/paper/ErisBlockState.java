@@ -16,10 +16,8 @@ import org.bukkit.plugin.Plugin;
 
 /**
  * A snapshot of the block state at a position (ADR-022): the material and properties as they were
- * when {@code getState} ran, editable, written back by {@link #update}. Of the tile-entity state,
- * sign text, the pending loot of a container (ADR-022 Amendment E) and the persistent data of
- * signs, chests and hoppers (ADR-019 Amendment A) are captured; the other typed states throw a
- * clear error until a plugin needs them.
+ * when {@code getState} ran, editable, written back by {@link #update}. The typed states (ADR-063)
+ * add what their block entity holds. The state of an item (ADR-063 Amendment A) has no block.
  */
 @SuppressWarnings({"unchecked", "this-escape", "removal", "deprecation"})
 public class ErisBlockState extends UnsupportedBlockState {

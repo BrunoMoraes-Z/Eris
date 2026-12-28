@@ -16,7 +16,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **10.4%** | 75 | 721 | 646 |
 | 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.4%** | 255 | 721 | 466 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
-| 🔧 CraftBukkit classes present by name | `█░░░░░░░░░░░░░░░░░░░` | **3.8%** | 30 | 784 | 754 |
+| 🔧 CraftBukkit classes present by name | `██░░░░░░░░░░░░░░░░░░` | **10.8%** | 85 | 784 | 699 |
 
 <a id="goals"></a>
 
@@ -28,7 +28,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 | 🪣 Bukkit API | 🟡 | 32.5% of the methods |
 | 📜 Paper API | 🟡 | 30.8% of the whole API, 30.8% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
-| 🔧 CraftBukkit layer | 🟡 | 30 of 784 class names |
+| 🔧 CraftBukkit layer | 🟡 | 85 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
 | 📡 Packets (ProtocolLib) | 🟡 | Works in tests; no real NeoForge client yet |
 | 📚 Plugin libraries and JDBC drivers | ✅ | Same as Paper in differential tests |

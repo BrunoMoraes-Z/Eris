@@ -380,6 +380,31 @@ class BlockEntityDataTest {
     }
 
     @Test
+    void editingListedPatternsNeverTouchesAnUnlistedOne() {
+        Block block = place(Material.RED_BANNER);
+        Object unlisted = Map.of("color", "red", "pattern", "somemod:swirl");
+        Object listed = Map.of("color", "blue", "pattern", "minecraft:stripe_top");
+        fake().putEntityTags(
+                        AT,
+                        new java.util.LinkedHashMap<>(
+                                Map.of("patterns", List.of(unlisted, listed))));
+        Banner banner = (Banner) block.getState();
+        assertThat(banner.numberOfPatterns()).isEqualTo(1);
+
+        banner.setPattern(0, new Pattern(DyeColor.GREEN, PatternType.CROSS));
+        banner.update();
+        assertThat(fake().entityTags(AT).get("patterns").toString()).contains("somemod:swirl");
+
+        banner = (Banner) block.getState();
+        assertThat(banner.removePattern(0).getColor()).isEqualTo(DyeColor.GREEN);
+        banner.update();
+        assertThat(fake().entityTags(AT).get("patterns").toString()).contains("somemod:swirl");
+        Banner last = (Banner) block.getState();
+        assertThatThrownBy(() -> last.removePattern(0))
+                .isInstanceOf(IndexOutOfBoundsException.class);
+    }
+
+    @Test
     void aSpawnerItemAnswersADetachedStateThatIsSetBack() {
         ItemStack item = new ItemStack(Material.SPAWNER);
         BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();

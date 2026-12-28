@@ -151,6 +151,7 @@
 - `CreatureSpawner`, `Skull`, `Banner` and `Sign` states read and write these vanilla block entities only; `update` keeps mod attachments, `NeoForgeData` and plugin data.
 - Spawner delays above 32767 are saved as 32767; the entity snapshot and potential spawn members of `CreatureSpawner` throw; `Skull#setOwner` asks no profile service; inline banner patterns are kept instead of dropped; a sign has no allowed editor and `getTargetSide` answers the front.
 - `BlockStateMeta` answers a state for spawner, sign and shield items only.
+- Off the server thread, `getState` of a spawner, skull, banner or sign waits for the server thread (signs did not before), so a server thread blocked on such a task deadlocks.
 
 **Minecarts (ADR-057 track 5, steps 1 and 2).**
 
