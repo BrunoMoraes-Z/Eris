@@ -218,6 +218,16 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
      * plugin cannot lift the veto. The event must be {@link Cancellable} in that case.
      */
     void dispatch(Event event, boolean vetoed) {
+        dispatch(event, vetoed, null);
+    }
+
+    /** {@link #callEvent}, with {@code after} run after each listener, to tell them apart. */
+    void dispatch(Event event, java.util.function.Consumer<RegisteredListener> after) {
+        dispatch(event, false, after);
+    }
+
+    private void dispatch(
+            Event event, boolean vetoed, java.util.function.Consumer<RegisteredListener> after) {
         if (event.isAsynchronous()) {
             if (server.isPrimaryThread()) {
                 throw new IllegalStateException(
@@ -247,6 +257,9 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
             }
             if (vetoed && !((Cancellable) event).isCancelled()) {
                 recancel(event);
+            }
+            if (after != null) {
+                after.accept(registered);
             }
         }
     }

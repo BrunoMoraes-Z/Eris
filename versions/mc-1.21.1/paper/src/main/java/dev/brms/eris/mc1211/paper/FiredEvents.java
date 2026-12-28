@@ -190,7 +190,15 @@ public final class FiredEvents {
                     // ADR-064: portals
                     org.bukkit.event.player.PlayerPortalEvent.class,
                     org.bukkit.event.entity.EntityPortalEvent.class,
-                    org.bukkit.event.world.PortalCreateEvent.class);
+                    org.bukkit.event.world.PortalCreateEvent.class,
+                    // ADR-070: chunks, the entities of chunks and the chunks of a player
+                    org.bukkit.event.world.ChunkLoadEvent.class,
+                    org.bukkit.event.world.ChunkPopulateEvent.class,
+                    org.bukkit.event.world.ChunkUnloadEvent.class,
+                    org.bukkit.event.world.EntitiesLoadEvent.class,
+                    org.bukkit.event.world.EntitiesUnloadEvent.class,
+                    io.papermc.paper.event.packet.PlayerChunkLoadEvent.class,
+                    io.papermc.paper.event.packet.PlayerChunkUnloadEvent.class);
 
     private FiredEvents() {}
 

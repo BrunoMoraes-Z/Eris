@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed"; no hook is fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", and track K (chunks and packets), see "Track K as landed"; no other hook is fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -274,6 +274,17 @@ Chosen here:
 - `BorderSize#moving` is how the change started; after the hook an instant change with `millis` above 0 becomes a move.
 
 Not covered or open: `StonecutterView` has no contract; the pickup and collision flags of `VehicleEntityCollisionEvent` are not carried (track V to verify whether they are needed); `recipeKey` may name a recipe that `RecipeDirectory#byKey` does not know.
+
+## Track K as landed (chunks and packets)
+
+All seven events fire. Deviations from the table and what it left open, for `eris-architect`:
+
+- **A load of a chunk that is not full by delivery time waits** instead of being dropped: the game posts no second `Load` for it, so a dropped one would be lost for good. A chunk that was unloaded is dropped, and its unload is silent.
+- **The offered chunk is findable by the game too.** While `ChunkUnloadEvent` runs, `ChunkHolder#currentlyLoading` holds the chunk, `ChunkMap#getVisibleChunkIfPresent` answers its holder and `ServerChunkCache#hasChunk` answers true. Without this a read through `getBlockEntity` revives the chunk on every unload (it would never unload), and a changed block entity would not mark the chunk unsaved, so the change would be lost. `Chunk#load` in the handler answers true and does not keep the chunk, as the existing "unloading chunk" never adds a ticket.
+- **`EntitiesUnloadEvent` is asked before `processUnloads` walks `chunksToUnload`**, over a copy of it, because a handler that loads any chunk changes that set. The saves ask at the head of `processChunkUnload`.
+- Loads are delivered for the level at the end of its tick and for all levels at the start of the next, only what was noted before the delivery started, so a handler that loads a neighbour walks one chunk per delivery.
+- Plugin worlds that are unloaded fire no `ChunkUnloadEvent` for their chunks. Chunks already loaded before a plugin listened fire no load, but do fire unload, as on Paper.
+- `Chunk#isEntitiesLoaded` still answers `isLoaded()`: the bridge has no view of the entity load status (the contracts are frozen).
 
 ## Consequences
 

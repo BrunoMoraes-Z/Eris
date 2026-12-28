@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.ChunkHooks;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.PortalHooks;
@@ -26,6 +27,7 @@ import net.minecraft.world.level.storage.ServerLevelData;
 final class ErisWorldHooks implements WorldHooks, WeatherMixinSupport.Handler {
 
     private final ErisPortalHooks portals;
+    private final ErisChunkHooks chunks;
     private final System.Logger logger;
     private final SimpleHookPoint<WorldInit> init;
     private final SimpleHookPoint<WorldLoad> load;
@@ -48,6 +50,12 @@ final class ErisWorldHooks implements WorldHooks, WeatherMixinSupport.Handler {
         this.lightning = new SimpleHookPoint<>("world.lightning", logger);
         this.weatherActive = new ActivatingHookPoint<>(weather, this::sync);
         this.lightningActive = new ActivatingHookPoint<>(lightning, this::sync);
+        this.chunks = new ErisChunkHooks(bridge, logger);
+    }
+
+    @Override
+    public ChunkHooks chunks() {
+        return chunks;
     }
 
     /** Fires the init hook of a world, when anyone listens. */
@@ -114,6 +122,7 @@ final class ErisWorldHooks implements WorldHooks, WeatherMixinSupport.Handler {
     synchronized void close() {
         closed = true;
         portals.close();
+        chunks.close();
         WeatherMixinSupport.clear(this);
         LightningMixinSupport.setActive(false);
         // Called when the server stops, on its thread: let go of the last noted entity.

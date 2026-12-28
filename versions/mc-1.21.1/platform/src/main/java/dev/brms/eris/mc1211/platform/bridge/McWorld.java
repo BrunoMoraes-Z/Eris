@@ -365,6 +365,14 @@ final class McWorld implements WorldBridge {
      */
     private final Map<Long, LevelChunk> unloadingChunks = new ConcurrentHashMap<>();
 
+    /**
+     * The chunk loads and entity loads noted and not yet delivered to plugins (ADR-070 track K).
+     * Server thread only.
+     */
+    private final Map<Long, ErisChunkHooks.Pending> pendingLoads = new java.util.LinkedHashMap<>();
+
+    private final java.util.Set<Long> pendingEntities = new java.util.LinkedHashSet<>();
+
     McWorld(
             ErisGameBridge bridge,
             ServerLevel level,
@@ -397,6 +405,30 @@ final class McWorld implements WorldBridge {
         this.entityMirror = new Entity[0];
         this.loadedChunks.clear();
         this.unloadingChunks.clear();
+        this.pendingLoads.clear();
+        this.pendingEntities.clear();
+    }
+
+    Map<Long, ErisChunkHooks.Pending> pendingLoads() {
+        return pendingLoads;
+    }
+
+    java.util.Set<Long> pendingEntities() {
+        return pendingEntities;
+    }
+
+    /** The chunk between its load and unload events at {@code pos}, or null. */
+    LevelChunk loadedChunk(long pos) {
+        return loadedChunks.get(pos);
+    }
+
+    /** While plugins are asked about an unload: a load must answer this object, with no ticket. */
+    void chunkOffered(LevelChunk chunk) {
+        unloadingChunks.put(chunk.getPos().toLong(), chunk);
+    }
+
+    void chunkWithdrawn(LevelChunk chunk) {
+        unloadingChunks.remove(chunk.getPos().toLong(), chunk);
     }
 
     ServerLevel levelOrNull() {

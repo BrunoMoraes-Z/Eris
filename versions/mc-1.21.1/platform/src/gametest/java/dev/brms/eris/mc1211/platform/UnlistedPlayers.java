@@ -18,11 +18,11 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
  * that look players up by name. Not a {@code FakePlayer}: that is a mod machine, for which no
  * permission provider is asked (ADR-040 section 6).
  */
-final class UnlistedPlayers {
+public final class UnlistedPlayers {
 
     private UnlistedPlayers() {}
 
-    static ServerPlayer create(GameTestHelper helper, UUID id, String name) {
+    public static ServerPlayer create(GameTestHelper helper, UUID id, String name) {
         MinecraftServer server = helper.getLevel().getServer();
         CommonListenerCookie cookie =
                 CommonListenerCookie.createInitial(new GameProfile(id, name), false);

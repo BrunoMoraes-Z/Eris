@@ -632,6 +632,19 @@ class FiredEventsTest {
                             new dev.brms.eris.bridge.CommandCompletionRequest(
                                     "hello", "", "/hello ", player.location()));
 
+            // ADR-070: chunks. A new chunk also fires the populate event.
+            var chunk = overworld.chunk(0, 0, true).orElseThrow();
+            var chunkHooks = bridge.worldHooks().chunks();
+            var chunksHooks = (FakeEventContracts.FakeChunkHooks) chunkHooks;
+            chunksHooks.load.fire(new dev.brms.eris.bridge.ChunkLoaded(chunk, true));
+            chunksHooks.unload.fire(new dev.brms.eris.bridge.ChunkUnloading(chunk));
+            var inChunk = new dev.brms.eris.bridge.ChunkEntities(chunk, java.util.List.of(zombie));
+            chunksHooks.entitiesLoad.fire(inChunk);
+            chunksHooks.entitiesUnload.fire(inChunk);
+            chunksHooks.playerChunk.fire(new dev.brms.eris.bridge.PlayerChunk(player, chunk, true));
+            chunksHooks.playerChunk.fire(
+                    new dev.brms.eris.bridge.PlayerChunk(player, chunk, false));
+
             bridge.quit.fire(new PlayerQuit(player));
             bridge.tick(1);
             Bukkit.getServicesManager().register(String.class, "x", plugin, ServicePriority.Normal);
