@@ -416,6 +416,21 @@ public final class SpawnRefusalGameTests {
         helper.succeed();
     }
 
+    /** As Paper: the shot is spent, unlike a cancelled one. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aDispensedArrowAHandlerRemovesIsSpent(GameTestHelper helper) {
+        clear(helper);
+        List<UUID> removed = new ArrayList<>();
+        try (Subscription plugin = remove(helper, removed)) {
+            int left = dispense(helper, new ItemStack(Items.ARROW, 2));
+            require(helper, removed.size() == 1, "nothing dispensed");
+            require(helper, left == 1, "left " + left);
+            require(helper, entities(helper) == 0, "an arrow flew");
+        }
+        require(helper, helper.getLevel().getEntity(removed.get(0)) == null, "found");
+        helper.succeed();
+    }
+
     /** Paper uses these up although the spawn is refused, so Eris does too. */
     @GameTest(template = "empty", batch = BATCH)
     public static void whatPaperUsesUpIsUsedUp(GameTestHelper helper) {
