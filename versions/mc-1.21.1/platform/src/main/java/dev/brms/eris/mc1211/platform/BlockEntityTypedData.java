@@ -8,9 +8,11 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.SkullBlockEntity;
 
 /**
  * The data of the spawner, skull, banner and sign block entities that the Paper API exposes as
@@ -83,9 +85,20 @@ public final class BlockEntityTypedData {
                 tag.put(key, value);
             }
         }
+        // A head without an owner: loading a tag without a profile keeps the old one.
+        boolean clearOwner =
+                entity instanceof SkullBlockEntity
+                        && values.get("profile") instanceof StringTag none
+                        && none.getAsString().isEmpty();
+        if (clearOwner) {
+            tag.remove("profile");
+        }
         tag.remove("NeoForgeData");
         tag.remove("neoforge:attachments");
         entity.loadWithComponents(tag, level.registryAccess());
+        if (clearOwner) {
+            ((SkullBlockEntity) entity).setOwner(null);
+        }
         entity.setChanged();
         var state = level.getBlockState(pos);
         level.sendBlockUpdated(pos, state, state, 3);

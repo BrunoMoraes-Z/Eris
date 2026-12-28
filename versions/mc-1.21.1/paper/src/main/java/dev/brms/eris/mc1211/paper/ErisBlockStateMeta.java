@@ -50,8 +50,13 @@ final class ErisBlockStateMeta extends ErisItemMeta implements BlockStateMeta {
             throw Unsupported.method("BlockStateMeta#getBlockState() of " + key);
         }
         Map<String, Object> tags = new LinkedHashMap<>();
+        // As the block entity of a new block saves itself.
         if (EntityData.SPAWNER.equals(type)) {
             tags.putAll(ErisCreatureSpawner.defaults());
+        } else {
+            tags.put("front_text", ErisSign.blankSide());
+            tags.put("back_text", ErisSign.blankSide());
+            tags.put("is_waxed", (byte) 0);
         }
         if (tree(DATA) instanceof Map<?, ?> saved) {
             Map<String, Object> data = ErisDataContainerView.deepCopy((Map<String, Object>) saved);
@@ -98,6 +103,11 @@ final class ErisBlockStateMeta extends ErisItemMeta implements BlockStateMeta {
         Map<String, Object> data =
                 new LinkedHashMap<>(
                         ErisDataContainerView.deepCopy(state.stateData().entity().view()));
+        // A placed state keeps its plugin data apart from the typed keys.
+        Map<String, Object> plugins = state.stateData().pluginTags();
+        if (plugins != null && !plugins.isEmpty()) {
+            data.put("PublicBukkitValues", plugins);
+        }
         data.put("id", type);
         put(DATA, data);
     }

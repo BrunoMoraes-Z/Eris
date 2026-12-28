@@ -447,6 +447,7 @@ final class FakeWorlds implements WorldDirectory {
             Map<String, Object> tags = entityTags(key);
             try {
                 tags.putAll(NbtBytes.read(nbt));
+                tags.remove("profile", "");
             } catch (java.io.IOException e) {
                 throw new java.io.UncheckedIOException(e);
             }

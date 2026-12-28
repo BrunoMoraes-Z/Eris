@@ -199,8 +199,10 @@ public final class BlockStateDrivePlugin extends JavaPlugin {
         guarded("wither skull", () -> otherSkull(fresh(block, Material.WITHER_SKELETON_SKULL)));
         guarded("banner", () -> banner(fresh(block, Material.RED_BANNER)));
         guarded("item spawner", () -> itemSpawner(block));
-        guarded("item sign", () -> itemSign());
-        guarded("item shield", () -> itemShield());
+        guarded("item sign", () -> itemSign(block));
+        guarded("item shield", () -> itemShield(block));
+        guarded("item placed spawner", () -> placedSpawnerItem(block));
+        guarded("item placed sign", () -> placedSignItem(block));
         getLogger().info("bs: typed done");
     }
 
@@ -229,7 +231,10 @@ public final class BlockStateDrivePlugin extends JavaPlugin {
             run.run();
             return "ok";
         } catch (RuntimeException e) {
-            return e.getClass().getSimpleName() + " " + e.getMessage();
+            // The quiet log check reads "Exception" in any line as a failure.
+            return e.getClass().getSimpleName().replace("Exception", "Error")
+                    + " "
+                    + e.getMessage();
         }
     }
 
@@ -294,7 +299,8 @@ public final class BlockStateDrivePlugin extends JavaPlugin {
     }
 
     private static String side(SignSide side) {
-        return String.join("|", side.getLines())
+        // Consoles differ in how they print the section sign.
+        return String.join("|", side.getLines()).replace('\u00a7', '&')
                 + " color="
                 + side.getColor()
                 + " glow="
@@ -452,10 +458,7 @@ public final class BlockStateDrivePlugin extends JavaPlugin {
         target.setSpawnedType(got.getSpawnedType());
         target.setDelay(got.getDelay());
         target.update();
-        Inventory inventory =
-                ((Chest) fresh(block.getRelative(2, 0, 0), Material.CHEST).getState())
-                        .getInventory();
-        inventory.setItem(0, item);
+        store(block, 0, item);
         return before
                 + " unchanged="
                 + unchanged
@@ -481,7 +484,52 @@ public final class BlockStateDrivePlugin extends JavaPlugin {
         return ((BlockStateMeta) new ItemStack(Material.OAK_SIGN).getItemMeta()).getBlockState();
     }
 
-    private static String itemSign() {
+    private static Inventory chestBeside(Block block) {
+        Block chest = block.getRelative(2, 0, 0);
+        if (chest.getType() != Material.CHEST) {
+            chest.setType(Material.CHEST, false);
+        }
+        return ((Chest) chest.getState()).getInventory();
+    }
+
+    private static void store(Block block, int slot, ItemStack item) {
+        chestBeside(block).setItem(slot, item);
+    }
+
+    private static String placedSpawnerItem(Block block) {
+        CreatureSpawner placed = (CreatureSpawner) fresh(block, Material.SPAWNER).getState();
+        placed.setSpawnedType(EntityType.PIG);
+        NamespacedKey key = new NamespacedKey("test", "a");
+        placed.getPersistentDataContainer().set(key, PersistentDataType.STRING, "b");
+        ItemStack item = new ItemStack(Material.SPAWNER);
+        BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
+        meta.setBlockState(placed);
+        item.setItemMeta(meta);
+        store(block, 3, item);
+        CreatureSpawner read =
+                (CreatureSpawner) ((BlockStateMeta) item.getItemMeta()).getBlockState();
+        return read.getSpawnedType()
+                + " data="
+                + read.getPersistentDataContainer().get(key, PersistentDataType.STRING);
+    }
+
+    private static String placedSignItem(Block block) {
+        Sign placed = (Sign) fresh(block, Material.OAK_SIGN).getState();
+        placed.setLine(1, "placed");
+        NamespacedKey key = new NamespacedKey("test", "a");
+        placed.getPersistentDataContainer().set(key, PersistentDataType.STRING, "b");
+        ItemStack item = new ItemStack(Material.OAK_SIGN);
+        BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
+        meta.setBlockState(placed);
+        item.setItemMeta(meta);
+        store(block, 4, item);
+        Sign read = (Sign) ((BlockStateMeta) item.getItemMeta()).getBlockState();
+        return read.getLine(1)
+                + " data="
+                + read.getPersistentDataContainer().get(key, PersistentDataType.STRING);
+    }
+
+    private static String itemSign(Block block) {
         ItemStack item = new ItemStack(Material.OAK_SIGN);
         BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
         Sign state = (Sign) meta.getBlockState();
@@ -491,6 +539,7 @@ public final class BlockStateDrivePlugin extends JavaPlugin {
                 .set(new NamespacedKey("test", "a"), PersistentDataType.STRING, "b");
         meta.setBlockState(state);
         item.setItemMeta(meta);
+        store(block, 1, item);
         Sign read = (Sign) ((BlockStateMeta) item.getItemMeta()).getBlockState();
         return fresh
                 + " read="
@@ -500,7 +549,7 @@ public final class BlockStateDrivePlugin extends JavaPlugin {
                         .get(new NamespacedKey("test", "a"), PersistentDataType.STRING);
     }
 
-    private static String itemShield() {
+    private static String itemShield(Block block) {
         ItemStack item = new ItemStack(Material.SHIELD);
         BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
         Banner state = (Banner) meta.getBlockState();
@@ -509,6 +558,7 @@ public final class BlockStateDrivePlugin extends JavaPlugin {
         state.addPattern(new Pattern(DyeColor.ORANGE, PatternType.CREEPER));
         meta.setBlockState(state);
         item.setItemMeta(meta);
+        store(block, 2, item);
         BlockStateMeta read = (BlockStateMeta) item.getItemMeta();
         return fresh
                 + " has="

@@ -796,7 +796,8 @@ public interface WorldBridge {
      * the given type ({@code minecraft:mob_spawner}, ...). Keys that are not in {@code nbt} keep
      * their value, and so does everything else the block entity holds: mod attachments, {@code
      * NeoForgeData} and plugin data. Keys outside the list of the type are ignored. The block
-     * entity is marked changed and the clients are sent its new data.
+     * entity is marked changed and the clients are sent its new data. A skull's {@code profile}
+     * given as an empty string takes the owner off the head.
      *
      * @return {@code false} when nothing was written: unloaded world, no block entity, another type
      *     or a mod's block

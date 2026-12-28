@@ -149,6 +149,12 @@ public final class BlockEntityTypedDataGameTests {
         read = read(helper, world, at);
         require(helper, read.getCompound("profile").getString("name").equals("Notch"), "" + read);
         require(helper, read.contains("note_block_sound"), "" + read);
+        CompoundTag nobody = new CompoundTag();
+        nobody.putString("profile", "");
+        require(helper, write(world, at, "minecraft:skull", nobody), "clear refused");
+        read = read(helper, world, at);
+        require(helper, !read.contains("profile"), "owner kept " + read);
+        require(helper, read.contains("note_block_sound"), "sound lost " + read);
 
         place(helper, Blocks.WHITE_BANNER);
         CompoundTag banner = new CompoundTag();

@@ -65,6 +65,17 @@ public final class ErisSign extends UnsupportedSign {
         pluginData.entity().edit(change);
     }
 
+    /** The saved form of a side nothing was written on. */
+    static Map<String, Object> blankSide() {
+        Map<String, Object> side = new LinkedHashMap<>();
+        side.put(
+                "messages",
+                new java.util.ArrayList<Object>(List.of("\"\"", "\"\"", "\"\"", "\"\"")));
+        side.put("color", "black");
+        side.put("has_glowing_text", (byte) 0);
+        return side;
+    }
+
     private static void checkLine(int index) {
         if (index < 0 || index > 3) {
             throw new IndexOutOfBoundsException("Sign line " + index + " out of range 0..3");

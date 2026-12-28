@@ -162,18 +162,25 @@ final class EntityData {
 
     /** What {@code update} does after the block: writes the snapshot over the block entity. */
     void write(String blockKey) {
-        if (!live && block != null && !tags.isEmpty() && type.equals(typeOf(blockKey))) {
+        // A head read without an owner has no tags, and still takes the owner off the block.
+        boolean ownerless = type.equals(SKULL) && found;
+        if (!live
+                && block != null
+                && (ownerless || !tags.isEmpty())
+                && type.equals(typeOf(blockKey))) {
             send(blockKey, tags);
         }
     }
 
     private void send(String blockKey, Map<String, Object> values) {
         Map<String, Object> out = new LinkedHashMap<>(values);
-        if (type.equals(SKULL)
-                && !blockKey.endsWith("player_head")
-                && !blockKey.endsWith("player_wall_head")) {
-            // As Paper, the owner is written to player heads only.
-            out.remove("profile");
+        if (type.equals(SKULL)) {
+            // As Paper, the owner is written to player heads only, and no owner clears it.
+            if (blockKey.endsWith("player_head") || blockKey.endsWith("player_wall_head")) {
+                out.putIfAbsent("profile", "");
+            } else {
+                out.remove("profile");
+            }
         }
         try {
             block.bridge()

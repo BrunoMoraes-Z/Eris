@@ -19,9 +19,9 @@ import org.bukkit.entity.Player;
 
 /**
  * A head or skull state over the tags of the block entity ({@link EntityData}), as Paper 1.21.1's
- * {@code CraftSkull}. The owner is written to player heads only, and neither a cleared owner nor a
- * cleared note block sound is taken off the block, as on Paper. {@code setOwner} does not ask
- * Mojang: a name that is not online gets the id the server knows it by.
+ * {@code CraftSkull}. The owner is written to player heads only, where a state without one takes it
+ * off the block; a cleared note block sound stays on the block, as on Paper. {@code setOwner} does
+ * not ask Mojang: a name that is not online gets the id the server knows it by.
  */
 @SuppressWarnings({"unchecked", "removal", "deprecation"}) // erased stubs inherited
 public final class ErisSkull extends UnsupportedSkull {

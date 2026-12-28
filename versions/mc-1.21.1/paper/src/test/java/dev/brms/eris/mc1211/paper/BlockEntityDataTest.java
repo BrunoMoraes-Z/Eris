@@ -351,6 +351,9 @@ class BlockEntityDataTest {
         assertThat(read.getOwner()).isEqualTo("eris");
         assertThat(read.getRotation()).isEqualTo(BlockFace.SOUTH);
         assertThat(read.getSkullType()).isEqualTo(SkullType.PLAYER);
+        read.setOwnerProfile(null);
+        read.update();
+        assertThat(((Skull) head.getState()).hasOwner()).isFalse();
 
         fake().entityData.clear();
         Block other = place(Material.SKELETON_SKULL);
@@ -394,6 +397,22 @@ class BlockEntityDataTest {
         CreatureSpawner got = (CreatureSpawner) read.getBlockState();
         assertThat(got.getSpawnedType()).isEqualTo(EntityType.BLAZE);
         assertThat(((CreatureSpawner) got.copy()).getSpawnedType()).isEqualTo(EntityType.BLAZE);
+    }
+
+    @Test
+    void aPlacedStateSetOnAnItemTakesItsPluginData() {
+        Block block = place(Material.SPAWNER);
+        CreatureSpawner placed = (CreatureSpawner) block.getState();
+        placed.setSpawnedType(EntityType.PIG);
+        put(placed, "a", "1");
+        ItemStack item = new ItemStack(Material.SPAWNER);
+        BlockStateMeta meta = (BlockStateMeta) item.getItemMeta();
+        meta.setBlockState(placed);
+        item.setItemMeta(meta);
+
+        BlockState read = ((BlockStateMeta) item.getItemMeta()).getBlockState();
+        assertThat(((CreatureSpawner) read).getSpawnedType()).isEqualTo(EntityType.PIG);
+        assertThat(read(read, "a")).isEqualTo("1");
     }
 
     @Test

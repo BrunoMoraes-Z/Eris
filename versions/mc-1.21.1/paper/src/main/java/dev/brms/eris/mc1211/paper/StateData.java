@@ -118,6 +118,14 @@ public final class StateData {
         return new StateData(null, kindOf(blockKey), false, null, entity);
     }
 
+    /** The plugin data as tags, unsaved changes included; null for an item's block state. */
+    Map<String, Object> pluginTags() {
+        if (block == null) {
+            return null;
+        }
+        return parse(live ? read(block, kind) : pending());
+    }
+
     /** The typed data, null for a block that has none. */
     EntityData entity() {
         return entity;
