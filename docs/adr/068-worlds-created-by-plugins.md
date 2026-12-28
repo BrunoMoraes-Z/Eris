@@ -1,0 +1,289 @@
+# ADR-068: Worlds created, loaded and unloaded by plugins
+
+- Status: Proposed; design by `eris-architect`. Nothing is implemented. The choices of the last section are the owner's
+- Date: 2026-12-28
+- Relates to: ADR-009 (threads), ADR-012 (facade), ADR-015 (world names), ADR-032 (`eris.toml`), ADR-033 (plugin generators), ADR-055 (game rules, world folder), ADR-058 (Multiverse), ADR-059 (`RegenLevel`), ADR-064 (portals); ARCHITECTURE 4, 6.2, 8.3, 8.4, 9.2
+- Evidence: **[verified]** was read in the NeoForge 21.1.268 patched sources, in Paper 1.21.1 build 133 (decompiled locally), in the Multiverse-Core sources at tag 5.9.0, or in the public repositories of Youer (`1.21.1`), Arclight (`FeudalKings`) and Infiniverse (`1.21.1`). **[scan]** is a constant-pool scan or decompiled class of the 76-mod test pack. **[to verify]** is for the implementer. Nothing was run
+
+## Context
+
+`Server#createWorld` and `unloadWorld` do not exist on Eris, so Multiverse-Core 5.9.0 loads and lists worlds but `/mv create`, `import`, `load`, `unload`, `delete`, `clone` and `regen` fail (ADR-058 section 6). ADR-033 made this the first prerequisite of plugin generators.
+
+Even the first step fails: `new WorldCreator(name)` calls `UnsafeValues#getMainLevelName` **[verified]**, which `ErisUnsafeValues` does not implement.
+
+A created world is a new `ServerLevel` in a server full of mods. Mod stability comes first, so the design changes nothing for existing dimensions, and nothing at all until a plugin asks.
+
+## Facts
+
+### The game and NeoForge [verified]
+
+- `createLevels` builds each level, puts it in `MinecraftServer.levels` and posts `LevelEvent.Load`. A level that does so later is ticked and saved like the others: `forgeGetWorldMap()` and `markWorldsDirty()` are public (deprecated, "internal"), and the tick loop runs over an array rebuilt after `markWorldsDirty`.
+- The dimension (`LEVEL_STEM`) registry is **not** sent to clients. `DIMENSION_TYPE` is, during configuration. Login and respawn packets name a level key and a dimension type. A client therefore enters an unknown level as long as its *type* existed when it joined. The list of levels in the login packet feeds command suggestions.
+- `Registries.LEVEL_STEM` and `Registries.DIMENSION` have the same id, `dimension`.
+- `level.dat` of the main world stores every entry of the `LEVEL_STEM` registry, and `createLevels` makes a level of each at the next start.
+- The vanilla folder of a key other than the three is `<access>/dimensions/<namespace>/<path>`.
+- Biome modifiers are applied once, before `ServerAboutToStart`, to the biomes of the registry; then each registered generator gets `refreshFeaturesPerStep()`.
+- `ServerLevel#getSeed`, the structure check, the structure manager, `findNearestMapStructure` and `ChunkStatusTasks#generateStructureStarts` read the seed or the structure flag of the **server's** world data.
+- `prepareLevels` restores forced chunks (vanilla's and `ForcedChunkManager`'s) at start only.
+- `ServerLevel#saveLevelData` writes a level's dragon fight into the **server's** world data.
+- `ChunkMap#tick` unloads nothing while `noSave` is set. A drain that waits for `hasWork()` would never end.
+- `ServerLevel#close` always saves chunks and entities.
+
+### The mods [scan]
+
+- **Applied Energistics 2** adds its spatial level at the end of `createLevels`: constructor, `levels.put`, `LevelEvent.Load`, no `LEVEL_STEM` entry. So the pack already runs with an unregistered level.
+- **Infiniverse**, inside Ars Nouveau, creates levels while the server runs, with the same map and `markWorldsDirty`. So the pack's mods already meet levels that appear late. It does register a stem, by unfreezing the registry, and removes it by rebuilding private registry fields by reflection.
+- **TerraBlender** prepares each registered generator at server start, with the server's seed. The state sits in the `ParameterList`, which biome sources made from the same preset share, and is written once: later calls are ignored.
+- 11 mods other than Infiniverse name `LevelEvent.Load` and 17 name `Unload` (client classes included), among them AE2, Create, Immersive Engineering, Mekanism and Sophisticated Core. AE2's tick handler also listens to `ChunkEvent.Unload`.
+- 50 jars (nested ones counted) read `getGameTime()`, in 509 classes. All levels share one game time on NeoForge, so mods may compare times taken in different dimensions.
+- No mod but AE2 and Infiniverse names `DerivedLevelData`, both to build a level.
+
+### Paper [verified]
+
+- Order in `createWorld`: refuse before the worlds are loaded; return the world when name and key both match it, throw when only one does; open `<container>/<name>` with its own `session.lock`; read or make its `level.dat`; build the level; register; `WorldInitEvent`; initial spawn; spawn chunks; `WorldLoadEvent`.
+- The key is `creator.key()`: `minecraft:<name>`, lower case, spaces as `_`.
+- The folder holds `level.dat`, `uid.dat`, `data` and `region`, with `DIM-1` or `DIM1` in between for a nether or an end.
+- Each world has its own game rules, difficulty, time, weather, spawn and border. All dimensions share the random sequences of the overworld.
+- A world whose `uid.dat` is already in use is not loaded and `createWorld` answers null.
+- `unloadWorld` answers false for null, for the overworld, with players inside and when `WorldUnloadEvent` is cancelled. It then saves if asked, closes and forgets the level.
+- **Paper does not load created worlds at start.** The plugin that made one calls `createWorld` again.
+
+### Multiverse-Core 5.9.0 [verified]
+
+- A folder counts as a world when it has two of `level.dat`, `DIM1`, `DIM-1`, `paper-world.yml`, `data`, `entities`, `poi`, `region`, looked up in `<container>/<name>`. The vanilla layout for a custom key would fail this test.
+- On enable it calls `createWorld` for each autoload world, with name, key, environment, seed and generator only. **World type, generator settings and the structures flag are not passed**: the world must remember them itself.
+- `delete` calls `unloadWorld(world, false)` and deletes `World#getWorldFolder()` at once. `regen` is delete, then create with the same key.
+- `clone` calls `World#save` with flush, copies the folder without `uid.dat` and `session.lock`, creates, then resets border and game rules unless told to keep them. If game rules were shared, that would reset the rules of the whole server.
+- An exception from `createWorld`, or null, becomes an error message and a stack trace in the log. Nothing else breaks.
+
+### The reference projects [verified]
+
+| | Youer | Arclight | Infiniverse |
+|---|---|---|---|
+| Stem | decoded again from the world preset; biome modifiers applied again; code of its own for TerraBlender and Lithostitched | the server's own stem (the world type is ignored) | given by the mod |
+| Storage | `<container>/<name>` | `<container>/<name>` | main world |
+| Registry | not registered | not registered | registered |
+| `LevelEvent.Load` | after the spawn chunks | when registered, after the initial spawn | when registered |
+| `LevelEvent.Unload` | none in `unloadWorld` | posted after the level left the map | after the level left the map; the level is never closed |
+
+Adopted: Paper's layout and order, Arclight's use of the server's stem, no registration (AE2, Youer, Arclight), Infiniverse's public map calls. Avoided: a second decoding that needs code per worldgen mod (Youer), a missing or late `Unload` (Youer, Arclight), registry reflection (Infiniverse; forbidden here). Only behaviour was studied, no code is copied.
+
+## Decision
+
+### 1. A level of its own class, not registered as a dimension
+
+`RuntimeLevel extends ServerLevel`, in `versions/*/platform`, as `RegenLevel` does in the facade. It is built on the server thread with an existing dimension type, put in the live map with `forgeGetWorldMap().put`, then `markWorldsDirty()`. The map is never replaced by a copy, because AE2 and Infiniverse write to it.
+
+It is **not** added to the `LEVEL_STEM` registry. Registering would write the world into the main `level.dat`; the next start, also of official NeoForge without Eris, would create it by itself, in another folder and with the server's seed.
+
+`RuntimeLevel` overrides:
+
+| Method | Why |
+|---|---|
+| `getSeed` | the world's own. The superclass constructor calls it, so it must read the level data, never a field of the subclass |
+| `save` | also writes the world's `level.dat`. The server's save loop, `/save-all` and the stop then need no Eris code, and it works after the plugins and the bridge are closed |
+| `close` | also releases the storage and its lock |
+| `setDefaultSpawnPos` | stores in its own data, moves its own spawn ticket, tells its own players only (vanilla tells everybody) |
+| `onBlockStateChange` | off the server thread, vanilla queues a point of interest update that would run after an unload and wait for ever (ADR-059). The override queues a task that does nothing once the level is closed |
+
+Two Mixins make the world options its own: one on the `worldGenOptions()` calls in the constructor and in `findNearestMapStructure` of `ServerLevel`, one on the call in `ChunkStatusTasks#generateStructureStarts`. Both are `@ModifyExpressionValue` and return the original unless the level is a `RuntimeLevel`.
+
+### 2. Clients
+
+Only the dimension types of the overworld, nether and end are used. Every client has them, vanilla and NeoForge alike, so nothing is synced and Eris registers no payload (8.4). Known limit: players already online do not get the new name as a suggestion in vanilla commands until they join again.
+
+### 3. Terrain: the server's own generator
+
+| Asked for | Generator |
+|---|---|
+| `NORMAL` environment with type `NORMAL`, `NETHER`, `THE_END` | **the same instance** the server's dimension uses |
+| type `AMPLIFIED`, `LARGE_BIOMES` | the stem of the world preset, after `refreshFeaturesPerStep()` |
+| type `FLAT` | flat, from `generatorSettings` |
+| a `ChunkGenerator` or `BiomeProvider`, from the creator or from `bukkit.yml` | refused with an exception until ADR-033 is built |
+| environment `CUSTOM` | refused, as on Paper |
+
+The seed is not part of a generator; it belongs to the chunk map of each level. So the same instance serves two levels, and biome modifiers, TerraBlender and data packs are already applied to it. No code per worldgen mod is needed.
+
+- Consequence: TerraBlender's layout of mod biome *regions* follows the main seed in every world. The terrain and the biomes inside a region follow the world's own seed.
+- `AMPLIFIED` and `LARGE_BIOMES` have noise settings TerraBlender never saw, so mod biomes there may have vanilla surfaces. **[to verify]**
+- Refusing a generator is on purpose. Normal terrain in a world meant to be void or plots cannot be undone.
+
+### 4. Folder and `level.dat`
+
+`<container>/<name>`, as Paper: `region`, `entities`, `poi` and `data` directly inside, or in `DIM-1` or `DIM1`. A subclass of `LevelStorageAccess` overrides `getDimensionPath`; its constructor needs one access transformer line. Saved data that mods keep through `level.getDataStorage()`, and NeoForge's level attachments, land in this folder. Folders made by Paper can be imported, and the reverse, as far as their blocks exist there.
+
+`level.dat` holds the world's own data. Three points are easy to get wrong:
+
+- **Write** the dimensions as the three vanilla ones, with this world's own stem at its place. The game's own call would write all dimensions of the server, and a flat world would come back as normal terrain.
+- **Write** a world that uses the server's stem as the *vanilla preset*, not as the server's generator. Paper can then read it.
+- **Read** the stem from the file directly. `WorldDimensions#bake` prefers the server's registry over the file. A stem that is the vanilla default means "the server's own generator" (section 3); any other is used as stored. The seed and the structures flag also come from the file and win over the creator, as on Paper.
+
+A `level.dat` that cannot be read, not even its backup, and one of a newer version are refused, and the folder is left untouched.
+
+**Refused names:** outside the container, inside or around the folder of a loaded world, and the server's own folders (`mods`, `config`, `plugins`, `libraries`, `logs`, `crash-reports`, `defaultconfigs`, `versions`, `cache`, `.eris`), without regard to case.
+
+### 5. What is shared and what is the world's own
+
+| | Created world | Other dimensions (unchanged) |
+|---|---|---|
+| Game time (world age) | **the server's** | the server's |
+| Time of day, weather | own | the overworld's |
+| Game rules, difficulty | own; a new world starts with the defaults and `EASY`, as on Paper | the server's |
+| Spawn, border | own | the overworld's |
+| Random sequences, maps, scoreboards | the overworld's | the overworld's |
+
+The level data wraps a `PrimaryLevelData`. Game time is the one value answered from the overworld. Paper gives each world its own, but a mod that stores a time in one dimension and compares it in another would wait for days, or finish at once. `World#getGameTime` therefore differs from Paper.
+
+Consequences for existing code: `McWorld#setSpawn` and `setDifficulty` refuse everything but the overworld (ADR-058), `generatesStructures` reads the server's data, and `McWorldWrites#setGameRule` calls the rule's server-wide callback, which for `spawnChunkRadius` moves the *overworld's* ticket. Each needs a branch for a `RuntimeLevel`. `/gamerule` and `/difficulty` keep changing the server's values only.
+
+The client is told the overworld's border at every dimension change (`PlayerList#sendLevelInfo`), so a small Mixin there sends the world's own, and the border's changes go to its own players.
+
+### 6. Creating
+
+1. Checks, each before anything is written: worlds are loaded, server thread, creation is switched on, name, key, folder, duplicate `uid.dat`, generator.
+2. Open the storage, read or make the level data, build the level.
+3. Put it in the map, `markWorldsDirty`, make the bridge object.
+4. `WorldInitEvent`.
+5. **`LevelEvent.Load`.** Before the initial spawn, as `createLevels` does for the overworld, so that mods know the level before its first chunk.
+6. A new world gets its initial spawn from the game's own method, which also asks mods (`LevelEvent.CreateSpawnPosition`).
+7. Forced chunks are restored, vanilla's and NeoForge's, and the spawn switches are set.
+8. The spawn ticket is added. Paper waits here until all spawn chunks are ready. Eris lets them load over the next ticks, because the server stands still meanwhile.
+9. `WorldLoadEvent`.
+
+**A failure anywhere rolls back:** the level leaves the map, `LevelEvent.Unload` is posted if `Load` was, the level and its storage are closed. The folder stays. A mod that throws in its `Load` listener must not leave a half-made level that ticks.
+
+`createWorld` is allowed during a level tick, for example from a portal event, because the tick loop runs over an array. It is refused while the server saves its levels, where a plugin can be called from inside a loop over the map.
+
+**Names.** The Bukkit name is the creator's, exactly; it does not go through the table of ADR-015. A name or key that belongs to a loaded dimension follows Paper's rule. `McWorlds` must use the storage's folder for `uid.dat` and `getWorldFolder`, not the main level's.
+
+### 7. Restart
+
+As on Paper, Eris does not load created worlds by itself; the plugin does, in `onEnable`. On Eris that is `ServerStartingEvent`: the levels exist, no player is in, and mods that go through all levels in `ServerStartedEvent` see the new ones.
+
+- Without the plugin, or without Eris, the folder is simply not loaded, and the main world is unaffected.
+- A player who logged out in a world that is no longer loaded appears in the overworld at the same coordinates, with a WARN. That is what official NeoForge does when a mod's dimension is gone. **[to verify]** what Paper does.
+
+### 8. Unloading
+
+`unloadWorld` answers false, and changes nothing, unless Eris created the level. So **a mod's dimension, the nether and the end can never be unloaded, and `/mv delete` cannot delete their folder.** Paper would unload its nether. Players inside: false.
+
+The call must be finished when it returns, because Multiverse deletes the folder next. Infiniverse's way, at the end of the tick, is not possible. During a level tick it is refused with an exception: the tick loop would go on to tick a closed level. Commands and scheduler tasks run outside the level ticks.
+
+1. The binding fires `WorldUnloadEvent`; a cancel answers false. Then the checks run again, since a listener may have moved a player.
+2. `noSave` is cleared, or nothing would unload. With `save`, the level is saved in full.
+3. The tickets are removed and the chunks drained, as the server does at stop, in slices with a time limit (the reasoning of `ServerStopMixin`), with the watchdog fed (ADR-059). Mods get their chunk, block entity and entity unload events. **This happens without `save` too:** otherwise the machines of mods that clean up on these events would live on in a dead level.
+4. `LevelEvent.Unload`, with the level still in the map, as at server stop.
+5. The level leaves the map, `markWorldsDirty`, and is closed: region files, then `session.lock`. On Windows one open file is enough to make the delete fail.
+6. The bridge and binding objects are dropped. `McWorlds.all` keeps an unloaded world today; after `/mv regen` it would answer with the old UUID and seed.
+
+If the drain does not finish in time, the level stays loaded and works on, one WARN is logged, and the answer is false. Its spawn and forced-chunk tickets are added again.
+
+**`save = false` must discard**, because plugins that reset an arena unload without saving and load again. But the drain and `close` both save. A flag on the level therefore stops the three writers: `ChunkMap#save`, `EntityStorage#storeEntities` and `SectionStorage#writeColumn`, each by one Mixin that tests for a `RuntimeLevel` first. What an autosave wrote before stays written, as on Paper; `World#setAutoSave(false)` prevents that.
+
+At server stop nothing of this runs. The game saves, posts `Unload` for and closes the level like any other.
+
+### 9. Mods and a level that comes and goes
+
+- Data that a mod keeps by dimension key outside the level (claims, waystones, maps) outlives a deleted world and applies again to one with the same key. Eris cannot know it. To be documented for owners.
+- A created `THE_END` has no dragon fight: the constructor makes one for the key `the_end` only. Eris must not add it as Paper does, because it would be saved over the real one.
+- `Level` objects held after an unload leak memory. The pack test looks for them.
+
+### 10. Portals
+
+The game compares keys, not types **[verified]**. In a created world an obsidian frame cannot be lit, and a portal in a created nether leads to the main nether. Paper compares the kind of world. A later track adds a `@ModifyReturnValue` on `BaseFireBlock#inPortalDimension` and a value hook on the destination key in `NetherPortalBlock` and `EndPortalBlock`, each only for a `RuntimeLevel`. Links between pairs (`foo` and `foo_nether`) are the work of Multiverse-NetherPortals, through the events of ADR-064.
+
+### 11. Switch
+
+`[plugins] create-worlds` in `eris.toml`. Off: `createWorld` throws, naming the key, before anything is written. It never affects existing dimensions.
+
+## `bridge-api`
+
+```java
+/** GameBridge#worldLifecycle(): worlds a plugin creates and unloads. */
+public interface WorldLifecycle {
+    @MainThread WorldCreation create(WorldRequest request);
+    /** Whether unload would be tried: created by create, loaded, empty of players. */
+    @MainThread boolean canUnload(String worldKey);
+    /** Synchronous. False when nothing changed. Throws during a level tick. */
+    @MainThread boolean unload(String worldKey, boolean save);
+}
+
+public record WorldRequest(String name, String key, WorldEnvironment environment, long seed,
+        Terrain terrain, String generatorSettings, boolean structures, boolean hardcore,
+        boolean keepSpawnLoaded) {
+    public enum Terrain { NORMAL, FLAT, AMPLIFIED, LARGE_BIOMES }
+}
+
+public sealed interface WorldCreation {
+    record Ready(WorldBridge world) implements WorldCreation {}
+    record Refused(Reason reason, String detail) implements WorldCreation {}
+    enum Reason { SWITCHED_OFF, NO_WORLDS_YET, SAVING, NAME, NOT_A_FOLDER, NAME_OR_KEY_TAKEN,
+        DUPLICATE_UID, LOCKED, UNREADABLE, FAILED }
+}
+```
+
+- `WorldHooks#init()` with `WorldInit(WorldBridge)`: today `WorldInitEvent` comes from the load hook; here the spawn lies between them. For other dimensions it fires right before `load`, as now.
+- `WorldUnload` gets `boolean requested`. The binding then drops its objects without firing a second `WorldUnloadEvent`.
+- `WorldBridge`: `save(boolean flush)`, `autoSave()`, `autoSave(boolean)`. Its Javadoc of `setSpawn` changes.
+- The binding turns a refusal into Paper's exception or null (`DUPLICATE_UID`, `UNREADABLE`), and refuses generators itself: `bridge-api` does not know them until ADR-033.
+- No Minecraft or Paper type crosses (6.2). New methods default to "unsupported" until the platform implements them, then become abstract.
+
+## Tracks
+
+In order; T3 and T4 can run in parallel after T2. The switch stays off until T6 has passed.
+
+| Track | Owner | Content | Size | Main risk |
+|---|---|---|---|---|
+| **T1** Storage and level data | `neoforge-platform-engineer` | contracts; storage access; level data; reading and writing `level.dat`; name rules | M | a wrong stem on reload destroys a world's look for good |
+| **T2** Create | `neoforge-platform-engineer` | `RuntimeLevel`, the two option Mixins, section 6 with rollback, `McWorlds` | L | mods that meet a late level; a stall on the main thread |
+| **T3** Unload | `neoforge-platform-engineer` | section 8, the three discard Mixins | L | hangs, leaks, data loss |
+| **T4** Own settings | `neoforge-platform-engineer` | rules, difficulty, spawn, weather, border and its Mixin | M | a write that reaches the overworld |
+| **T5** Binding | `paper-plugin-engineer` | `createWorld`, `unloadWorld`, `getMainLevelName`, `World#save`, `isAutoSave`, `setAutoSave`, exceptions, events, the `bukkit.yml` refusal, facade | M | event order |
+| **T6** System | `stability-perf-engineer` | below | M | |
+| **T7** Portals | `neoforge-platform-engineer` | section 10 | S | a mod that hooks the same methods |
+| **T8** Generators | `eris-architect` first | ADR-033: void and plot worlds | L | plugin code on worker threads |
+
+### Acceptance
+
+- **T1, unit and GameTests:** a flat world, one without structures and one with its own seed come back the same; the written file holds three dimensions; a file with an unknown mod generator is read; a broken file is refused and unchanged; every refused name; `NETHER` lands in `DIM-1`.
+- **T2 GameTests:** `Load` once and before the first chunk; the level ticks and is saved by `/save-all`; two worlds with one generator and different seeds differ, and the overworld's chunks are the same with and without them; `/locate` agrees with the generated structures; a listener that throws leaves no level, no lock and no file handle; the main `level.dat` does not name the world. Each Mixin has its audit test (8.3).
+- **T3 GameTests:** `Unload` once, after all chunk unloads; the folder can be deleted at once **on Windows**; `save = false` keeps blocks, entities and points of interest of the last save; `save = true` keeps the last change; unload and load again 20 times without a leaked level after a forced collection; refused with a player, for the nether, for a mod's dimension and during a level tick; a block changed off-thread right before the unload does not hang the server.
+- **T4 GameTests:** each setting written in a created world leaves the overworld and its players as they were, and the reverse; values survive a reload.
+- **T6:** `CreateWorldDifferentialTest` with a fixture plugin against Paper: answers, exceptions, event order, folder contents, restart. `MultiverseWorldsTest` with the real jar: create in each environment, flat, restart with autoload, import of a folder Paper made, clone, unload, load, regen, delete. A real-protocol client enters and leaves a created world. On the test pack: create, visit, ten minutes of soak, unload, stop and restart; machines of AE2, Create, Mekanism and Immersive Engineering placed in it before the unload; no new WARN or ERROR; then the same world folder booted by official NeoForge.
+- **Performance:** with no created world, one type test per hook and no allocation; the no-plugin parity tests are unchanged. A created world costs what a mod's dimension costs.
+
+## Risks
+
+| Risk | Answer |
+|---|---|
+| A mod caches the list of levels at start | the pack already has late levels (Infiniverse); soak on the pack; the switch |
+| Another mod's Mixin in `ServerLevel` expects a registered dimension | AE2's level has none either; pack run. ATM10 later |
+| A stop with a created world hangs | the game's own path, plus `ServerStopMixin`; tested in T6 |
+| Creating stalls the server | the search for a spawn loads chunks; measured on the pack in T2, the watchdog is fed |
+| NeoForge changes the two deprecated methods | the version is pinned; both calls live in one class |
+| Data loss by delete | only created worlds can be unloaded, and the name rules |
+
+## Consequences
+
+- Multiverse-Core works for vanilla-type worlds after T6. Void and plot worlds wait for T8, portals for T7.
+- `/mv clone` of `world` copies the whole main folder, with the nether, the end and all mod dimensions inside it, because NeoForge keeps them there. `/mv clone` of the nether, the end or a mod's dimension fails: Multiverse looks for them in the container.
+- Differences from Paper: game time is shared; spawn chunks are not waited for; only created worlds unload; no dragon fight; no plugin generators yet.
+- Item 1 of ADR-033's prerequisites and the open point of ADR-058 section 6 are designed here.
+
+## Options rejected
+
+1. **Main world storage (`world/dimensions/...`), as Infiniverse.** Multiverse would find no folder to import, clone or load after a restart.
+2. **Register in `LEVEL_STEM`.** See section 1.
+3. **Copy-on-write level map, as Paper.** Needs a non-final field and breaks mods that hold the map.
+4. **`DerivedLevelData`.** Cheapest and closest to a mod's dimension, but game rules reset by `/mv clone` would hit the whole server, and spawn, weather and seed would have no place.
+5. **Own game time, as Paper.** See section 5.
+6. **Load created worlds at start by Eris.** Paper does not; the world would come back after its plugin was removed.
+7. **Write a data pack and ask for a restart.** Safest for mods, but it is not what `createWorld` promises.
+
+## Choices for the owner
+
+1. **Settings of a created world.** Recommended: its own game rules, difficulty, time of day, weather, spawn and border, as on Paper (section 5). The other way: shared like every mod dimension; `/gamerule` then covers it, but `/mv clone` can reset the server's rules.
+2. **The switch, once T6 has passed.** Recommended: on. ADR-033 planned "off until proven" for generators, and T8 keeps that.
+3. **Mod biomes.** Recommended: created worlds use the server's generator, mod biomes and structures included. The alternative, vanilla terrain for them, needs a second set of generators.
+4. **Unloading the nether, the end and mod dimensions.** Recommended: never, although Paper allows it for the nether and the end.
+5. **What comes first after Multiverse works:** portals (T7, small) or void and plot worlds (T8, large).
