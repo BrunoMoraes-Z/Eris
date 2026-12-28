@@ -159,7 +159,7 @@
 
 - `VehicleCreateEvent` replaces `EntitySpawnEvent` for boats, minecarts and mod vehicles, as on Paper. `VehicleUpdateEvent`, `VehicleEntityCollisionEvent` and `VehicleBlockCollisionEvent` fire.
 - `VehicleLifeDifferentialTest` compares them with Paper build 133.
-- A handler that removes a new entity instead of cancelling refuses it, as on Paper: the placing item is kept; a shot arrow is spent.
+- A handler that removes a new entity instead of cancelling refuses it, as on Paper: the placing item is kept. A shot is spent, from a bow or crossbow and from a dispenser (arrows, snowballs, fireworks, fire charges, splash potions), as on Paper; a cancel still keeps it.
 - Differences: update and move fire after the entity's tick; a minecart merely blocked by an entity is not asked, so a refusal does not let it pass through; cart against cart is asked once; horses and pigs get no block collision event; a mod's minecart collision handler takes the question out of the direct push.
 
 **Spawners, skulls, banners and signs (ADR-063 Amendment A).**
