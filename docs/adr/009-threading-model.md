@@ -279,3 +279,12 @@ Paper fires `PaperServerListPingEvent` on the network thread, and the API marks 
 2. It runs on a pool of its own: 2 threads and a queue of 64, a first choice to be measured. No limit per address: behind a proxy every ping has the same one.
 3. A request over a limit, or one still queued when the bridge closes, is closed unanswered. Requests queued when the last subscriber leaves get the game's answer. A failure of the hook machinery also gives the game's answer.
 4. Threads are daemons, created on first use, and time out when idle.
+
+## Amendment H: profile lookups are offered on the thread that makes them (2026-12-28, ruling of `eris-architect`, not implemented)
+
+Paper fires its lookup and fill events inside authlib's services, on whatever thread asks: the server thread for `/op <name>`, a worker for a player head. The events are marked asynchronous by the calling thread **[read, build 133]**.
+
+1. `ProfileHooks#lookup` and `#fill` (ADR-070) fire on the thread that makes the lookup. They have no pool: the caller waits for the network there anyway, and hopping to the server thread could block both.
+2. The payload is confined to that thread and holds only values, no player or world.
+3. `ThreadContractTest` lists both when they are added. The set stays closed.
+4. A failure of the hook machinery lets the lookup go on unchanged.

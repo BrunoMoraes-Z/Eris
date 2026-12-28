@@ -1,0 +1,265 @@
+# ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
+
+- Status: Accepted as a design by `eris-architect`; nothing is implemented. The Java below is text only and has not been compiled
+- Date: 2026-12-28
+- Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
+- Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
+
+## The 68 rows
+
+The coverage report lists 68 concrete events of these families as not fired (abstract classes are not counted).
+
+| Result | Count | Events |
+|---|---:|---|
+| Designed here | 54 | the tables below |
+| Designed in ADR-069 | 2 | `AsyncPlayerSendCommandsEvent` (its track 2), `PaperServerListPingEvent` (its track 4) |
+| Never created by Paper as that class [read] | 5 | `CommandRegisteredEvent` (nothing uses `BukkitCommandWrapper`), `InventoryEvent`, `PrepareInventoryResultEvent`, Destroystokyo's `PrepareGrindstoneEvent` (Paper creates the Bukkit subclass), `ServerListPingEvent` (Paper creates `PaperServerListPingEvent`). Except for the first two, listeners are reached through the subclass, which shares the handler list |
+| Deferred | 7 | last table |
+
+## Rules for all tracks
+
+1. Every hook is a `HookPoint` that defaults to `none()`. The Mixin's first instruction reads one static field; the payload is built only while a plugin listens. No hook has a `[plugins.veto]` key.
+2. Main thread only, except the two of Amendment H. A site that a mod can reach from another thread (loot, game events) checks the thread and asks nobody elsewhere.
+3. Eris asks after every mod. What a mod refused stays refused and is not asked about (ADR-031).
+4. Player hooks are for real players (ADR-016).
+5. **Subscribe on the list the event really uses [read].** `CraftItemEvent` and `SmithItemEvent` use the list of `InventoryClickEvent`; the `Prepare*` results that of `PrepareInventoryResultEvent`; `FurnaceSmeltEvent`, `FurnaceStartSmeltEvent` and `FurnaceExtractEvent` those of `BlockCookEvent`, `InventoryBlockStartEvent` and `BlockExpEvent`; both vehicle collisions that of `VehicleCollisionEvent`.
+6. A handler that changes the same thing from inside its event (grid, border, rule) does not fire it again: one depth guard per site.
+7. A stack from a plugin is copied before it enters a slot. No stack object is ever in two places.
+
+## Inventory and enchantment
+
+### Before the events: P1 and P2
+
+- **P1, station types.** `ErisInventory#declaredType` knows no station key, so a workbench, anvil or smithing table answers `CHEST` **[read]**. P1 adds the keys and the typed inventories and views (`CraftingInventory`, `AnvilInventory` with `AnvilView`, `SmithingInventory`, `GrindstoneInventory`, `StonecutterInventory`, `LoomInventory`, `CartographyInventory`, `EnchantingInventory`, `MerchantInventory`), for the CraftBukkit facade too, which shares the choice. `MenuTopContainer` also gets the enchanting and merchant menus. It keeps comparing exact classes: a mod's subclass has its own slots.
+- **P2, the player's own 2x2 grid.** Its view has the player's inventory as the top; Paper has a crafting inventory of 5 slots. This changes what every click listener sees (`getClickedInventory`, `convertSlot`), so it is a track of its own with a differential of clicks in the own screen.
+
+Track 0 of ADR-069 (item loss and the order of the close event) is merged (4f915559).
+
+### Contracts
+
+```java
+/** MenuHooks: prepare(), enchantOffers(), enchant(), tradeSelect() */
+
+/** A station computed its result. The platform wrote it into the result slot of top() first and
+ *  reads that slot again after the hook, so the plugin's inventory and event agree. */
+public final class MenuResult {
+    enum Kind { CRAFTING, ANVIL, SMITHING, GRINDSTONE, STONECUTTER, LOOM, CARTOGRAPHY }
+    PlayerBridge player(); OpenView view(); Kind kind(); int resultSlot();
+    Optional<String> recipeKey();   // crafting: the recipe that matched now, never the last one
+    boolean repair();
+}
+public final class EnchantOffers {  // offers(): 3 places, writable, null for none
+    record Offer(String enchantmentKey, int level, int cost) {}
+    PlayerBridge player(); OpenView view(); BlockRef table(); LiveStack item(); int bookshelves();
+}                                   // cancellable
+public final class Enchanting {     // enchantments(): key to level, writable; levelCost() writable
+    PlayerBridge player(); OpenView view(); BlockRef table(); LiveStack item(); int button();
+}                                   // cancellable
+public final class TradeSelect { PlayerBridge player(); OpenView view(); int index(); } // cancellable
+/** OpenView gets two members, for the views outside events too:
+ *  Optional<AnvilState>: cost and item cost (both writable), rename text;
+ *  Optional<MerchantBridge>: trades (read only), trader entity, selected index. */
+
+/** FurnaceHooks: burn(), startSmelt(), smelt(), extract(), brewFuel(), brew(). All with BlockRef. */
+FurnaceBurn    { LiveStack fuel; int ticks; boolean burning; boolean consume; cancelled }
+FurnaceStart   { LiveStack source; RecipeInfo.Cooking recipe; int totalTicks }
+FurnaceSmelt   { LiveStack source; RecipeInfo.Cooking recipe; ItemSnapshot result; cancelled }
+FurnaceExtract { PlayerBridge player; ItemSnapshot item; int amount; int experience }
+BrewFuel       { LiveStack fuel; int power; boolean consume; cancelled }
+Brew           { InventoryBridge stand; int fuel; List<ItemSnapshot> results /* 3 */; cancelled }
+
+// RecipeDirectory (ADR-069), one more method: converts one recipe, not the whole list
+@MainThread Optional<RecipeInfo> byKey(String key);
+```
+
+A furnace payload carries its recipe as `RecipeInfo.Cooking` built from any `AbstractCookingRecipe`, a mod's subclass included. It is for the event only and does not enter `all()`, so the rule of ADR-069 for mod recipes holds.
+
+### Events
+
+| Event | Site | Cancel and edits | Items at risk, and the rule |
+|---|---|---|---|
+| `PrepareItemCraftEvent` | `CraftingMenu#slotChangedCraftingGrid`, before the result is stored; exact `CraftingMenu` and `InventoryMenu` | Result. It must reach `setRemoteSlot` and the packet too | **A copy, see below.** A result over an empty grid is dropped: it would be free |
+| `CraftItemEvent` | Binding: a click on slot 0 of a crafting top whose recipe matches becomes this event instead of the plain click, as on Paper | As the click | None new. A recipe that cannot be converted gives the plain click |
+| `PrepareAnvilEvent`, `PrepareSmithingEvent` | `ItemCombinerMenu#slotsChanged` after `createResult()`, and `AnvilMenu#setItemName` after it. Not inside `createResult`: it returns early when a mod gives the output | Result, anvil cost and item cost; then `broadcastChanges` | A mod that cancelled `AnvilUpdateEvent` is not asked about: `onAnvilChange` answered false and the result is empty. False with a result is a mod's own output, and plugins are asked. A result while all inputs are empty is dropped. Smithing gives nothing without a matching recipe (`mayPickup`), as on Paper |
+| `PrepareGrindstoneEvent`, `PrepareResultEvent` | `GrindstoneMenu#slotsChanged`; `StonecutterMenu`, `LoomMenu`, `CartographyTableMenu` where they set the result | Result | Same |
+| `SmithItemEvent` | Binding, slot 3 of a smithing top with a result | As the click | None new |
+| `EnchantItemEvent` | `EnchantmentMenu#clickMenuButton`: the value of `getEnchantmentList` in that lambda only (`slotsChanged` calls it too) | List and level cost. Cancel is an empty list: the game then takes nothing. As on Paper the cost only decides whether the player may enchant (above his level, outside creative, is a cancel); the levels taken stay button + 1 | `setItem` with another item is ignored; edits of the given stack count |
+| `PrepareItemEnchantEvent` | `EnchantmentMenu#slotsChanged` lambda, before `broadcastChanges` | Offers; cancel clears them | None. Not fired for an item that cannot be enchanted (Paper fires it cancelled) |
+| `TradeSelectEvent` | `handleSelectTrade`: conditions on `setSelectionHint` and `tryMoveItems`, one decision for both | Cancel, then resend the menu | None: nothing moved yet |
+| `FurnaceBurnEvent` | `serverTick`: value of `getBurnDuration`; the `isLit` test after it for "do not consume" | Ticks 0 is the cancel: nothing is consumed. Asked again each tick, as on Paper | None. A cancel resets the progress; Paper freezes it |
+| `FurnaceStartSmeltEvent` | `serverTick`, before `cookingProgress++` when it is 0 | Total time, **at least 1**: the game tests `==`, so 0 never ends | None |
+| `FurnaceSmeltEvent` | `burn`: its `canBurn` value (cancel) and its `assemble` value (result) | Result | **Loss:** `burn` takes the input even when the result does not fit. A result that does not stack with the output slot, or goes over its limit, counts as a cancel |
+| `FurnaceExtractEvent` | A note of player, item and amount around `awardUsedRecipesAndPopExperience` in `FurnaceResultSlot`; the amount given to `ExperienceOrb.award` | Experience, not below 0. Once per recipe, as Paper | None. `BlockExpEvent` of a broken furnace is another family |
+| `BrewingStandFuelEvent` | `serverTick`: the blaze powder test (cancel), the 20, the `shrink` | Power 0 to 127 (saved as a byte). Power 0 consumes nothing | None |
+| `BrewEvent` | `doBrew`: value of `onPotionAttemptBrew`, only when no mod answered true | Cancel answers true before anything is taken; three results | Results beyond three are ignored |
+
+**The copy in the crafting grid [read, not run].** When no recipe matches, `RecipeManager#getRemainingItemsFor` returns the stacks of the grid themselves. `ResultSlot#onTake` takes one from the place and then grows the same object by its own count: a place with 16 items holds 30 after one craft. The game never gets there, because without a recipe there is no result. A plugin's own result gets there. It is reachable **today**, because a plugin can already write slot 0 of a workbench. Rule: while plugins run, when the list holds the grid's own stacks and no recipe matches, the remaining items are empty. It ships first, as a fix with a GameTest that fails today (track F0). Forbidding such results is not an option: Eris has no `addRecipe`, so this is how plugins make custom recipes.
+
+**Differences to record.** The game lets a player take an anvil result only when the cost is above 0; Paper also at 0. Eris does not loosen it. `setMaximumRepairCost` and `bypassEnchantmentLevelRestriction` stay unsupported.
+
+**Not asked:** menus of mods (AE2 and Refined Storage terminals, backpack crafting), mod furnaces with a tick of their own, and automatic crafting. Mod furnaces that extend `AbstractFurnaceBlockEntity` and use its tick are asked.
+
+**Cost.** Furnace and stand sites run once per item, not per tick, except a refused fuel. The grid sites run per grid change; `byKey` keeps the first craft from converting every recipe.
+
+## Chunks, entities of chunks and packets
+
+```java
+/** ChunkHooks: load(), unload(), entitiesLoad(), entitiesUnload(), playerChunk() */
+record ChunkLoaded(ChunkBridge chunk, boolean newChunk) {}
+record ChunkUnloading(ChunkBridge chunk) {}
+record ChunkEntities(ChunkBridge chunk, List<EntityBridge> entities) {}
+record PlayerChunk(PlayerBridge player, ChunkBridge chunk, boolean sent) {}
+```
+
+| Event | Site | Rule |
+|---|---|---|
+| `ChunkLoadEvent`, `ChunkPopulateEvent` (new chunks, right after) | NeoForge `ChunkEvent.Load` only **notes** the chunk. Delivered in `LevelTickEvent.Post` of that level and in `ServerTickEvent.Pre` | NeoForge documents deadlocks for a listener that touches the world here, and Eris had such hangs. A chunk that is gone or not full by then is dropped, and its unload stays silent. Up to one tick late, but before the chunk is sent in that tick. Block populators do not run |
+| `ChunkUnloadEvent` | The lambda of `ChunkMap#scheduleUnload`, where `isReadyForSaving()` answered true and `pendingUnloads` still holds this holder; the chunk is offered through the existing "unloading chunk" of `McWorld` | **Not** NeoForge's `ChunkEvent.Unload`. There the holder has already left `pendingUnloads` and the chunk is not saved, so a handler that loads it again reads old data from disk: items lost or copied. At this site the same holder comes back and the unload does not happen. Its finished future survives, so the game posts no second `Load` **[read]**: when the holder has left `pendingUnloads` after the hook, the platform queues the load itself. Asked only for a `LevelChunk` whose load was announced. A plain read must not revive it, or it never unloads |
+| `setSaveChunk(false)` | | Ignored, one log line per plugin: it would throw away the data of mods |
+| `EntitiesLoadEvent` | `PersistentEntitySectionManager#processPendingLoads`, after the status becomes `LOADED`; same queue, after the load of its chunk | The list is read at delivery |
+| `EntitiesUnloadEvent` | Head of `processChunkUnload`, only with status `LOADED`: any other status may be tried again | If the handler made the chunk visible, answer false so that the entities are not stored and removed under a loaded chunk |
+| `PlayerChunkLoadEvent` | `ChunkWatchEvent.Sent` | |
+| `PlayerChunkUnloadEvent` | `PlayerChunkSender#dropChunk`, after the packet | Not `ChunkWatchEvent.UnWatch`, which also comes for chunks never sent. The `Chunk` never loads anything |
+
+Cost: one object per chunk and listener, none without listeners. Chunk loaders of mods are not affected: no ticket is added or refused.
+
+## World and border
+
+```java
+// WorldHooks: save(), timeSkip(), spawnChange(), gameRule(), loot(), gameEvent()
+record WorldSaving(WorldBridge world) {}
+TimeSkip       { WorldBridge world; Cause NIGHT_SKIP|COMMAND|CUSTOM; long amount (writable); cancelled }
+record SpawnChanged(WorldBridge world, LocationRecord previous) {}
+GameRuleChange { WorldBridge world; Optional<CommandSenderBridge> sender; String rule, value (writable); cancelled }
+LootFill       { WorldBridge world; String tableKey; Optional<InventoryBridge> container; Optional<EntityBridge> entity, killer;
+                 LocationRecord at; float luck; List<ItemSnapshot> items (writable); boolean plugin; cancelled }
+WorldGameEvent { WorldBridge world; String eventKey; LocationRecord at; Optional<EntityBridge> source; int radius (writable); cancelled }
+// BorderHooks: center(), size(), finish()
+BorderCenter   { WorldBridge world; double oldX, oldZ, newX, newZ (new writable); cancelled }
+BorderSize     { WorldBridge world; boolean moving; double from, to (writable); long millis (writable); cancelled }
+record BorderFinish(WorldBridge world, double from, double to, double millis) {}
+```
+
+| Event | Site | Rule |
+|---|---|---|
+| `WorldSaveEvent` | Head of `ServerLevel#save` when saving is on | NeoForge's `LevelEvent.Save` comes after the save; Paper's event before |
+| `TimeSkipEvent` | Night: value of `EventHooks#onSleepFinished` in `ServerLevel#tick`, and a condition on `wakeUpAllPlayers`. `/time`: `setDayTime` in `TimeCommand`. Plugins: `McWorld` | A cancelled night leaves the players asleep, as on Paper. Dimensions that share the overworld's time are asked, but their write does nothing, as in the game |
+| `SpawnChangeEvent` | `ServerLevel#setDefaultSpawnPos`, after a real change | |
+| `WorldGameRuleChangeEvent` | `setFromArgument` in `GameRuleCommand#setRule`; plugins: `McWorldWrites#setGameRule` | Rules are shared by all dimensions, so once per change, with the world of the sender. A value that does not parse changes nothing |
+| `LootGenerateEvent` | `LootTable#fill`: value of `getRandomItems`, so after the loot modifiers of mods | Cancel is an empty list. Server thread only: world generation may fill containers elsewhere. Block and mob drops do not pass here. Lootr has a Mixin on `LootTable` and fills per player **[scan]**; test with it |
+| `GenericGameEvent` | `ServerLevel#gameEvent` after `onVanillaGameEvent` allowed it; the radius in `GameEventDispatcher#post` | Every step and block change passes here, so last, with an allocation test. After ADR-069 track 5, which adds the `GameEvent` registry. A radius a plugin changed is kept between 0 and 64; one it did not change stays, also a mod's larger one |
+| `WorldBorderCenterChangeEvent`, `WorldBorderBoundsChangeEvent` | Head of `WorldBorder#setCenter`, `setSize`, `lerpSizeBetween`, cancellable | The border does not know its world: look it up by identity, only while a plugin listens. An unknown one (a client's, a plugin's) is not asked. The overworld's border repeats a change on the others through `DelegateBorderChangeListener`: ask for the outermost change only. Not while a world loads its settings |
+| `WorldBorderBoundsChangeFinishEvent` | `WorldBorder$MovingBorderExtent#update`, when it returns another extent | Runs only while a border moves |
+
+## Server, command and completion
+
+```java
+/** ServerHooks (new, on ServerInfoBridge): tickStart(), tickEnd(), reloaded(),
+ *  whitelistToggle(), whitelistEntry(), whitelistCheck() */
+record TickStart(int tick) {}   record TickEnd(int tick, double millis, long nanosLeft) {}
+record Reloaded(boolean byCommand) {}   record WhitelistToggle(boolean enabled) {}
+WhitelistEntry { ProfileData profile; boolean added; cancelled }
+WhitelistCheck { ProfileData profile; boolean enabled, operator; boolean allowed; String messageJson }  // last two writable
+// CommandBridge
+UnknownCommand { CommandSenderBridge sender; String line; String messageJson (writable, null: say nothing) }
+// PlayerHooks
+Suggestions    { PlayerBridge player; String line; int start, length; List<Entry(text, tooltipJson)> (writable); cancelled }
+```
+
+| Event | Site | Rule |
+|---|---|---|
+| `ServerTickStartEvent`, `ServerTickEndEvent` | `ServerTickEvent.Pre` (before the plugin scheduler) and `.Post`; listeners registered only while a plugin listens | Time left follows the server's tick rate. One small event per tick |
+| `ServerResourcesReloadedEvent` | After the reload finished, in a task (`tell`), with the cause noted in `ReloadCommand` | Same signal clears the recipe list of ADR-069 |
+| `WhitelistToggleEvent` | Head of `PlayerList#setUsingWhiteList` | |
+| `WhitelistStateUpdateEvent` | `StoredUserList#add` and `remove(K)`, `UserWhiteList` only | A mod that edits the list is asked too. Loading the file is not |
+| `ProfileWhitelistVerifyEvent` | Value of `isWhiteListed` in `PlayerList#canPlayerLogin` (`DedicatedPlayerList` overrides the method itself), only during the call of the configuration phase | NeoForge calls `canPlayerLogin` twice per login, Paper once **[read]**. Asking in both could let a player in and refuse him later. The second call is where Eris fires `PlayerLoginEvent`; `LoginFlow` holds back a refusal of the first **[to verify for the whitelist]**. May let in or refuse. Profile and IP bans are separate checks and stay |
+| `ServerExceptionEvent` | Binding, in the failure boundary, scheduler, command and enable paths | An exception from its own listener is only logged |
+| `BroadcastMessageEvent` | Binding: `Server#broadcast` and `broadcastMessage` collect the recipients, ask, then send components | Asynchronous when called off the server thread |
+| `UnknownCommandEvent` | `Commands#finishParsing`, conditions on both `sendFailure` calls, one decision | Unedited: both game messages go out as today. Every syntax error passes here, as on Paper |
+| `AsyncPlayerSendSuggestionsEvent` | `handleCustomCommandSuggestions`, the `send` in `thenAccept`. An answer given by `AsyncTabCompleteEvent` is offered by the binding itself, on the thread of ADR-009 Amendment F | ADR-041 put it off because the plugin layer has its own Brigadier. A neutral list solves that; the binding builds the `Suggestions`. Unedited: the game's packet goes out. When a mod completes on another thread, hop to the server thread |
+
+## Raids, profiles and vehicles
+
+```java
+/** RaidHooks: trigger(), wave(), finish(), stop(). RaidBridge is a view by id; gone: last values. */
+RaidTrigger { RaidBridge raid; PlayerBridge player; cancelled }
+record RaidWave(RaidBridge raid, Optional<EntityBridge> leader, List<EntityBridge> raiders) {}
+record RaidFinish(RaidBridge raid, List<PlayerBridge> winners) {}
+record RaidStop(RaidBridge raid, Reason PEACE|TIMEOUT|FINISHED|UNSPAWNABLE|NOT_IN_VILLAGE) {}
+/** ProfileHooks, any thread (ADR-009 Amendment H): lookup(), fill(); each fired before and after. */
+ProfileLookup { Phase BEFORE|AFTER; String name; Optional<ProfileData> answer (writable before) }
+ProfileFill   { Phase BEFORE|AFTER; ProfileData profile (writable) }
+// VehicleHooks
+record VehicleTick(EntityBridge vehicle) {}
+VehicleHitEntity { EntityBridge vehicle, other; cancelled }
+record VehicleHitBlock(EntityBridge vehicle, BlockRef block, Vec3d velocity) {}
+```
+
+| Event | Site | Rule |
+|---|---|---|
+| `RaidTriggerEvent` | `Raids#createOrExtendRaid`, after `getOrCreateRaid`, before the raid enters the map; only when Paper asks (not started, or room for more omen) | Cancel removes the omen and returns null, which the method already may |
+| `RaidSpawnWaveEvent` | `Raid#tick`, right after the call of `spawnGroup` | Supplementaries adds raiders at the end of `spawnGroup` **[scan]**; from the caller they are included. List and leader come from the raid's own wave data |
+| `RaidFinishEvent` | `Raid#tick`, after the status became `VICTORY` or `LOSS`, at the end of that branch | Winners: online heroes who are not spectators |
+| `RaidStopEvent` | `Raid#tick`, before each `stop()` | The reason comes from the state (difficulty, `isOver`, time, village), not from the order of the calls. The game rule that disables raids stops them without an event |
+| `PreLookupProfileEvent`, `LookupProfileEvent` | `GameProfileCache#lookupGameProfile` around `findProfilesByNames`, and `McProfiles` | At the game's call sites: a Mixin on authlib may be skipped silently (8.3) |
+| `PreFillProfileEvent`, `FillProfileEvent` | `SkullBlockEntity` around `fetchProfile`, and `McProfiles` | A profile that comes back with textures skips the request |
+| `VehicleCreateEvent` | Binding, from the spawn hook. It replaces `EntitySpawnEvent` for vehicles, as on Paper; today they get the wrong event **[read]**, so the test whether anybody listens changes too | A cancel uses the refusal that already gives the item back |
+| `VehicleUpdateEvent` | The tick listener of `ErisVehicleMoves` | Every vehicle, every tick, only while a plugin listens |
+| `VehicleEntityCollisionEvent` | Conditions on `startRiding` and on both `push(this)` calls in the cart's tick (there the player, golem or other cart is the one that pushes), and the head of `AbstractMinecart#push` and `Boat#push`, cancellable | One question per contact: the depth guard keeps cart against cart from asking twice. Not in `canCollideWith`, where Paper also fires: it runs for every collision test |
+| `VehicleBlockCollisionEvent` | `Entity#move`, inside the branch for a horizontal collision | Every entity passes `move`, but only one that hit a wall reaches the check |
+
+## Deferred
+
+| Event | Reason |
+|---|---|
+| `HopperInventorySearchEvent` | NeoForge moves items through item handlers before the game's search, and vanilla chests have one **[read]**. An inventory a plugin puts there would be ignored, or need Eris to move the items itself. Hot path; no target plugin uses it. `InventoryMoveItemEvent` covers protection |
+| `LootableInventoryReplenishEvent` | Fires only with Paper's own refilling chests, off by default. Eris does not have them |
+| `MapInitializeEvent` | Needs `MapView` and renderers, which the binding does not have. A design for maps comes first |
+| `StructuresLocateEvent` | Needs the structure registry for plugins, mod structures included; locator mods search from other threads |
+| `AsyncStructureSpawnEvent`, `AsyncStructureGenerateEvent` | On world generation threads, with transformers over a limited region. A slow or failing handler would stop generation, where Eris had hangs |
+| `GS4QueryEvent` | Needs one more thread for plugins; the query port is off by default and no target plugin listens |
+
+## Tracks
+
+Contracts first, in one commit. Then small tracks, each with a platform and a binding half. "Tests" always means GameTests plus one differential against Paper, and an idle check in the allocation test for a hot site.
+
+| Track | Events | Needs | Accepted when |
+|---|---:|---|---|
+| **F0** Crafting copy | 0 | nothing, first | A GameTest that fails today: result written into slot 0, 16 items in one place, one craft leaves 15 |
+| **C** Contracts | 0 | nothing | Also lands the types of ADR-069 section 2 (`RecipeDirectory`, `RecipeInfo`, `GameBridge#recipes()`), which the furnace payloads use; its track 3 then only implements them. All hooks, payloads and fakes, defaults `none()`; thread test lists Amendment H |
+| **P1** Station types and views | 0 | C | Type, size and class of every station against Paper, facade included |
+| **P2** Own 2x2 grid | 0 | P1 | Click differential in the own screen; clicks in other windows unchanged |
+| **S** Server, whitelist | 8 | C | Exception inside its own listener; unlisted player let in; tick numbers |
+| **K** Chunks and packets | 7 | C | A handler that loads the neighbour does not hang. **Items in a chest are the same** after unload handlers that read, write and load the chunk. An unload never comes without its load; chunks still unload |
+| **W** World and border | 7 | C | One border event for all dimensions; none at start; cancelled night |
+| **R** Raids | 4 | C | Each stop reason; a cancelled trigger leaves no raid in the save |
+| **V** Vehicles | 4 | C | Refused boat gives its item back once; mod carts |
+| **U** Unknown command, suggestions | 2 | C | Unedited text and packet equal those of official NeoForge |
+| **B** Fuel, brewing, extract | 4 | C | **Item counts** before and after each cancel and edit |
+| **A** Anvil, smithing, grindstone, other results | 5 | C, P1 | **Item counts**; AE2 and Create both change these menus **[scan]**; a mod's veto stays; rename |
+| **E** Enchanting | 2 | C, P1 | Lapis, levels and item unchanged after a cancel |
+| **T** Trade | 1 | C, P1 | Item counts; Easy Villagers still trades |
+| **X** Crafting | 2 | C, P1, P2, F0, ADR-069 track 3 | **Item counts** for click, shift-click, number key, drop, close and disconnect, with and without a recipe, and for a remaining item (bucket) |
+| **M** Smelting | 2 | C | Result that does not fit; total time 0; a mod's recipe class |
+| **L** Loot | 1 | C | With Lootr; cancel; edited list |
+| **G** Game event | 1 | C, ADR-069 track 5 | Allocation test; cancel |
+| **N** Profiles | 4 | C | From the server thread (`op name`) and a worker; the answer of a plugin sends no request |
+
+- **At once:** F0 and C. After C: P1, and S, K, W, R, V, U, B and M, all independent. After P1: P2, A, E, T and ADR-069 track 3; then X. L, N and G fill gaps.
+- **Suggested order of value:** F0, C, P1; then K, B, S, W; then A, X, E; then the rest.
+- Coding runs in parallel, tests one Gradle run at a time per machine. Shared files (`PlatformHooks`, `PaperBinding`, `FiredEvents`, `FakeBridge`, `eris.mixins.json`) are resolved by whoever merges second. After F0 and C land, no track edits `bridge-api` without the architect.
+
+## Consequences
+
+- `bridge-api`: seven small hook interfaces (`MenuHooks`, `FurnaceHooks`, `ChunkHooks`, `BorderHooks`, `RaidHooks`, `ServerHooks`, `ProfileHooks`), additions to `WorldHooks`, `VehicleHooks`, `PlayerHooks`, `CommandBridge` and `OpenView`, and two views (`RaidBridge`, `MerchantBridge`). No change to the bootstrap ports or `ReleaseManifest`.
+- With all tracks and ADR-069, 56 of the 68 rows are fired.
+- Cancellable `@Inject` is used only at the head of methods that return nothing or may refuse (border, push, whitelist, raid, entity unload), where no value can be changed instead.
+- The reference hybrids were not read for this ADR. Those that carry CraftBukkit inherit its sites; Eris leaves the chunk sites of the two platforms apart because the chunk systems differ.
+
+## Choices for the owner
+
+Work can start with the defaults.
+
+1. **Counting the five classes Paper never creates.** Default: the report leaves them out of the total, with a note. The other way is to count the three that reach their listeners through a subclass as done.
+2. **`setSaveChunk(false)`.** Default: ignored, because it throws away the data of mods in that chunk. The other way follows Paper; some "resource world" plugins use it.
+3. **Crafting in mod terminals** (AE2, Refined Storage, backpacks). Default: plugins are not asked, so a plugin that forbids a recipe does not stop it there. Asking needs a follow-up per mod.
