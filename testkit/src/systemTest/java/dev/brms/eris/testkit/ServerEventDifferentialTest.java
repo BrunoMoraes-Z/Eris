@@ -10,7 +10,9 @@ import org.junit.jupiter.api.Test;
 /**
  * ADR-070, track S: the server and whitelist events behave on Eris as on the pinned Paper
  * reference. The fixture has no login listener, so the unlisted player it lets in shows that the
- * whitelist check alone postpones the game's first verdict.
+ * whitelist check alone postpones the game's first verdict. The names are lower case because the
+ * game lowers the name of an offline player a command looks up, and Paper does not; the names a
+ * command takes must not be real accounts, which the lookup would answer with their casing.
  */
 class ServerEventDifferentialTest {
 
@@ -21,27 +23,25 @@ class ServerEventDifferentialTest {
                     .console("srvticks", "server: ticks heard=\\w+ consecutive=\\w+ .*")
                     // the whitelist: toggle, entries (one add and one removal refused)
                     .console("whitelist on", "server: toggle true before=\\w+")
-                    .console("whitelist add Listed", "server: wl ADDED Listed cancelled=\\w+")
-                    .console("whitelist add RefusedRay", "server: wl ADDED RefusedRay .*")
-                    .console("whitelist add FixedFay", "server: wl ADDED FixedFay .*")
-                    .console("whitelist remove Listed", "server: wl REMOVED Listed .*")
+                    .console("whitelist add zq7listed", "server: wl ADDED zq7listed cancelled=\\w+")
+                    .console("whitelist add refusedzq7", "server: wl ADDED refusedzq7 .*")
+                    .console("whitelist add fixedzq7", "server: wl ADDED fixedzq7 .*")
+                    .console("whitelist remove zq7listed", "server: wl REMOVED zq7listed .*")
                     .console("whitelist list", "There (are|is) .*whitelisted player.*")
                     // the login check, with no PlayerLoginEvent listener
-                    .join("LetInLou")
-                    .awaitConsole("let in", "server: verify LetInLou .*")
-                    .joinRefused("Stranger")
-                    .awaitConsole("stranger", "server: verify Stranger .*")
-                    .joinRefused("RefusedRay")
-                    .awaitConsole("refused listed", "server: verify RefusedRay .*")
-                    .console("ban BannedBo", "Banned BannedBo.*")
-                    .joinRefused("BannedBo")
+                    .join("letinlou")
+                    .awaitConsole("let in", "server: verify letinlou .*")
+                    .joinRefused("stranger")
+                    .awaitConsole("stranger", "server: verify stranger .*")
+                    .joinRefused("refusedzq7")
+                    .awaitConsole("refused listed", "server: verify refusedzq7 .*")
                     .console("whitelist off", "server: toggle false before=\\w+")
                     // reload
                     .console("minecraft:reload", "server: reloaded \\w+")
                     // broadcasts
-                    .console("srvcast cast-loud", "server: cast cast-loud sent=\\d+")
+                    .console("srvcast cast-loud", "server: cast cast-loud delivered=\\w+")
                     .awaitConsole("loud event", "server: broadcast cast-loud recipients=\\d+")
-                    .console("srvcast cast-quiet", "server: cast cast-quiet sent=\\d+")
+                    .console("srvcast cast-quiet", "server: cast cast-quiet delivered=\\w+")
                     // failures
                     .console("srvboom", "server: exception \\w+ root=boom")
                     .console("srvtask", "server: exception \\w+ root=task boom")

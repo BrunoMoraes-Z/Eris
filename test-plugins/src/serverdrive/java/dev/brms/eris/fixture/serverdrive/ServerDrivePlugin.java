@@ -16,6 +16,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.HandlerList;
@@ -60,7 +61,7 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
             case "srvticks" -> ticks();
             case "srvcast" -> {
                 int count = Bukkit.broadcastMessage(String.join(" ", args));
-                report("cast " + args[0] + " sent=" + count);
+                report("cast " + args[0] + " delivered=" + (count > 0));
             }
             case "srvboom" -> throw new IllegalStateException("boom");
             case "srvtask" ->
@@ -152,7 +153,7 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void entry(WhitelistStateUpdateEvent event) {
         String name = event.getPlayerProfile().getName();
-        if (name != null && name.startsWith("Fixed")) {
+        if (name != null && name.startsWith("fixed")) {
             event.setCancelled(true);
         }
         report("wl " + event.getStatus() + " " + name + " cancelled=" + event.isCancelled());
@@ -170,10 +171,10 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
                         + event.isWhitelisted()
                         + " op="
                         + event.isOp());
-        if (name.startsWith("LetIn") || name.startsWith("Banned")) {
+        if (name.startsWith("letin") || name.startsWith("banned")) {
             event.setWhitelisted(true);
         } else {
-            if (name.startsWith("Refused")) {
+            if (name.startsWith("refused")) {
                 event.setWhitelisted(false);
             }
             event.kickMessage(Component.text("srv: not for you"));
@@ -191,7 +192,12 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
         if (!text.startsWith("cast")) {
             return;
         }
-        report("broadcast " + text + " recipients=" + event.getRecipients().size());
+        // Paper keeps the permission subscription of a player who left until it is collected.
+        long present =
+                event.getRecipients().stream()
+                        .filter(r -> !(r instanceof Player player) || player.isOnline())
+                        .count();
+        report("broadcast " + text + " recipients=" + present);
         if (text.startsWith("cast-quiet")) {
             event.setCancelled(true);
         } else {

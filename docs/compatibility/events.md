@@ -47,6 +47,17 @@
 
 **History:** 3 of 402 fired after M0 (player join, quit, chat) and 11 after M1 (plus async pre-login, login, kick, plugin enable and disable, server load, service register and unregister). Current counts per family: [dashboard](../PROGRESS.md#paper-events).
 
+### Server and whitelist events (ADR-070)
+
+| Event | Notes |
+|---|---|
+| `ServerTickStartEvent`, `ServerTickEndEvent` | Same tick number as Paper. The time left follows the server's tick rate |
+| `ServerResourcesReloadedEvent` | `COMMAND` for `/reload` and `/datapack`, `PLUGIN` otherwise; only after a successful reload |
+| `WhitelistToggleEvent`, `WhitelistStateUpdateEvent` | Every edit of the list, mods included; a cancelled update changes nothing |
+| `ProfileWhitelistVerifyEvent` | Asked once per login. The default message is the game's, not the `spigot.yml` one |
+| `ServerExceptionEvent` | Handlers, tasks of the server thread, enable and disable, console and RCON commands. A player's command does not report, as on Paper |
+| `BroadcastMessageEvent` | `Server#broadcast` and `broadcastMessage`. Paper also counts the permission subscribers that left until they are collected; Eris counts the console and the online players |
+
 ### Login events (pre-login, login, kick)
 
 Where they fire (NeoForge has no event for any of them, so each is a MixinExtras wrap with `priority = 1000`, `require = 1`, an early exit when no plugin runs, and a `MixinAudit` check in `LoginGameTests`):
