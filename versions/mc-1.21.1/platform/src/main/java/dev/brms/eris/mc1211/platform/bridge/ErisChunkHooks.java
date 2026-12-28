@@ -325,8 +325,7 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
             }
             if (removed) {
                 world.pendingLoads().remove(pos);
-            } else if (asked
-                    && holder.getLatestChunk() instanceof LevelChunk chunk) {
+            } else if (asked && holder.getLatestChunk() instanceof LevelChunk chunk) {
                 // Taken back: the game posts no second load, so the plugins hear it from here.
                 world.pendingLoads().put(pos, new Pending(chunk, false));
             }

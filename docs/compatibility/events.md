@@ -6,7 +6,7 @@
 
 **Current stage:**
 
-- 124 of 403 fire.
+- 131 of 403 fire.
 - Client language and completion (`PlayerLocaleChangeEvent`, `AsyncTabCompleteEvent` for players, ADR-041 Amendment A) are compared with Paper build 133, with `Server#selectEntities`, by `ClientEventsDifferentialTest`; the console's completion events, `AsyncPlayerSendSuggestionsEvent` and `AsyncPlayerSendCommandsEvent` do not fire. `CommandRegisteredEvent` never fires on Paper 1.21.1 either.
 - Picking up (ADR-067, `PlayerAttemptPickupItemEvent`, `PlayerPickupItemEvent`, `PlayerPickupArrowEvent`): items and arrows are compared with Paper build 133, WorldGuard's `item-pickup` flag included, by `PickupDifferentialTest`. `EntityPickupItemEvent` now fires only when something fits and never during the pickup delay.
 - Server commands (ADR-067, `ServerCommandEvent`, `RemoteServerCommandEvent`): the console, RCON and command blocks, cancel and edit, are compared with Paper build 133 and LuckPerms by `ServerCommandDifferentialTest`; command minecarts are covered by GameTests only. Commands of plugins, functions and mods fire neither.

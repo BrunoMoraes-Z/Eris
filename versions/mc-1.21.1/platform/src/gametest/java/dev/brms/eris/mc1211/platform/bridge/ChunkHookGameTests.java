@@ -214,7 +214,7 @@ public final class ChunkHookGameTests {
                                     (ChestBlockEntity) level.getBlockEntity(cell(pos));
                             int diamonds = chest.countItem(Items.DIAMOND);
                             boolean loaded = world.chunk(pos.x, pos.z, true).isPresent();
-                            boolean has = level.hasChunkAt(cell(pos));
+                            boolean has = level.getChunkSource().hasChunk(pos.x, pos.z);
                             chest.setItem(1, new ItemStack(Items.EMERALD, 1));
                             seen.add(diamonds + " " + loaded + " " + has);
                         });
@@ -290,13 +290,12 @@ public final class ChunkHookGameTests {
         Subscription unload =
                 chunks(helper)
                         .unload()
-                        .subscribe(
-                                unloading -> {
-                                    if (same(unloading.chunk(), pos)) {
-                                        asked.incrementAndGet();
-                                        level.getChunk(pos.x + 1, pos.z);
-                                    }
-                                });
+                        .subscribe(unloading -> {
+                            if (same(unloading.chunk(), pos)) {
+                                asked.incrementAndGet();
+                                level.getChunk(pos.x + 1, pos.z);
+                            }
+                        });
         AtomicInteger after = new AtomicInteger();
         eventually(
                 helper,
@@ -388,12 +387,14 @@ public final class ChunkHookGameTests {
                             }
                         });
         AtomicInteger phase = new AtomicInteger();
-        AtomicInteger waited = new AtomicInteger();
         eventually(
                 helper,
                 () -> {
                     if (phase.get() == 0) {
-                        require(helper, waited.incrementAndGet() > 20, "let them settle");
+                        // An unload of entities never announced is silent, and ticks run faster
+                        // than the
+                        // disk answers: wait for the four loads first.
+                        require(helper, loaded.containsAll(stands), "waiting for the first loads");
                         loaded.clear();
                         positions.forEach(p -> level.setChunkForced(p.x, p.z, false));
                         phase.set(1);
@@ -402,7 +403,25 @@ public final class ChunkHookGameTests {
                         require(
                                 helper,
                                 unloaded.size() >= 4,
-                                "waiting for the entity unloads: " + unloaded.size());
+                                "waiting for the entity unloads: "
+                                        + unloaded.size()
+                                        + " "
+                                        + positions.stream()
+                                                .map(p ->
+                                                        level.areEntitiesLoaded(p.toLong())
+                                                                + "/"
+                                                                + (level.getChunkSource()
+                                                                                .getChunkNow(
+                                                                                        p.x, p.z)
+                                                                        != null)
+                                                                + "/"
+                                                                + level.getForcedChunks()
+                                                                        .contains(p.toLong()))
+                                                .toList()
+                                        + " present="
+                                        + stands.stream()
+                                                .map(id -> level.getEntity(id) != null)
+                                                .toList());
                         require(
                                 helper,
                                 stands.stream().allMatch(id -> level.getEntity(id) == null),
