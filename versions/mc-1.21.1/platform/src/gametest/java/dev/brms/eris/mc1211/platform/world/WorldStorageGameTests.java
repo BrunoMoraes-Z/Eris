@@ -44,6 +44,11 @@ import net.minecraft.world.level.levelgen.presets.WorldPreset;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 
 /**
  * ADR-068, track T1: the folder of a plugin world. Each case writes to disk, closes, opens again
@@ -630,6 +635,78 @@ public final class WorldStorageGameTests {
                 throw new UncheckedIOException(e);
             }
         });
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void unknownDataKeysSurviveASave(GameTestHelper helper) {
+        withContainer(container -> {
+            Server server = new Server(helper, WorldPresets.NORMAL);
+            WorldRequest request = normal("paper", WorldEnvironment.NORMAL);
+            saved(server, container, request);
+            Path folder = container.resolve("paper");
+            edit(
+                    folder,
+                    data -> {
+                        data.putString("Bukkit.Version", "Paper");
+                        CompoundTag other = new CompoundTag();
+                        other.putInt("kept", 7);
+                        data.put("gone_mod:data", other);
+                        data.put("removed_features", new ListTag());
+                    });
+            saved(server, container, request);
+            saved(server, container, request);
+            CompoundTag data = data(folder);
+            check(data.getString("Bukkit.Version").equals("Paper"), "a foreign key");
+            check(data.getCompound("gone_mod:data").getInt("kept") == 7, "a mod's compound");
+            check(!data.contains("removed_features"), "the game's own empty key stays away");
+        });
+        helper.succeed();
+    }
+
+    /** A creation that never finished leaves options that a second request does not replace. */
+    @GameTest(template = "empty")
+    public static void anUnfinishedWorldReportsThatItsStoredOptionsWin(GameTestHelper helper) {
+        List<String> warnings = new ArrayList<>();
+        Logger root = (Logger) LogManager.getLogger("eris");
+        AbstractAppender appender =
+                new AbstractAppender("eris-test", null, null, true, Property.EMPTY_ARRAY) {
+                    @Override
+                    public void append(LogEvent event) {
+                        warnings.add(event.getMessage().getFormattedMessage());
+                    }
+                };
+        appender.start();
+        root.addAppender(appender);
+        try {
+            withContainer(container -> {
+                Server server = new Server(helper, WorldPresets.NORMAL);
+                WorldRequest first = normal("half", WorldEnvironment.NORMAL);
+                saved(server, container, first);
+                saved(server, container, first);
+                check(
+                        warnings.stream().noneMatch(w -> w.contains("unfinished")),
+                        "the same request is not reported");
+                WorldRequest other =
+                        request(
+                                "half",
+                                WorldEnvironment.NORMAL,
+                                SEED + 1,
+                                WorldRequest.Terrain.FLAT,
+                                FLAT,
+                                true);
+                try (PluginWorld world = server.open(container, other)) {
+                    check(world.data().worldOptions().seed() == SEED, "the stored seed");
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+                check(
+                        warnings.stream().filter(w -> w.contains("unfinished")).count() == 1,
+                        "reported once: " + warnings);
+            });
+        } finally {
+            root.removeAppender(appender);
+        }
         helper.succeed();
     }
 
