@@ -11,7 +11,7 @@ Coverage and events: `paperCoverageReport` on `main` with the pickup and console
 
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
-| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.9%** | 1402 | 4696 | 3294 |
+| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **29.9%** | 1404 | 4696 | 3292 |
 | ⚡ Events | `██████░░░░░░░░░░░░░░` | **30.3%** | 122 | 403 | 281 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **10.0%** | 72 | 721 | 649 |
 | 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.2%** | 254 | 721 | 467 |
@@ -126,7 +126,7 @@ The rows add up to 1249, not 1401: methods implemented only through a subtype ar
 |---|:---:|---|
 | Vault 1.7.3 | ✅ | Matches Paper |
 | PlaceholderAPI 2.11.7 | ✅ | Matches Paper |
-| EssentialsX + Spawn | 🟡 | The M3 command list matches; `/tpa`, `/nick`, `/balance`, `/pay` not driven |
+| EssentialsX + Spawn | 🟡 | The M3 command list, `/tpa`, `/nick`, `/balance`, `/pay`, `/invsee` and six sign types match; recipes, offline statistics and some events missing |
 | GriefPrevention 16.18.5 | 🟡 | Protection scenario matches |
 | ChestShop 3.12.2 | 🟡 | Shop scenario with real trades matches |
 | WorldGuard 7.0.12 | 🟡 | Scripted region run matches |

@@ -269,6 +269,10 @@ final class ErisInventoryHooks
         if (horse != null) {
             return horse;
         }
+        InventoryBridge owned = playerView(bridge, menu);
+        if (owned != null) {
+            return owned;
+        }
         for (var slot : menu.slots) {
             Container container = slot.container;
             if (!(container instanceof Inventory)) {
@@ -290,6 +294,16 @@ final class ErisInventoryHooks
                 .horse()
                 .map(HorseBridge::inventory)
                 .orElse(null);
+    }
+
+    /** The other player's inventory on top of a plugin-opened menu, or null for any other menu. */
+    static InventoryBridge playerView(ErisGameBridge bridge, AbstractContainerMenu menu) {
+        if (!(menu instanceof PlayerInventoryMenu owned)
+                || !(owned.target().player
+                        instanceof net.minecraft.server.level.ServerPlayer player)) {
+            return null;
+        }
+        return bridge.ownerPlayer(player).inventory();
     }
 
     static String menuKey(AbstractContainerMenu menu) {

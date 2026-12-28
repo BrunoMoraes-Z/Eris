@@ -42,6 +42,11 @@ final class McMenus {
 
     /** A provider that opens {@code container}, or null when no vanilla menu fits its type. */
     static MenuProvider provider(Container container, String menuTypeKey, Component title) {
+        if (container instanceof net.minecraft.world.entity.player.Inventory owner) {
+            return new SimpleMenuProvider(
+                    (id, inventory, player) -> new PlayerInventoryMenu(id, inventory, owner),
+                    title);
+        }
         int size = container.getContainerSize();
         String key = menuTypeKey != null ? menuTypeKey : keyForSize(size);
         if (key == null) {

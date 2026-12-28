@@ -626,7 +626,8 @@ class WorldEntityTest {
 
         assertThat(player.getDisplayName()).isEqualTo("Erin");
         player.setDisplayName("§cE");
-        assertThat(player.getDisplayName()).isEqualTo("§cE");
+        // Paper appends the last colours of the text that was set (DisplayNames#getLegacy).
+        assertThat(player.getDisplayName()).isEqualTo("§cE§c");
         assertThat(player.getRespawnLocation()).isNull();
         fake.bed = new LocationRecord("minecraft:overworld", 9, 64, 9, 0, 0);
         assertThat(player.getRespawnLocation().getX()).isEqualTo(9);

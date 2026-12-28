@@ -561,6 +561,9 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         }
         InventoryBridge view = ErisInventoryHooks.horseView(bridge, menu);
         if (view == null) {
+            view = ErisInventoryHooks.playerView(bridge, menu);
+        }
+        if (view == null) {
             for (var slot : menu.slots) {
                 if (!(slot.container instanceof net.minecraft.world.entity.player.Inventory)) {
                     view = McInventory.wrap(bridge, slot.container, type);
@@ -583,6 +586,11 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             return false;
         }
         net.minecraft.world.Container game = inventory.container();
+        // Your own inventory as the top of a menu would show every slot twice, and a shift click
+        // would merge a stack with itself (ADR-020).
+        if (game == player.getInventory()) {
+            return false;
+        }
         // A menu over a removed entity would only close again.
         if (game == null || game instanceof RemovedContainer) {
             return false;

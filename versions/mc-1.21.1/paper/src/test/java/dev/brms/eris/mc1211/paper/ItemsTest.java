@@ -28,6 +28,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -488,6 +489,62 @@ class ItemsTest {
         assertThat(left).containsOnlyKeys(0, 1);
         assertThat(left.get(0).getAmount()).isEqualTo(5);
         assertThat(left.get(1).getAmount()).isEqualTo(3);
+    }
+
+    @Test
+    void theBiomeKeyIsTheRegistryKeyOfTheBiomeAtThePosition() {
+        org.bukkit.World world = Bukkit.getWorlds().get(0);
+        world.setBiome(1, 2, 3, org.bukkit.block.Biome.DESERT);
+
+        assertThat(Bukkit.getUnsafe().getBiomeKey(world, 1, 2, 3))
+                .isEqualTo(NamespacedKey.minecraft("desert"));
+    }
+
+    @Test
+    void modifyItemStackAppliesTheComponentsOfAGiveArgument() {
+        ItemStack stick = new ItemStack(Material.STICK, 7);
+
+        var named =
+                Bukkit.getUnsafe()
+                        .modifyItemStack(
+                                stick, "stick[minecraft:custom_name='{\"text\":\"Edge\"}']");
+
+        assertThat(named).isSameAs(stick);
+        assertThat(named.getAmount()).isEqualTo(7);
+        assertThat(named.getItemMeta().getDisplayName()).isEqualTo("Edge");
+        // A component list without the item is no item argument: Paper logs it and changes nothing.
+        ItemStack plain = new ItemStack(Material.STICK);
+        Bukkit.getUnsafe().modifyItemStack(plain, "[minecraft:custom_name='{\"text\":\"x\"}']");
+        assertThat(plain).isEqualTo(new ItemStack(Material.STICK));
+    }
+
+    @Test
+    void anotherPlayersInventoryOpensAsThatPlayersInventory() {
+        Player viewer = player("nina");
+        Player target = player("olaf");
+
+        var view = viewer.openInventory(target.getInventory());
+
+        assertThat(view.getTopInventory()).isSameAs(target.getInventory());
+        assertThat(view.getTopInventory().getHolder()).isEqualTo(target);
+        assertThat(view.getTopInventory().getType()).isEqualTo(InventoryType.PLAYER);
+        assertThat(view.getOriginalTitle()).isEqualTo("Player");
+    }
+
+    @Test
+    void theDisplayNameKeepsItsTrailingCodeAndTheListNameDoesNot() {
+        Player player = player("paul");
+
+        player.setDisplayName("\u00a7cRed\u00a7r");
+        player.setPlayerListName("\u00a7cRed\u00a7r");
+
+        // Paper build 133: DisplayNames#getLegacy and CraftChatMessage.fromComponent.
+        assertThat(player.getDisplayName()).isEqualTo("\u00a7cRed\u00a7r");
+        assertThat(player.getPlayerListName()).isEqualTo("\u00a7cRed");
+        player.setDisplayName(null);
+        player.setPlayerListName("paul");
+        assertThat(player.getDisplayName()).isEqualTo("paul");
+        assertThat(player.getPlayerListName()).isEqualTo("paul");
     }
 
     @Test

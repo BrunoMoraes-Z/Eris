@@ -7,7 +7,7 @@
 **Current stage:**
 
 - 2 of 9 match Paper (Vault, PlaceholderAPI); the nine are the list of PLUGIN-ROADMAP section 2 without FastAsyncWorldEdit, and LuckPerms is extra.
-- WorldGuard matches in its scripted run, movement included; SkinsRestorer applies skins with 2 documented differences; WorldEdit with its adapter matches Paper for vanilla blocks (`WorldEditDifferentialTest`) and edits mod blocks (ADR-059, checked from the console) and FastAsyncWorldEdit is refused cleanly (it needs the NMS adapter, track N2); EssentialsX matches for the M3 command list; GriefPrevention and ChestShop match Paper in the M4 protection scenario (`ProtectionDifferentialTest`, claims and their extension to buried buildings, the livestock, pet and arrow rules, admin and chest shops with real trades) with and without an NMS grant (facade entities keep the shape interfaces, ADR-036 Amendment B); both stay below "done" until their wider command and event surface is driven.
+- WorldGuard matches in its scripted run, movement included; SkinsRestorer applies skins with 2 documented differences; WorldEdit with its adapter matches Paper for vanilla blocks (`WorldEditDifferentialTest`) and edits mod blocks (ADR-059, checked from the console) and FastAsyncWorldEdit is refused cleanly (it needs the NMS adapter, track N2); EssentialsX matches for the M3 command list, the two-player commands (`/tpa`, `/nick`, `/balance`, `/pay`, `/invsee`) and six sign types; GriefPrevention and ChestShop match Paper in the M4 protection scenario (`ProtectionDifferentialTest`, claims and their extension to buried buildings, the livestock, pet and arrow rules, admin and chest shops with real trades) with and without an NMS grant (facade entities keep the shape interfaces, ADR-036 Amendment B); both stay below "done" until their wider command and event surface is driven.
 
 ## Vault 1.7.3
 
@@ -26,9 +26,12 @@
 **Needs:** M3
 
 - Done for the M3 list: enables with 0 differences (4 steps) and the bot runs `/sethome`, `/home`, `/tppos`, `/tp x y z`, `/back`, `/setspawn`, `/spawn`, `/heal`, `/feed`, `/fly`, `/gamemode`, `/time`, `/weather`, `/kit`, `/msg` with 0 differences against Paper build 133 (`EssentialsDifferentialTest`, 29 steps, no grant needed).
-- The call-site report shows 13 unsupported calls left on implemented types (95 before this branch; list in PLUGIN-ROADMAP).
+- The call-site report of 2.21.0 and Spawn shows 4 unsupported calls left on implemented types (`BlockState#getData`, `OfflinePlayer#getStatistic`, `Server#getRecipesFor` and `#recipeIterator`).
 - A plugin command takes a vanilla name, as on Paper (ADR-023).
-- Not driven yet: `/tpa`, `/nick`, `/balance`, `/pay`, `/invsee`, signs.
+- Two players with real clients (`EssentialsPlayersDifferentialTest`): `/tpa`, `/tpahere`, `/tpaccept`, `/tpdeny`, `/nick` (plain, coloured, off), `/balance`, `/pay` (refusals included), `/invsee` (take and give back, a change by the server shown in the open view, a viewer without `invsee.modify`) and the `[Balance]`, `[Buy]`, `[Sell]`, `[Heal]`, `[Free]` and `[Disposal]` signs (created, used, broken) behave as on Paper build 133.
+- They needed: `openInventory(otherPlayer.getInventory())` (it opened nothing), a player's inventory as the top of another player's view (`PlayerInventory`, type `PLAYER`, title `Player`), and `getDisplayName`/`getPlayerListName` handling trailing colour codes as Paper does.
+- Offline players' statistics (`/playtime`, `/balancetop`), `/recipe` and `/condense` (`Server#recipeIterator`, `getRecipesFor`) need new bridge contracts. `BlockState#getData` and the `UnsafeValues#modifyItemStack` call sites are legacy (pre-1.13) code paths.
+- Events EssentialsX listens to that Eris does not fire: `PlayerCommandSendEvent`, `AsyncPlayerSendCommandsEvent`, `ServerListPingEvent`, `PlayerAdvancementDoneEvent`, `PlayerRecipeBookClickEvent`, `BlockReceiveGameEvent`. It also ships an `AsyncChatEvent` listener for its chat module (not installed here).
 - A client-typed `/gamemode creative` reaches EssentialsX and `/minecraft:gamemode survival` reaches vanilla on both servers with 0 differences (`aClientTypedGamemodeReachesEssentialsOnPaperAndOnEris`, 5 steps; ADR-023).
 
 ## GriefPrevention 16.18.5

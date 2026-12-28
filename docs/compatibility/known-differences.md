@@ -13,6 +13,17 @@
 - A slow off-thread read ("Asynchronous block read timed out", 5 s limit) on a loaded machine no longer stops the GameTest server: the test fails, and asks again only when the server was stalled.
 - **Superseded the same day (ADR-022 Amendment F):** off-thread reads have no time limit, as on Paper, so the tests no longer ask again.
 
+**A teleported player and a client that stays still (2026-12-28).**
+
+- After a plugin teleports a player, NeoForge (and so Eris) moves the player's chunk tickets when a movement packet arrives; Paper moves them at once.
+- Until then the player is not ticked when the destination is outside the ticking range. A vanilla client sends the packet with the teleport confirmation, so a real player does not see it; a protocol bot that only confirms does (the testkit client answers as vanilla does).
+- Kept: official NeoForge behaves like Eris.
+
+**Another player's inventory (ADR-020, 2026-12-28).**
+
+- `openInventory` of the player's own `PlayerInventory` is refused (returns `null`): the menu would show every slot twice and a shift click would merge a stack with itself. Paper opens it.
+- A menu on another player's inventory closes when that player quits or respawns.
+
 **Destroying and mining (ADR-067, 2026-12-27).**
 
 - When the caller of `destroyBlock` asked for no drops, a cancel of `BlockDestroyEvent` and `setWillDrop(true)` are ignored (Paper applies both). The event still fires. Such callers, Create's wrench among them, hand out the items themselves and ignore the answer, so either would duplicate them.

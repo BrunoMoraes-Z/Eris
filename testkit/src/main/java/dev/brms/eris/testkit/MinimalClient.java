@@ -63,6 +63,8 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_PLAYER_ACTION = 0x24;
     // Serverbound container_click, the 15th entry of the same table.
     private static final int PLAY_CONTAINER_CLICK = 0x0E;
+
+    private static final int PLAY_CONTAINER_CLOSE = 0x0F;
     // Serverbound move_vehicle in the same 1.21.1 table.
     private static final int PLAY_MOVE_VEHICLE = 0x1E;
     // Serverbound container_button_click, one before it in the same 1.21.1 table.
@@ -906,6 +908,7 @@ public final class MinimalClient implements AutoCloseable {
     private int positionPackets;
 
     private boolean wholeChat;
+    private boolean deferred;
 
     private void walk(Walk walk, List<String> chat)
             throws IOException, DataFormatException, InterruptedException {
@@ -1249,7 +1252,7 @@ public final class MinimalClient implements AutoCloseable {
     /** Reads what the server sent for a quarter of a second, confirming positions. */
     private void drain(List<String> chat)
             throws IOException, DataFormatException, InterruptedException {
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 5 && !deferred; i++) {
             Thread.sleep(50);
             while (in.available() > 0) {
                 String text = handlePlay(read());
@@ -1364,6 +1367,47 @@ public final class MinimalClient implements AutoCloseable {
             // The window is over; the caller judges what was received.
         }
         return packets;
+    }
+
+    /**
+     * Like {@link #collectPackets(Duration)}, and answers every position packet as a vanilla client
+     * does: the confirmation, then a movement packet at the new position. The server ignores block
+     * use while a teleport is unconfirmed, and vanilla moves the player's chunk tickets (and so
+     * keeps ticking the player) only on a movement packet.
+     */
+    public List<PlayPacket> settle(Duration window) throws IOException, DataFormatException {
+        List<PlayPacket> packets = collectPackets(window);
+        for (PlayPacket packet : packets) {
+            if (packet.id() == PLAY_POSITION_CLIENTBOUND) {
+                handlePlay(new Packet(packet.id(), packet.data()));
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                DataOutputStream data = new DataOutputStream(bytes);
+                data.writeDouble(posX);
+                data.writeDouble(posY);
+                data.writeDouble(posZ);
+                data.writeByte(1); // on ground
+                send(PLAY_POSITION_SERVERBOUND, bytes.toByteArray());
+            }
+        }
+        return packets;
+    }
+
+    /**
+     * Sends the packets of one {@link Walk} action (a use, a sign text or a dig) and reads nothing,
+     * so that the caller sees every packet of the answer, screens included.
+     */
+    public void send(Walk walk) throws IOException, DataFormatException, InterruptedException {
+        deferred = true;
+        try {
+            walk(walk, new ArrayList<>());
+        } finally {
+            deferred = false;
+        }
+    }
+
+    /** After {@link #join}: closes the open screen, as a client does (play packet 0x0F). */
+    public void closeContainer(int window) throws IOException {
+        send(PLAY_CONTAINER_CLOSE, new byte[] {(byte) window});
     }
 
     /** Serverbound client_information in the play phase, protocol 767 (minecraft-data). */
