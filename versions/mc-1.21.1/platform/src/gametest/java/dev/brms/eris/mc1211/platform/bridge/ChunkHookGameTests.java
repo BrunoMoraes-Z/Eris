@@ -424,14 +424,14 @@ public final class ChunkHookGameTests {
     public static void aFullSaveWithAnEntityUnloadListenerEnds(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ChunkPos pos = farChunk();
-        UUID id = stand(helper, pos).getUUID();
+        stand(helper, pos);
         AtomicInteger asked = new AtomicInteger();
         Subscription unload =
                 chunks(helper)
                         .entitiesUnload()
                         .subscribe(event -> {
-                            if (same(event.chunk(), pos)) {
-                                asked.incrementAndGet();
+                            // Once: a handler that always loads its chunk keeps it.
+                            if (same(event.chunk(), pos) && asked.incrementAndGet() == 1) {
                                 level.getChunk(pos.x, pos.z);
                                 level.save(null, true, false);
                             }
@@ -446,7 +446,10 @@ public final class ChunkHookGameTests {
                     require(helper, waited.get() > 20, "let it settle");
                     level.save(null, true, false);
                     require(helper, asked.get() > 0, "waiting for the question");
-                    require(helper, level.getEntity(id) == null, "waiting for the unload");
+                    require(
+                            helper,
+                            !level.areEntitiesLoaded(pos.toLong()),
+                            "waiting for the entities to be stored and removed");
                     unload.close();
                 });
     }
