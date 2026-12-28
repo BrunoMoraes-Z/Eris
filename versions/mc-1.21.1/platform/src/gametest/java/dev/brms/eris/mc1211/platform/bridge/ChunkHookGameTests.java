@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -29,7 +30,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -436,6 +439,109 @@ public final class ChunkHookGameTests {
                     unload.close();
                     load.close();
                     positions.forEach(p -> level.setChunkForced(p.x, p.z, false));
+                });
+    }
+
+    /**
+     * A handler that only reads a block of its chunk loads it again, which brings the entities
+     * back. Such a chunk must not be asked about every few ticks. No load listener: a load noted
+     * and not yet delivered would make the next unload silent and hide the loop.
+     */
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "eris_chunk_entities_read")
+    public static void anEntityUnloadHandlerThatReadsABlockIsNotAskedEveryTick(
+            GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<ChunkPos> positions = new ArrayList<>();
+        ChunkPos base = farChunk();
+        for (int i = 0; i < 8; i++) {
+            ChunkPos pos = new ChunkPos(base.x + i * 40, base.z);
+            positions.add(pos);
+            stand(helper, pos);
+        }
+        AtomicInteger asked = new AtomicInteger();
+        AtomicReference<Subscription> unload = new AtomicReference<>();
+        AtomicInteger ticks = new AtomicInteger();
+        eventually(
+                helper,
+                () -> {
+                    int tick = ticks.incrementAndGet();
+                    if (tick == 60) {
+                        unload.set(
+                                chunks(helper)
+                                        .entitiesUnload()
+                                        .subscribe(event -> {
+                                            for (ChunkPos pos : positions) {
+                                                if (same(event.chunk(), pos)) {
+                                                    asked.incrementAndGet();
+                                                    level.getBlockState(cell(pos));
+                                                }
+                                            }
+                                        }));
+                        positions.forEach(p -> level.setChunkForced(p.x, p.z, false));
+                    }
+                    require(helper, tick > 260, "watching");
+                    unload.get().close();
+                    require(helper, asked.get() >= 8, "asked only " + asked.get());
+                    require(helper, asked.get() <= 24, "asked " + asked.get() + " times");
+                });
+    }
+
+    /** A double chest across a chunk border, read by the unload handler of both chunks. */
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "eris_chunk_double_chest")
+    public static void readingADoubleChestAcrossTheBorderDoesNotBounce(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ChunkPos west = farChunk();
+        ChunkPos east = new ChunkPos(west.x + 1, west.z);
+        BlockPos left = new BlockPos(west.getMaxBlockX(), 80, west.getMinBlockZ() + 3);
+        BlockPos right = left.east();
+        level.getChunk(west.x, west.z);
+        level.getChunk(east.x, east.z);
+        var chest = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH);
+        level.setBlock(left, chest.setValue(ChestBlock.TYPE, ChestType.LEFT), 2);
+        level.setBlock(right, chest.setValue(ChestBlock.TYPE, ChestType.RIGHT), 2);
+        ((ChestBlockEntity) level.getBlockEntity(left)).setItem(0, new ItemStack(Items.DIAMOND, 5));
+        ((ChestBlockEntity) level.getBlockEntity(right))
+                .setItem(0, new ItemStack(Items.EMERALD, 7));
+        level.getChunkSource().save(true);
+        AtomicInteger askedWest = new AtomicInteger();
+        AtomicInteger askedEast = new AtomicInteger();
+        Subscription unload =
+                chunks(helper)
+                        .unload()
+                        .subscribe(event -> {
+                            boolean isWest = same(event.chunk(), west);
+                            if (!isWest && !same(event.chunk(), east)) {
+                                return;
+                            }
+                            (isWest ? askedWest : askedEast).incrementAndGet();
+                            BlockPos own = isWest ? left : right;
+                            var state = level.getBlockState(own);
+                            ChestBlock.getContainer(
+                                            (ChestBlock) Blocks.CHEST, state, level, own, true)
+                                    .countItem(Items.DIAMOND);
+                        });
+        AtomicInteger ticks = new AtomicInteger();
+        eventually(
+                helper,
+                () -> {
+                    require(helper, ticks.incrementAndGet() > 300, "watching");
+                    unload.close();
+                    int sum = askedWest.get() + askedEast.get();
+                    require(helper, sum > 0, "never asked");
+                    require(helper, sum <= 8, "asked " + askedWest + " and " + askedEast);
+                    level.getChunk(west.x, west.z);
+                    level.getChunk(east.x, east.z);
+                    require(
+                            helper,
+                            ((ChestBlockEntity) level.getBlockEntity(left)).countItem(Items.DIAMOND)
+                                    == 5,
+                            "diamonds changed");
+                    require(
+                            helper,
+                            ((ChestBlockEntity) level.getBlockEntity(right))
+                                            .countItem(Items.EMERALD)
+                                    == 7,
+                            "emeralds changed");
                 });
     }
 

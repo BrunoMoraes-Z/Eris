@@ -373,6 +373,11 @@ final class McWorld implements WorldBridge {
 
     private final java.util.Set<Long> pendingEntities = new java.util.LinkedHashSet<>();
 
+    /** The unloads plugins were asked about not long ago (ADR-070 track K). */
+    private final Map<Long, ErisChunkHooks.Asked> askedUnloads = new java.util.HashMap<>();
+
+    private final Map<Long, Integer> askedEntityUnloads = new java.util.HashMap<>();
+
     McWorld(
             ErisGameBridge bridge,
             ServerLevel level,
@@ -407,6 +412,16 @@ final class McWorld implements WorldBridge {
         this.unloadingChunks.clear();
         this.pendingLoads.clear();
         this.pendingEntities.clear();
+        this.askedUnloads.clear();
+        this.askedEntityUnloads.clear();
+    }
+
+    Map<Long, ErisChunkHooks.Asked> askedUnloads() {
+        return askedUnloads;
+    }
+
+    Map<Long, Integer> askedEntityUnloads() {
+        return askedEntityUnloads;
     }
 
     Map<Long, ErisChunkHooks.Pending> pendingLoads() {

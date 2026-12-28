@@ -14,13 +14,17 @@ import dev.brms.eris.mc1211.platform.ChunkMixinSupport;
 import dev.brms.eris.mc1211.platform.EntityChunkView;
 import dev.brms.eris.mc1211.platform.mixin.ServerLevelEntityManagerAccess;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -48,6 +52,24 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
 
     /** A load that was noted and not yet delivered. */
     record Pending(LevelChunk chunk, boolean newChunk) {}
+
+    /**
+     * When the unload of a chunk was last asked about, and whether that was already a repeat within
+     * {@link #UNLOAD_DELAY_TICKS}.
+     */
+    record Asked(int tick, boolean again) {}
+
+    /**
+     * Paper's default {@code delay-chunk-unloads-by}, 10 s. A handler that reads what it is being
+     * asked about loads it again; without a delay the same chunk is asked every few ticks.
+     */
+    static final int UNLOAD_DELAY_TICKS = 200;
+
+    private static final TicketType<ChunkPos> UNLOAD_DELAY =
+            TicketType.create(
+                    "eris_unload_delay",
+                    Comparator.comparingLong(ChunkPos::toLong),
+                    UNLOAD_DELAY_TICKS);
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
@@ -127,7 +149,6 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
                 NeoForge.EVENT_BUS.addListener(loadListener);
             } else {
                 NeoForge.EVENT_BUS.unregister(loadListener);
-                forEachWorld(world -> world.pendingLoads().clear());
             }
         }
         boolean wantsDrain = wantsNotes || entitiesLoad.hasSubscribers();
@@ -141,9 +162,8 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
                 NeoForge.EVENT_BUS.unregister(serverTickListener);
             }
         }
-        if (!entitiesLoad.hasSubscribers()) {
-            forEachWorld(world -> world.pendingEntities().clear());
-        }
+        // A plugin may subscribe off the server thread, which alone touches the notes.
+        server.execute(this::forgetUnwanted);
         boolean wantsSent = playerChunk.hasSubscribers();
         if (wantsSent != sending) {
             sending = wantsSent;
@@ -163,6 +183,23 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
         } else {
             ChunkMixinSupport.clear(this);
         }
+    }
+
+    private void forgetUnwanted() {
+        boolean loads = load.hasSubscribers() || unload.hasSubscribers();
+        boolean entities = entitiesLoad.hasSubscribers();
+        forEachWorld(world -> {
+            if (!loads) {
+                world.pendingLoads().clear();
+                world.askedUnloads().clear();
+            }
+            if (!entities) {
+                world.pendingEntities().clear();
+            }
+            if (!entitiesUnload.hasSubscribers()) {
+                world.askedEntityUnloads().clear();
+            }
+        });
     }
 
     synchronized void close() {
@@ -210,8 +247,12 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
                 && server.isSameThread()) {
             McWorld world = world(level);
             if (world != null) {
-                world.pendingLoads()
-                        .put(chunk.getPos().toLong(), new Pending(chunk, event.isNewChunk()));
+                long pos = chunk.getPos().toLong();
+                world.pendingLoads().put(pos, new Pending(chunk, event.isNewChunk()));
+                // Loaded again soon after it was asked about: stays for a while, as on Paper.
+                if (recent(world.askedUnloads().get(pos))) {
+                    hold(level, pos);
+                }
             }
         }
     }
@@ -240,7 +281,7 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
      * a handler that loads the neighbour cannot walk the world within one tick.
      */
     private void drain(McWorld world, ServerLevel level) {
-        if (bridge.isStopping()) {
+        if (stopping()) {
             return;
         }
         try {
@@ -288,7 +329,7 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
     @Override
     public boolean unloading(ServerLevel level, long pos, ChunkHolder holder) {
         try {
-            if (!unload.hasSubscribers() || bridge.isStopping() || !server.isSameThread()) {
+            if (!unload.hasSubscribers() || stopping() || !server.isSameThread()) {
                 return false;
             }
             McWorld world = world(level);
@@ -299,6 +340,9 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
                     || world.pendingLoads().containsKey(pos)) {
                 return false;
             }
+            Asked last = world.askedUnloads().get(pos);
+            prune(world.askedUnloads(), asked -> !recent(asked));
+            world.askedUnloads().put(pos, new Asked(server.getTickCount(), recent(last)));
             LevelChunk before = ChunkMixinSupport.offer(level, holder, chunk);
             world.chunkOffered(chunk);
             try {
@@ -328,17 +372,55 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
             } else if (asked && holder.getLatestChunk() instanceof LevelChunk chunk) {
                 // Taken back: the game posts no second load, so the plugins hear it from here.
                 world.pendingLoads().put(pos, new Pending(chunk, false));
+                // Taken back for the second time in a short while: two chunks that read each
+                // other would otherwise revive each other every few ticks.
+                Asked last = world.askedUnloads().get(pos);
+                if (last != null && last.again()) {
+                    hold(level, pos);
+                }
             }
         } catch (Throwable t) {
             failure(t);
         }
     }
 
+    /** A crash stops the server without {@code ServerStoppingEvent}. */
+    private boolean stopping() {
+        return bridge.isStopping() || server.isStopped();
+    }
+
+    private boolean recent(Asked asked) {
+        return asked != null && server.getTickCount() - asked.tick() < UNLOAD_DELAY_TICKS;
+    }
+
+    /** Keeps a map of past questions from growing with every chunk the server ever unloaded. */
+    private static <V> void prune(Map<Long, V> asked, Predicate<V> expired) {
+        if (asked.size() >= 4096) {
+            asked.values().removeIf(expired);
+        }
+    }
+
+    private static void hold(ServerLevel level, long pos) {
+        ChunkPos chunk = new ChunkPos(pos);
+        level.getChunkSource().addRegionTicket(UNLOAD_DELAY, chunk, 0, chunk);
+    }
+
     // --- Entities ---------------------------------------------------------------------------
 
     @Override
     public boolean wantsEntityUnload() {
-        return entitiesUnload.hasSubscribers() && !bridge.isStopping() && server.isSameThread();
+        return entitiesUnload.hasSubscribers() && !stopping() && server.isSameThread();
+    }
+
+    @Override
+    public boolean entitiesHeld(PersistentEntitySectionManager<?> manager, long pos) {
+        ServerLevel level = levelOf(manager);
+        McWorld world = level == null ? null : world(level);
+        if (world == null) {
+            return false;
+        }
+        Integer last = world.askedEntityUnloads().get(pos);
+        return last != null && server.getTickCount() - last < UNLOAD_DELAY_TICKS;
     }
 
     @Override
@@ -350,6 +432,9 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
             if (world == null || world.pendingEntities().remove(pos)) {
                 return;
             }
+            int now = server.getTickCount();
+            prune(world.askedEntityUnloads(), tick -> now - tick >= UNLOAD_DELAY_TICKS);
+            world.askedEntityUnloads().put(pos, now);
             entitiesUnload.fire(
                     new ChunkEntities(view(world, pos), entities((EntityChunkView) manager, pos)));
         } catch (Throwable t) {

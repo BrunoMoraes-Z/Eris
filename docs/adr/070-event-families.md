@@ -284,7 +284,9 @@ All seven events fire. Deviations from the table and what it left open, for `eri
 - **`EntitiesUnloadEvent` is asked before `processUnloads` walks `chunksToUnload`**, over a copy of it, because a handler that loads any chunk changes that set. The saves ask at the head of `processChunkUnload`.
 - Loads are delivered for the level at the end of its tick and for all levels at the start of the next, only what was noted before the delivery started, so a handler that loads a neighbour walks one chunk per delivery.
 - No `ChunkUnloadEvent` for the chunks still loaded when a plugin world closes (the world is detached first) or while the server stops.
-- A handler of `EntitiesUnloadEvent` that loads its own chunk every time keeps the entities loaded, as the table's rule says; a handler of `ChunkUnloadEvent` cannot keep a chunk that way. Chunks already loaded before a plugin listened fire no load, but do fire unload, as on Paper.
+- **A handler that reads what it is asked about does load it again**, a neighbour included (a double chest across a chunk border), so asking is limited to what Paper's default `delay-chunk-unloads-by` (10 s, 200 ticks) gives there. The entities of a chunk are asked at most once in 200 ticks and stay loaded meanwhile. A chunk that is loaded again, or taken back a second time, within 200 ticks of being asked about gets a ticket for 200 ticks. In Paper 1.21.1 build 133 `EntitiesUnloadEvent` comes after the entities were saved, so a read there loads them anew.
+- A full save (`save-all flush`) inside those 200 ticks stores such entities without asking again. Chunks already loaded before a plugin listened fire no load, but do fire unload, as on Paper.
+- Open follow-ups: a handler that revives a chunk whose entities were already asked about can leave the entity events unpaired; a teleport inside `PlayerChunkUnloadEvent` is overwritten by the tracking view the game is still applying.
 - `Chunk#isEntitiesLoaded` still answers `isLoaded()`: the bridge has no view of the entity load status (the contracts are frozen).
 
 ## Consequences

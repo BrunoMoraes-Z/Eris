@@ -36,6 +36,12 @@ public final class ChunkMixinSupport {
         /** Whether the entity unload is asked at all. */
         boolean wantsEntityUnload();
 
+        /**
+         * Whether plugins were asked about the entities of this chunk too recently to ask again:
+         * the chunk then keeps them and is tried again later.
+         */
+        boolean entitiesHeld(PersistentEntitySectionManager<?> manager, long pos);
+
         /** The entities of a chunk are about to be stored and removed. */
         void entitiesUnloading(PersistentEntitySectionManager<?> manager, long pos);
 

@@ -102,7 +102,9 @@ abstract class PersistentEntitySectionManagerChunkMixin<T extends EntityAccess>
         for (long pos : chunksToUnload.toLongArray()) {
             if (chunksToUnload.contains(pos)
                     && chunkVisibility.get(pos) == Visibility.HIDDEN
-                    && areEntitiesLoaded(pos)) {
+                    && areEntitiesLoaded(pos)
+                    // Asked not long ago: left loaded, so the removeIf below passes it over.
+                    && !handler.entitiesHeld(eris$self(), pos)) {
                 asked.add(pos);
                 eris$ask(handler, pos);
             }
@@ -128,7 +130,11 @@ abstract class PersistentEntitySectionManagerChunkMixin<T extends EntityAccess>
             }
             return;
         }
-        // The saves ask here: they iterate a copy of their own.
+        // The saves ask here: they iterate a copy of their own. A chunk asked not long ago is
+        // stored without asking, because a full save repeats until every chunk is.
+        if (handler.entitiesHeld(eris$self(), pos)) {
+            return;
+        }
         eris$ask(handler, pos);
         if (chunkVisibility.get(pos) != Visibility.HIDDEN) {
             result.setReturnValue(false);
