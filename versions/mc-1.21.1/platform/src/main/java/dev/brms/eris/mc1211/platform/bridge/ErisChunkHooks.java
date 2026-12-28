@@ -118,7 +118,9 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
         if (closed) {
             return;
         }
-        boolean wantsNotes = load.hasSubscribers();
+        // An unload listener needs the notes too: a chunk taken back is parked there until it
+        // is full again, and its next unload stays silent.
+        boolean wantsNotes = load.hasSubscribers() || unload.hasSubscribers();
         if (wantsNotes != noting) {
             noting = wantsNotes;
             if (wantsNotes) {
@@ -224,9 +226,10 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
     }
 
     private void onServerTick(ServerTickEvent.Pre event) {
-        for (ServerLevel level : server.getAllLevels()) {
-            McWorld world = world(level);
-            if (world != null) {
+        // A copy: a handler may create or unload a world.
+        for (McWorld world : bridge.mcWorlds().loadedWorlds()) {
+            ServerLevel level = world.levelOrNull();
+            if (level != null) {
                 drain(world, level);
             }
         }
@@ -323,7 +326,6 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
             if (removed) {
                 world.pendingLoads().remove(pos);
             } else if (asked
-                    && load.hasSubscribers()
                     && holder.getLatestChunk() instanceof LevelChunk chunk) {
                 // Taken back: the game posts no second load, so the plugins hear it from here.
                 world.pendingLoads().put(pos, new Pending(chunk, false));

@@ -280,6 +280,36 @@ public final class ChunkHookGameTests {
                 });
     }
 
+    /** With no load listener, a handler that loads the neighbour every time cannot keep it. */
+    @GameTest(template = "empty", timeoutTicks = 800, batch = "eris_chunk_unload_only")
+    public static void anUnloadListenerAloneCannotKeepTheChunk(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ChunkPos pos = farChunk();
+        chestChunk(helper, pos);
+        AtomicInteger asked = new AtomicInteger();
+        Subscription unload =
+                chunks(helper)
+                        .unload()
+                        .subscribe(
+                                unloading -> {
+                                    if (same(unloading.chunk(), pos)) {
+                                        asked.incrementAndGet();
+                                        level.getChunk(pos.x + 1, pos.z);
+                                    }
+                                });
+        AtomicInteger after = new AtomicInteger();
+        eventually(
+                helper,
+                () -> {
+                    require(helper, asked.get() > 0, "waiting for the unload");
+                    require(helper, after.incrementAndGet() > 100, "give it time to go");
+                    require(helper, gone(helper, pos), "the chunk never unloads: " + asked.get());
+                    require(helper, asked.get() == 1, "unloads: " + asked.get());
+                    unload.close();
+                    require(helper, count(helper, pos, Items.DIAMOND) == 5, "diamonds changed");
+                });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 600, batch = "eris_chunk_throw")
     public static void aThrowingUnloadHandlerStillSavesTheChunk(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
