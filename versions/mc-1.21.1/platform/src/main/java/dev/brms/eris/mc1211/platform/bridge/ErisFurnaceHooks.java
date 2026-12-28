@@ -37,7 +37,8 @@ import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
  * <p>The tick has read its fuel and its input before a plugin is asked. A handler that removed the
  * block, or put another stack where one of them was, would make the game take from a stack that is
  * nowhere, or overwrite the new one with the remainder of the old fuel, so the tick is then treated
- * as refused: nothing is consumed and the plugins are asked again on the next tick.
+ * as refused: nothing is consumed and the plugins are asked again on the next tick. A brew whose
+ * ingredient was replaced or removed is refused too.
  */
 final class ErisFurnaceHooks
         implements FurnaceHooks,
@@ -196,6 +197,7 @@ final class ErisFurnaceHooks
                     || !(level.getBlockEntity(pos) instanceof BrewingStandBlockEntity stand)) {
                 return null;
             }
+            ItemStack ingredient = items.get(3);
             List<ItemSnapshot> computed = new ArrayList<>(3);
             for (int i = 0; i < 3; i++) {
                 computed.add(
@@ -209,7 +211,12 @@ final class ErisFurnaceHooks
                             ((BrewingStandAccess) stand).eris$fuel(),
                             computed);
             brewHook.fire(payload);
-            if (payload.cancelled() || stand.isRemoved()) {
+            // The game reads the ingredient after the plugins: another stack in its place would
+            // be eaten, and results would come from an empty one for free.
+            if (payload.cancelled()
+                    || stand.isRemoved()
+                    || items.get(3) != ingredient
+                    || ingredient.isEmpty()) {
                 return new FurnaceMixinSupport.BrewAnswer(true, null);
             }
             ItemStack[] edits = null;

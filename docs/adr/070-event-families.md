@@ -282,7 +282,7 @@ Not covered or open: `StonecutterView` has no contract; the pickup and collision
 Where the hooks differ from the text above, or add to it. Checked against the Paper 1.21.1 build 133 bytecode.
 
 - `FurnaceBurn#burning()` is not "whether the furnace lights". Paper sets the burn time either way; `false` only skips the consumption and the change mark. Eris does the same, so the Javadoc of the contract should be corrected by `eris-architect`.
-- A fuel or burn event whose handler replaced or removed the fuel or the input, or broke the block, is treated as refused: the tick had read both before. A furnace or stand removed during a hook is not written back into the world.
+- A fuel or burn event whose handler replaced or removed the fuel or the input, or broke the block, is treated as refused: the tick had read both before. A furnace or stand removed during a hook is not written back into the world. A brew whose ingredient slot was replaced or emptied by the handler is refused.
 - A place of `Brew#results()` that no plugin changed is brewed by the game from what it holds after the event.
 - A take of no items fires no `FurnaceExtractEvent`, as on Paper; the `BlockExpEvent` Paper fires instead belongs to another family.
 

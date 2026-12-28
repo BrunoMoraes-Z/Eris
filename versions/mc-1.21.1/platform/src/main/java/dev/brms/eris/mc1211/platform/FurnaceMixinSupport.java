@@ -63,7 +63,8 @@ public final class FurnaceMixinSupport {
 
     // Server thread only, see the class comment.
     private static boolean keepFurnaceFuel;
-    private static int fuelPower = 20;
+    // -1 while no plugin changed the power: the game's value, a mod's change included, stands.
+    private static int fuelPower = -1;
     private static boolean consumeFuel = true;
     private static ItemStack[] brewEdits;
     private static Taking taking;
@@ -134,13 +135,14 @@ public final class FurnaceMixinSupport {
     public static boolean takeFuel(BrewingStandBlockEntity stand, ItemStack stack) {
         Fuel handler = fuel;
         FuelAnswer answer = handler == null ? null : handler.fuel(stand, stack);
-        fuelPower = answer == null ? 20 : answer.power();
+        fuelPower = answer == null || answer.power() == 20 ? -1 : answer.power();
         consumeFuel = answer == null || answer.consume();
         return answer == null || answer.power() > 0;
     }
 
-    public static int fuelPower() {
-        return fuelPower;
+    /** The fuel level to set, given the one the game and the mods decided. */
+    public static int fuelPower(int power) {
+        return fuelPower < 0 ? power : fuelPower;
     }
 
     public static boolean consumeFuel() {

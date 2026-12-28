@@ -10,6 +10,7 @@ import dev.brms.eris.bridge.FurnaceHooks;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
+import dev.brms.eris.mc1211.platform.FurnaceMixinSupport;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
 import java.util.ArrayList;
@@ -539,6 +540,26 @@ public final class FurnaceGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theFuelLevelIsTheGamesUnlessAPluginChangesIt(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BrewingStandBlockEntity stand = stand(level, origin(helper));
+        ItemStack powder = new ItemStack(Items.BLAZE_POWDER);
+        stand.setItem(4, powder);
+        FurnaceMixinSupport.takeFuel(stand, powder);
+        require(helper, FurnaceMixinSupport.fuelPower(40) == 40, "a mod's level, no plugin");
+        try (Subscription ignored = hooks(helper).brewFuel().subscribe(f -> {})) {
+            FurnaceMixinSupport.takeFuel(stand, powder);
+            require(helper, FurnaceMixinSupport.fuelPower(40) == 40, "a mod's level, untouched");
+        }
+        try (Subscription ignored = hooks(helper).brewFuel().subscribe(f -> f.power(5))) {
+            FurnaceMixinSupport.takeFuel(stand, powder);
+            require(helper, FurnaceMixinSupport.fuelPower(40) == 5, "the plugin's level");
+        }
+        stand.clearContent();
+        helper.succeed();
+    }
+
     // --- brew ----------------------------------------------------------------------------
 
     private static void brewWith(GameTestHelper helper, Consumer<Brew> handler, BrewCheck check) {
@@ -627,6 +648,35 @@ public final class FurnaceGameTests {
                     require(helper, stand.getItem(1).is(Items.EMERALD), "lost the new stack");
                     require(helper, isPotion(stand.getItem(2), Potions.AWKWARD), "third");
                 });
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anIngredientReplacedOrRemovedRefusesTheBrew(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        for (ItemStack put : List.of(new ItemStack(Items.DIAMOND, 5), ItemStack.EMPTY)) {
+            BrewingStandBlockEntity stand = brewing(level, base);
+            try (Subscription ignored =
+                    hooks(helper)
+                            .brew()
+                            .subscribe(brew -> {
+                                stand.setItem(3, put.copy());
+                                brew.results().set(0, ItemSnapshot.of("minecraft:emerald", 1));
+                            })) {
+                tick(level, stand, 401);
+            }
+            require(helper, ItemStack.matches(stand.getItem(3), put), "slot " + stand.getItem(3));
+            for (int i = 0; i < 3; i++) {
+                require(
+                        helper,
+                        isPotion(stand.getItem(i), Potions.WATER),
+                        "bottle " + stand.getItem(i));
+            }
+            require(helper, ItemStack.EMPTY.getCount() == 0, "the empty stack was shrunk");
+            stand.clearContent();
+            level.setBlock(base, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        helper.succeed();
     }
 
     @GameTest(template = "empty", batch = BATCH)

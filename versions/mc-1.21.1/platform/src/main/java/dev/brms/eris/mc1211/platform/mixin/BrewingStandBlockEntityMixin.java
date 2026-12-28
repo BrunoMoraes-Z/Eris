@@ -55,7 +55,7 @@ abstract class BrewingStandBlockEntityMixin {
             require = 1,
             order = ProtectionMixinPriority.VALUE_ORDER)
     private static int eris$fuelPower(int power) {
-        return FurnaceMixinSupport.fuelPower();
+        return FurnaceMixinSupport.fuelPower(power);
     }
 
     /** Target: the {@code shrink} of {@code serverTick}. Reason: the event may keep the fuel. */
