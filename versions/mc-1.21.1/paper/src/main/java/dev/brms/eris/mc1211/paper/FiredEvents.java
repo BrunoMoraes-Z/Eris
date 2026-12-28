@@ -189,6 +189,11 @@ public final class FiredEvents {
                     org.bukkit.event.vehicle.VehicleEnterEvent.class,
                     org.bukkit.event.vehicle.VehicleExitEvent.class,
                     org.bukkit.event.vehicle.VehicleMoveEvent.class,
+                    // ADR-070: the two collisions share VehicleCollisionEvent's list.
+                    org.bukkit.event.vehicle.VehicleCreateEvent.class,
+                    org.bukkit.event.vehicle.VehicleUpdateEvent.class,
+                    org.bukkit.event.vehicle.VehicleEntityCollisionEvent.class,
+                    org.bukkit.event.vehicle.VehicleBlockCollisionEvent.class,
                     org.bukkit.event.entity.EntityMountEvent.class,
                     org.bukkit.event.entity.EntityDismountEvent.class,
                     // ADR-064: growth

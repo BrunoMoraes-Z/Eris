@@ -8,4 +8,9 @@ public interface PluginRefusable {
     boolean eris$pluginRefused();
 
     void eris$pluginRefused(boolean refused);
+
+    /** Whether the refusal was a handler removing the entity without cancelling its spawn. */
+    boolean eris$pluginRemoved();
+
+    void eris$pluginRemoved(boolean removed);
 }

@@ -376,6 +376,17 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.VehicleDestroy(cart, Optional.of(player)));
             bridge.vehicleMove.fire(
                     new dev.brms.eris.bridge.VehicleMove(cart, cart.location(), cart.location()));
+            // ADR-070: vehicles.
+            bridge.entitySpawn.fire(new dev.brms.eris.bridge.EntitySpawn(cart, false));
+            bridge.vehicleTick.fire(new dev.brms.eris.bridge.VehicleTick(cart));
+            bridge.vehicleHitEntity.fire(new dev.brms.eris.bridge.VehicleHitEntity(cart, player));
+            bridge.vehicleHitBlock.fire(
+                    new dev.brms.eris.bridge.VehicleHitBlock(
+                            cart,
+                            new dev.brms.eris.bridge.BlockRef(
+                                    "minecraft:overworld",
+                                    new dev.brms.eris.bridge.BlockCoord(1, 63, 0)),
+                            dev.brms.eris.bridge.Vec3d.ZERO));
 
             // ADR-062: the lectern.
             bridge.lecternTake.fire(

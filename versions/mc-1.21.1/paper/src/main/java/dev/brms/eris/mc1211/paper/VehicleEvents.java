@@ -2,23 +2,32 @@
 
 package dev.brms.eris.mc1211.paper;
 
+import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityDismount;
 import dev.brms.eris.bridge.EntityMount;
 import dev.brms.eris.bridge.VehicleDamage;
 import dev.brms.eris.bridge.VehicleDestroy;
+import dev.brms.eris.bridge.VehicleHitBlock;
+import dev.brms.eris.bridge.VehicleHitEntity;
 import dev.brms.eris.bridge.VehicleMove;
+import dev.brms.eris.bridge.VehicleTick;
 import java.util.Optional;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Vehicle;
 import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.entity.EntityMountEvent;
+import org.bukkit.event.vehicle.VehicleBlockCollisionEvent;
 import org.bukkit.event.vehicle.VehicleDamageEvent;
 import org.bukkit.event.vehicle.VehicleDestroyEvent;
 import org.bukkit.event.vehicle.VehicleEnterEvent;
+import org.bukkit.event.vehicle.VehicleEntityCollisionEvent;
 import org.bukkit.event.vehicle.VehicleExitEvent;
 import org.bukkit.event.vehicle.VehicleMoveEvent;
+import org.bukkit.event.vehicle.VehicleUpdateEvent;
+import org.bukkit.util.Vector;
 
 /**
  * The Bukkit events behind the vehicle and riding hooks (ADR-062), as Paper's {@code
@@ -117,6 +126,43 @@ final class VehicleEvents {
                         vehicle,
                         server.objects().location(hook.from()),
                         server.objects().location(hook.to())));
+    }
+
+    void onTick(VehicleTick hook) {
+        if (manager.hasListeners(VehicleUpdateEvent.class)
+                && server.objects().entity(hook.vehicle()) instanceof Vehicle vehicle) {
+            manager.callEvent(new VehicleUpdateEvent(vehicle));
+        }
+    }
+
+    /**
+     * Paper's pickup and collision flags of the event are not read back: the server of build 133
+     * never reads them.
+     */
+    void onHitEntity(VehicleHitEntity hook) {
+        if (!manager.hasListeners(VehicleEntityCollisionEvent.class)
+                || !(server.objects().entity(hook.vehicle()) instanceof Vehicle vehicle)) {
+            return;
+        }
+        VehicleEntityCollisionEvent event =
+                new VehicleEntityCollisionEvent(vehicle, server.objects().entity(hook.other()));
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+        }
+    }
+
+    void onHitBlock(VehicleHitBlock hook) {
+        BlockRef ref = hook.block();
+        ErisWorld world = server.objects().worldByKey(ref.worldKey());
+        if (!manager.hasListeners(VehicleBlockCollisionEvent.class)
+                || world == null
+                || !(server.objects().entity(hook.vehicle()) instanceof Vehicle vehicle)) {
+            return;
+        }
+        Block block = world.getBlockAt(ref.pos().x(), ref.pos().y(), ref.pos().z());
+        Vector velocity = new Vector(hook.velocity().x(), hook.velocity().y(), hook.velocity().z());
+        manager.callEvent(new VehicleBlockCollisionEvent(vehicle, block, velocity));
     }
 
     private Entity attacker(Optional<EntityBridge> attacker) {

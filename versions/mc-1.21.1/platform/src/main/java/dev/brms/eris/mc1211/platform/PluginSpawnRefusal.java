@@ -52,7 +52,18 @@ public final class PluginSpawnRefusal {
         ((PluginRefusable) entity).eris$pluginRefused(true);
     }
 
-    /** Whether a plugin cancelled the join of {@code entity} and it did not join anyway. */
+    /** Records that a plugin's handler removed {@code entity} instead of cancelling its join. */
+    public static void markRemoved(Entity entity) {
+        mark(entity);
+        ((PluginRefusable) entity).eris$pluginRemoved(true);
+    }
+
+    /** Whether {@link #markRemoved} refused the join, not a cancel. */
+    public static boolean removedOnly(Entity entity) {
+        return refused(entity) && ((PluginRefusable) entity).eris$pluginRemoved();
+    }
+
+    /** Whether a plugin refused the join of {@code entity} and it did not join anyway. */
     public static boolean refused(Entity entity) {
         return entity != null
                 && ((PluginRefusable) entity).eris$pluginRefused()

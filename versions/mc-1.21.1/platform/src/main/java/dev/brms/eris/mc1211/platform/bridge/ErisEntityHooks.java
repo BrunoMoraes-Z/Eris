@@ -397,15 +397,26 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         // included, so the plugin is told and its refusal is not honoured.
         int saved = RidingMixinSupport.suspendSavedRide();
         int restoring = RidingMixinSupport.suspendRestoring();
+        boolean removedBefore = entity.isRemoved();
         try {
             spawn.fire(payload);
         } finally {
             RidingMixinSupport.loadingSavedRide(saved);
             RidingMixinSupport.restoring(restoring);
         }
-        if (!mod && payload.cancelled() && saved == 0) {
+        // A handler that removes the entity refuses it too, as Paper's add does. Not one it sent
+        // to another dimension: that removes the old object while a copy lives on.
+        boolean removed =
+                !removedBefore
+                        && entity.getRemovalReason() != null
+                        && entity.getRemovalReason().shouldDestroy();
+        if (!mod && (payload.cancelled() || removed) && saved == 0) {
             event.setCanceled(true);
-            PluginSpawnRefusal.mark(entity);
+            if (payload.cancelled()) {
+                PluginSpawnRefusal.mark(entity);
+            } else {
+                PluginSpawnRefusal.markRemoved(entity);
+            }
             if (VetoSettings.entities) {
                 FinalVerdicts.record(event, FinalVerdicts.CANCEL);
             }
