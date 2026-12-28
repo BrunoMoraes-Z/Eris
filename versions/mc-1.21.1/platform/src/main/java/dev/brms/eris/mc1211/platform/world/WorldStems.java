@@ -237,12 +237,19 @@ final class WorldStems {
     }
 
     /** The stem that runs for a world with the server's own terrain. */
-    static LevelStem serverTerrain(ServerContext server, ResourceKey<LevelStem> slot) {
+    static LevelStem serverTerrain(ServerContext server, ResourceKey<LevelStem> slot)
+            throws WorldRefusal {
         LevelStem own = server.dimensions().apply(slot).orElse(null);
         if (own != null && (slot != LevelStem.OVERWORLD || isNormal(own.generator()))) {
             return own;
         }
-        return ready(preset(server.registries(), WorldPresets.NORMAL, slot));
+        // A copy of the preset for each world: refreshing the shared one could disturb another
+        // world that is generating with it.
+        RegistryAccess registries = server.registries();
+        return ready(
+                decode(
+                        registries,
+                        encode(registries, preset(registries, WorldPresets.NORMAL, slot))));
     }
 
     /** Whether the server's overworld generator is what a NORMAL world type asks for. */

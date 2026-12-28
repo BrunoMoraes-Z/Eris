@@ -108,6 +108,10 @@ final class LevelDatFile {
     static void write(Path folder, CompoundTag root) throws IOException {
         Path temporary = Files.createTempFile(folder, "level", ".dat");
         NbtIo.writeCompressed(root, temporary);
-        Util.safeReplaceFile(folder.resolve(NAME), temporary, folder.resolve(OLD_NAME));
+        // safeReplaceFile drops the answer, and a failed write must not pass as saved.
+        if (!Util.safeReplaceOrMoveFile(
+                folder.resolve(NAME), temporary, folder.resolve(OLD_NAME), false)) {
+            throw new IOException("Could not replace " + folder.resolve(NAME));
+        }
     }
 }

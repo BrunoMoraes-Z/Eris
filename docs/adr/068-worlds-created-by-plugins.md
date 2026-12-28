@@ -299,6 +299,7 @@ In order; T3 and T4 can run in parallel after T2. The switch stays off until T6 
 `versions/*/platform`, package `world`: `WorldNameRules`, `RuntimeStorageAccess`, `LevelDatFile`, `WorldStems`, `RuntimeLevelData`, `PluginWorld` (the entry point for T2). Points that section 4 left open:
 
 - The stored stem and the running stem are kept apart. The stored one is written back exactly as read.
+- The `level.dat` of a new world is written before `PluginWorld#open` returns, so that no chunk can exist without the options it was made with.
 - A world with the server's terrain is marked in `level.dat` (`Data.ErisServerTerrain`, the environment), so that a data pack that changes the `NORMAL` preset cannot make it look like a custom stem. Without the mark (a folder from Paper) it is decided by content.
 - "A file with an unknown mod generator is read" holds for **other** dimensions. When the world's **own** stem does not decode completely (an unknown generator, block or biome, or no stem or seed; the game itself would read an unknown flat layer as air), the folder is refused as `UNREADABLE`.
 - Flat settings that cannot be read, or that name an unknown biome or structure set, refuse the creation as `FAILED`; the game would use its default terrain or plains instead.

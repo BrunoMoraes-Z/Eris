@@ -593,6 +593,46 @@ public final class WorldStorageGameTests {
         helper.succeed();
     }
 
+    /** As after a crash before the first save: the options of a new world are on disk. */
+    @GameTest(template = "empty")
+    public static void aNewWorldIsOnDiskBeforeItIsSaved(GameTestHelper helper) {
+        withContainer(container -> {
+            Server server = new Server(helper, WorldPresets.NORMAL);
+            String live;
+            try (PluginWorld world =
+                    server.open(
+                            container,
+                            request(
+                                    "crash",
+                                    WorldEnvironment.NORMAL,
+                                    SEED,
+                                    WorldRequest.Terrain.FLAT,
+                                    FLAT,
+                                    false))) {
+                live = describe(server, world.stem());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            WorldRequest other =
+                    request(
+                            "crash",
+                            WorldEnvironment.NORMAL,
+                            SEED + 1,
+                            WorldRequest.Terrain.NORMAL,
+                            "",
+                            true);
+            try (PluginWorld world = server.open(container, other)) {
+                check(describe(server, world.stem()).equals(live), "the same layers");
+                check(world.data().worldOptions().seed() == SEED, "seed");
+                check(!world.data().worldOptions().generateStructures(), "structures");
+                check(!world.data().isInitialized(), "still needs its spawn");
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        helper.succeed();
+    }
+
     // --- helpers -----------------------------------------------------------------------------
 
     /** A server whose main world has the given type, with generators of its own. */

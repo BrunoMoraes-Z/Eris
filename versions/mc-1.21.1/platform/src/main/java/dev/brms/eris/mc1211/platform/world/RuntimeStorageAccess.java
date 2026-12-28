@@ -43,14 +43,15 @@ public final class RuntimeStorageAccess extends LevelStorageSource.LevelStorageA
     }
 
     /** Creates the folder when needed and takes its lock. */
-    static RuntimeStorageAccess open(String name, Path folder, WorldEnvironment environment)
+    static RuntimeStorageAccess open(
+            Path container, String name, Path folder, WorldEnvironment environment)
             throws WorldRefusal {
         if (!HELD.add(folder)) {
             throw locked(folder, null);
         }
         boolean opened = false;
         try {
-            LevelStorageSource source = LevelStorageSource.createDefault(folder.getParent());
+            LevelStorageSource source = LevelStorageSource.createDefault(container);
             if (Files.exists(folder)) {
                 var links = source.getWorldDirValidator().validateDirectory(folder, true);
                 if (!links.isEmpty()) {

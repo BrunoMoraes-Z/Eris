@@ -34,6 +34,8 @@ import org.slf4j.LoggerFactory;
  * The opened folder of a plugin world: its lock, its level data and the terrain it runs (ADR-068
  * sections 3 and 4). No level is built here.
  *
+ * <p>A new world's {@code level.dat} is written before {@link #open} returns.
+ *
  * <p>The stored terrain is kept as it was read and written back unchanged, so that what runs never
  * changes what is on disk. {@code level.dat} always names the three vanilla dimensions, with this
  * world's terrain in the place of its environment, and none of the server's other dimensions.
@@ -106,7 +108,11 @@ public final class PluginWorld implements AutoCloseable {
             // Built before the folder is touched: opening it and restoring a backup come last.
             RuntimeLevelData data = levelData(server, request, prepared);
             RuntimeStorageAccess access =
-                    RuntimeStorageAccess.open(request.name(), folder, request.environment());
+                    RuntimeStorageAccess.open(
+                            container.toAbsolutePath().normalize(),
+                            request.name(),
+                            folder,
+                            request.environment());
             boolean done = false;
             try {
                 if (prepared.stored.map(LevelDatFile.Stored::fromBackup).orElse(false)
@@ -123,6 +129,13 @@ public final class PluginWorld implements AutoCloseable {
                                 access,
                                 prepared,
                                 data);
+                // A new world's options are on disk before anything can be generated in it: a
+                // folder with chunks and no level.dat would be read back with other terrain.
+                if (prepared.stored.isEmpty() && !world.save()) {
+                    throw new WorldRefusal(
+                            WorldCreation.Reason.FAILED,
+                            "The level.dat of " + folder + " cannot be written");
+                }
                 done = true;
                 return world;
             } finally {
