@@ -122,6 +122,8 @@
     "ItemEntityMixin",
     "LivingDeathMixin",
     "LivingDropsMixin",
+    "RuntimeLevelStructureStartsMixin",
+    "RuntimeLevelWorldOptionsMixin",
     "ServerLevelTravelMixin",
     "ServerLevelWeatherMixin",
     "ServerLevelLightningMixin",

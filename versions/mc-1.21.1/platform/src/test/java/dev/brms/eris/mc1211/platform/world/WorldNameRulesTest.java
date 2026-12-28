@@ -138,6 +138,102 @@ class WorldNameRulesTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "level.dat",
+                "level.dat_old",
+                "session.lock",
+                "uid.dat",
+                "region/",
+                "DIM-1/region/"
+            })
+    void refusesAFolderInsideAWorld(String marker) throws Exception {
+        make(container.resolve("parked"), marker);
+        for (String name : List.of("parked/region", "parked/sub/arena", "Parked/x")) {
+            if (Files.exists(container.resolve(name.substring(0, name.indexOf('/'))))) {
+                assertRefused(name);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "level.dat",
+                "level.dat_old",
+                "session.lock",
+                "uid.dat",
+                "region/",
+                "DIM-1/region/",
+                "DIM1/region/",
+                "level4242.dat"
+            })
+    void acceptsAFolderThatHoldsAWorldOrTheRemainsOfOne(String marker) throws Exception {
+        make(container.resolve("old"), marker);
+        assertThat(WorldNameRules.folder("old", container, loaded)).exists();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "pack.mcmeta",
+                "backup.zip",
+                "data/",
+                "datapacks/",
+                "entities/",
+                "serverconfig/"
+            })
+    void refusesAFolderWithOtherContent(String content) throws Exception {
+        make(container.resolve("kept"), content);
+        assertRefused("kept");
+    }
+
+    @Test
+    void acceptsAnEmptyFolder() throws Exception {
+        Files.createDirectory(container.resolve("empty"));
+        assertThat(WorldNameRules.folder("empty", container, loaded)).exists();
+    }
+
+    @Test
+    void refusesALinkThatLeavesTheContainer(@TempDir Path outside) throws Exception {
+        make(outside.resolve("world_elsewhere"), "level.dat");
+        make(container.resolve("arena"), "level.dat");
+        link("away", outside.resolve("world_elsewhere"));
+        link("arena/region", outside);
+        link("dangling", Files.createDirectory(container.resolve("gone")));
+        Files.delete(container.resolve("gone"));
+        try {
+            for (String name : List.of("away", "away/x", "arena", "dangling", "dangling/x")) {
+                assertRefused(name);
+            }
+        } finally {
+            // The links go first, so that nothing is ever deleted through them.
+            for (String link : List.of("away", "arena/region", "dangling")) {
+                Files.delete(container.resolve(link));
+            }
+        }
+    }
+
+    private void assertRefused(String name) {
+        WorldRefusal refusal =
+                catchThrowableOfType(
+                        WorldRefusal.class, () -> WorldNameRules.folder(name, container, loaded));
+        assertThat(refusal).as(name).isNotNull();
+        assertThat(refusal.reason()).isEqualTo(WorldCreation.Reason.NAME);
+    }
+
+    /** A file, or a folder when {@code content} ends with a slash. */
+    private static void make(Path folder, String content) throws IOException {
+        Path path = folder.resolve(content);
+        if (content.endsWith("/")) {
+            Files.createDirectories(path);
+        } else {
+            Files.createDirectories(path.getParent());
+            Files.writeString(path, "x");
+        }
+    }
+
     /** A symbolic link, or on Windows without the right to make one, a directory junction. */
     private void link(String name, Path target) throws Exception {
         Path link = container.resolve(name);

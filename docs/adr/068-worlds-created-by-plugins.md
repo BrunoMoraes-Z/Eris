@@ -1,6 +1,6 @@
 # ADR-068: Worlds created, loaded and unloaded by plugins
 
-- Status: Accepted (owner, 2026-12-28); design by `eris-architect`. Track T1 is implemented (see "T1 as built"); nothing creates a world yet. The choices of the last section are the owner's
+- Status: Accepted (owner, 2026-12-28); design by `eris-architect`. Tracks T1 and T2 are implemented (see "T1 as built" and "T2 as built"); creating is switched off by default. The choices of the last section are the owner's
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-015 (world names), ADR-032 (`eris.toml`), ADR-033 (plugin generators), ADR-055 (game rules, world folder), ADR-058 (Multiverse), ADR-059 (`RegenLevel`), ADR-064 (portals); ARCHITECTURE 4, 6.2, 8.3, 8.4, 9.2
 - Evidence: **[verified]** was read in the NeoForge 21.1.268 patched sources, in Paper 1.21.1 build 133 (decompiled locally), in the Multiverse-Core sources at tag 5.9.0, or in the public repositories of Youer (`1.21.1`), Arclight (`FeudalKings`) and Infiniverse (`1.21.1`). **[scan]** is a constant-pool scan or decompiled class of the 76-mod test pack. **[to verify]** is for the implementer. Nothing was run
@@ -304,6 +304,31 @@ In order; T3 and T4 can run in parallel after T2. The switch stays off until T6 
 - "A file with an unknown mod generator is read" holds for **other** dimensions. When the world's **own** stem does not decode completely (an unknown generator, block or biome, or no stem or seed; the game itself would read an unknown flat layer as air), the folder is refused as `UNREADABLE`.
 - Flat settings that cannot be read, or that name an unknown biome or structure set, refuse the creation as `FAILED`; the game would use its default terrain or plains instead.
 - The switch is a key in `eris.toml` only. Reading it belongs to the track that implements `create` (T2).
+
+## T2 as built
+
+`versions/*/platform`: `world.RuntimeLevel`, `world.RuntimeLevels` (build and discard), `bridge.ErisWorldLifecycle` (checks and events), the Mixins `RuntimeLevelWorldOptionsMixin` and `RuntimeLevelStructureStartsMixin`, and one access transformer line for `MinecraftServer#setInitialSpawn`. `[plugins] create-worlds` is read when the plugins start.
+
+Changes to T1 after its review:
+
+- A name is also refused inside the folder of anything that looks like a world, for an existing folder that holds something but no world, and for a link or junction, of the folder or of a folder the world writes into, that leaves the container.
+- `Data` keys of a stored `level.dat` that neither the game nor Eris writes are kept.
+- A world left unfinished by a failed creation (`initialized` false) warns when the stored options override the requested ones.
+
+Points that sections 1 and 6 left open:
+
+- Name and key are compared before the folder rules, so that a loaded world is returned and not refused as a folder in use.
+- A discarded level (a rollback) first unloads its chunks, within 10 seconds, so that mods hear of each, as at a stop. `LevelEvent.Unload` is then posted with the level **still in the map**, as in section 8 and at server stop; only then does it leave the map and close. Section 6 names the two steps in the other order.
+- `level.dat` is written once the whole creation has succeeded. A world left unfinished stays `initialized` false and gets its initial spawn again.
+- A normal world gets the overworld's custom spawners, a nether and an end none, as on Paper. `keepSpawnLoaded` false sets the world's own `spawnChunkRadius` to 0, as on Paper.
+- The spawn switches follow the world's own difficulty and the `spawn-monsters` property.
+- The `init` hook now fires for every level, right before `load`; no binding subscribes it yet. T5 must take `WorldInitEvent` from it and stop firing it from `load`.
+- `WorldLifecycle#unload` still throws and `canUnload` answers false (T3).
+
+- A key of the server's `LEVEL_STEM` registry is refused even while its level is not loaded yet.
+- While the initial spawn is searched, each chunk it completes feeds the watchdog.
+
+Known limits: if the chunks of a discarded level do not finish within the 10 seconds, `close` still saves them with an unbounded unload drain (the loop `ServerStopMixin` describes), which can hang while a chunk is not ready for saving; T3 has to solve this. Also, a level whose constructor throws releases the folder but not what the constructor had already opened; the stall on the main thread is logged per world and has not yet been measured on the test pack.
 
 ## Choices for the owner
 

@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
@@ -44,6 +45,20 @@ public final class PluginWorld implements AutoCloseable {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("eris");
 
+    /**
+     * The keys of {@code Data} that the game or Eris leaves out on purpose when it has nothing to
+     * say. Every other stored key it does not write is someone else's and is kept.
+     */
+    private static final Set<String> OMITTED_ON_PURPOSE =
+            Set.of(
+                    "Player",
+                    "CustomBossEvents",
+                    "WanderingTraderId",
+                    "removed_features",
+                    "enabled_features",
+                    "DataPacks",
+                    "ErisServerTerrain");
+
     /** Present, with the environment, when the world runs the server's own terrain. */
     static final String SERVER_TERRAIN = "ErisServerTerrain";
 
@@ -57,6 +72,8 @@ public final class PluginWorld implements AutoCloseable {
     private final LevelStem stem;
     private final CompoundTag genSettings;
     private final boolean serverTerrain;
+    // The Data of the level.dat that was read; empty for a new world.
+    private final CompoundTag stored;
     private boolean closed;
 
     private PluginWorld(
@@ -74,6 +91,7 @@ public final class PluginWorld implements AutoCloseable {
         this.stem = prepared.live;
         this.genSettings = prepared.genSettings;
         this.serverTerrain = prepared.serverTerrain;
+        this.stored = prepared.stored.map(LevelDatFile.Stored::data).orElseGet(CompoundTag::new);
     }
 
     /** What was decided from the request and the folder, before anything was written. */
@@ -187,6 +205,24 @@ public final class PluginWorld implements AutoCloseable {
             serverTerrain =
                     request.environment().name().equals(data.getString(SERVER_TERRAIN))
                             || WorldStems.isVanillaDefault(storedStem, slot);
+            // Never finished: whoever asks again may ask for something else.
+            if (data.contains("initialized")
+                    && !data.getBoolean("initialized")
+                    && (seed != request.seed()
+                            || structures != request.structures()
+                            || data.getBoolean("hardcore") != request.hardcore()
+                            || serverTerrain != WorldStems.asksServerTerrain(request)
+                            || !serverTerrain
+                                    && !asRequested(
+                                            server, request, dimensions.getCompound(own)))) {
+                LOGGER.warn(
+                        "The world {} was left unfinished by an earlier creation. The seed,"
+                                + " structures, hardcore and terrain stored in its level.dat are"
+                                + " used, not the requested ones. Delete {} to use the requested"
+                                + " ones.",
+                        request.name(),
+                        folder);
+            }
         } else {
             seed = request.seed();
             structures = request.structures();
@@ -229,6 +265,17 @@ public final class PluginWorld implements AutoCloseable {
                 new WorldOptions(seed, structures, bonusChest),
                 live,
                 serverTerrain);
+    }
+
+    private static boolean asRequested(
+            ServerContext server, WorldRequest request, CompoundTag stored) {
+        try {
+            return WorldStems.encode(
+                            server.registries(), WorldStems.requested(server.registries(), request))
+                    .equals(stored);
+        } catch (WorldRefusal e) {
+            return false;
+        }
     }
 
     // The game's only constructors of level data take its deprecated world property.
@@ -292,6 +339,11 @@ public final class PluginWorld implements AutoCloseable {
             tag.put(GEN, genSettings.copy());
             if (serverTerrain) {
                 tag.putString(SERVER_TERRAIN, environment.name());
+            }
+            for (String key : stored.getAllKeys()) {
+                if (!tag.contains(key) && !OMITTED_ON_PURPOSE.contains(key)) {
+                    tag.put(key, stored.get(key).copy());
+                }
             }
             CompoundTag root = new CompoundTag();
             root.put("Data", tag);

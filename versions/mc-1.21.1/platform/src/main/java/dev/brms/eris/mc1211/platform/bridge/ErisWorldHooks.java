@@ -8,6 +8,7 @@ import dev.brms.eris.bridge.PortalHooks;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.WeatherChange;
 import dev.brms.eris.bridge.WorldHooks;
+import dev.brms.eris.bridge.WorldInit;
 import dev.brms.eris.bridge.WorldLoad;
 import dev.brms.eris.bridge.WorldUnload;
 import dev.brms.eris.mc1211.platform.LightningMixinSupport;
@@ -17,14 +18,16 @@ import net.minecraft.world.level.storage.DerivedLevelData;
 import net.minecraft.world.level.storage.ServerLevelData;
 
 /**
- * World hooks. Load and unload are fired by {@link McWorlds} from {@code LevelEvent.Load} and
- * {@code Unload}, lightning by the join listener of {@link ErisEntityHooks}, and weather by the
- * weather Mixin and {@link McWorld} (ADR-050). All on the server thread.
+ * World hooks. Init, load and unload are fired by {@link McWorlds} from {@code LevelEvent.Load} and
+ * {@code Unload}, and init and load of a created world by {@link ErisWorldLifecycle}; lightning by
+ * the join listener of {@link ErisEntityHooks}, and weather by the weather Mixin and {@link
+ * McWorld} (ADR-050). All on the server thread.
  */
 final class ErisWorldHooks implements WorldHooks, WeatherMixinSupport.Handler {
 
     private final ErisPortalHooks portals;
     private final System.Logger logger;
+    private final SimpleHookPoint<WorldInit> init;
     private final SimpleHookPoint<WorldLoad> load;
     private final SimpleHookPoint<WorldUnload> unload;
     private final SimpleHookPoint<WeatherChange> weather;
@@ -38,6 +41,7 @@ final class ErisWorldHooks implements WorldHooks, WeatherMixinSupport.Handler {
     ErisWorldHooks(ErisGameBridge bridge, System.Logger logger) {
         this.portals = new ErisPortalHooks(bridge, logger);
         this.logger = logger;
+        this.init = new SimpleHookPoint<>("world.init", logger);
         this.load = new SimpleHookPoint<>("world.load", logger);
         this.unload = new SimpleHookPoint<>("world.unload", logger);
         this.weather = new SimpleHookPoint<>("world.weather", logger);
@@ -46,8 +50,18 @@ final class ErisWorldHooks implements WorldHooks, WeatherMixinSupport.Handler {
         this.lightningActive = new ActivatingHookPoint<>(lightning, this::sync);
     }
 
-    void fireLoad(WorldLoad event) {
-        load.fire(event);
+    /** Fires the init hook of a world, when anyone listens. */
+    void fireInit(McWorld world) {
+        if (init.hasSubscribers()) {
+            init.fire(new WorldInit(world));
+        }
+    }
+
+    /** Fires the load hook of a world, when anyone listens. */
+    void fireLoad(McWorld world) {
+        if (load.hasSubscribers()) {
+            load.fire(new WorldLoad(world));
+        }
     }
 
     void fireUnload(WorldUnload event) {
@@ -57,6 +71,11 @@ final class ErisWorldHooks implements WorldHooks, WeatherMixinSupport.Handler {
     @Override
     public PortalHooks portals() {
         return portals;
+    }
+
+    @Override
+    public HookPoint<WorldInit> init() {
+        return init;
     }
 
     @Override

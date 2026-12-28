@@ -24,6 +24,7 @@ import dev.brms.eris.mc1211.platform.BlockEntityPluginData;
 import dev.brms.eris.mc1211.platform.BlockEntityTypedData;
 import dev.brms.eris.mc1211.platform.LevelPvpOverride;
 import dev.brms.eris.mc1211.platform.LightningMixinSupport;
+import dev.brms.eris.mc1211.platform.world.RuntimeLevel;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -597,7 +598,11 @@ final class McWorld implements WorldBridge {
 
     @Override
     public boolean generatesStructures() {
-        return level != null && server.getWorldData().worldGenOptions().generateStructures();
+        ServerLevel current = level;
+        if (current instanceof RuntimeLevel made) {
+            return made.worldOptions().generateStructures();
+        }
+        return current != null && server.getWorldData().worldGenOptions().generateStructures();
     }
 
     @Override

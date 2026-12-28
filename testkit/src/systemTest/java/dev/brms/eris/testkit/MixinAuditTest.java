@@ -69,6 +69,13 @@ class MixinAuditTest {
                                 + " net.minecraft.world.entity.projectile.ThrowableItemProjectile")
                 // ADR-035: the accessor that replaces the live game profile.
                 .contains("PlayerAccess -> net.minecraft.world.entity.player.Player")
+                // ADR-068: a created world's own seed and structures flag.
+                .contains(
+                        "RuntimeLevelWorldOptionsMixin ->"
+                                + " net.minecraft.server.level.ServerLevel")
+                .contains(
+                        "RuntimeLevelStructureStartsMixin ->"
+                                + " net.minecraft.world.level.chunk.status.ChunkStatusTasks")
                 // ADR-031: the plugin-cancel-is-final wraps. CommonHooks and EventHooks are
                 // NeoForge
                 // classes in the game layer; this is the proof Mixin can transform them there.
