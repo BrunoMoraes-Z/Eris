@@ -15,6 +15,7 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Pig;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -131,10 +132,19 @@ public final class GetterDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    /** Eris has no {@code Skeleton} interface on the wrapper; only its being alive matters here. */
+    /**
+     * WorldGuard also tells the target of a shooting mob about a blocked arrow. The target is set
+     * by hand and the AI is off, or chance decides whether the skeleton has noticed the bot by the
+     * time the arrow lands. Eris has no {@code Skeleton} interface on the wrapper.
+     */
     private LivingEntity skeleton() {
-        return (LivingEntity)
-                world.spawnEntity(new Location(world, 86.5, Y + 1, 95.5), EntityType.SKELETON);
+        Mob skeleton =
+                (Mob)
+                        world.spawnEntity(
+                                new Location(world, 86.5, Y + 1, 95.5), EntityType.SKELETON);
+        skeleton.setAI(false);
+        skeleton.setTarget(bot);
+        return skeleton;
     }
 
     /** A slowness arrow with a shooter, which WorldGuard asks for a player and its permission. */

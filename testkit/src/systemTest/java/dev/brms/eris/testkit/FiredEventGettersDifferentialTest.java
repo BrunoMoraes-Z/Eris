@@ -84,6 +84,11 @@ class FiredEventGettersDifferentialTest {
         for (DifferentialRun.Observed side : List.of(result.reference(), result.eris())) {
             List<String> rows =
                     side.observations().stream().map(DifferentialRun.Observation::text).toList();
+            // The player's own shot, and the shot of the skeleton that targets the player.
+            assertThat(rows)
+                    .as("on %s", side.target())
+                    .filteredOn(row -> row.contains("arrows with SLOW are presently disabled"))
+                    .hasSize(2);
             assertThat(rows)
                     .as("on %s", side.target())
                     .anyMatch(row ->

@@ -69,6 +69,9 @@ class PlaceCancelDifferentialTest {
                 soft.assertThat(eris).as(id).isEqualTo(paper).doesNotContain("(missing)");
             }
         }
+        // Two empty grounds would match: the accepted tilling must drop its roots on the reference.
+        soft.assertThat(line(result.reference(), "roots/accepted"))
+                .endsWith("dropped=[HANGING_ROOTSx1]");
         soft.assertAll();
     }
 }

@@ -31,6 +31,14 @@ public final class PlaceDrivePlugin extends JavaPlugin implements Listener {
     private static final String BOT = "ErisBot";
     private static final int Y = 208;
 
+    /**
+     * The column the bot clicks: within its reach, but far enough from where it stands that it
+     * never picks up a drop before the report reads the world.
+     */
+    private static final int X = 204;
+
+    private static final int Z = 201;
+
     private final Deque<Runnable> steps = new ArrayDeque<>();
 
     private World world;
@@ -109,9 +117,9 @@ public final class PlaceDrivePlugin extends JavaPlugin implements Listener {
 
     private void use(String name, Material ground, String item, boolean cancel) {
         steps.add(() -> {
-            world.getBlockAt(202, Y + 1, 201).setType(Material.AIR, false);
-            world.getBlockAt(202, Y + 1, 202).setType(Material.AIR, false);
-            world.getBlockAt(202, Y, 201).setType(ground, false);
+            world.getBlockAt(X, Y + 1, Z).setType(Material.AIR, false);
+            world.getBlockAt(X, Y + 1, Z + 1).setType(Material.AIR, false);
+            world.getBlockAt(X, Y, Z).setType(ground, false);
             world.getEntitiesByClass(Item.class).forEach(Item::remove);
             if (item != null) {
                 bot().getInventory().clear();
@@ -123,14 +131,17 @@ public final class PlaceDrivePlugin extends JavaPlugin implements Listener {
             refuse = cancel;
             seen = "no event";
         });
-        steps.add(() -> bot().sendMessage("wg: use 202 " + Y + " 201 1"));
-        // Long enough for thrown items to show and short enough that none is picked up.
+        steps.add(() -> bot().sendMessage("wg: use " + X + " " + Y + " " + Z + " 1"));
+        // Long enough for thrown items to show.
         steps.add(() -> report(name));
     }
 
     private void report(String name) {
+        // Only what lies at the clicked block: terrain elsewhere in the world drops items too.
+        Location target = new Location(world, X + 0.5, Y + 1.5, Z + 0.5);
         List<String> drops =
                 world.getEntitiesByClass(Item.class).stream()
+                        .filter(e -> e.getLocation().distanceSquared(target) < 9)
                         .map(e -> text(e.getItemStack()))
                         .sorted()
                         .collect(Collectors.toList());
@@ -141,7 +152,7 @@ public final class PlaceDrivePlugin extends JavaPlugin implements Listener {
                         + " hand="
                         + text(bot().getInventory().getItemInMainHand())
                         + " ground="
-                        + world.getBlockAt(202, Y, 201).getType()
+                        + world.getBlockAt(X, Y, Z).getType()
                         + " above="
                         + above()
                         + " dropped="
@@ -149,7 +160,7 @@ public final class PlaceDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private String above() {
-        var block = world.getBlockAt(202, Y + 1, 201);
+        var block = world.getBlockAt(X, Y + 1, Z);
         if (block.getState() instanceof Chest chest) {
             int count = 0;
             for (ItemStack stack : chest.getBlockInventory().getContents()) {
