@@ -27,7 +27,10 @@ A created world is a new `ServerLevel` in a server full of mods. Mod stability c
 - `prepareLevels` restores forced chunks (vanilla's and `ForcedChunkManager`'s) at start only.
 - `ServerLevel#saveLevelData` writes a level's dragon fight into the **server's** world data.
 - `ChunkMap#tick` unloads nothing while `noSave` is set. A drain that waits for `hasWork()` would never end.
-- `ServerLevel#close` always saves chunks and entities.
+- `ServerLevel#close` always saves chunks and entities, but not the saved data of mods (`DimensionDataStorage`). The server drains first and saves everything after.
+- The seed is not part of a generator: `ChunkMap` makes the noise state and the structure state from `level.getSeed()`, and `NoiseBasedChunkGenerator` holds only its settings and biome source.
+- The overworld's registered generator follows the `level-type` of the main world: on a flat server it is flat.
+- **`keepInventory` is read twice, in two levels.** `Player#dropEquipment` asks the level of the death, `ServerPlayer#restoreFrom` the level of the respawn. With one set of rules both agree. If they differ, a player who dies where the rule is on and respawns where it is off keeps nothing and drops nothing: the items are gone.
 
 ### The mods [scan]
 
@@ -96,16 +99,19 @@ Only the dimension types of the overworld, nether and end are used. Every client
 
 | Asked for | Generator |
 |---|---|
-| `NORMAL` environment with type `NORMAL`, `NETHER`, `THE_END` | **the same instance** the server's dimension uses |
-| type `AMPLIFIED`, `LARGE_BIOMES` | the stem of the world preset, after `refreshFeaturesPerStep()` |
+| `NETHER`, `THE_END` | **the same instance** the server's dimension uses |
+| `NORMAL` environment, type `NORMAL` | **the same instance** as the server's overworld, unless that is flat, debug, or noise with the settings `minecraft:amplified` or `minecraft:large_biomes`; then the `NORMAL` world preset |
+| type `AMPLIFIED`, `LARGE_BIOMES` | the world preset |
 | type `FLAT` | flat, from `generatorSettings` |
 | a `ChunkGenerator` or `BiomeProvider`, from the creator or from `bukkit.yml` | refused with an exception until ADR-033 is built |
 | environment `CUSTOM` | refused, as on Paper |
 
-The seed is not part of a generator; it belongs to the chunk map of each level. So the same instance serves two levels, and biome modifiers, TerraBlender and data packs are already applied to it. No code per worldgen mod is needed.
+A generator taken from a preset gets `refreshFeaturesPerStep()` first. An overworld changed by a data pack is used as it is, as on Paper.
+
+The seed belongs to the level, so the same instance serves two levels, and biome modifiers, TerraBlender and data packs are already applied to it. No code per worldgen mod is needed.
 
 - Consequence: TerraBlender's layout of mod biome *regions* follows the main seed in every world. The terrain and the biomes inside a region follow the world's own seed.
-- `AMPLIFIED` and `LARGE_BIOMES` have noise settings TerraBlender never saw, so mod biomes there may have vanilla surfaces. **[to verify]**
+- TerraBlender prepared only the registered generators. In a world made from a preset, mod biomes may be missing or have vanilla surfaces. That includes a `NORMAL` world on a server whose main world is flat. **[to verify]**
 - Refusing a generator is on purpose. Normal terrain in a world meant to be void or plots cannot be undone.
 
 ### 4. Folder and `level.dat`
@@ -115,8 +121,8 @@ The seed is not part of a generator; it belongs to the chunk map of each level. 
 `level.dat` holds the world's own data. Three points are easy to get wrong:
 
 - **Write** the dimensions as the three vanilla ones, with this world's own stem at its place. The game's own call would write all dimensions of the server, and a flat world would come back as normal terrain.
-- **Write** a world that uses the server's stem as the *vanilla preset*, not as the server's generator. Paper can then read it.
-- **Read** the stem from the file directly. `WorldDimensions#bake` prefers the server's registry over the file. A stem that is the vanilla default means "the server's own generator" (section 3); any other is used as stored. The seed and the structures flag also come from the file and win over the creator, as on Paper.
+- **Write** a `NORMAL` world, a nether and an end as the *vanilla preset*, not as the server's generator. Paper can then read it.
+- **Read** the stem from the file directly. `WorldDimensions#bake` prefers the server's registry over the file. A stem that is the vanilla default is treated as type `NORMAL` in section 3, so a normal world stays normal on a flat server; any other is used as stored. The seed and the structures flag also come from the file and win over the creator, as on Paper.
 
 A `level.dat` that cannot be read, not even its backup, and one of a newer version are refused, and the folder is left untouched.
 
@@ -129,10 +135,13 @@ A `level.dat` that cannot be read, not even its backup, and one of a newer versi
 | Game time (world age) | **the server's** | the server's |
 | Time of day, weather | own | the overworld's |
 | Game rules, difficulty | own; a new world starts with the defaults and `EASY`, as on Paper | the server's |
+| Rule `keepInventory` | **the server's** | the server's |
 | Spawn, border | own | the overworld's |
 | Random sequences, maps, scoreboards | the overworld's | the overworld's |
 
 The level data wraps a `PrimaryLevelData`. Game time is the one value answered from the overworld. Paper gives each world its own, but a mod that stores a time in one dimension and compares it in another would wait for days, or finish at once. `World#getGameTime` therefore differs from Paper.
+
+**`keepInventory` stays the server's**, because a different value in one world destroys items (see Facts). One hook in `restoreFrom` would cover the game's inventory, but not mods: Curios, Tombstone and Twilight Forest read the rule too **[scan]**. The world's `GameRules` object answers this one rule from the server's, without a Mixin. A plugin that writes it in a created world is ignored with one WARN per world, as for difficulty in ADR-058. A plugin can still keep a player's items through `PlayerDeathEvent`, subject to ADR-044.
 
 Consequences for existing code: `McWorld#setSpawn` and `setDifficulty` refuse everything but the overworld (ADR-058), `generatesStructures` reads the server's data, and `McWorldWrites#setGameRule` calls the rule's server-wide callback, which for `spawnChunkRadius` moves the *overworld's* ticket. Each needs a branch for a `RuntimeLevel`. `/gamerule` and `/difficulty` keep changing the server's values only.
 
@@ -167,18 +176,22 @@ As on Paper, Eris does not load created worlds by itself; the plugin does, in `o
 
 `unloadWorld` answers false, and changes nothing, unless Eris created the level. So **a mod's dimension, the nether and the end can never be unloaded, and `/mv delete` cannot delete their folder.** Paper would unload its nether. Players inside: false.
 
-The call must be finished when it returns, because Multiverse deletes the folder next. Infiniverse's way, at the end of the tick, is not possible. During a level tick it is refused with an exception: the tick loop would go on to tick a closed level. Commands and scheduler tasks run outside the level ticks.
+The call must be finished when it returns, because Multiverse deletes the folder next. Infiniverse's way, at the end of the tick, is not possible. During a level tick it is refused with an exception: the tick loop would go on to tick a closed level. Two listeners that exist while plugins run, on `LevelTickEvent.Pre` (first) and `Post` (last), set and clear one flag. It is also refused while `isCurrentlySaving()`, like creating. Commands and scheduler tasks run outside both.
 
 1. The binding fires `WorldUnloadEvent`; a cancel answers false. Then the checks run again, since a listener may have moved a player.
-2. `noSave` is cleared, or nothing would unload. With `save`, the level is saved in full.
+2. `noSave` is cleared, or nothing would unload. Without `save`, the discard flag (below) is set.
 3. The tickets are removed and the chunks drained, as the server does at stop, in slices with a time limit (the reasoning of `ServerStopMixin`), with the watchdog fed (ADR-059). Mods get their chunk, block entity and entity unload events. **This happens without `save` too:** otherwise the machines of mods that clean up on these events would live on in a dead level.
+   **With `save`, the full save comes now, not before:** mods write to their saved data while chunks unload, and `close` does not store it.
 4. `LevelEvent.Unload`, with the level still in the map, as at server stop.
 5. The level leaves the map, `markWorldsDirty`, and is closed: region files, then `session.lock`. On Windows one open file is enough to make the delete fail.
 6. The bridge and binding objects are dropped. `McWorlds.all` keeps an unloaded world today; after `/mv regen` it would answer with the old UUID and seed.
 
-If the drain does not finish in time, the level stays loaded and works on, one WARN is logged, and the answer is false. Its spawn and forced-chunk tickets are added again.
+If the drain does not finish in time:
 
-**`save = false` must discard**, because plugins that reset an arena unload without saving and load again. But the drain and `close` both save. A flag on the level therefore stops the three writers: `ChunkMap#save`, `EntityStorage#storeEntities` and `SectionStorage#writeColumn`, each by one Mixin that tests for a `RuntimeLevel` first. What an autosave wrote before stays written, as on Paper; `World#setAutoSave(false)` prevents that.
+- with `save`, the level stays loaded and works on. What left memory was saved, so nothing is lost. Its spawn and forced-chunk tickets are added again, one WARN is logged, the answer is false;
+- without `save`, the unload goes on with steps 4 to 6 and one WARN. A level that has begun to discard must never return to service: some of its chunks would be old and some new, which doubles or loses items. That closing with chunk work left cannot hang is **[to verify]**; WorldEdit's `//regen` and Paper close without a drain.
+
+**`save = false` must discard**, because plugins that reset an arena unload without saving and load again. But the drain and `close` both save. A flag on the level therefore stops three writers, each by one Mixin that tests for a `RuntimeLevel` first: the `isUnsaved()` test in `ChunkMap#save` answers false, and the `simpleRegionStorage.write` calls in `EntityStorage#storeEntities` and `SectionStorage#writeColumn` answer a finished future. Only the write call may be skipped: `writeColumn` also clears the list of changed columns, and without that `hasWork()` stays true and the drain never ends. What an autosave wrote before stays written, as on Paper; `World#setAutoSave(false)` prevents that.
 
 At server stop nothing of this runs. The game saves, posts `Unload` for and closes the level like any other.
 
@@ -234,7 +247,7 @@ In order; T3 and T4 can run in parallel after T2. The switch stays off until T6 
 
 | Track | Owner | Content | Size | Main risk |
 |---|---|---|---|---|
-| **T1** Storage and level data | `neoforge-platform-engineer` | contracts; storage access; level data; reading and writing `level.dat`; name rules | M | a wrong stem on reload destroys a world's look for good |
+| **T1** Storage and level data | `neoforge-platform-engineer` | contracts; storage access; level data; reading and writing `level.dat`; name rules; the `eris.toml` key in `eris-meta`, with `server-loader-engineer` | M | a wrong stem on reload destroys a world's look for good |
 | **T2** Create | `neoforge-platform-engineer` | `RuntimeLevel`, the two option Mixins, section 6 with rollback, `McWorlds` | L | mods that meet a late level; a stall on the main thread |
 | **T3** Unload | `neoforge-platform-engineer` | section 8, the three discard Mixins | L | hangs, leaks, data loss |
 | **T4** Own settings | `neoforge-platform-engineer` | rules, difficulty, spawn, weather, border and its Mixin | M | a write that reaches the overworld |
@@ -245,11 +258,11 @@ In order; T3 and T4 can run in parallel after T2. The switch stays off until T6 
 
 ### Acceptance
 
-- **T1, unit and GameTests:** a flat world, one without structures and one with its own seed come back the same; the written file holds three dimensions; a file with an unknown mod generator is read; a broken file is refused and unchanged; every refused name; `NETHER` lands in `DIM-1`.
+- **T1, unit and GameTests:** a normal world made and read on a server whose main world is flat is normal; a flat world, one without structures and one with its own seed come back the same; the written file holds three dimensions; a file with an unknown mod generator is read; a broken file is refused and unchanged; every refused name; `NETHER` lands in `DIM-1`.
 - **T2 GameTests:** `Load` once and before the first chunk; the level ticks and is saved by `/save-all`; two worlds with one generator and different seeds differ, and the overworld's chunks are the same with and without them; `/locate` agrees with the generated structures; a listener that throws leaves no level, no lock and no file handle; the main `level.dat` does not name the world. Each Mixin has its audit test (8.3).
-- **T3 GameTests:** `Unload` once, after all chunk unloads; the folder can be deleted at once **on Windows**; `save = false` keeps blocks, entities and points of interest of the last save; `save = true` keeps the last change; unload and load again 20 times without a leaked level after a forced collection; refused with a player, for the nether, for a mod's dimension and during a level tick; a block changed off-thread right before the unload does not hang the server.
-- **T4 GameTests:** each setting written in a created world leaves the overworld and its players as they were, and the reverse; values survive a reload.
-- **T6:** `CreateWorldDifferentialTest` with a fixture plugin against Paper: answers, exceptions, event order, folder contents, restart. `MultiverseWorldsTest` with the real jar: create in each environment, flat, restart with autoload, import of a folder Paper made, clone, unload, load, regen, delete. A real-protocol client enters and leaves a created world. On the test pack: create, visit, ten minutes of soak, unload, stop and restart; machines of AE2, Create, Mekanism and Immersive Engineering placed in it before the unload; no new WARN or ERROR; then the same world folder booted by official NeoForge.
+- **T3 GameTests:** `Unload` once, after all chunk unloads; the folder can be deleted at once **on Windows**; `save = false` keeps blocks, entities and points of interest of the last save; `save = true` keeps the last change; unload and load again 20 times without a leaked level after a forced collection; data a mod marks as changed in its chunk unload listener is saved; a drain that runs out of time, with and without `save`; refused with a player, for the nether, for a mod's dimension, during a level tick and during a save; a block changed off-thread right before the unload does not hang the server.
+- **T4 GameTests:** each setting written in a created world leaves the overworld and its players as they were, and the reverse; values survive a reload; a death in a created world with a respawn in the overworld, with `keepInventory` on and off, neither loses nor doubles an item.
+- **T6:** `CreateWorldDifferentialTest` with a fixture plugin against Paper: answers, exceptions, event order, folder contents, restart. `MultiverseWorldsTest` with the real jar: create in each environment, flat, restart with autoload, import of a folder Paper made, clone, unload, load, regen, delete. A real-protocol client enters and leaves a created world. On the test pack: create, visit, ten minutes of soak, unload, stop and restart; machines of AE2, Create, Mekanism and Immersive Engineering placed in it before the unload; a death there with Curios and Tombstone items; no new WARN or ERROR; then the same world folder booted by official NeoForge.
 - **Performance:** with no created world, one type test per hook and no allocation; the no-plugin parity tests are unchanged. A created world costs what a mod's dimension costs.
 
 ## Risks
@@ -261,13 +274,14 @@ In order; T3 and T4 can run in parallel after T2. The switch stays off until T6 
 | A stop with a created world hangs | the game's own path, plus `ServerStopMixin`; tested in T6 |
 | Creating stalls the server | the search for a spawn loads chunks; measured on the pack in T2, the watchdog is fed |
 | NeoForge changes the two deprecated methods | the version is pinned; both calls live in one class |
+| Items lost at a death between two worlds | `keepInventory` is the server's; tested with Curios and Tombstone |
 | Data loss by delete | only created worlds can be unloaded, and the name rules |
 
 ## Consequences
 
 - Multiverse-Core works for vanilla-type worlds after T6. Void and plot worlds wait for T8, portals for T7.
 - `/mv clone` of `world` copies the whole main folder, with the nether, the end and all mod dimensions inside it, because NeoForge keeps them there. `/mv clone` of the nether, the end or a mod's dimension fails: Multiverse looks for them in the container.
-- Differences from Paper: game time is shared; spawn chunks are not waited for; only created worlds unload; no dragon fight; no plugin generators yet.
+- Differences from Paper: game time and `keepInventory` are shared; spawn chunks are not waited for; only created worlds unload; no dragon fight; no plugin generators yet.
 - Item 1 of ADR-033's prerequisites and the open point of ADR-058 section 6 are designed here.
 
 ## Options rejected
@@ -282,7 +296,7 @@ In order; T3 and T4 can run in parallel after T2. The switch stays off until T6 
 
 ## Choices for the owner
 
-1. **Settings of a created world.** Recommended: its own game rules, difficulty, time of day, weather, spawn and border, as on Paper (section 5). The other way: shared like every mod dimension; `/gamerule` then covers it, but `/mv clone` can reset the server's rules.
+1. **Settings of a created world.** Recommended: its own game rules, difficulty, time of day, weather, spawn and border, as on Paper, but **`keepInventory` shared**, because a per-world value destroys items of the game and of mods (section 5). Servers that want to keep items in one world only would need that rule per world, with a hook for the game's inventory and no protection for mod items. The other way: shared like every mod dimension; `/gamerule` then covers it, but `/mv clone` can reset the server's rules.
 2. **The switch, once T6 has passed.** Recommended: on. ADR-033 planned "off until proven" for generators, and T8 keeps that.
 3. **Mod biomes.** Recommended: created worlds use the server's generator, mod biomes and structures included. The alternative, vanilla terrain for them, needs a second set of generators.
 4. **Unloading the nether, the end and mod dimensions.** Recommended: never, although Paper allows it for the nether and the end.
