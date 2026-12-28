@@ -57,7 +57,7 @@ The binding registers `io.papermc.paper.registry.RegistryAccess` through `META-I
 
 ### 5. Hooks and threading
 
-- `open`/`close`: `PlayerContainerEvent.Open`/`Close` (verified in 21.1.268 at implementation time). A cancelled open closes the container again in the same tick; the difference from Paper is that the open packet was already sent.
+- `open`: `PlayerContainerEvent.Open` (verified in 21.1.268 at implementation time). `close` (changed by ADR-069): a wrap of `ServerPlayer#doCloseContainer` fires before the menu is removed, as on Paper; a menu a handler opens is closed with it, and a close from inside a handler fires nothing. The top of a vanilla station menu is all its slots above the player's. A cancelled open closes the container again in the same tick; the difference from Paper is that the open packet was already sent.
 - `drop`: `ItemTossEvent`. `pickup`: `ItemEntityPickupEvent.Pre`. `click` and `heldChange`: no NeoForge event; one new Mixin class (`@Inject` at head, cancellable, explicit priority, early exit on `hasSubscribers()`), each with a behavioural `MixinAudit` GameTest.
 - Each hook is subscribed by the binding only while a plugin listens to the matching Bukkit event (`ErisPluginManager#onRegistration`), as in M2. With no listener the platform entry costs one volatile read.
 - Inventory access follows ADR-009: containers belong to the main thread; the binding throws `Asynchronous <operation>!` for inventory reads and writes off the server thread, as Paper does for the same calls.

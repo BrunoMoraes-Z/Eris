@@ -341,6 +341,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.itemdrive");
     }
 
+    /** The {@code stationdrive} fixture plugin: windows opened without a block (ADR-069). */
+    public static Path stationDrivePlugin() {
+        return required("eris.test.fixture.stationdrive");
+    }
+
     /** The {@code viewdrive} fixture plugin: stacks a plugin takes from inventories (ADR-049). */
     public static Path viewDrivePlugin() {
         return required("eris.test.fixture.viewdrive");

@@ -215,6 +215,7 @@
     "FinalVetoEntitySectionMixin",
     "FinalVetoEventHooksMixin",
     "ServerPlayerGameModeDestroyMixin",
+    "ServerPlayerCloseMixin",
     "ServerPlayerLifeMixin",
     "ServerPlayerMoveMixin",
     "ServerStopMixin",

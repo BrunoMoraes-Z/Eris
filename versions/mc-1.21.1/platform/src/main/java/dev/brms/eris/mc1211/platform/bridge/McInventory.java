@@ -169,6 +169,11 @@ final class McInventory implements InventoryBridge {
         return ofContainer(bridge, container, menuKey);
     }
 
+    /** The slots of a station menu; two views of one menu are equal (same first container). */
+    static McInventory ofStation(ErisGameBridge bridge, MenuTopContainer top, String menuKey) {
+        return new McInventory(bridge, Kind.CUSTOM, null, () -> top, top.key(), menuKey);
+    }
+
     Container container() {
         return source.get();
     }
@@ -451,6 +456,9 @@ final class McInventory implements InventoryBridge {
         Container container = source.get();
         if (container instanceof RemovedContainer gone) {
             return gone.game();
+        }
+        if (container instanceof MenuTopContainer station) {
+            return station.key();
         }
         return container instanceof HorseContainer slots ? slots.game() : container;
     }

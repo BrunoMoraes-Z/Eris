@@ -564,6 +564,9 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             view = ErisInventoryHooks.playerView(bridge, menu);
         }
         if (view == null) {
+            view = ErisInventoryHooks.stationView(bridge, menu, type);
+        }
+        if (view == null) {
             for (var slot : menu.slots) {
                 if (!(slot.container instanceof net.minecraft.world.entity.player.Inventory)) {
                     view = McInventory.wrap(bridge, slot.container, type);

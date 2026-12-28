@@ -2,14 +2,21 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.Container;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.DispenserMenu;
 import net.minecraft.world.inventory.HopperMenu;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.level.Level;
 
 /**
  * Builds the vanilla menu for a plain container, the way {@code CraftHumanEntity#openInventory}.
@@ -74,47 +81,70 @@ final class McMenus {
         };
     }
 
-    /** A provider for a menu that needs no block: the access is {@code NULL}, so it stays valid. */
+    /**
+     * The access of a menu that has no block. {@code evaluate} answers nothing, so {@code
+     * stillValid} stays true; {@code execute} runs at the player, which is what the vanilla menus
+     * use to compute a result and to give their contents back when they close. {@link
+     * ContainerLevelAccess#NULL} does neither: the contents were deleted.
+     */
+    private static ContainerLevelAccess atPlayer(Player player) {
+        return new ContainerLevelAccess() {
+            @Override
+            public <T> Optional<T> evaluate(BiFunction<Level, BlockPos, T> function) {
+                return Optional.empty();
+            }
+
+            @Override
+            public void execute(BiConsumer<Level, BlockPos> consumer) {
+                consumer.accept(player.level(), player.blockPosition());
+            }
+        };
+    }
+
+    /** A provider for a menu that needs no block. */
     static MenuProvider workstation(String key, Component title) {
-        var access = net.minecraft.world.inventory.ContainerLevelAccess.NULL;
         return switch (key) {
             case "minecraft:crafting" ->
                     new SimpleMenuProvider(
                             (id, inv, player) ->
-                                    new net.minecraft.world.inventory.CraftingMenu(id, inv, access),
+                                    new net.minecraft.world.inventory.CraftingMenu(
+                                            id, inv, atPlayer(player)),
                             title);
             case "minecraft:anvil" ->
                     new SimpleMenuProvider(
                             (id, inv, player) ->
-                                    new net.minecraft.world.inventory.AnvilMenu(id, inv, access),
+                                    new net.minecraft.world.inventory.AnvilMenu(
+                                            id, inv, atPlayer(player)),
                             title);
             case "minecraft:grindstone" ->
                     new SimpleMenuProvider(
                             (id, inv, player) ->
                                     new net.minecraft.world.inventory.GrindstoneMenu(
-                                            id, inv, access),
+                                            id, inv, atPlayer(player)),
                             title);
             case "minecraft:loom" ->
                     new SimpleMenuProvider(
                             (id, inv, player) ->
-                                    new net.minecraft.world.inventory.LoomMenu(id, inv, access),
+                                    new net.minecraft.world.inventory.LoomMenu(
+                                            id, inv, atPlayer(player)),
                             title);
             case "minecraft:cartography_table" ->
                     new SimpleMenuProvider(
                             (id, inv, player) ->
                                     new net.minecraft.world.inventory.CartographyTableMenu(
-                                            id, inv, access),
+                                            id, inv, atPlayer(player)),
                             title);
             case "minecraft:smithing" ->
                     new SimpleMenuProvider(
                             (id, inv, player) ->
-                                    new net.minecraft.world.inventory.SmithingMenu(id, inv, access),
+                                    new net.minecraft.world.inventory.SmithingMenu(
+                                            id, inv, atPlayer(player)),
                             title);
             case "minecraft:stonecutter" ->
                     new SimpleMenuProvider(
                             (id, inv, player) ->
                                     new net.minecraft.world.inventory.StonecutterMenu(
-                                            id, inv, access),
+                                            id, inv, atPlayer(player)),
                             title);
             default -> null;
         };

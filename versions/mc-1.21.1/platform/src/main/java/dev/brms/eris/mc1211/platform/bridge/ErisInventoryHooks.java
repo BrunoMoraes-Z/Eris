@@ -19,6 +19,7 @@ import dev.brms.eris.bridge.InventoryPickup;
 import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.mc1211.platform.InventoryMixinSupport;
 import dev.brms.eris.mc1211.platform.PickupMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.HorseInventoryMenuAccess;
 import java.util.List;
@@ -43,17 +44,16 @@ import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
 
 /**
- * Item and inventory hooks (ADR-020). Open, close, drop and pickup come from NeoForge events at
- * {@code LOW} priority (after mods at {@code NORMAL}); each listener exits at once when its hook
- * has no subscriber. The click and held-slot hooks are fired by Mixins through {@link #fireClick}
- * and {@link #fireHeld}, which also check {@code hasSubscribers()} first. The hopper hooks of
- * ADR-039 are {@link ErisHopperHooks}, with switches of their own. The pickup hooks of ADR-067 add
- * the Mixins of {@link PickupMixinSupport}.
+ * Item and inventory hooks (ADR-020). Open, drop and pickup come from NeoForge events at {@code
+ * LOW} priority (after mods at {@code NORMAL}); each listener exits at once when its hook has no
+ * subscriber. The click and held-slot hooks are fired by Mixins through {@link #fireClick} and
+ * {@link #fireHeld}, which also check {@code hasSubscribers()} first. The close hook is fired by
+ * {@code ServerPlayerCloseMixin} before the menu is removed, as on Paper (ADR-069). The hopper
+ * hooks of ADR-039 are {@link ErisHopperHooks}, with switches of their own. The pickup hooks of
+ * ADR-067 add the Mixins of {@link PickupMixinSupport}.
  */
 final class ErisInventoryHooks
-        implements InventoryHooks,
-                dev.brms.eris.mc1211.platform.InventoryMixinSupport.Handler,
-                PickupMixinSupport.ArrowHandler {
+        implements InventoryHooks, InventoryMixinSupport.Handler, PickupMixinSupport.ArrowHandler {
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
@@ -78,13 +78,12 @@ final class ErisInventoryHooks
     private final ActivatingHookPoint<HeldSlotChange> heldHook;
     private final ActivatingHookPoint<ArrowPickup> arrowPickupHook;
     private final Consumer<PlayerContainerEvent.Open> openListener = this::onOpen;
-    private final Consumer<PlayerContainerEvent.Close> closeListener = this::onClose;
+    private final InventoryMixinSupport.Closing closing = this::onClose;
     private final Consumer<ItemTossEvent> tossListener = this::onToss;
     private final Consumer<ItemEntityPickupEvent.Pre> pickupListener = this::onPickup;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     // Guarded by this: which NeoForge listeners are installed.
     private boolean openOn;
-    private boolean closeOn;
     private boolean tossOn;
     private boolean pickupOn;
     private boolean closed;
@@ -129,12 +128,7 @@ final class ErisInventoryHooks
                         open.hasSubscribers(),
                         PlayerContainerEvent.Open.class,
                         openListener);
-        closeOn =
-                toggle(
-                        closeOn,
-                        close.hasSubscribers(),
-                        PlayerContainerEvent.Close.class,
-                        closeListener);
+        InventoryMixinSupport.closing(close.hasSubscribers() ? closing : null);
         // ADR-028: ItemTossEvent is cancellable, so a mod's cancel reaches cancel-aware plugins.
         tossOn = toggle(tossOn, drop.hasSubscribers(), ItemTossEvent.class, tossListener, true);
         pickupOn =
@@ -150,7 +144,7 @@ final class ErisInventoryHooks
                         || drag.hasSubscribers()
                         || creative.hasSubscribers()
                         || held.hasSubscribers();
-        dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(mixins ? this : null);
+        InventoryMixinSupport.handler(mixins ? this : null);
     }
 
     private <T extends net.neoforged.bus.api.Event> boolean toggle(
@@ -175,22 +169,20 @@ final class ErisInventoryHooks
     synchronized void unregister() {
         closed = true;
         hoppers.close();
-        dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler(null);
+        InventoryMixinSupport.handler(null);
         PickupMixinSupport.items(false);
         PickupMixinSupport.arrows(null);
         if (openOn) {
             NeoForge.EVENT_BUS.unregister(openListener);
         }
-        if (closeOn) {
-            NeoForge.EVENT_BUS.unregister(closeListener);
-        }
+        InventoryMixinSupport.closing(null);
         if (tossOn) {
             NeoForge.EVENT_BUS.unregister(tossListener);
         }
         if (pickupOn) {
             NeoForge.EVENT_BUS.unregister(pickupListener);
         }
-        openOn = closeOn = tossOn = pickupOn = false;
+        openOn = tossOn = pickupOn = false;
     }
 
     /** Logs the first failure of each kind and lets the game go on (fail open). */
@@ -273,6 +265,10 @@ final class ErisInventoryHooks
         if (owned != null) {
             return owned;
         }
+        InventoryBridge station = stationView(bridge, menu, menuKey(menu));
+        if (station != null) {
+            return station;
+        }
         for (var slot : menu.slots) {
             Container container = slot.container;
             if (!(container instanceof Inventory)) {
@@ -294,6 +290,13 @@ final class ErisInventoryHooks
                 .horse()
                 .map(HorseBridge::inventory)
                 .orElse(null);
+    }
+
+    /** The input and result slots of a vanilla station as one inventory, or null. */
+    static InventoryBridge stationView(
+            ErisGameBridge bridge, AbstractContainerMenu menu, String menuKey) {
+        MenuTopContainer top = MenuTopContainer.of(menu);
+        return top == null ? null : McInventory.ofStation(bridge, top, menuKey);
     }
 
     /** The other player's inventory on top of a plugin-opened menu, or null for any other menu. */
@@ -366,22 +369,17 @@ final class ErisInventoryHooks
         }
     }
 
-    private void onClose(PlayerContainerEvent.Close event) {
+    private void onClose(ServerPlayer player, AbstractContainerMenu menu) {
         try {
-            onCloseImpl(event);
+            if (!close.hasSubscribers() || !server.isSameThread()) {
+                return;
+            }
+            close.fire(
+                    new InventoryClose(
+                            bridge.wrap(player), Optional.ofNullable(top(player, menu))));
         } catch (Throwable t) {
             failed("onClose", t);
         }
-    }
-
-    private void onCloseImpl(PlayerContainerEvent.Close event) {
-        if (!close.hasSubscribers()
-                || !(event.getEntity() instanceof ServerPlayer player)
-                || !onServerThread(event)) {
-            return;
-        }
-        InventoryBridge top = top(player, event.getContainer());
-        close.fire(new InventoryClose(bridge.wrap(player), Optional.ofNullable(top)));
     }
 
     private void onToss(ItemTossEvent event) {
