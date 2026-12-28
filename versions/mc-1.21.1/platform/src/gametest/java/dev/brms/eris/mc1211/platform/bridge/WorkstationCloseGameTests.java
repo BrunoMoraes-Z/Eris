@@ -356,6 +356,26 @@ public final class WorkstationCloseGameTests {
         helper.succeed();
     }
 
+    /** The one container of a subclassed enchanting menu has the size, not the state. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSubclassOfAnEnchantingMenuHasNoState(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        player.openMenu(
+                new SimpleMenuProvider(
+                        (id, inventory, who) ->
+                                new EnchantmentMenu(
+                                        id,
+                                        inventory,
+                                        ContainerLevelAccess.create(
+                                                helper.getLevel(), helper.absolutePos(STAND))) {},
+                        Component.literal("Mod")));
+        InventoryBridge top = bridge(helper).wrap(player).openView().top().orElseThrow();
+        require(helper, top.enchanting().isEmpty(), "station state");
+        player.closeContainer();
+        leave(helper, player);
+        helper.succeed();
+    }
+
     /** A written result stays: the write must not make the menu compute it again. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aWrittenResultSlotKeepsItsStack(GameTestHelper helper) {

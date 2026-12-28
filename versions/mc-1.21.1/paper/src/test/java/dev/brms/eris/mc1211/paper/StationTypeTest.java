@@ -75,8 +75,19 @@ class StationTypeTest {
     private record Window(FakeItems.FakeInventory top, InventoryView view) {}
 
     private Window open(String menu, int size) {
+        return open(menu, size, true);
+    }
+
+    private Window open(String menu, int size, boolean state) {
         FakeBridge.FakePlayer fake = game.connect("Station" + players++);
         FakeItems.FakeInventory top = new FakeItems.FakeInventory(game, size, menu);
+        // The state a vanilla menu of these two has, which tells it from a mod's subclass.
+        if (state && menu.equals("minecraft:enchantment")) {
+            top.enchanting = new FakeEventContracts.FakeEnchantState();
+        }
+        if (state && menu.equals("minecraft:merchant")) {
+            top.merchant = new FakeEventContracts.FakeMerchant();
+        }
         fake.view = new OpenView(Optional.of(top), "Station", menu);
         return new Window(top, Bukkit.getPlayer(fake.uuid()).getOpenInventory());
     }
@@ -138,6 +149,16 @@ class StationTypeTest {
         assertThat(top.getType()).isEqualTo(InventoryType.CHEST);
         assertThat(top).isNotInstanceOf(CraftingInventory.class);
         assertThat(top.getContents()).hasSize(size);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"minecraft:enchantment,2", "minecraft:merchant,3"})
+    void aSubclassWithTheSameSizeButNoStateStaysAChest(String menu, int size) {
+        Inventory top = open(menu, size, false).view().getTopInventory();
+
+        assertThat(top.getType()).isEqualTo(InventoryType.CHEST);
+        assertThat(top).isNotInstanceOf(EnchantingInventory.class);
+        assertThat(top).isNotInstanceOf(MerchantInventory.class);
     }
 
     @Test

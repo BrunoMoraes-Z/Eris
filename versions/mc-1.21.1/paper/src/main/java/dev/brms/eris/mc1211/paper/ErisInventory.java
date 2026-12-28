@@ -534,10 +534,12 @@ public class ErisInventory extends UnsupportedInventory {
             return null;
         }
         InventoryType station = stationType(menu.get(), bridge);
-        if (station != null) {
-            return station;
-        }
-        return switch (menu.get()) {
+        return station != null ? station : containerType(menu.get());
+    }
+
+    /** The type the menu key of a container that is no station names, or null. */
+    private static InventoryType containerType(String menu) {
+        return switch (menu) {
             case "minecraft:hopper" -> InventoryType.HOPPER;
             case "minecraft:generic_3x3" -> InventoryType.DISPENSER;
             case "minecraft:furnace" -> InventoryType.FURNACE;
@@ -577,7 +579,18 @@ public class ErisInventory extends UnsupportedInventory {
                     case "minecraft:stonecutter", "minecraft:enchantment" -> 2;
                     default -> 3;
                 };
-        return bridge.size() == slots ? type : null;
+        if (bridge.size() != slots) {
+            return null;
+        }
+        // The enchanting and trading menus have one container, so a mod's subclass has the size
+        // too: only the state of the vanilla menu tells them apart.
+        boolean vanilla =
+                switch (type.name()) {
+                    case "ENCHANTING" -> bridge.enchanting().isPresent();
+                    case "MERCHANT" -> bridge.merchant().isPresent();
+                    default -> true;
+                };
+        return vanilla ? type : null;
     }
 
     /** The wrapper of the class Paper gives this kind of container, without the facade. */
@@ -613,12 +626,48 @@ public class ErisInventory extends UnsupportedInventory {
                 || type == InventoryType.SMOKER;
     }
 
+    private InventoryType stationClassType() {
+        if (this instanceof CraftingSlots) {
+            return InventoryType.WORKBENCH;
+        }
+        if (this instanceof AnvilSlots) {
+            return InventoryType.ANVIL;
+        }
+        if (this instanceof SmithingSlots) {
+            return InventoryType.SMITHING;
+        }
+        if (this instanceof GrindstoneSlots) {
+            return InventoryType.GRINDSTONE;
+        }
+        if (this instanceof StonecutterSlots) {
+            return InventoryType.STONECUTTER;
+        }
+        if (this instanceof LoomSlots) {
+            return InventoryType.LOOM;
+        }
+        if (this instanceof CartographySlots) {
+            return InventoryType.CARTOGRAPHY;
+        }
+        if (this instanceof EnchantingSlots) {
+            return InventoryType.ENCHANTING;
+        }
+        return this instanceof MerchantSlots ? InventoryType.MERCHANT : null;
+    }
+
     @Override
     public InventoryType getType() {
         if (holder instanceof ContainerHolder container) {
             return container.type();
         }
-        InventoryType declared = declaredType(bridge, holder);
+        // A station answers from its class, fixed when the wrapper was made: the size and state of
+        // the window are not asked again, which a plugin may do from another thread.
+        InventoryType declared = stationClassType();
+        if (declared == null) {
+            declared =
+                    holder instanceof Containers.StateHolder state
+                            ? state.type()
+                            : bridge.menuTypeKey().map(ErisInventory::containerType).orElse(null);
+        }
         return declared == null ? InventoryType.CHEST : declared;
     }
 
