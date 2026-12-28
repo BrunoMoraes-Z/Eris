@@ -99,7 +99,7 @@ Found by comparing every Bukkit call in the jar with the classes of the binding.
 
 - T1, cheap: `World#getWorldType`, `canGenerateStructures`, `hasSkyLight`, `getGameRuleDefault`.
 - Later: `World#save`, `setSpawnLimit`, `setTicksPerSpawns`, `Entity#getSpawnCategory`, `getEntitySpawnReason`, `leaveVehicle`, `Server#selectEntities`.
-- **`Server#createWorld` and `unloadWorld`. `/mv create`, `/mv import` of a folder, `/mv clone` and `/mv unload` cannot work without them**, nor can the automatic load of a world that is not a dimension of the game. Dimensions made at run time need an ADR of their own.
+- **`Server#createWorld` and `unloadWorld`. `/mv create`, `/mv import` of a folder, `/mv clone` and `/mv unload` cannot work without them**, nor can the automatic load of a world that is not a dimension of the game. Dimensions made at run time are designed in ADR-068.
 
 **Events it listens to that Eris does not fire:** `PlayerPortalEvent`, `EntityPortalEvent`, `PortalCreateEvent`, `PreCreatureSpawnEvent`, `PlayerAdvancementCriterionGrantEvent`. None is in `FiredEvents`. The matching settings have no effect; nothing fails.
 

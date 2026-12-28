@@ -81,7 +81,7 @@ record CommandCompletionRequest(String label, String arguments, String buffer, L
 | `TabCompleteEvent`, console | no | Paper fires it for the whole console line, vanilla commands included; needs a hook in the console completer |
 | `AsyncTabCompleteEvent` | no, next slice (players: Amendment A) | Packet level, for every command, off the main thread. Needs a Mixin ahead of the switch to the server thread and an ADR-009 amendment, because it would be the second off-thread hook |
 | `AsyncPlayerSendSuggestionsEvent` | no, with the one above | Packet level, for every command |
-| `PlayerCommandSendEvent`, `AsyncPlayerSendCommandsEvent` | no | They edit the command tree sent to the client, not completions |
+| `PlayerCommandSendEvent`, `AsyncPlayerSendCommandsEvent` | no | They edit the command tree sent to the client, not completions. Designed in ADR-069 |
 | `PlayerChatTabCompleteEvent` | never | Deprecated and documented as no longer fired |
 
 ### 5. Permissions

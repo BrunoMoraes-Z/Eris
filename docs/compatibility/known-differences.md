@@ -106,6 +106,8 @@
 
 **Open items:**
 - Argument completion of plugin commands (ADR-041) works, and `AsyncTabCompleteEvent` fires for players. `AsyncPlayerSendSuggestionsEvent`, `AsyncPlayerSendCommandsEvent` and the console's `AsyncTabCompleteEvent` and `TabCompleteEvent` are not fired. Paper's tab-spam kick and length limit are not enforced; a player with 8 requests waiting gets no answer to more.
+- On an offline-mode server `op <name>` for a player who never joined takes the UUID of the Mojang account with that name, if there is one, so the player who joins is not the operator. That is the game's behaviour on official NeoForge too; Paper uses the offline UUID. Use `op` after the player joined.
+- A station opened by a plugin without a block (EssentialsX `/workbench`, `/anvil`) deletes what is left in it on close, and the workbench shows no crafting result (read in the code, not run; fix planned as track 0 of ADR-069).
 - ProtocolLib on a user's Java 25: no action needed, fixed (see [ProtocolLib](plugins.md)).
 
 **Modded entity types and biomes (ADR-057 track 1, 2026-12-25).**
