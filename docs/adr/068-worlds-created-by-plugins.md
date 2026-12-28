@@ -1,6 +1,6 @@
 # ADR-068: Worlds created, loaded and unloaded by plugins
 
-- Status: Proposed; design by `eris-architect`. Nothing is implemented. The choices of the last section are the owner's
+- Status: Accepted (owner, 2026-12-28); design by `eris-architect`. Nothing is implemented. The choices of the last section are the owner's
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads), ADR-012 (facade), ADR-015 (world names), ADR-032 (`eris.toml`), ADR-033 (plugin generators), ADR-055 (game rules, world folder), ADR-058 (Multiverse), ADR-059 (`RegenLevel`), ADR-064 (portals); ARCHITECTURE 4, 6.2, 8.3, 8.4, 9.2
 - Evidence: **[verified]** was read in the NeoForge 21.1.268 patched sources, in Paper 1.21.1 build 133 (decompiled locally), in the Multiverse-Core sources at tag 5.9.0, or in the public repositories of Youer (`1.21.1`), Arclight (`FeudalKings`) and Infiniverse (`1.21.1`). **[scan]** is a constant-pool scan or decompiled class of the 76-mod test pack. **[to verify]** is for the implementer. Nothing was run
@@ -295,6 +295,8 @@ In order; T3 and T4 can run in parallel after T2. The switch stays off until T6 
 7. **Write a data pack and ask for a restart.** Safest for mods, but it is not what `createWorld` promises.
 
 ## Choices for the owner
+
+Decided by the owner on 2026-12-28: every recommendation below is accepted (own settings with `keepInventory` shared, switch on once T6 passes, mod biomes, never unload the nether, the end or a mod dimension, portals first).
 
 1. **Settings of a created world.** Recommended: its own game rules, difficulty, time of day, weather, spawn and border, as on Paper, but **`keepInventory` shared**, because a per-world value destroys items of the game and of mods (section 5). Servers that want to keep items in one world only would need that rule per world, with a hook for the game's inventory and no protection for mod items. The other way: shared like every mod dimension; `/gamerule` then covers it, but `/mv clone` can reset the server's rules.
 2. **The switch, once T6 has passed.** Recommended: on. ADR-033 planned "off until proven" for generators, and T8 keeps that.
