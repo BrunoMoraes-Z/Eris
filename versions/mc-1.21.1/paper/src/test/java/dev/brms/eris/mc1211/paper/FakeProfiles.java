@@ -33,6 +33,11 @@ final class FakeProfiles implements ProfileBridge {
     record Lookup(String name, CompletableFuture<Optional<ProfileData>> answer) {}
 
     @Override
+    public dev.brms.eris.bridge.ProfileHooks hooks() {
+        return game.profilesHooks;
+    }
+
+    @Override
     public Optional<ProfileData> currentOwner(String name) {
         return Optional.ofNullable(owners.get(name.toLowerCase(Locale.ROOT)));
     }

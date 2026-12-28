@@ -60,4 +60,16 @@ public interface InventoryHooks {
     default HookPoint<InventoryPickup> pickupItem() {
         return HookPoint.none();
     }
+
+    /** Workstation menus (ADR-070). Default: hooks that never fire. */
+    @AnyThread
+    default MenuHooks menus() {
+        return MenuHooks.none();
+    }
+
+    /** Furnaces and brewing stands (ADR-070). Default: hooks that never fire. */
+    @AnyThread
+    default FurnaceHooks furnaces() {
+        return FurnaceHooks.none();
+    }
 }

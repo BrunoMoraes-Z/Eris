@@ -45,4 +45,10 @@ public interface ProfileBridge {
      */
     @AnyThread
     CompletableFuture<Optional<ProfileData>> lookup(String name);
+
+    /** Profile lookup hooks (ADR-070). Default: hooks that never fire. */
+    @AnyThread
+    default ProfileHooks hooks() {
+        return ProfileHooks.none();
+    }
 }

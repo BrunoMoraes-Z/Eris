@@ -34,4 +34,58 @@ public interface WorldHooks {
     default PortalHooks portals() {
         return PortalHooks.none();
     }
+
+    /** A world is about to be saved (ADR-070). */
+    @AnyThread
+    default HookPoint<WorldSaving> save() {
+        return HookPoint.none();
+    }
+
+    /** The time of a world is about to jump (ADR-070). */
+    @AnyThread
+    default HookPoint<TimeSkip> timeSkip() {
+        return HookPoint.none();
+    }
+
+    /** The spawn of a world changed (ADR-070). */
+    @AnyThread
+    default HookPoint<SpawnChanged> spawnChange() {
+        return HookPoint.none();
+    }
+
+    /** A game rule is about to change (ADR-070). */
+    @AnyThread
+    default HookPoint<GameRuleChange> gameRule() {
+        return HookPoint.none();
+    }
+
+    /** A loot table is about to fill a container (ADR-070). */
+    @AnyThread
+    default HookPoint<LootFill> loot() {
+        return HookPoint.none();
+    }
+
+    /** A game event is about to be posted (ADR-070). Hot. */
+    @AnyThread
+    default HookPoint<WorldGameEvent> gameEvent() {
+        return HookPoint.none();
+    }
+
+    /** Chunks and chunk packets (ADR-070). Default: hooks that never fire. */
+    @AnyThread
+    default ChunkHooks chunks() {
+        return ChunkHooks.none();
+    }
+
+    /** World borders (ADR-070). Default: hooks that never fire. */
+    @AnyThread
+    default BorderHooks border() {
+        return BorderHooks.none();
+    }
+
+    /** Raids (ADR-070). Default: hooks that never fire. */
+    @AnyThread
+    default RaidHooks raids() {
+        return RaidHooks.none();
+    }
 }

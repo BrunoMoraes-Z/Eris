@@ -580,6 +580,10 @@ final class FakeItems implements ItemBridge {
         private final String menu;
         final List<PlayerBridge> viewers = new ArrayList<>();
         volatile PlayerBridge holder;
+        volatile FakeEventContracts.FakeAnvilState anvil;
+        volatile FakeEventContracts.FakeMerchant merchant;
+        volatile FakeEventContracts.FakeEnchantState enchanting;
+        volatile String recipeKey;
 
         FakeInventory(FakeBridge game, int size, String menu) {
             this.game = game;
@@ -652,6 +656,26 @@ final class FakeItems implements ItemBridge {
         }
 
         @Override
+        public Optional<dev.brms.eris.bridge.AnvilState> anvil() {
+            return Optional.ofNullable(anvil);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.MerchantBridge> merchant() {
+            return Optional.ofNullable(merchant);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.EnchantState> enchanting() {
+            return Optional.ofNullable(enchanting);
+        }
+
+        @Override
+        public Optional<String> recipeKey() {
+            return Optional.ofNullable(recipeKey);
+        }
+
+        @Override
         public Object nativeHandle() {
             return this;
         }
@@ -675,6 +699,20 @@ final class FakeItems implements ItemBridge {
                 new FakeBridge.FakeHook<>(); // ADR-039
         final FakeBridge.FakeHook<dev.brms.eris.bridge.InventoryPickup> pickupItem =
                 new FakeBridge.FakeHook<>();
+
+        final FakeEventContracts.FakeMenuHooks menus = new FakeEventContracts.FakeMenuHooks();
+        final FakeEventContracts.FakeFurnaceHooks furnaces =
+                new FakeEventContracts.FakeFurnaceHooks();
+
+        @Override
+        public dev.brms.eris.bridge.MenuHooks menus() {
+            return menus;
+        }
+
+        @Override
+        public dev.brms.eris.bridge.FurnaceHooks furnaces() {
+            return furnaces;
+        }
 
         @Override
         public HookPoint<dev.brms.eris.bridge.InventoryMove> moveItem() {

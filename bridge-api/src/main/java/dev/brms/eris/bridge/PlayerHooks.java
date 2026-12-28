@@ -130,4 +130,10 @@ public interface PlayerHooks {
     default HookPoint<PlayerTabComplete> tabComplete() {
         return HookPoint.none();
     }
+
+    /** Completions are about to be sent to a player (ADR-070). */
+    @AnyThread
+    default HookPoint<Suggestions> suggestions() {
+        return HookPoint.none();
+    }
 }

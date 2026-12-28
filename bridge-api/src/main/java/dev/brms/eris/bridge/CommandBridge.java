@@ -47,6 +47,12 @@ public interface CommandBridge {
         return HookPoint.none();
     }
 
+    /** A command line named no command (ADR-070). Main thread. */
+    @AnyThread
+    default HookPoint<UnknownCommand> unknownCommand() {
+        return HookPoint.none();
+    }
+
     /** Who owns the root label, overlay (ADR-023) and namespaced labels included. */
     @MainThread
     default CommandOwner ownerOf(String label) {

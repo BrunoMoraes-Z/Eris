@@ -509,4 +509,13 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     default void respawn() {
         throw new UnsupportedOperationException("PlayerBridge#respawn");
     }
+
+    /**
+     * The player's own crafting grid (ADR-070): five slots, the result first and then the grid.
+     * Default: none.
+     */
+    @MainThread
+    default Optional<InventoryBridge> craftingGrid() {
+        return Optional.empty();
+    }
 }

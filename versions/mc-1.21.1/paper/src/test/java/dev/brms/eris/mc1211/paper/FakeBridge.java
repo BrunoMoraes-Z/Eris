@@ -651,6 +651,17 @@ final class FakeBridge implements GameBridge {
             cursor = stack;
         }
 
+        volatile FakeItems.FakeInventory craftingGrid;
+
+        @Override
+        public synchronized Optional<InventoryBridge> craftingGrid() {
+            if (craftingGrid == null) {
+                craftingGrid = new FakeItems.FakeInventory(game, 5, "minecraft:crafting");
+                craftingGrid.holder = this;
+            }
+            return Optional.of(craftingGrid);
+        }
+
         @Override
         public OpenView openView() {
             return view;
@@ -854,6 +865,25 @@ final class FakeBridge implements GameBridge {
     final FakeHook<dev.brms.eris.bridge.ItemMerge> itemMerge = new FakeHook<>(); // ADR-044
     final FakeHook<dev.brms.eris.bridge.ItemDespawn> itemDespawn = new FakeHook<>();
     final FakeHook<EntityTeleport> entityTeleport = new FakeHook<>();
+    final FakeEventContracts.FakeChunkHooks chunksHooks = new FakeEventContracts.FakeChunkHooks();
+    final FakeEventContracts.FakeBorderHooks bordersHooks =
+            new FakeEventContracts.FakeBorderHooks();
+    final FakeEventContracts.FakeRaidHooks raidsHooks = new FakeEventContracts.FakeRaidHooks();
+    final FakeEventContracts.FakeServerHooks serverHooks = new FakeEventContracts.FakeServerHooks();
+    final FakeEventContracts.FakeProfilesHooks profilesHooks =
+            new FakeEventContracts.FakeProfilesHooks();
+    final FakeEventContracts.FakeRecipes recipes = new FakeEventContracts.FakeRecipes();
+    final FakeHook<dev.brms.eris.bridge.WorldSaving> worldSave = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.TimeSkip> timeSkip = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.SpawnChanged> spawnChange = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.GameRuleChange> gameRule = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.LootFill> loot = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.WorldGameEvent> gameEvent = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.VehicleTick> vehicleTick = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.VehicleHitEntity> vehicleHitEntity = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.VehicleHitBlock> vehicleHitBlock = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.Suggestions> suggestions = new FakeHook<>();
+    final FakeHook<dev.brms.eris.bridge.UnknownCommand> unknownCommand = new FakeHook<>();
 
     void tick(int count) {
         for (int i = 0; i < count; i++) {
@@ -987,8 +1017,18 @@ final class FakeBridge implements GameBridge {
             new SimpleHookPoint<>("command.server", System.getLogger("fake"));
 
     @Override
+    public dev.brms.eris.bridge.RecipeDirectory recipes() {
+        return recipes;
+    }
+
+    @Override
     public CommandBridge commands() {
         return new CommandBridge() {
+            @Override
+            public HookPoint<dev.brms.eris.bridge.UnknownCommand> unknownCommand() {
+                return unknownCommand;
+            }
+
             @Override
             public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.ServerCommand>
                     serverCommand() {
@@ -1096,6 +1136,11 @@ final class FakeBridge implements GameBridge {
     @Override
     public PlayerHooks hooks() {
         return new PlayerHooks() {
+            @Override
+            public HookPoint<dev.brms.eris.bridge.Suggestions> suggestions() {
+                return suggestions;
+            }
+
             @Override
             public HookPoint<PlayerJoin> join() {
                 return join;
@@ -1217,6 +1262,51 @@ final class FakeBridge implements GameBridge {
     public WorldHooks worldHooks() {
         return new WorldHooks() {
             @Override
+            public HookPoint<dev.brms.eris.bridge.WorldSaving> save() {
+                return worldSave;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.TimeSkip> timeSkip() {
+                return timeSkip;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.SpawnChanged> spawnChange() {
+                return spawnChange;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.GameRuleChange> gameRule() {
+                return gameRule;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.LootFill> loot() {
+                return loot;
+            }
+
+            @Override
+            public HookPoint<dev.brms.eris.bridge.WorldGameEvent> gameEvent() {
+                return gameEvent;
+            }
+
+            @Override
+            public dev.brms.eris.bridge.ChunkHooks chunks() {
+                return chunksHooks;
+            }
+
+            @Override
+            public dev.brms.eris.bridge.BorderHooks border() {
+                return bordersHooks;
+            }
+
+            @Override
+            public dev.brms.eris.bridge.RaidHooks raids() {
+                return raidsHooks;
+            }
+
+            @Override
             public HookPoint<WorldLoad> load() {
                 return worldLoad;
             }
@@ -1304,6 +1394,21 @@ final class FakeBridge implements GameBridge {
             @Override
             public dev.brms.eris.bridge.VehicleHooks vehicles() {
                 return new dev.brms.eris.bridge.VehicleHooks() {
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.VehicleTick> tick() {
+                        return vehicleTick;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.VehicleHitEntity> hitEntity() {
+                        return vehicleHitEntity;
+                    }
+
+                    @Override
+                    public HookPoint<dev.brms.eris.bridge.VehicleHitBlock> hitBlock() {
+                        return vehicleHitBlock;
+                    }
+
                     @Override
                     public HookPoint<dev.brms.eris.bridge.VehicleDamage> damage() {
                         return vehicleDamage;
