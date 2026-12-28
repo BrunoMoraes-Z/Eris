@@ -65,6 +65,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.asynctail");
     }
 
+    /** The {@code vehiclelifedrive} fixture plugin: creation, tick and collisions (ADR-070). */
+    public static Path vehicleLifeDrivePlugin() {
+        return required("eris.test.fixture.vehiclelifedrive");
+    }
+
     /** The {@code serverdrive} fixture plugin: the server and whitelist events (ADR-070). */
     public static Path serverdrivePlugin() {
         return required("eris.test.fixture.serverdrive");

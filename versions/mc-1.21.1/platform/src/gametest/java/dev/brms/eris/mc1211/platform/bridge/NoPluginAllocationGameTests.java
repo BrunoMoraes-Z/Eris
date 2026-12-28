@@ -362,6 +362,16 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /** ADR-070 track V: the collision hooks sit on {@code Entity#move} and the cart's tick. */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void vehicleCollisionHooksAreOffWithoutPlugins(GameTestHelper helper) {
+        if (dev.brms.eris.mc1211.platform.VehicleMixinSupport.hitEntity() != null
+                || dev.brms.eris.mc1211.platform.VehicleMixinSupport.hitBlock() != null) {
+            helper.fail("a vehicle collision hook is on without a listener");
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void commandCheckAllocatesNothingWithoutPlugins(GameTestHelper helper) {
         ServerPlayer player = player(helper);

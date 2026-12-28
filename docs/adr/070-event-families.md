@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", and track S, see "Track S as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", and tracks S and V, see "Track S as implemented" and "Track V as implemented"; the hooks of the tracks other than S and V are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -275,7 +275,7 @@ Chosen here:
 - No payload has an "edited" flag. For `UnknownCommand`, `Suggestions` and the whitelist message the platform compares with its own copy, and the binding writes back only what the plugin changed, never a value that only went from JSON to a component and back.
 - `BorderSize#moving` is how the change started; after the hook an instant change with `millis` above 0 becomes a move.
 
-Not covered or open: `StonecutterView` has no contract; the pickup and collision flags of `VehicleEntityCollisionEvent` are not carried (track V to verify whether they are needed); `recipeKey` may name a recipe that `RecipeDirectory#byKey` does not know.
+Not covered or open: `StonecutterView` has no contract; the pickup and collision flags of `VehicleEntityCollisionEvent` are not carried (track V found that the server never reads them, see "Track V as implemented"); `recipeKey` may name a recipe that `RecipeDirectory#byKey` does not know.
 
 ## Track S as implemented
 
@@ -288,6 +288,18 @@ The eight events are fired. Verified against the Paper 1.21.1 build 133 jar and 
 - **`BroadcastMessageEvent`.** Only the `Server#broadcast` and `broadcastMessage` overloads. While a plugin listens, the binding collects the recipients and sends components itself; otherwise the platform's broadcast is unchanged, legacy text included.
 - **Known differences:** a failure raised while a `ServerExceptionEvent` is being delivered is not reported again, whatever raised it (Paper skips only failures of that event's own listeners); an empty kick message of the whitelist event falls back to the game's (Paper only on null); commands lower the name of an unknown offline player, as the game does and Paper does not; the reason argument of a ban message showed differently in a differential (Paper none, Eris the reason), so that step is covered by the GameTest alone.
 - **Not covered:** `ServerListPingEvent` (ADR-069) and the unknown-command and suggestion events (track U).
+
+## Track V as implemented
+
+The four events are fired. Verified against the Paper 1.21.1 build 133 jar (`javap`) and the NeoForge 21.1.268 sources:
+
+- **`VehicleCreateEvent`** comes from the spawn hook for every entity of the kinds `MINECART`, `BOAT`, `CHEST_BOAT` and `VEHICLE`, in Paper's order (a living `Vehicle` such as a pig stays `CreatureSpawnEvent`), and replaces `EntitySpawnEvent` for them. A plugin that listens only to it subscribes the hook, which also arms the existing item refusal (ADR-044): boat and minecart items and dispensers keep the stack. A mod's own vehicle item that does not go through those calls uses the item up, as it already did with `EntitySpawnEvent`.
+- **`VehicleUpdateEvent`** shares the listener of the move hook. The position of a move is read before its handlers, as on Paper. Eris fires both after the entity's tick; Paper fires them inside the cart's and the boat's tick, before the collisions of that tick. Every `VehicleEntity` is asked, a mod's included; Paper only has carts and boats.
+- **`VehicleEntityCollisionEvent`** is asked where Paper asks: in `AbstractMinecart#push` after the passenger test (not at the head, which would ask about passengers and non-contacts), around the two `super.push` calls of `Boat#push`, and in the cart's tick before `startRiding` and before both `push(this)` calls. The push that the cart's tick causes is not asked again, so cart against cart is one question where Paper asks twice. NeoForge's minecart collision handler is one static value for all carts: while a mod registers one, the direct `AbstractMinecart#push` is not asked for any cart; the cart's tick still asks.
+- **A contact that only blocks is not asked.** A moving minecart stops against a pushable entity in its `canCollideWith`, before the two overlap. Paper asks there too and a refusal lets the cart pass through; Eris, as designed above, does not hook it, so the entity still blocks. Seen in the differential with a cart rolling towards a pig. Hooking it only while a plugin listens would close the gap: a choice for `eris-architect`.
+- **The pickup and collision flags are not needed.** No class of the server reads `isPickupCancelled` or `isCollisionCancelled` (searched in all 8601 classes of the patched jar): only `isCancelled` counts.
+- **`VehicleBlockCollisionEvent`** comes from `Entity#move`, with Paper's block (the vehicle's, one step towards where it was stopped; air is not reported) and the movement as it was asked for. It fires after `stepOn`, a few lines later than Paper. Paper also fires it for living `Vehicle`s (horses, pigs); the contract limits the hook to `VehicleEntity`, so Eris does not.
+- **Subscriptions.** Both collision events share the handler list of `VehicleCollisionEvent`, so a listener of one subscribes both hooks.
 
 ## Consequences
 
