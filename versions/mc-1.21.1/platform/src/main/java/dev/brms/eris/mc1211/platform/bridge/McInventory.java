@@ -2,11 +2,14 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.AnvilState;
+import dev.brms.eris.bridge.EnchantState;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.MerchantBridge;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.mc1211.platform.mixin.BaseContainerAccess;
 import dev.brms.eris.mc1211.platform.mixin.CompoundContainerAccess;
@@ -171,7 +174,39 @@ final class McInventory implements InventoryBridge {
 
     /** The slots of a station menu; two views of one menu are equal (same first container). */
     static McInventory ofStation(ErisGameBridge bridge, MenuTopContainer top, String menuKey) {
-        return new McInventory(bridge, Kind.CUSTOM, null, () -> top, top.key(), menuKey);
+        McInventory made =
+                new McInventory(bridge, Kind.CUSTOM, null, () -> top, top.key(), menuKey);
+        made.blockAt = McStations.location(top.menu()).orElse(null);
+        return made;
+    }
+
+    /** The menu behind a station's slots, or null for every other inventory. */
+    private net.minecraft.world.inventory.AbstractContainerMenu stationMenu() {
+        return source.get() instanceof MenuTopContainer station ? station.menu() : null;
+    }
+
+    @Override
+    public Optional<AnvilState> anvil() {
+        requireAccess("inventory anvil state");
+        return McStations.anvil(stationMenu());
+    }
+
+    @Override
+    public Optional<MerchantBridge> merchant() {
+        requireAccess("inventory merchant state");
+        return McStations.merchant(bridge, stationMenu());
+    }
+
+    @Override
+    public Optional<EnchantState> enchanting() {
+        requireAccess("inventory enchanting state");
+        return McStations.enchanting(stationMenu());
+    }
+
+    @Override
+    public Optional<String> recipeKey() {
+        requireAccess("inventory recipe key");
+        return McStations.recipeKey(stationMenu());
     }
 
     Container container() {

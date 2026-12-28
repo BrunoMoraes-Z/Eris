@@ -69,6 +69,27 @@ class FacadeShapeTest {
                 .containsExactlyInAnyOrder("ItemSnapshot", "LiveStack", "Cell");
     }
 
+    /** Paper's names and chain for the stations (javap of the build 133 server jar). */
+    @Test
+    void theStationInventoriesHavePapersChain() throws Exception {
+        Class<?> base = load("org.bukkit.craftbukkit.inventory.CraftInventory");
+        Class<?> result = load("org.bukkit.craftbukkit.inventory.CraftResultInventory");
+        for (String station :
+                new String[] {
+                    "Anvil", "Smithing", "Grindstone", "Stonecutter", "Loom", "Cartography"
+                }) {
+            Class<?> type = load("org.bukkit.craftbukkit.inventory.CraftInventory" + station);
+            assertThat(type.getSuperclass()).isEqualTo(result);
+            assertThat(load("org.bukkit.inventory." + station + "Inventory"))
+                    .isAssignableFrom(type);
+        }
+        for (String other : new String[] {"Crafting", "Enchanting", "Merchant"}) {
+            Class<?> type = load("org.bukkit.craftbukkit.inventory.CraftInventory" + other);
+            assertThat(type.getSuperclass()).isEqualTo(base);
+            assertThat(load("org.bukkit.inventory." + other + "Inventory")).isAssignableFrom(type);
+        }
+    }
+
     @Test
     void theChainReachesTheEverythingThePlayerIs() throws Exception {
         Class<?> craftPlayer = load("org.bukkit.craftbukkit.entity.CraftPlayer");

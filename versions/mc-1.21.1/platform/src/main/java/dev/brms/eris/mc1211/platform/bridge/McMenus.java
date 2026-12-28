@@ -88,17 +88,24 @@ final class McMenus {
      * ContainerLevelAccess#NULL} does neither: the contents were deleted.
      */
     private static ContainerLevelAccess atPlayer(Player player) {
-        return new ContainerLevelAccess() {
-            @Override
-            public <T> Optional<T> evaluate(BiFunction<Level, BlockPos, T> function) {
-                return Optional.empty();
-            }
+        return new PlayerAccess(player, player.level(), player.blockPosition());
+    }
 
-            @Override
-            public void execute(BiConsumer<Level, BlockPos> consumer) {
-                consumer.accept(player.level(), player.blockPosition());
-            }
-        };
+    /**
+     * See {@link #atPlayer}. {@code level} and {@code openedAt} are where the player stood when the
+     * window opened, which Paper reports as the inventory's location.
+     */
+    record PlayerAccess(Player player, Level level, BlockPos openedAt)
+            implements ContainerLevelAccess {
+        @Override
+        public <T> Optional<T> evaluate(BiFunction<Level, BlockPos, T> function) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void execute(BiConsumer<Level, BlockPos> consumer) {
+            consumer.accept(player.level(), player.blockPosition());
+        }
     }
 
     /** A provider for a menu that needs no block. */
