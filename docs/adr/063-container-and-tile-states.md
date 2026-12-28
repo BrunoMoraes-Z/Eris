@@ -35,7 +35,7 @@ Facts, read with `javap` on the Paper 1.21.1 build 133 server jar: `CraftBlockEn
 
 ## Amendment A: spawners, skulls, banners and signs (2026-12-28, accepted by `eris-architect` with changes)
 
-`WorldBridge` gains one pair: `@AnyThread Optional<byte[]> blockEntityData(x, y, z)` and `@MainThread boolean setBlockEntityData(x, y, z, type, byte[])`, both with a default that does nothing.
+`WorldBridge` gains one pair: `@MainThread Optional<byte[]> blockEntityData(x, y, z)` and `@MainThread boolean setBlockEntityData(x, y, z, type, byte[])`, both abstract.
 
 1. Only the vanilla `mob_spawner`, `skull`, `banner`, `sign` and `hanging_sign` block entities on vanilla blocks. A mod's block entity, and every other vanilla one, is neither read nor written.
 2. Only the keys of the type cross the bridge (listed on the method). Mod attachments, `NeoForgeData` and `PublicBukkitValues` are never read or accepted.

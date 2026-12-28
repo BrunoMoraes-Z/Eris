@@ -47,6 +47,8 @@ public final class ErisConfigDefaults {
     // ---- [plugins] -----------------------------------------------------------------------
 
     public static final boolean REMAP_SPIGOT = true;
+    // ADR-068: off until plugin worlds have passed their system tests.
+    public static final boolean CREATE_WORLDS = false;
     public static final String REMAP_SPIGOT_PAPER_JAR = "";
     public static final boolean REFLECTION_REMAP = true;
     public static final boolean LEGACY_API_REWRITE = true;

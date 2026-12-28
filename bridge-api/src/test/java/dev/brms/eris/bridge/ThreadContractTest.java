@@ -70,6 +70,7 @@ class ThreadContractTest {
                         EntityBridge.class,
                         LivingEntityBridge.class,
                         WorldHooks.class,
+                        WorldLifecycle.class,
                         EntityHooks.class,
                         PlayerBridge.class);
     }

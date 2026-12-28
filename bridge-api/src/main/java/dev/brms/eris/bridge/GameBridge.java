@@ -49,6 +49,12 @@ public interface GameBridge {
     @AnyThread
     WorldDirectory worlds();
 
+    /** Worlds a plugin creates and unloads (ADR-068). The default switches it off. */
+    @AnyThread
+    default WorldLifecycle worldLifecycle() {
+        return WorldLifecycle.none();
+    }
+
     /** World lifecycle hooks. */
     @AnyThread
     WorldHooks worldHooks();

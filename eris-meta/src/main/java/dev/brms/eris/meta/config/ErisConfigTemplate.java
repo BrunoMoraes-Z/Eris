@@ -316,6 +316,14 @@ public final class ErisConfigTemplate {
                         "readable format, which loses data. /give and /worth are not affected, and",
                         "kits that already exist are not changed."));
         keys.add(
+                bool(
+                        plugins,
+                        "create-worlds",
+                        ErisConfigDefaults.CREATE_WORLDS,
+                        "create-worlds = true",
+                        "Whether plugins such as Multiverse-Core may create, load and unload worlds.",
+                        "This is not available yet: the key is reserved and has no effect."));
+        keys.add(
                 new KeyDoc(
                         plugins,
                         "nms-plugins",
