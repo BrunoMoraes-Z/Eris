@@ -18,6 +18,7 @@
     "BoatMixin",
     "VehiclePlaceMixin",
     "LecternMenuMixin",
+    "ResultSlotRemainderMixin",
     "LecternBlockEntityMixin",
     "EntityRidingMixin",
     "PersistentEntitySectionManagerRidingMixin",

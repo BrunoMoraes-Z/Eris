@@ -66,6 +66,12 @@ public final class PlatformHooks {
      */
     public static final Hook RESPAWN = new Hook();
 
+    /**
+     * The remaining items of a craft that no recipe backs (ADR-070 track F0): on while plugins run,
+     * because a plugin can write a crafting result without listening to anything.
+     */
+    public static final Hook CRAFT_REMAINDER = new Hook();
+
     private PlatformHooks() {}
 
     /** Whether any hook is active. */

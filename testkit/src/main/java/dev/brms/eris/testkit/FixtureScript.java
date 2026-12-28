@@ -140,6 +140,10 @@ public record FixtureScript(
      */
     public static final Pattern SHIFT_CLICK_CUE = Pattern.compile("^wg: shiftclick (\\d+)\\s*$");
 
+    /** {@code wg: clickslot <window> <slot> <mode>}: a left click on a slot of an open window. */
+    public static final Pattern CLICK_SLOT_CUE =
+            Pattern.compile("^wg: clickslot (\\d+) (\\d+) (\\d+)\\s*$");
+
     /**
      * {@code wg: drive <x> <y> <z> <toX> <toZ>}: the client, riding, drives its vehicle from the
      * one position to the other in steps of a quarter block a tick.

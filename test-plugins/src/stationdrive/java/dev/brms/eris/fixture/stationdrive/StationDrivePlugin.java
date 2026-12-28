@@ -8,6 +8,7 @@ import java.util.TreeMap;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
+import org.bukkit.block.Block;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
@@ -16,6 +17,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
@@ -131,6 +133,10 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
                 player.setItemOnCursor(stack(Material.APPLE, 2));
                 later(2, () -> Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "stop"));
             }
+            case "crafts" -> {
+                crafts = true;
+                say("crafts armed");
+            }
             case "result" -> result(player, station(args[1]), args[1]);
             case "count" -> later(40, () -> say("count " + args[1] + " " + holdings(player)));
             default -> say("unknown " + what);
@@ -156,6 +162,88 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
                             () -> {
                                 clean(player);
                                 say(name + " done");
+                            });
+                });
+    }
+
+    /** Whether the next join runs the crafting cases, and the windows opened since that join. */
+    private boolean crafts;
+
+    private int windows;
+
+    private static final List<String> CRAFTS =
+            List.of("pickup", "shift", "places", "placed", "replaced", "recipe");
+
+    /**
+     * The cases run while the client that clicks is joined: it confirms the cues it is sent, and
+     * leaves on "wg: crafts done".
+     */
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        if (!crafts) {
+            return;
+        }
+        crafts = false;
+        windows = 0;
+        Player player = event.getPlayer();
+        later(
+                20,
+                () -> {
+                    player.setGameMode(GameMode.SURVIVAL);
+                    clean(player);
+                    craft(player, 0);
+                });
+    }
+
+    /** A grid and the click that takes the result the plugin puts over it. */
+    private void craft(Player player, int index) {
+        if (index == CRAFTS.size()) {
+            player.sendMessage("wg: crafts done");
+            return;
+        }
+        String name = CRAFTS.get(index);
+        Map<Integer, ItemStack> grid =
+                switch (name) {
+                    case "replaced" -> Map.of(1, stack(Material.HONEY_BOTTLE, 16));
+                    case "recipe" -> Map.of(1, stack(Material.OAK_LOG, 16));
+                    case "places" ->
+                            Map.of(
+                                    5, stack(Material.DIAMOND, 16),
+                                    6, stack(Material.DIAMOND, 1),
+                                    9, stack(Material.DIAMOND, 3));
+                    default -> Map.of(1, stack(Material.DIAMOND, 16));
+                };
+        Block table = player.getLocation().add(1, 0, 0).getBlock();
+        InventoryView view;
+        if (name.equals("placed")) {
+            table.setType(Material.CRAFTING_TABLE);
+            view = player.openWorkbench(table.getLocation(), false);
+        } else {
+            view = player.openWorkbench(null, true);
+        }
+        int window = ++windows;
+        Inventory top = view.getTopInventory();
+        grid.forEach((slot, item) -> top.setItem(slot, item.clone()));
+        if (!name.equals("recipe")) {
+            top.setItem(0, stack(Material.EMERALD, 1));
+        }
+        int mode = name.equals("shift") ? 1 : 0;
+        later(2, () -> player.sendMessage("wg: clickslot " + window + " 0 " + mode));
+        later(
+                20,
+                () -> {
+                    say("craft " + name + " " + contents(top) + " " + holdings(player));
+                    player.setItemOnCursor(null);
+                    top.clear();
+                    player.closeInventory();
+                    if (name.equals("placed")) {
+                        table.setType(Material.AIR);
+                    }
+                    later(
+                            2,
+                            () -> {
+                                clean(player);
+                                craft(player, index + 1);
                             });
                 });
     }
