@@ -340,7 +340,7 @@ Status: implemented. Evidence: `BlockMultiPlaceGameTests`, and the bed and door 
 
 - the used stack has its components from before the use when the event is posted, and gets the result back on the accepted path as Paper does;
 - when a plugin's refusal takes effect and no block entity was at the clicked or a changed position, item entities the use put into the world are removed (not the loot of what died) and every inventory slot the use changed is put back, unless a plugin changed it in the event;
-- what the restore of the blocks spills is removed only as far as the player keeps those items anyway: the contents the used item carries (`container`, `block_entity_data` items) and what was put back into slots;
+- what the restore of the blocks spills is removed only as far as the player keeps those items anyway: the contents the used item carries (`container`, `block_entity_data` items) and what was put back into slots. A spill where a block entity stood before the use is left whole unless the used item is a block item, because it may be the old block's contents moved into the new one (a container upgrade with a filled item). A block item that also moves the old contents there cannot be told apart and can lose as many as it carries. The reverse also holds: another item that copies what it carries into a block replacing a block entity, and keeps it, would leave both;
 - a use that exchanged the used stack in the hand for another one (a powder snow bucket, or a mod item) has the used stack in the hand while the plugins are asked, but never a stack that was not in the hand before the use;
 - the client is resent its inventory.
 

@@ -368,6 +368,102 @@ public final class PlaceCancelGameTests {
         helper.succeed();
     }
 
+    /**
+     * The same upgrade done with an item that carries as many of the same items: what the new block
+     * spills is the old block's contents, not a second copy of the item's.
+     */
+    @GameTest(template = "empty")
+    public static void aRefusedUpgradeWithAFilledItemKeepsBothContents(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 14, Blocks.CHEST.defaultBlockState());
+        container(helper, pos).setItem(0, new ItemStack(Items.DIAMOND, 5));
+        ServerPlayer player = mockPlayer(helper);
+        ItemStack hoe = new ItemStack(Items.IRON_HOE);
+        hoe.set(
+                DataComponents.CONTAINER,
+                ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND, 5))));
+        Consumer<BlockEvent.BlockToolModificationEvent> upgrade =
+                upgrade(
+                        helper,
+                        player,
+                        pos,
+                        () -> {
+                            ItemStack taken = container(helper, pos).removeItem(0, 64);
+                            helper.getLevel()
+                                    .setBlockAndUpdate(pos, Blocks.BARREL.defaultBlockState());
+                            container(helper, pos).setItem(0, taken);
+                        });
+        NeoForge.EVENT_BUS.addListener(BlockEvent.BlockToolModificationEvent.class, upgrade);
+        try (Subscription ignored = refuse(e -> {})) {
+            useOn(player, hoe, pos);
+            require(helper, state(helper, pos).is(Blocks.CHEST), "back: " + state(helper, pos));
+            int stored = container(helper, pos).countItem(Items.DIAMOND);
+            int carried = player.getInventory().countItem(Items.DIAMOND);
+            int inItem =
+                    held(player)
+                            .getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY)
+                            .nonEmptyStream()
+                            .mapToInt(ItemStack::getCount)
+                            .sum();
+            int dropped =
+                    drops(helper, pos).stream()
+                            .filter(d -> d.getItem().is(Items.DIAMOND))
+                            .mapToInt(d -> d.getItem().getCount())
+                            .sum();
+            require(
+                    helper,
+                    stored + carried + inItem + dropped == 10,
+                    "stored "
+                            + stored
+                            + " carried "
+                            + carried
+                            + " in item "
+                            + inItem
+                            + " dropped "
+                            + dropped);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(upgrade);
+            removePlayer(helper, player);
+            drops(helper, pos).forEach(ItemEntity::discard);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * An item that is no block item and fills a new block from what it carries, as it keeps it: the
+     * refusal must not leave both.
+     */
+    @GameTest(template = "empty")
+    public static void aRefusedPlacementFilledFromTheItemSpillsNothing(GameTestHelper helper) {
+        BlockPos pos = spot(helper, 14, Blocks.DIRT.defaultBlockState());
+        BlockPos placed = pos.east();
+        set(helper, placed, Blocks.AIR.defaultBlockState());
+        ServerPlayer player = mockPlayer(helper);
+        ItemStack hoe = new ItemStack(Items.IRON_HOE);
+        hoe.set(
+                DataComponents.CONTAINER,
+                ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND, 5))));
+        Consumer<BlockEvent.BlockToolModificationEvent> place =
+                moddedUse(
+                        player,
+                        () -> {
+                            helper.getLevel()
+                                    .setBlockAndUpdate(placed, Blocks.BARREL.defaultBlockState());
+                            container(helper, placed).setItem(0, new ItemStack(Items.DIAMOND, 5));
+                        });
+        NeoForge.EVENT_BUS.addListener(BlockEvent.BlockToolModificationEvent.class, place);
+        try (Subscription ignored = refuse(e -> {})) {
+            useOn(player, hoe, pos);
+            require(helper, state(helper, placed).isAir(), "removed: " + state(helper, placed));
+            require(helper, drops(helper, pos).isEmpty(), "spilled: " + drops(helper, pos));
+            require(helper, held(player).has(DataComponents.CONTAINER), "kept: " + held(player));
+        } finally {
+            NeoForge.EVENT_BUS.unregister(place);
+            removePlayer(helper, player);
+            drops(helper, pos).forEach(ItemEntity::discard);
+        }
+        helper.succeed();
+    }
+
     /** A click on a container must not reopen the duplication of a filled chest item. */
     @GameTest(template = "empty")
     public static void aRefusedFilledChestAgainstAContainerSpillsNothing(GameTestHelper helper) {

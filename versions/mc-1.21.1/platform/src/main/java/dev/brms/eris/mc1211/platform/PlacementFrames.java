@@ -20,6 +20,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -299,12 +300,34 @@ public final class PlacementFrames {
         }
 
         /**
+         * Whether what spills at {@code pos} may be what a block entity held before the use, moved
+         * into the block that replaced it: the only copy, even if the used item carries equal
+         * items. A {@link BlockItem} is the exception, since the game copies what it carries into
+         * the block it places. A block item that also moves the old contents there cannot be told
+         * apart, as the snapshot no longer has them.
+         */
+        private boolean mayBeOldContents(BlockPos pos) {
+            if (used instanceof BlockItem) {
+                return false;
+            }
+            for (BlockSnapshot snapshot : snapshots) {
+                if (snapshot.getPos().equals(pos) && snapshot.getState().hasBlockEntity()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
          * The revert spills {@code entity}: as far as the player gets these items back anyway, they
-         * are taken off it.
+         * are taken off it, unless they {@link #mayBeOldContents may be the old block's}.
          *
          * @return whether nothing is left of it
          */
         private boolean spills(ItemEntity entity) {
+            if (mayBeOldContents(entity.blockPosition())) {
+                return false;
+            }
             if (kept == null) {
                 kept = keptItems();
             }
