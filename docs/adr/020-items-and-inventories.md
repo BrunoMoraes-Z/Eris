@@ -148,4 +148,5 @@ Known differences from Paper:
 
 - As Paper (`checkReachable = false`) there is no reach check.
 - Unlike Paper's flag, the menu closes once the owner dies or quits: a write into the old inventory would be lost.
+- In that view `getItem` and `setItem` take the menu's raw slots, and `getInventory` and `convertSlot` count the 41 slots of the top, both as build 133.
 - Opening your own inventory stays refused, because a shift click would merge a stack with itself.

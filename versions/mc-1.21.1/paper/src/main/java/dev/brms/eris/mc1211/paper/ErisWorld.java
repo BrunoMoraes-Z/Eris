@@ -225,12 +225,12 @@ public class ErisWorld extends UnsupportedWorld {
         return new ErisBlock(server, this, x, y, z);
     }
 
-    /** Paper: the stored biome cell, never loading a chunk (ADR-022 Amendment E). */
     /** The registry key of the biome, which a {@code Biome} constant cannot always name. */
     String biomeKeyAt(int x, int y, int z) {
         return bridge.biome(x, y, z);
     }
 
+    /** Paper: the stored biome cell, never loading a chunk (ADR-022 Amendment E). */
     @Override
     public org.bukkit.block.Biome getBiome(int x, int y, int z) {
         return Blocks.biomeOf(bridge.biome(x, y, z));

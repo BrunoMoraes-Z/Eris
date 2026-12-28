@@ -23,6 +23,8 @@
 
 - `openInventory` of the player's own `PlayerInventory` is refused (returns `null`): the menu would show every slot twice and a shift click would merge a stack with itself. Paper opens it.
 - A menu on another player's inventory closes when that player dies or quits.
+- As on Paper, `getItem` and `setItem` of that view use the menu's raw slots (36 above the viewer's inventory), while `getInventory(raw)`, `convertSlot` and the clicked slot of the event count the top inventory's 41. So `getClickedInventory().setItem(getSlot(), ...)` on raw slots 36 to 40 writes the owner's armour and off hand, on Paper too.
+- `InventoryView#countSlots` counts 36 slots for the player's inventory in every view; Paper counts 41.
 
 **Destroying and mining (ADR-067, 2026-12-27).**
 

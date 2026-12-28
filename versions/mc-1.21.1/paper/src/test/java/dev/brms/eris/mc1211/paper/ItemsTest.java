@@ -532,6 +532,29 @@ class ItemsTest {
     }
 
     @Test
+    void theRawSlotsOfAnotherPlayersInventoryAreTheMenusSlots() {
+        Player viewer = player("quinn");
+        Player owner = player("rosa");
+        owner.getInventory().setItem(36, new ItemStack(Material.DIAMOND_SWORD));
+        viewer.getInventory().setItem(9, new ItemStack(Material.DIAMOND, 3));
+        viewer.getInventory().setItem(14, new ItemStack(Material.ENDER_PEARL, 4));
+
+        var view = viewer.openInventory(owner.getInventory());
+
+        // The menu shows 36 slots of the owner, so raw 36 is the viewer's first main slot.
+        assertThat(view.getItem(36).getType()).isEqualTo(Material.DIAMOND);
+        assertThat(view.getItem(41).getType()).isEqualTo(Material.ENDER_PEARL);
+        view.setItem(36, null);
+        assertThat(viewer.getInventory().getItem(9)).isNull();
+        assertThat(owner.getInventory().getItem(36).getType()).isEqualTo(Material.DIAMOND_SWORD);
+        assertThatThrownBy(() -> view.setItem(72, null))
+                .isInstanceOf(IndexOutOfBoundsException.class);
+        // As Paper: these count the 41 slots of the top inventory.
+        assertThat(view.getInventory(36)).isSameAs(owner.getInventory());
+        assertThat(view.convertSlot(41)).isEqualTo(9);
+    }
+
+    @Test
     void theDisplayNameKeepsItsTrailingCodeAndTheListNameDoesNot() {
         Player player = player("paul");
 

@@ -30,6 +30,17 @@ final class ErisInventoryView implements InventoryView {
      */
     private final int topSize;
 
+    /**
+     * The slots the menu has above the player's inventory. It differs from {@link #topSize} only
+     * for another player's inventory, whose menu shows 36 of its 41 slots. As in Paper (build 133),
+     * {@code getItem} and {@code setItem} follow the menu ({@code CraftInventoryView} asks the menu
+     * slot), while {@code convertSlot} and {@code getInventory} count the top inventory's size
+     * ({@code CraftAbstractInventoryView}).
+     */
+    private final int menuTopSlots;
+
+    private static final int PLAYER_MENU_SLOTS = 36;
+
     ErisInventoryView(
             ErisServer server,
             HumanEntity player,
@@ -44,6 +55,10 @@ final class ErisInventoryView implements InventoryView {
         this.craftingOnly = craftingOnly;
         this.title = title;
         this.topSize = craftingOnly ? 0 : top.getSize();
+        this.menuTopSlots =
+                !craftingOnly && top instanceof org.bukkit.inventory.PlayerInventory
+                        ? PLAYER_MENU_SLOTS
+                        : topSize;
     }
 
     @Override
@@ -73,12 +88,22 @@ final class ErisInventoryView implements InventoryView {
     /** The slot of the bottom inventory a raw slot stands for. */
     @Override
     public int convertSlot(int rawSlot) {
-        int topSize = topSize();
-        if (rawSlot < topSize) {
+        return convert(rawSlot, topSize());
+    }
+
+    private static int convert(int rawSlot, int above) {
+        if (rawSlot < above) {
             return rawSlot;
         }
-        int offset = rawSlot - topSize;
+        int offset = rawSlot - above;
         return offset < 27 ? offset + 9 : offset - 27;
+    }
+
+    /** The menu's slots end here; past it Paper's menu has no slot to answer. */
+    private void checkMenuSlot(int slot) {
+        if (menuTopSlots != topSize && slot >= menuTopSlots + 36) {
+            throw new IndexOutOfBoundsException("Slot " + slot + " is not in the menu");
+        }
     }
 
     @Override
@@ -86,7 +111,10 @@ final class ErisInventoryView implements InventoryView {
         if (slot == OUTSIDE) {
             return null;
         }
-        return slot < topSize() ? top.getItem(slot) : bottom.getItem(convertSlot(slot));
+        checkMenuSlot(slot);
+        return slot < menuTopSlots
+                ? top.getItem(slot)
+                : bottom.getItem(convert(slot, menuTopSlots));
     }
 
     @Override
@@ -94,10 +122,11 @@ final class ErisInventoryView implements InventoryView {
         if (slot == OUTSIDE) {
             throw Unsupported.method("InventoryView#setItem(OUTSIDE, ItemStack)");
         }
-        if (slot < topSize()) {
+        checkMenuSlot(slot);
+        if (slot < menuTopSlots) {
             top.setItem(slot, item);
         } else {
-            bottom.setItem(convertSlot(slot), item);
+            bottom.setItem(convert(slot, menuTopSlots), item);
         }
     }
 
