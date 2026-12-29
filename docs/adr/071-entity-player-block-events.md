@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed"; no hook is fired yet. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented"; no hook of track C is fired yet. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -284,3 +284,12 @@ Track C is approved with these changes, which are in `bridge-api`:
 
 **Later amendment, which opens wave 4:** `PlayerChat`'s renderer and its console viewer, and advancement progress.
 
+## Track A0 as implemented
+
+Binding only: no Mixin, listener, hook or contract was added, so a server without plugins runs the same code as before.
+
+- `CartographyItemEvent` is built by the click hook for raw slot 2 of a window whose top is a `CartographyInventory` with a result, whatever the click type, as Paper's `handleContainerClick` does. It has the handler list of `InventoryClickEvent`, so cancel and every other rule of the click apply unchanged. Paper resends the window after a craft or smithing click only, not after this one.
+- `PlayerHideEntityEvent` and `PlayerShowEntityEvent` follow a change of `canSee` in `hidePlayer`/`showPlayer`, after the packets, as `untrackAndHideEntity` and `trackAndShowEntity`. No change, no event: a repeated call, oneself, a machine player, a viewer who left.
+- `PlayerRegisterChannelEvent` and `PlayerUnregisterChannelEvent` were already dispatched; they are now listed.
+- `InventoryBlockStartEvent` needed only the listing: a listener subscribes the furnace hook through the shared handler list.
+- Open: `hideEntity`/`showEntity` (non-players need a contract: `PlayerBridge#setCanSee` takes a player), and Paper's hidden set per plugin.

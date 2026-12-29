@@ -1991,7 +1991,31 @@ public class ErisPlayer extends UnsupportedPlayer {
         if (other.getUniqueId().equals(getUniqueId()) || target == null) {
             return;
         }
-        AsyncGuard.run(server, "Player#hidePlayer", () -> bridge.setCanSee(target, seen));
+        AsyncGuard.run(server, "Player#hidePlayer", () -> applySeen(other, target, seen));
+    }
+
+    /**
+     * Paper's {@code CraftPlayer#untrackAndHideEntity} and {@code trackAndShowEntity}: the event
+     * follows the change, and only a change (a repeated call, or a viewer who left, is none). The
+     * answer is read before the handlers run, so one that hides or shows again sees its own change
+     * reported separately.
+     */
+    private void applySeen(Player other, PlayerBridge target, boolean seen) {
+        boolean before = bridge.canSee(target);
+        bridge.setCanSee(target, seen);
+        if (before == bridge.canSee(target)) {
+            return;
+        }
+        ErisPluginManager manager = server.erisPluginManager();
+        if (seen) {
+            if (manager.hasListeners(org.bukkit.event.player.PlayerShowEntityEvent.class)) {
+                manager.callEvent(
+                        new org.bukkit.event.player.PlayerShowEntityEvent(getPlayer(), other));
+            }
+        } else if (manager.hasListeners(org.bukkit.event.player.PlayerHideEntityEvent.class)) {
+            manager.callEvent(
+                    new org.bukkit.event.player.PlayerHideEntityEvent(getPlayer(), other));
+        }
     }
 
     @Override

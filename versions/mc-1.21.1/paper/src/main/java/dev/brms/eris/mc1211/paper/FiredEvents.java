@@ -106,6 +106,14 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.PrepareGrindstoneEvent.class,
                     com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
                     org.bukkit.event.inventory.SmithItemEvent.class,
+                    // ADR-071 track A0.
+                    io.papermc.paper.event.player.CartographyItemEvent.class,
+                    // Heard through FurnaceStartSmeltEvent, which shares its handler list.
+                    org.bukkit.event.block.InventoryBlockStartEvent.class,
+                    org.bukkit.event.player.PlayerRegisterChannelEvent.class,
+                    org.bukkit.event.player.PlayerUnregisterChannelEvent.class,
+                    org.bukkit.event.player.PlayerHideEntityEvent.class,
+                    org.bukkit.event.player.PlayerShowEntityEvent.class,
                     // ADR-070: the enchanting table
                     org.bukkit.event.enchantment.PrepareItemEnchantEvent.class,
                     org.bukkit.event.enchantment.EnchantItemEvent.class,

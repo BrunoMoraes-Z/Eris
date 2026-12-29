@@ -5,6 +5,7 @@ package dev.brms.eris.fixture.stationdrive;
 import com.destroystokyo.paper.event.inventory.PrepareResultEvent;
 import java.util.List;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
@@ -14,7 +15,6 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.event.inventory.PrepareGrindstoneEvent;
 import org.bukkit.event.inventory.PrepareSmithingEvent;
-import org.bukkit.event.inventory.SmithItemEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
@@ -49,7 +49,13 @@ final class ResultCases implements Listener {
                     new Case("smithing-cancel", "smithing", 1, "cancel"),
                     new Case("loom-take", "loom", 0, "watch"),
                     new Case("loom-refuse", "loom", 0, "refuse"),
-                    new Case("loom-edit-shift", "loom", 1, "edit"));
+                    new Case("loom-edit-shift", "loom", 1, "edit"),
+                    new Case("cartography-take", "cartography", 0, "watch"),
+                    new Case("cartography-shift", "cartography", 1, "watch"),
+                    new Case("cartography-cancel", "cartography", 0, "cancel"),
+                    new Case("cartography-shift-cancel", "cartography", 1, "cancel"),
+                    new Case("cartography-key", "cartography", 2, "watch"),
+                    new Case("cartography-key-cancel", "cartography", 2, "cancel"));
 
     private final StationDrivePlugin plugin;
     private boolean armed;
@@ -57,6 +63,7 @@ final class ResultCases implements Listener {
     private String prepared = "none";
     private String clicked = "none";
     private int windows;
+    private ItemStack filledMap;
 
     ResultCases(StationDrivePlugin plugin) {
         this.plugin = plugin;
@@ -83,12 +90,43 @@ final class ResultCases implements Listener {
                 });
     }
 
+    /**
+     * The cartography table takes only a map with saved data, which the game makes when a player
+     * uses an empty map. Drawn before the first cartography case, then the case runs.
+     */
+    private void drawMap(Player player, int index) {
+        player.getInventory().setHeldItemSlot(0);
+        player.getInventory().setItem(0, new ItemStack(Material.MAP));
+        Location at = player.getLocation();
+        player.sendMessage(
+                "wg: bucket "
+                        + at.getBlockX()
+                        + " "
+                        + (at.getBlockY() - 1)
+                        + " "
+                        + at.getBlockZ()
+                        + " 1 main 0 90");
+        plugin.later(
+                20,
+                () -> {
+                    ItemStack drawn = player.getInventory().getItem(0);
+                    plugin.say("map drawn " + StationDrivePlugin.text(drawn));
+                    filledMap = drawn == null ? new ItemStack(Material.MAP) : drawn.clone();
+                    StationDrivePlugin.clean(player);
+                    run(player, index);
+                });
+    }
+
     private void run(Player player, int index) {
         if (index == CASES.size()) {
             player.sendMessage("wg: results done");
             return;
         }
         Case next = CASES.get(index);
+        if (next.station().equals("cartography") && filledMap == null) {
+            drawMap(player, index);
+            return;
+        }
         running = next;
         prepared = "none";
         clicked = "none";
@@ -98,6 +136,7 @@ final class ResultCases implements Listener {
                     case "anvil" -> player.openAnvil(null, true);
                     case "grindstone" -> player.openGrindstone(null, true);
                     case "smithing" -> player.openSmithingTable(null, true);
+                    case "cartography" -> player.openCartographyTable(null, true);
                     default -> player.openLoom(null, true);
                 };
         int window = ++windows;
@@ -144,7 +183,7 @@ final class ResultCases implements Listener {
                 });
     }
 
-    private static List<ItemStack> inputs(String station) {
+    private List<ItemStack> inputs(String station) {
         return switch (station) {
             case "anvil" ->
                     List.of(
@@ -156,6 +195,7 @@ final class ResultCases implements Listener {
                 sword.addUnsafeEnchantment(Enchantment.SHARPNESS, 3);
                 yield List.of(sword);
             }
+            case "cartography" -> List.of(filledMap.clone(), new ItemStack(Material.MAP, 3));
             case "smithing" ->
                     List.of(
                             new ItemStack(Material.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 3),
@@ -230,7 +270,7 @@ final class ResultCases implements Listener {
             return;
         }
         clicked =
-                (event instanceof SmithItemEvent ? "SmithItemEvent" : "InventoryClickEvent")
+                event.getEventName()
                         + " slot="
                         + event.getRawSlot()
                         + " slotType="

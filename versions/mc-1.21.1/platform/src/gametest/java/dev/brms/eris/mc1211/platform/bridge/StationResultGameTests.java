@@ -666,6 +666,74 @@ public final class StationResultGameTests {
         helper.succeed();
     }
 
+    /**
+     * ADR-071: what a {@code CartographyItemEvent} hangs on. A click on the cartography result
+     * reaches the click handler with slot 2 and the result in it; refused, nothing moves; accepted,
+     * the result is taken once for one set of inputs.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCartographyResultClickCanBeRefused(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        for (ClickType type :
+                new ClickType[] {
+                    ClickType.PICKUP, ClickType.QUICK_MOVE, ClickType.SWAP, ClickType.THROW
+                }) {
+            for (boolean cancel : new boolean[] {true, false}) {
+                fill(helper, player, Station.CARTOGRAPHY);
+                int result = Station.CARTOGRAPHY.result;
+                String before = inputs(player, Station.CARTOGRAPHY);
+                List<String> seen = new ArrayList<>();
+                try (Subscription clicks =
+                        bridge(helper)
+                                .inventoryHooks()
+                                .click()
+                                .subscribe(c -> {
+                                    if (c.player().uuid().equals(player.getUUID())) {
+                                        seen.add(c.rawSlot() + " " + c.clicked().count());
+                                        c.cancelled(cancel);
+                                    }
+                                })) {
+                    click(player, result, type == ClickType.THROW ? 1 : 0, type);
+                }
+                require(helper, seen.equals(List.of("2 2")), type + " seen " + seen);
+                int maps = maps(helper, player);
+                // Each take uses one filled map and one empty one and gives two filled maps. From
+                // two of each: refused keeps 2; one take leaves 1 + 2; a shift-click repeats.
+                int expected = cancel ? 2 : type == ClickType.QUICK_MOVE ? 4 : 3;
+                require(helper, maps == expected, type + " cancel=" + cancel + " maps " + maps);
+                if (cancel) {
+                    require(
+                            helper,
+                            before.equals(inputs(player, Station.CARTOGRAPHY)),
+                            type + " changed the inputs");
+                }
+                player.closeContainer();
+                clear(helper, player);
+            }
+        }
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** Filled maps in the inputs, on the cursor, in the inventory and on the ground. */
+    private static int maps(GameTestHelper helper, ServerPlayer player) {
+        int found = 0;
+        for (int slot = 0; slot < Station.CARTOGRAPHY.result; slot++) {
+            ItemStack stack = player.containerMenu.getSlot(slot).getItem();
+            found += stack.is(Items.FILLED_MAP) ? stack.getCount() : 0;
+        }
+        for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
+            found += stack.is(Items.FILLED_MAP) ? stack.getCount() : 0;
+        }
+        ItemStack carried = player.containerMenu.getCarried();
+        found += carried.is(Items.FILLED_MAP) ? carried.getCount() : 0;
+        for (ItemEntity entity : ground(helper)) {
+            found += entity.getItem().is(Items.FILLED_MAP) ? entity.getItem().getCount() : 0;
+        }
+        return found;
+    }
+
     private static Subscription listen(
             GameTestHelper helper, ServerPlayer player, Consumer<MenuResult> handler) {
         return bridge(helper)

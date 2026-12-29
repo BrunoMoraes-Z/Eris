@@ -17,8 +17,10 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.InventoryBlockStartEvent;
 import org.bukkit.event.inventory.BrewEvent;
 import org.bukkit.event.inventory.BrewingStandFuelEvent;
 import org.bukkit.event.inventory.FurnaceBurnEvent;
@@ -222,6 +224,10 @@ public final class FurnaceDrivePlugin extends JavaPlugin implements Listener {
                             + count(events, "start ")
                             + " smelts="
                             + count(events, "smelt ")
+                            + " parents="
+                            + count(events, "blockstart ")
+                            + " parent="
+                            + first(events, "blockstart ")
                             + " first="
                             + first(events, "start ")
                             + " then="
@@ -321,6 +327,15 @@ public final class FurnaceDrivePlugin extends JavaPlugin implements Listener {
                                 + event.getTotalCookTime());
         if (name.endsWith(" quick")) {
             event.setTotalCookTime(20);
+        }
+    }
+
+    /** The parent class, heard through the furnace's start (ADR-071); brewing is not compared. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onBlockStart(InventoryBlockStartEvent event) {
+        String name = cases.get(event.getBlock());
+        if (event instanceof FurnaceStartSmeltEvent && name != null && name.startsWith("smelt ")) {
+            seen.get(name).add("blockstart " + item(event.getSource()));
         }
     }
 
