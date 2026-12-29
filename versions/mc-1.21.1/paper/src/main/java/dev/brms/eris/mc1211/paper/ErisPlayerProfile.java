@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.paper;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
+import com.google.common.base.Preconditions;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedPlayerProfile;
 import java.util.ArrayList;
@@ -85,8 +86,23 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
         return name;
     }
 
+    /**
+     * As Paper's {@code CraftPlayerProfile#createAuthLibProfile} (build 133, {@code javap -c}): the
+     * game cannot encode other names. Only what a plugin gives is checked, not game data.
+     */
+    static String checkName(String name) {
+        Preconditions.checkArgument(
+                name == null || name.length() <= 16, "Name cannot be longer than 16 characters");
+        Preconditions.checkArgument(
+                name == null || name.chars().allMatch(c -> c > 32 && c < 127),
+                "The name of the profile contains invalid characters: %s",
+                name);
+        return name;
+    }
+
     @Override
     public String setName(String name) {
+        checkName(name);
         String previous = this.name;
         this.name = name;
         return previous;
@@ -376,7 +392,9 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
                 server.objects()
                         .profile(
                                 id == null ? null : UUID.fromString((String) id),
-                                map.get("name") == null ? null : SavedTypes.text(map.get("name")));
+                                map.get("name") == null
+                                        ? null
+                                        : checkName(SavedTypes.text(map.get("name"))));
         if (map.get("properties") instanceof List<?> list) {
             for (Object raw : list) {
                 Map<?, ?> entry = (Map<?, ?>) raw;

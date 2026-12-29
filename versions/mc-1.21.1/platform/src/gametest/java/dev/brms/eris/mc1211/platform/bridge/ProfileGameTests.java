@@ -19,6 +19,7 @@ import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.ProfileMixinSupport;
+import io.netty.buffer.Unpooled;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Proxy;
@@ -31,10 +32,16 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.Services;
 import net.minecraft.server.players.GameProfileCache;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ResolvableProfile;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.SkullBlockEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -407,6 +414,54 @@ public final class ProfileGameTests {
                     });
             require(helper, repository.requests.get() == 0, "name request sent");
             require(helper, sessions.requests.get() == 0, "session request sent");
+        }
+        helper.succeed();
+    }
+
+    /** A head must stay sendable and savable whatever a fill handler gives it. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aFillCannotMakeAHeadThatDoesNotEncode(GameTestHelper helper) {
+        ProfileHooks hooks = hooks(helper);
+        Repository repository = new Repository();
+        Sessions sessions = new Sessions();
+        var registries = helper.getLevel().registryAccess();
+        try (Subscription subscription =
+                hooks.fill()
+                        .subscribe(fill -> {
+                            List<ProfileProperty> properties = new ArrayList<>();
+                            properties.add(
+                                    new ProfileProperty("textures", "kept", Optional.empty()));
+                            for (int i = 0; i < 20; i++) {
+                                properties.add(new ProfileProperty("p" + i, "v", Optional.empty()));
+                            }
+                            fill.profile(
+                                    new ProfileData(
+                                            id("given"), "not a valid name \u00e9", properties));
+                        })) {
+            withHeads(
+                    repository,
+                    sessions,
+                    () -> {
+                        GameProfile profile =
+                                head(SkullBlockEntity.fetchGameProfile(id("j"))).orElseThrow();
+                        require(helper, profile.getId().equals(id("given")), "id " + profile);
+                        require(helper, profile.getName().isEmpty(), "name " + profile);
+                        require(helper, textures(profile).equals("kept"), textures(profile));
+
+                        ResolvableProfile owner = new ResolvableProfile(profile);
+                        SkullBlockEntity skull =
+                                new SkullBlockEntity(
+                                        BlockPos.ZERO, Blocks.PLAYER_HEAD.defaultBlockState());
+                        skull.setOwner(owner);
+                        require(
+                                helper,
+                                skull.getUpdateTag(registries).contains("profile"),
+                                "no profile in the update tag");
+                        ItemStack stack = new ItemStack(Items.PLAYER_HEAD);
+                        stack.set(DataComponents.PROFILE, owner);
+                        stack.save(registries);
+                        ResolvableProfile.STREAM_CODEC.encode(Unpooled.buffer(), owner);
+                    });
         }
         helper.succeed();
     }

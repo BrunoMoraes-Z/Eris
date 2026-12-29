@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.destroystokyo.paper.event.profile.FillProfileEvent;
 import com.destroystokyo.paper.event.profile.LookupProfileEvent;
@@ -207,5 +208,20 @@ class ProfileEventsTest {
         assertThat(fill.profile().uuid()).isEqualTo(ID);
         // As Paper's mirror of a head with an id alone.
         assertThat(names).containsExactly("");
+    }
+
+    /** As Paper's createAuthLibProfile: a plugin cannot build a name the game cannot encode. */
+    @Test
+    @SuppressWarnings("removal") // setName is what a plugin built against 1.21.1 may still call
+    void aNameTheGameCannotEncodeIsRefused() {
+        for (String bad : List.of("seventeen_letters", "has space", "caf\u00e9")) {
+            assertThatThrownBy(() -> Bukkit.createProfile(ID, bad))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> Bukkit.createProfile(bad))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> Bukkit.createProfile(ID, "Good").setName(bad))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(Bukkit.createProfile(ID, "Good_name_16char").getName()).hasSize(16);
     }
 }

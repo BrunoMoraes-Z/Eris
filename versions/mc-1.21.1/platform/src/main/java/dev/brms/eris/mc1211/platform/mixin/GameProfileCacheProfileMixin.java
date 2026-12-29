@@ -11,6 +11,7 @@ import com.mojang.authlib.ProfileLookupCallback;
 import dev.brms.eris.mc1211.platform.ProfileMixinSupport;
 import java.util.Optional;
 import net.minecraft.server.players.GameProfileCache;
+import net.minecraft.util.StringUtil;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -69,7 +70,14 @@ abstract class GameProfileCacheProfileMixin {
             return;
         }
         String asked = ProfileMixinSupport.asked();
-        String name = asked != null && asked.equalsIgnoreCase(names[0]) ? asked : names[0];
+        // The asked spelling only when the game can encode it: a non-ASCII letter such as the
+        // Kelvin sign lowers to an ASCII one.
+        String name =
+                asked != null
+                                && asked.equalsIgnoreCase(names[0])
+                                && StringUtil.isValidPlayerName(asked)
+                        ? asked
+                        : names[0];
         handler.lookup(name, callback, next -> original.call(repository, names, next));
     }
 }

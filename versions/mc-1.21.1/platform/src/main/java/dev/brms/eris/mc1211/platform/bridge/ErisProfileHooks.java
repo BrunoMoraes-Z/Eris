@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.minecraft.util.StringUtil;
 
 /**
  * Profile hooks (ADR-070 track N), fired on the thread that makes the lookup (ADR-009 Amendment H),
@@ -30,6 +31,8 @@ import java.util.function.Function;
  * they are copied, and only when a plugin changed something.
  */
 final class ErisProfileHooks implements ProfileHooks, ProfileMixinSupport.Handler {
+
+    private static final int MAX_PROPERTIES = 16;
 
     private final System.Logger logger;
     private final SimpleHookPoint<ProfileLookup> lookup;
@@ -127,7 +130,11 @@ final class ErisProfileHooks implements ProfileHooks, ProfileMixinSupport.Handle
                 wanted = before.profile();
             }
             if (!wanted.equals(given)) {
-                profile = profile(wanted.uuid(), wanted.name(), wanted);
+                // A name the game cannot encode would sit in the head and throw when the chunk is
+                // sent or the item saved: the given one stays.
+                String name =
+                        StringUtil.isValidPlayerName(wanted.name()) ? wanted.name() : given.name();
+                profile = profile(wanted.uuid(), name, wanted);
                 asked = wanted.uuid();
             }
         } catch (Throwable t) {
@@ -177,6 +184,10 @@ final class ErisProfileHooks implements ProfileHooks, ProfileMixinSupport.Handle
     private static GameProfile profile(UUID uuid, String name, ProfileData properties) {
         GameProfile profile = new GameProfile(uuid, name);
         for (ProfileProperty property : properties.properties()) {
+            // The most the game's codecs encode.
+            if (profile.getProperties().size() == MAX_PROPERTIES) {
+                break;
+            }
             profile.getProperties()
                     .put(
                             property.name(),

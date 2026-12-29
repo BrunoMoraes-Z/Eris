@@ -1785,17 +1785,17 @@ public class ErisServer extends UnsupportedServer {
 
     @Override
     public PlayerProfile createProfile(String name) {
-        return objects.profile(null, name);
+        return objects.profile(null, ErisPlayerProfile.checkName(name));
     }
 
     @Override
     public PlayerProfile createProfile(UUID id, String name) {
-        return objects.profile(id, name);
+        return objects.profile(id, ErisPlayerProfile.checkName(name));
     }
 
     @Override
     public PlayerProfile createProfileExact(UUID id, String name) {
-        return objects.profile(id, name);
+        return objects.profile(id, ErisPlayerProfile.checkName(name));
     }
 
     @Override
@@ -1805,12 +1805,12 @@ public class ErisServer extends UnsupportedServer {
 
     @Override
     public org.bukkit.profile.PlayerProfile createPlayerProfile(String name) {
-        return objects.profile(null, name);
+        return objects.profile(null, ErisPlayerProfile.checkName(name));
     }
 
     @Override
     public org.bukkit.profile.PlayerProfile createPlayerProfile(UUID id, String name) {
-        return objects.profile(id, name);
+        return objects.profile(id, ErisPlayerProfile.checkName(name));
     }
 
     // --- Plugin messaging -----------------------------------------------------------------

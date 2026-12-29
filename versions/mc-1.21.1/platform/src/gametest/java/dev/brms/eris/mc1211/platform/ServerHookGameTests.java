@@ -193,7 +193,11 @@ public final class ServerHookGameTests {
                     "a check outside the configuration phase asked the plugins: " + asked);
 
             LoginFlow.Verdict let = LoginFlow.check(() -> list.canPlayerLogin(address, unlisted));
-            require(helper, let.refusal() == null, "the unlisted player was refused: " + let);
+            // The GameTest server holds one player, and other tests' players may still be online.
+            require(
+                    helper,
+                    let.refusal() == null || let.result() == LoginResult.KICK_FULL,
+                    "the unlisted player was refused: " + let);
 
             LoginFlow.Verdict no = LoginFlow.check(() -> list.canPlayerLogin(address, listed));
             require(helper, no.result() == LoginResult.KICK_WHITELIST, "kind " + no.result());
