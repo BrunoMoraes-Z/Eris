@@ -53,6 +53,7 @@ class RaidEventsTest {
                             Bukkit.getPluginManager().getPlugin("Hello"));
             var modded = new FakeWorlds.FakeLiving(bridge, "erismod:marauder", AT);
             var vanilla = new FakeWorlds.FakeLiving(bridge, "minecraft:pillager", AT);
+            modded.raider = new FakeWorlds.FakeRaider(bridge);
 
             bridge.raidsHooks.wave.fire(
                     new RaidWave(

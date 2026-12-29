@@ -811,4 +811,68 @@ public interface WorldBridge {
     default void autoSave(boolean enabled) {
         throw new UnsupportedOperationException("WorldBridge#autoSave");
     }
+
+    // --- ADR-066 Amendment A: chunk tickets of plugins ----------------------------------------
+
+    /**
+     * Holds a chunk loaded for a plugin (Bukkit {@code World#addPluginChunkTicket}). The chunk is
+     * loaded when this returns, and it and its entities tick (ticket level 31). A new ticket loads
+     * the chunk at once and may generate it.
+     *
+     * <p>The tickets are apart from {@link #setChunkForced}, from {@code /forceload} and from what
+     * mods hold: none of them sees, adds or removes another's. They are never saved. A ticket stays
+     * until its owner's name is given to {@link #removePluginTicket} or {@link
+     * #removePluginTickets}, or the world is unloaded; an unload that fails and leaves the world in
+     * service keeps it, and a world loaded again under the same key starts without any.
+     *
+     * <p>While a world has a plugin ticket its entities and block entities keep ticking without
+     * players, as with a forced chunk. The game otherwise stops them after 300 ticks.
+     *
+     * @param owner the plugin's name. The caller makes sure that the plugin is enabled at the time
+     *     of the call, also of one that was queued, and releases the tickets when it is disabled
+     * @return whether the ticket is new; {@code false} when the owner has one here already, or the
+     *     world is unloaded or being unloaded
+     */
+    @MainThread
+    default boolean addPluginTicket(int chunkX, int chunkZ, String owner) {
+        throw new UnsupportedOperationException("WorldBridge#addPluginTicket");
+    }
+
+    /**
+     * Removes the owner's ticket of a chunk. The chunk unloads on a later tick if nothing else
+     * holds it.
+     *
+     * @return whether there was one
+     */
+    @MainThread
+    default boolean removePluginTicket(int chunkX, int chunkZ, String owner) {
+        throw new UnsupportedOperationException("WorldBridge#removePluginTicket");
+    }
+
+    /**
+     * Removes all tickets of the owner in this world, before it returns; nothing is queued, since a
+     * task queued while the server stops may never run. Does nothing without tickets or in an
+     * unloaded world. The default does nothing because nothing can be held before the platform
+     * implements {@link #addPluginTicket}, and this runs whenever a plugin is disabled.
+     */
+    @MainThread
+    default void removePluginTickets(String owner) {}
+
+    /**
+     * The owners with a ticket on this chunk, a copy (racy snapshot). A chunk that is loaded only
+     * because a neighbour has a ticket answers an empty list. Loads nothing.
+     */
+    @AnyThread
+    default List<String> pluginTicketOwners(int chunkX, int chunkZ) {
+        throw new UnsupportedOperationException("WorldBridge#pluginTicketOwners");
+    }
+
+    /**
+     * Every plugin ticket of this world by owner, a copy (racy snapshot). An owner without a ticket
+     * is not in it. Loads nothing.
+     */
+    @AnyThread
+    default java.util.Map<String, List<ChunkCoord>> pluginTickets() {
+        throw new UnsupportedOperationException("WorldBridge#pluginTickets");
+    }
 }

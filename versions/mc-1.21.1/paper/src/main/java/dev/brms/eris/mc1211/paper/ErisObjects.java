@@ -731,24 +731,6 @@ final class ErisObjects {
     }
 
     /**
-     * The wrapper of an entity a raid holds, which makes it a raider. A mod's raider has no API
-     * type and the bridge has no flag for it, so it gets a {@code Raider} of its own, as for a
-     * hanging; elsewhere it stays the monster it is. Null for an entity that is not living.
-     */
-    org.bukkit.entity.Raider raider(EntityBridge entity) {
-        if (entity(entity) instanceof org.bukkit.entity.Raider raider) {
-            return raider;
-        }
-        if (!(entity instanceof LivingEntityBridge living)) {
-            return null;
-        }
-        return (org.bukkit.entity.Raider)
-                (facade == null
-                        ? new ErisRaider(server, living)
-                        : facade.newLivingEntity(server, living, EntityShape.RAIDER));
-    }
-
-    /**
      * The wrapper of an entity a hanging event is about. A mod's block-attached entity has no API
      * type, so it gets a {@code Hanging} of its own for the event: an item frame when it holds a
      * stack (a mod's subclass of the game's frame), otherwise a plain one.
@@ -770,6 +752,16 @@ final class ErisObjects {
     }
 
     private static EntityShape shapeOf(EntityBridge entity) {
+        // Only a type the API has no class for is asked: a mod's raider is one by its game class
+        // (ADR-070 Amendment A), a vanilla type keeps the interface of its API class.
+        EntityType known = ErisEntity.typeOf(entity.typeKey());
+        if (entity instanceof LivingEntityBridge
+                && (known == EntityType.UNKNOWN
+                        || ModdedEnums.isAdded(known)
+                        || known.getEntityClass() == null)
+                && entity.raider().isPresent()) {
+            return EntityShape.RAIDER;
+        }
         return shapeOf(
                 entity.typeKey(),
                 entity.category(),

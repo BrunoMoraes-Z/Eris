@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 class RaidDifferentialTest {
 
     private static final String[] LABELS = {
-        "refused", "victory", "celebrated", "first wave", "peace",
+        "refused", "victory", "celebrated", "first wave", "members", "peace",
     };
 
     static FixtureScript events() {
@@ -58,6 +58,8 @@ class RaidDifferentialTest {
                 new String[] {
                     "refused: omen=false events=[trigger ErisBot world",
                     "wave leader=true",
+                    "members: member raid=true wave=1 leads=true",
+                    "set=true listed=false unset=true",
                     "victory: hero=true",
                     "finish winners=[ErisBot]",
                     "stop FINISHED",

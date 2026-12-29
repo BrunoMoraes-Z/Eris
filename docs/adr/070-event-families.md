@@ -358,14 +358,14 @@ The four raid events are fired. Verified against the Paper 1.21.1 build 133 jar 
 - **Wave.** Wraps the call of `spawnGroup` in `Raid#tick`. The list is the raiders of the wave, in the order they were made; the leader is the raid's own.
 - **Finish.** The defeat right after the status write, since that path can leave `tick` early; the victory at the `setDirty` that ends the running branch, after the heroes were rewarded and not inside the loop over them. Winners are the heroes who are players in the raid's world and not spectators.
 - **Stop.** Wraps every `stop` call of `tick`. The reason is read from the state, in this order: celebration over (`FINISHED`, also in peaceful), peaceful, 48000 ticks, no village before the first wave, otherwise no place to spawn. `Raids#tick` stopping a raid for `disableRaids` raises nothing, as on Paper.
-- **Raiders in the binding.** `EntityShape.RAIDER` (`ErisRaider`, `CraftRaider`), so a pillager or ravager is a `Raider` in every event. A mod's raider has no API type and the contract carries no raider flag: the raid events and `Raid#getRaiders` wrap it as a `Raider` of its own, and elsewhere it stays a `Monster`.
+- **Raiders in the binding.** `EntityShape.RAIDER` (`ErisRaider`, `CraftRaider`), so a pillager or ravager is a `Raider` in every event. A mod's raider has no API type and the contract of this track carried no raider flag: the raid events and `Raid#getRaiders` wrap it as a `Raider` of its own, and elsewhere it stays a `Monster`. Amendment A decided otherwise and is implemented: a mod's raider is a `Raider` everywhere.
 
 Where Eris differs from Paper:
 
 - For a ravager with a rider Paper's list holds the ravager twice and never the rider; Eris lists each raider once.
 - A wave without a leader has a null `getPatrolLeader` (Paper throws while building the event).
 
-Not covered: `Raider`'s own members (wave, raid, patrol, celebration), `Raid#getBossBar` and its persistent data, and `World#getRaids`, `getRaid` and `locateNearestRaid` (`WorldBridge` has no access to raids) throw `UnsupportedOperationException`. As on Paper, `Raids#tick` walks the map while raids raise wave, finish and stop events: a handler that created a raid in the same world there would break that walk; no registered command does so (`/raid` exists only where GameTests are enabled).
+`Raider`'s own members (wave, raid, patrol, celebration) are implemented by Amendment A. Not covered: `Raid#getBossBar` and its persistent data, and `World#getRaids`, `getRaid` and `locateNearestRaid` (`WorldBridge` has no access to raids) throw `UnsupportedOperationException`. As on Paper, `Raids#tick` walks the map while raids raise wave, finish and stop events: a handler that created a raid in the same world there would break that walk; no registered command does so (`/raid` exists only where GameTests are enabled).
 
 ## Track K as landed (chunks and packets)
 
@@ -447,3 +447,24 @@ Work can start with the defaults.
 1. **Counting the five classes Paper never creates.** Default: the report leaves them out of the total, with a note. The other way is to count the three that reach their listeners through a subclass as done.
 2. **`setSaveChunk(false)`.** Default: ignored, because it throws away the data of mods in that chunk. The other way follows Paper; some "resource world" plugins use it.
 3. **Crafting in mod terminals** (AE2, Refined Storage, backpacks). Default: plugins are not asked, so a plugin that forbids a recipe does not stop it there. Asking needs a follow-up per mod.
+
+## Amendment A: the members of `Raider` (2026-12-29, accepted by `eris-architect` with changes)
+
+Status: implemented (platform and binding). Read in `CraftRaider` of Paper 1.21.1 build 133 and in `Raider`, `PatrollingMonster` and `Raid` of NeoForge 21.1.268. Nothing was run.
+
+**Contract.** `EntityBridge#raider()` answers a `RaiderBridge` with all fifteen members of Bukkit's `Raider`. `CraftRaider` calls one public method of the game for each, NeoForge has the same methods, so no Mixin and no access transformer is needed.
+
+**A mod's raider is a `Raider` everywhere.** `raider()` is present for every entity whose game class is the game's `Raider` or a subclass, and that is the flag track R lacked.
+
+- Nothing is lost: the game's `Raider` is a `Monster`, and so is Bukkit's. It follows the rule for mod horses and carts (ADR-057 section 7): known by the game class, never by the name.
+- One entity no longer has two kinds of wrapper, a `Raider` in a raid event and a `Monster` elsewhere.
+- No `EntityKind` constant: `raider()` already answers the question, and a second flag could disagree. The binding gives an entity with an added or unknown type the shape `RAIDER` when `raider()` is present; vanilla types keep the interface of their API class. `ErisObjects#raider` then only covers an entity that is not a raider and can go.
+- The default is empty and does not throw, because the binding asks while it wraps any entity.
+
+**Threads.** Writes and `raid()` are server thread only, `raid()` because the `RaidBridge` it hands out is. The other reads are racy snapshots.
+
+**What the writes do not do**, as on Paper: `setRaid` and `setWave` write a field of the raider and leave the raid's own lists alone. The Javadoc names the later effects (a saved raid is joined on load, a raider without a raid may rejoin, a raid may not see the death of a raider whose wave was changed). Eris does not repair them: a plugin that moves raiders gets Paper's result.
+
+**For the binding.** Paper's argument checks stay there (`wave` and `ticks` not negative, a patrol target in the same world). `getCelebrationSound` must not answer null, and `Sound` has no constant for a mod's sound: for such a key, and for an empty answer, it returns `ENTITY_PILLAGER_CELEBRATE`. Only the answer to the plugin is replaced, the game still plays the mod's sound. A new known difference.
+
+**Acceptance.** GameTests: every member on a vanilla raider and on a mod's, read back from the game object; a gone raider; `setRaid(null)` on a raider of a running raid, which goes on and ends. Binding: a mod's raider is a `Raider` from `getEntities`, in a damage event and in a raid event; with the facade on and off. Differential against Paper: each member after each setter. When both halves land, `docs/compatibility/events.md` and `known-differences.md` follow.

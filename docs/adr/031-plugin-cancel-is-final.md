@@ -125,7 +125,7 @@ Differential (`testkit` Paper-versus-Eris runs): GriefPrevention (claim break/pl
 - 12 new wraps and one `FinalVerdicts` class in `platform`; five existing bridge listeners record verdicts; no `bridge-api` change.
 - ADR-028 decision 3 is superseded here; decision 4's "never outranks a mod" is true for ordering and for mod vetoes but no longer for the end result of a cancel. ARCHITECTURE 9.4 is updated.
 - A mod that fires the NeoForge event itself without the hook method is bridged but not final (recorded limitation).
-- Item toss (row 17): the cancelled toss returns the stack (decided by owner 2026-12-21, landed).
+- Item toss (row 17): the cancelled toss returns the stack (decided by owner 2026-12-21, landed). The return never drops through a cancellable path again; where Paper would discard what does not fit, Eris keeps it (see `docs/compatibility/known-differences.md`).
 
 ## Open questions for the owner (defaults applied)
 

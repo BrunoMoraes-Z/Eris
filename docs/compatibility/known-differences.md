@@ -2,6 +2,12 @@
 
 [⬅ Progress dashboard](../PROGRESS.md)
 
+**Cancelled and re-entrant item drops (ADR-031 row 17, 2026-12-29).**
+
+- A cancelled `PlayerDropItemEvent` returns the stack to the hand or the inventory, as on Paper build 133. Paper discards what does not fit (`addItem`'s leftover); Eris puts it on the free cursor of the clicked window, and otherwise leaves it in the world for that player only to pick up.
+- The same holds for a dead or disconnecting player (without `keepInventory` for the dead one). What a creative client made up and cannot be given back is discarded, as on Paper.
+- As on Paper, the cursor is already empty when a drop from a window is asked about, and `/give`'s pickup animation fires no drop event.
+
 **Entity visibility in a chunk that was just force-loaded (2026-12-24).**
 
 - NeoForge, and so Eris, promotes such a chunk a few ticks later, so a selector run at once does not find an entity summoned into it; Paper finds it immediately.
@@ -214,6 +220,12 @@
 - A spawn a plugin refuses now keeps the item where Paper keeps it (spawn eggs, boats, minecarts, thrown items, rockets, tridents, some dispenses).
 - EssentialsX `/createkit` stores items as NBT by default (ADR-061).
 - Known difference: a refused trident still loses a point of durability.
+
+**Raiders and plugin chunk tickets (ADR-070 and ADR-066, Amendments A).**
+
+- `Raider#getCelebrationSound` of a mod's raider whose sound has no `Sound` constant answers `ENTITY_PILLAGER_CELEBRATE`; the game still plays the mod's sound.
+- A world without players, forced chunks or plugin chunk tickets stops ticking its entities after 300 ticks, as on official NeoForge; Paper's default keeps every world ticking. A world with a plugin ticket keeps ticking, as on Paper.
+- A plugin chunk ticket asked of a world that is being unloaded is refused (`false`).
 
 ## Material enum extension (stage 2)
 

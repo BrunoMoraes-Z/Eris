@@ -21,6 +21,7 @@ import net.minecraft.world.entity.animal.horse.SkeletonHorse;
 import net.minecraft.world.entity.animal.horse.ZombieHorse;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.entity.vehicle.ChestBoat;
@@ -29,9 +30,9 @@ import net.minecraft.world.entity.vehicle.VehicleEntity;
 
 /**
  * The per-class answers of {@code EntityBridge#category}, {@code #tameable} (ADR-025 decision 3),
- * {@code #entityKind} and {@code HorseBridge#breed} (ADR-057 sections 7 and 8), computed once per
- * game class. {@link ClassValue} is the JDK's own per-class cache: no reflection on game internals,
- * no map to leak classes of an unloaded mod.
+ * {@code #entityKind}, {@code #raider} (ADR-070 Amendment A) and {@code HorseBridge#breed} (ADR-057
+ * sections 7 and 8), computed once per game class. {@link ClassValue} is the JDK's own per-class
+ * cache: no reflection on game internals, no map to leak classes of an unloaded mod.
  */
 final class EntityTraits {
 
@@ -41,7 +42,8 @@ final class EntityTraits {
             boolean tameable,
             EntityKind kind,
             HorseBridge.Breed breed,
-            boolean container) {}
+            boolean container,
+            boolean raider) {}
 
     private static final ClassValue<Traits> TRAITS =
             new ClassValue<>() {
@@ -52,7 +54,8 @@ final class EntityTraits {
                             tameableOf(type),
                             kindOf(type),
                             breedOf(type),
-                            ContainerEntity.class.isAssignableFrom(type));
+                            ContainerEntity.class.isAssignableFrom(type),
+                            Raider.class.isAssignableFrom(type));
                 }
             };
 

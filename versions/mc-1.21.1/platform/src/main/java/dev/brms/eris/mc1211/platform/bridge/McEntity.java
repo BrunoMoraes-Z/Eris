@@ -19,6 +19,7 @@ import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.LightningInfo;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.MinecartBridge;
+import dev.brms.eris.bridge.RaiderBridge;
 import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WorldBridge;
@@ -984,6 +985,11 @@ class McEntity implements EntityBridge {
         return traits.breed() == null
                 ? Optional.empty()
                 : Optional.of(new McHorse(this, traits.breed()));
+    }
+
+    @Override
+    public final Optional<RaiderBridge> raider() {
+        return traits.raider() ? Optional.of(new McRaider(this)) : Optional.empty();
     }
 
     // --- ADR-066: box, place and state -------------------------------------------------------

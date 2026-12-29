@@ -15,6 +15,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Raid;
 import org.bukkit.World;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Raider;
 import org.bukkit.event.EventHandler;
@@ -48,6 +49,9 @@ public final class RaidDrivePlugin extends JavaPlugin implements Listener {
     private Raid current;
 
     private boolean refuse;
+    private Raid waveRaid;
+    private List<Raider> waveRaiders = List.of();
+    private Raider waveLeader;
     private boolean killWaves;
 
     @Override
@@ -115,6 +119,9 @@ public final class RaidDrivePlugin extends JavaPlugin implements Listener {
                         + (raid.getTotalHealth() > 0)
                         + " "
                         + facts(raid));
+        waveRaid = raid;
+        waveRaiders = new ArrayList<>(raiders);
+        waveLeader = leader;
         if (killWaves) {
             // The raid's list, not the event's: Paper's event leaves the rider of a ravager out.
             for (Raider raider : new ArrayList<>(raid.getRaiders())) {
@@ -236,12 +243,80 @@ public final class RaidDrivePlugin extends JavaPlugin implements Listener {
         omen();
         waitFor(() -> events.stream().anyMatch(e -> e.startsWith("wave")), 3000);
         report("first wave", () -> "done");
+        then(1, () -> say("members: " + members()));
         then(1, () -> world.setDifficulty(Difficulty.PEACEFUL));
         waitFor(() -> events.stream().anyMatch(e -> e.startsWith("stop")), 600);
         report("peace", () -> "done");
 
         then(1, () -> bot.sendMessage("wg: scenario done"));
         later(40, this::run);
+    }
+
+    /**
+     * Every member of {@code Raider} (ADR-070 Amendment A): the reads of the wave, then each setter
+     * on a pillager spawned here and removed in the same tick, so that the raid is not changed.
+     */
+    private String members() {
+        StringBuilder out = new StringBuilder();
+        Raider member = waveRaiders.get(0);
+        out.append("member raid=")
+                .append(member.getRaid() != null && member.getRaid().getId() == waveRaid.getId())
+                .append(" wave=")
+                .append(member.getWave())
+                .append(" leads=")
+                .append(waveLeader.isPatrolLeader())
+                .append(" join=")
+                .append(member.isCanJoinRaid());
+        Raider raider =
+                (Raider)
+                        world.spawnEntity(
+                                new Location(world, X + 3.5, y, Z + 3.5), EntityType.PILLAGER);
+        out.append(" | raid=").append(raider.getRaid() == null);
+        raider.setWave(3);
+        out.append(" wave=").append(raider.getWave());
+        out.append(" ").append(error(() -> raider.setWave(-1)));
+        raider.setTicksOutsideRaid(7);
+        out.append(" outside=").append(raider.getTicksOutsideRaid());
+        out.append(" ").append(error(() -> raider.setTicksOutsideRaid(-1)));
+        for (boolean on : new boolean[] {true, false}) {
+            raider.setCanJoinRaid(on);
+            raider.setPatrolLeader(on);
+            raider.setCelebrating(on);
+            out.append(" ")
+                    .append(on)
+                    .append("->")
+                    .append(raider.isCanJoinRaid())
+                    .append(raider.isPatrolLeader())
+                    .append(raider.isCelebrating());
+        }
+        raider.setPatrolTarget(world.getBlockAt(X, y, Z));
+        out.append(" target=").append(world.getBlockAt(X, y, Z).equals(raider.getPatrolTarget()));
+        raider.setPatrolTarget(null);
+        out.append(" cleared=").append(raider.getPatrolTarget() == null);
+        out.append(" ")
+                .append(
+                        error(() ->
+                                raider.setPatrolTarget(
+                                        Bukkit.getWorlds().get(1).getBlockAt(0, 70, 0))));
+        raider.setRaid(waveRaid);
+        out.append(" set=")
+                .append(raider.getRaid() != null && raider.getRaid().getId() == waveRaid.getId())
+                .append(" listed=")
+                .append(waveRaid.getRaiders().contains(raider));
+        raider.setRaid(null);
+        out.append(" unset=").append(raider.getRaid() == null);
+        out.append(" sound=").append(raider.getCelebrationSound());
+        raider.remove();
+        return out.toString();
+    }
+
+    private static String error(Runnable call) {
+        try {
+            call.run();
+            return "no error";
+        } catch (IllegalArgumentException e) {
+            return "refused " + e.getMessage();
+        }
     }
 
     private void omen() {

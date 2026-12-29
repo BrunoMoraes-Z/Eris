@@ -493,4 +493,39 @@ class ThreadContractTest {
                     .isTrue();
         }
     }
+
+    /** ADR-070 Amendment A: the raid a raider hands out is a main thread view. */
+    @Test
+    void aRaiderIsReadOnAnyThreadExceptItsRaidAndWrittenOnTheMainThread() throws Exception {
+        assertThat(TYPES).contains(RaiderBridge.class);
+        for (Method method : RaiderBridge.class.getDeclaredMethods()) {
+            boolean mainThread =
+                    method.getName().startsWith("set") || method.getName().equals("raid");
+            assertThat(method.isAnnotationPresent(MainThread.class))
+                    .as("RaiderBridge." + method.getName())
+                    .isEqualTo(mainThread);
+        }
+        assertThat(EntityBridge.class.getMethod("raider").isAnnotationPresent(AnyThread.class))
+                .isTrue();
+    }
+
+    /** ADR-066 Amendment A: a release that could be queued would be lost while the server stops. */
+    @Test
+    void pluginTicketsAreReadOnAnyThreadAndChangedOnTheMainThread() throws Exception {
+        for (Method method :
+                List.of(
+                        WorldBridge.class.getMethod(
+                                "addPluginTicket", int.class, int.class, String.class),
+                        WorldBridge.class.getMethod(
+                                "removePluginTicket", int.class, int.class, String.class),
+                        WorldBridge.class.getMethod("removePluginTickets", String.class))) {
+            assertThat(method.isAnnotationPresent(MainThread.class)).as(method.getName()).isTrue();
+        }
+        for (Method method :
+                List.of(
+                        WorldBridge.class.getMethod("pluginTicketOwners", int.class, int.class),
+                        WorldBridge.class.getMethod("pluginTickets"))) {
+            assertThat(method.isAnnotationPresent(AnyThread.class)).as(method.getName()).isTrue();
+        }
+    }
 }

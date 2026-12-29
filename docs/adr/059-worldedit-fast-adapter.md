@@ -193,7 +193,7 @@ The commands, for the rerun, as typed in the console after `//world world` and `
 
 **Watchdog** (`WorldEditWatchdogTest`, dedicated server, `max-tick-time` 15000; this is the acceptance run of track C). A `//set` of 6.5 million blocks held one tick for 46 s and its `//undo` for 33 s; the server survived both and a main-thread hang afterwards still stopped it. **The acceptance does not hold for a very short limit:** WorldEdit tells the watchdog only while it places blocks, and the side effects it applies when the edit is flushed (lighting, neighbours) run without a tick. With `max-tick-time` 3000 the server was stopped in that phase. This is WorldEdit's code, not Eris's; Paper's own watchdog defaults to 60 s. A large enough edit can stop an Eris server whose `max-tick-time` is shorter than that phase; its length at the default 60000 was not measured.
 
-**Gaps found on the way, outside WorldEdit:** `StorageMinecart#getInventory()` outside an item transfer and `World#addPluginChunkTicket` are not implemented.
+**Gaps found on the way, outside WorldEdit:** `StorageMinecart#getInventory()` outside an item transfer and `World#addPluginChunkTicket` were not implemented (the tickets are since ADR-066 Amendment A).
 
 **Not verified:** a real client on the test pack clicking with a component-heavy modded item in hand (part of this track's acceptance, so track D is not accepted), the wand and brushes, and the joint acceptance of ADR-017.
 

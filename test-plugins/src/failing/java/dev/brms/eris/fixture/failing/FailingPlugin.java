@@ -10,7 +10,12 @@ public final class FailingPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         getServer().getConsoleSender().sendMessage("failing: enabling");
-        throw new IllegalStateException("failing fixture refuses to enable");
+        if (Boolean.getBoolean("eris.fixture.failing.ticket")) {
+            getServer().getWorlds().get(0).addPluginChunkTicket(5, 5, this);
+        }
+        if (!Boolean.getBoolean("eris.fixture.failing.enable.succeeds")) {
+            throw new IllegalStateException("failing fixture refuses to enable");
+        }
     }
 
     @Override
