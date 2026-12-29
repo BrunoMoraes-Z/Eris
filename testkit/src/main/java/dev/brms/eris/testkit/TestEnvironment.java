@@ -236,6 +236,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.raiddrive");
     }
 
+    /** The {@code profiledrive} fixture plugin: answers and records profile events (ADR-070). */
+    public static Path profileDrivePlugin() {
+        return required("eris.test.fixture.profiledrive");
+    }
+
     /** The {@code statedrive} fixture plugin: stages entity state changes (ADR-050). */
     public static Path stateDrivePlugin() {
         return required("eris.test.fixture.statedrive");

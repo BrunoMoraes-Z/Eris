@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks S, W, V, B, M and R, see "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built" and "Track R as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks S, W, V, B, M, R and N, see "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track N as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -366,6 +366,23 @@ Where Eris differs from Paper:
 - A wave without a leader has a null `getPatrolLeader` (Paper throws while building the event).
 
 Not covered: `Raider`'s own members (wave, raid, patrol, celebration), `Raid#getBossBar` and its persistent data, and `World#getRaids`, `getRaid` and `locateNearestRaid` (`WorldBridge` has no access to raids) throw `UnsupportedOperationException`. As on Paper, `Raids#tick` walks the map while raids raise wave, finish and stop events: a handler that created a raid in the same world there would break that walk; no registered command does so (`/raid` exists only where GameTests are enabled).
+
+## Track N as implemented
+
+The four profile events are fired. Verified against the Paper 1.21.1 build 133 jar and authlib 6.0.54 (`javap`) and the NeoForge 21.1.268 sources, compared by `ProfileDifferentialTest` (online mode on both servers, against a stand-in for Mojang's services on the machine).
+
+- **Lookup.** `GameProfileCache#lookupGameProfile` wraps the call of `findProfilesByNames`, and `McProfiles#lookup(String)` goes through the same code. A plugin that answers with a UUID gets the profile given to the game under the asked name, with no request and no `LookupProfileEvent`; a failed request fires nothing after. The name is the one asked for: `get` lowers it before the request, so it is carried past that.
+- **Fill.** Paper fires these only where a player head resolves its skin (`SkullBlockEntity`, through `PaperMinecraftSessionService#fetchProfile(GameProfile, boolean)`). `Bukkit.createProfile(...).complete()` and `update()` use the `fetchProfile(UUID, boolean)` overload, which raises nothing, so **`McProfiles#lookup(UUID)` fires no fill event**, unlike the table above. A profile that has textures after `PreFillProfileEvent` sends no session request and fires no `FillProfileEvent`.
+- **The profile of a name lookup.** Paper passes the profile a name lookup found on to the fill; NeoForge passes only its id. A thread-local carries it into the worker, so `PreFillProfileEvent` has the name, and textures given in `PreLookupProfileEvent` send no session request. The handler is installed while a plugin listens to either hook, for that reason. A head with an id alone has an empty name, as on Paper.
+- **Threads.** Both hooks fire on the thread that asks (ADR-009 Amendment H): the server thread for a command, a worker for a head. A failure of the hook machinery lets the lookup go on, with one request at most. authlib's objects are copied only when a plugin changed something, so an untouched skin keeps its signature.
+
+Where Eris differs from Paper:
+
+- In offline mode Paper asks Mojang for no name, so raises neither lookup event; the game NeoForge runs does ask, and Eris raises them there.
+- Property edits in `LookupProfileEvent` are lost: the contract takes no answer after the lookup (a gap for `eris-architect`).
+- `ErisPlayerProfile#completeFromCache` and `complete` still do not look up a name over the network (ADR-054), so they raise no lookup event where Paper's blocking completion does.
+- A head already resolved by id is kept in the game's cache under its id alone; Paper keys that cache by id and profile.
+- Heads loaded from a world with an id and a name, or with properties, are already resolved and raise nothing, on both.
 
 ## Consequences
 

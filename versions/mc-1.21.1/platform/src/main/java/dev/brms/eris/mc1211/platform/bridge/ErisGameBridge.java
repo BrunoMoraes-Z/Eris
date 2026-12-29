@@ -140,7 +140,8 @@ public final class ErisGameBridge implements GameBridge {
                         server,
                         offlinePlayers,
                         server.getProfileRepository(),
-                        this::requireMainThread);
+                        this::requireMainThread,
+                        new ErisProfileHooks(logger));
         this.serverInfo =
                 new McServerInfo(server, permissions, offlinePlayers, this::requireMainThread);
         this.chunkLoads = new ChunkLoads(this);
@@ -184,6 +185,7 @@ public final class ErisGameBridge implements GameBridge {
         commands.close();
         ticks.close();
         serverInfo.close();
+        profiles.close();
         offlinePlayers.close();
         entityHooks.close();
         playerStates.close();
