@@ -63,7 +63,9 @@ abstract class EnchantmentMenuMixin implements MenuMixinSupport.Bookshelves {
             ItemStack item,
             int cost,
             Operation<Integer> original) {
-        eris$bookshelves = power;
+        if (MenuMixinSupport.offers() != null) {
+            eris$bookshelves = power;
+        }
         return original.call(level, table, row, power, item, cost);
     }
 

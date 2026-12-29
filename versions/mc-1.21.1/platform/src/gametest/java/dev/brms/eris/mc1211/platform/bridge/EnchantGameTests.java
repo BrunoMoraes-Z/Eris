@@ -84,6 +84,7 @@ public final class EnchantGameTests {
         ServerPlayer player = join(helper);
         List<Integer> costs = new ArrayList<>();
         boolean[] cancel = {false};
+        List<Integer> counted = new ArrayList<>();
         try (Levels levels = new Levels(helper);
                 Subscription listening =
                         offers(
@@ -92,7 +93,7 @@ public final class EnchantGameTests {
                                 o -> {
                                     costs.clear();
                                     o.offers().forEach(offer -> costs.add(offer.cost()));
-                                    require(helper, o.item().count() == 1, "item " + o.item());
+                                    counted.add(o.item().count());
                                     o.offers()
                                             .set(
                                                     0,
@@ -103,6 +104,7 @@ public final class EnchantGameTests {
             EnchantmentMenu menu = open(helper, player);
             menu.getSlot(0).set(new ItemStack(Items.DIAMOND_SWORD));
             require(helper, costs.equals(List.of(4, 9, 30)), "offered " + costs);
+            require(helper, !counted.isEmpty() && counted.getFirst() == 1, "item " + counted);
             require(helper, menu.costs[0] == 5 && menu.levelClue[0] == 3, "edit not written");
             require(helper, menu.costs[2] == 30, "costs " + menu.costs[2]);
             cancel[0] = true;
@@ -239,14 +241,11 @@ public final class EnchantGameTests {
                                     e.enchantments().clear();
                                     e.enchantments().put("minecraft:unbreaking", 7);
                                     e.levelCost(1);
-                                    var named = e.item().get();
                                     EnchantmentMenu menu = (EnchantmentMenu) player.containerMenu;
-                                    menu.getSlot(0)
-                                            .getItem()
-                                            .set(
-                                                    DataComponents.CUSTOM_NAME,
-                                                    Component.literal("kept"));
-                                    require(helper, named.count() == 1, "item " + named);
+                                    ItemStack named = menu.getSlot(0).getItem().copy();
+                                    named.set(
+                                            DataComponents.CUSTOM_NAME, Component.literal("kept"));
+                                    e.item().set(bridge(helper).itemCodec().snapshot(named));
                                 })) {
             EnchantmentMenu menu = fill(helper, player, new ItemStack(Items.DIAMOND_SWORD));
             menu.clickMenuButton(player, 1);
@@ -291,6 +290,66 @@ public final class EnchantGameTests {
             require(helper, count(helper, player, Items.ENCHANTED_BOOK) == 1, "books");
         }
         player.closeContainer();
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anEditThroughTheInventoryCountsToo(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        try (Levels levels = new Levels(helper);
+                Subscription listening =
+                        enchants(
+                                helper,
+                                player,
+                                e -> {
+                                    var top = e.view().top().orElseThrow();
+                                    ItemStack named =
+                                            ((EnchantmentMenu) player.containerMenu)
+                                                    .getSlot(0)
+                                                    .getItem()
+                                                    .copy();
+                                    named.set(
+                                            DataComponents.CUSTOM_NAME, Component.literal("kept"));
+                                    top.set(0, bridge(helper).itemCodec().snapshot(named));
+                                })) {
+            EnchantmentMenu menu = fill(helper, player, new ItemStack(Items.DIAMOND_SWORD));
+            menu.clickMenuButton(player, 2);
+            ItemStack sword = menu.getSlot(0).getItem();
+            require(helper, sword.isEnchanted(), "not enchanted " + sword);
+            require(helper, sword.getHoverName().getString().equals("kept"), "name lost");
+            require(helper, player.experienceLevel == LEVELS - 3, levels(player));
+            counts(helper, player, 1, LAPIS - 3, "after");
+        }
+        player.closeContainer();
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** A stack of books only a plugin can put there stays as it is, and shift-click moves one. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aStackOfBooksIsNeitherCopiedNorLost(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        try (Levels levels = new Levels(helper);
+                Subscription listening = enchants(helper, player, e -> {})) {
+            // The game enchants no stack of books (BookItem#isEnchantable), and takes nothing.
+            EnchantmentMenu menu = fill(helper, player, new ItemStack(Items.BOOK, 4));
+            require(helper, !menu.clickMenuButton(player, 2), "pressed");
+            require(helper, count(helper, player, Items.BOOK) == 4, "books");
+            require(helper, menu.getSlot(1).getItem().getCount() == LAPIS, "lapis");
+            require(helper, player.experienceLevel == LEVELS, levels(player));
+            player.closeContainer();
+            player.getInventory().clearContent();
+        }
+        try (Levels levels = new Levels(helper);
+                Subscription listening = offers(helper, player, o -> player.closeContainer())) {
+            player.getInventory().setItem(0, new ItemStack(Items.BOOK, 5));
+            EnchantmentMenu menu = open(helper, player);
+            menu.clicked(hotbarSlot(player, 0), 0, ClickType.QUICK_MOVE, player);
+            require(helper, player.containerMenu == player.inventoryMenu, "still open");
+            int books = count(helper, player, Items.BOOK);
+            require(helper, books == 5, "books " + books);
+        }
         leave(helper, player);
         helper.succeed();
     }

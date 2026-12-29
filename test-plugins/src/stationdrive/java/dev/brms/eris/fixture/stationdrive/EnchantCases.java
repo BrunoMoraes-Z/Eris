@@ -20,6 +20,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.view.EnchantmentView;
 
 /**
@@ -29,21 +30,23 @@ import org.bukkit.inventory.view.EnchantmentView;
  */
 final class EnchantCases implements Listener {
 
-    private record Case(String name, Material item, int button, String listener) {}
+    private record Case(String name, Material item, int amount, int button, String listener) {}
 
     private static final List<Case> CASES =
             List.of(
-                    new Case("watch", Material.DIAMOND_SWORD, 2, "watch"),
-                    new Case("book", Material.BOOK, 2, "watch"),
-                    new Case("offer-edit", Material.DIAMOND_PICKAXE, 0, "offer-edit"),
-                    new Case("offer-cancel", Material.DIAMOND_SWORD, 2, "offer-cancel"),
-                    new Case("cancel", Material.DIAMOND_SWORD, 1, "cancel"),
-                    new Case("costly", Material.DIAMOND_SWORD, 2, "costly"),
-                    new Case("cheap", Material.DIAMOND_SWORD, 2, "cheap"),
-                    new Case("empty", Material.DIAMOND_SWORD, 2, "empty"),
-                    new Case("edit", Material.DIAMOND_SWORD, 2, "edit"),
-                    new Case("book-edit", Material.BOOK, 1, "edit"),
-                    new Case("closed", Material.DIAMOND_SWORD, 2, "close"));
+                    new Case("watch", Material.DIAMOND_SWORD, 1, 2, "watch"),
+                    new Case("book", Material.BOOK, 1, 2, "watch"),
+                    new Case("offer-edit", Material.DIAMOND_PICKAXE, 1, 0, "offer-edit"),
+                    new Case("offer-cancel", Material.DIAMOND_SWORD, 1, 2, "offer-cancel"),
+                    new Case("cancel", Material.DIAMOND_SWORD, 1, 1, "cancel"),
+                    new Case("costly", Material.DIAMOND_SWORD, 1, 2, "costly"),
+                    new Case("cheap", Material.DIAMOND_SWORD, 1, 2, "cheap"),
+                    new Case("empty", Material.DIAMOND_SWORD, 1, 2, "empty"),
+                    new Case("edit", Material.DIAMOND_SWORD, 1, 2, "edit"),
+                    new Case("book-edit", Material.BOOK, 1, 1, "edit"),
+                    new Case("item-edit", Material.DIAMOND_SWORD, 1, 2, "item-edit"),
+                    new Case("book-stack", Material.BOOK, 4, 2, "watch"),
+                    new Case("closed", Material.DIAMOND_SWORD, 1, 2, "close"));
 
     private final StationDrivePlugin plugin;
     private boolean armed;
@@ -134,7 +137,7 @@ final class EnchantCases implements Listener {
         Inventory top = view.getTopInventory();
         view.setEnchantmentSeed(4242 + index);
         top.setItem(1, new ItemStack(Material.LAPIS_LAZULI, 10));
-        top.setItem(0, new ItemStack(next.item()));
+        top.setItem(0, new ItemStack(next.item(), next.amount()));
         plugin.later(
                 10,
                 () -> {
@@ -199,6 +202,7 @@ final class EnchantCases implements Listener {
         return all.toString();
     }
 
+    @SuppressWarnings("deprecation") // the legacy name is what Paper and Eris both have
     private static String describe(ItemStack item) {
         if (item == null || item.getType().isAir()) {
             return "-";
@@ -207,7 +211,11 @@ final class EnchantCases implements Listener {
                 item.getItemMeta() instanceof EnchantmentStorageMeta stored
                         ? stored.getStoredEnchants()
                         : item.getEnchantments();
-        return StationDrivePlugin.text(item) + enchants(enchants);
+        String name =
+                item.getItemMeta().hasDisplayName()
+                        ? " name=" + item.getItemMeta().getDisplayName()
+                        : "";
+        return StationDrivePlugin.text(item) + enchants(enchants) + name;
     }
 
     @EventHandler
@@ -233,6 +241,7 @@ final class EnchantCases implements Listener {
     }
 
     @EventHandler
+    @SuppressWarnings("deprecation") // as above
     public void onEnchant(EnchantItemEvent event) {
         if (running == null) {
             return;
@@ -262,6 +271,11 @@ final class EnchantCases implements Listener {
                 event.getEnchantsToAdd().put(Enchantment.UNBREAKING, 5);
             }
             case "close" -> event.getEnchanter().closeInventory();
+            case "item-edit" -> {
+                ItemMeta meta = event.getItem().getItemMeta();
+                meta.setDisplayName("kept");
+                event.getItem().setItemMeta(meta);
+            }
             default -> {}
         }
         enchanted = said;

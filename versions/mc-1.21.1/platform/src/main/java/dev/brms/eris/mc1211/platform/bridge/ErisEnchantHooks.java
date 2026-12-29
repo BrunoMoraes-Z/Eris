@@ -18,7 +18,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.Holder;
@@ -128,8 +127,9 @@ final class ErisEnchantHooks
             return; // a handler closed the window: its items are back with the player
         }
         boolean cancelled = payload.cancelled();
-        // For another item the game computed other offers, which stay.
-        if (!cancelled && (menu.getSlot(0).getItem() != item || !item.isEnchantable())) {
+        // For another kind of item the game computed other offers, which stay.
+        ItemStack now = menu.getSlot(0).getItem();
+        if (!cancelled && (!now.is(item.getItem()) || !now.isEnchantable())) {
             return;
         }
         int[] costs = new int[3];
@@ -231,8 +231,8 @@ final class ErisEnchantHooks
 
     /**
      * Whether the item and the lapis can still be used up, and puts the stacks the slots hold now
-     * into {@code stacks}: an equal item, or other lapis (a plugin that refills it), count the
-     * same.
+     * into {@code stacks}: an edited item written back as another object, or other lapis (a plugin
+     * that refills it), count the same.
      */
     private static boolean stillThere(
             EnchantmentMenu menu, ServerPlayer player, int button, ItemStack[] stacks) {
@@ -240,7 +240,11 @@ final class ErisEnchantHooks
             return false;
         }
         ItemStack item = menu.getSlot(0).getItem();
-        if (item.isEmpty() || item != stacks[0] && !ItemStack.matches(item, stacks[0])) {
+        if (item.isEmpty()
+                || item != stacks[0]
+                        && !(item.is(stacks[0].getItem())
+                                && item.getCount() == stacks[0].getCount()
+                                && item.isEnchantable())) {
             return false;
         }
         ItemStack lapis = menu.getSlot(1).getItem();
@@ -265,7 +269,10 @@ final class ErisEnchantHooks
         if (top == null || at == null) {
             return null;
         }
-        LiveStack item = Objects.requireNonNull(top.live(0), "item");
+        // The game's own object, not the copy a station view hands out: an edit through the event
+        // must reach the stack the game is about to enchant.
+        ItemStack stack = menu.getSlot(0).getItem();
+        LiveStack item = McLiveStack.inPlace(bridge, (McInventory) top, 0, stack, stack.getItem());
         String title =
                 bridge.wrap(player) instanceof McPlayer known
                         ? known.openTitleFor(menu)

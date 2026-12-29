@@ -28,6 +28,8 @@ class EnchantDifferentialTest {
                     "empty",
                     "edit",
                     "book-edit",
+                    "item-edit",
+                    "book-stack",
                     "closed");
 
     @Test

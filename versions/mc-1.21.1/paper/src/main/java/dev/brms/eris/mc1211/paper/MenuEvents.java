@@ -114,6 +114,11 @@ final class MenuEvents {
         EnchantmentOffer[] decided = event.getOffers();
         for (int i = 0; i < decided.length; i++) {
             EnchantmentOffer offer = decided[i];
+            EnchantOffers.Offer was = hook.offers().get(i);
+            // A place the API could not show, and that no plugin filled, keeps the game's offer.
+            if (offer == null && was != null && server.enchantment(was.enchantmentKey()) == null) {
+                continue;
+            }
             hook.offers()
                     .set(
                             i,
@@ -159,7 +164,8 @@ final class MenuEvents {
         hook.levelCost(event.getExpLevelCost());
         // The event holds a copy of the map; an untouched one leaves the game's list alone.
         if (!event.getEnchantsToAdd().equals(enchantments)) {
-            hook.enchantments().clear();
+            // What the API could not show is not the plugin's to remove.
+            hook.enchantments().keySet().removeIf(key -> server.enchantment(key) != null);
             event.getEnchantsToAdd()
                     .forEach((enchantment, level) ->
                             hook.enchantments().put(enchantment.getKey().toString(), level));
