@@ -14,6 +14,8 @@ import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Target: the {@code Player#drop} calls of {@code AbstractContainerMenu#doClick}, and the two ways
@@ -31,6 +33,12 @@ abstract class MenuDropMixin {
      * click, with or without plugins.
      */
     @Unique private boolean eris$cursorEmptied;
+
+    // A click that threw between an emptied cursor and the write it skips must not skip this one's.
+    @Inject(method = "clicked", at = @At("HEAD"), require = 1)
+    private void eris$forget(CallbackInfo ci) {
+        eris$cursorEmptied = false;
+    }
 
     @WrapOperation(
             method = "doClick",
