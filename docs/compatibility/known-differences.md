@@ -2,6 +2,12 @@
 
 [⬅ Progress dashboard](../PROGRESS.md)
 
+**Cancelled and re-entrant item drops (ADR-031 row 17, 2026-12-29).**
+
+- A cancelled `PlayerDropItemEvent` returns the stack to the hand or the inventory, as on Paper build 133. Paper discards what does not fit (`addItem`'s leftover); Eris puts it on the free cursor of the clicked window, and otherwise leaves it in the world for that player only to pick up.
+- The same holds for a dead or disconnecting player (without `keepInventory` for the dead one). What a creative client made up and cannot be given back is discarded, as on Paper.
+- As on Paper, the cursor is already empty when a drop from a window is asked about, and `/give`'s pickup animation fires no drop event.
+
 **Entity visibility in a chunk that was just force-loaded (2026-12-24).**
 
 - NeoForge, and so Eris, promotes such a chunk a few ticks later, so a selector run at once does not find an entity summoned into it; Paper finds it immediately.

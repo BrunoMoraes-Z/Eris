@@ -175,6 +175,11 @@ public final class FiredEvents {
                     org.bukkit.event.weather.WeatherChangeEvent.class,
                     org.bukkit.event.weather.ThunderChangeEvent.class,
                     org.bukkit.event.weather.LightningStrikeEvent.class,
+                    // ADR-070: profile lookups and fills
+                    com.destroystokyo.paper.event.profile.PreLookupProfileEvent.class,
+                    com.destroystokyo.paper.event.profile.LookupProfileEvent.class,
+                    com.destroystokyo.paper.event.profile.PreFillProfileEvent.class,
+                    com.destroystokyo.paper.event.profile.FillProfileEvent.class,
                     // ADR-070: raids
                     org.bukkit.event.raid.RaidTriggerEvent.class,
                     org.bukkit.event.raid.RaidSpawnWaveEvent.class,
@@ -185,6 +190,7 @@ public final class FiredEvents {
                     org.bukkit.event.world.TimeSkipEvent.class,
                     org.bukkit.event.world.SpawnChangeEvent.class,
                     io.papermc.paper.event.world.WorldGameRuleChangeEvent.class,
+                    org.bukkit.event.world.LootGenerateEvent.class,
                     io.papermc.paper.event.world.border.WorldBorderCenterChangeEvent.class,
                     io.papermc.paper.event.world.border.WorldBorderBoundsChangeEvent.class,
                     io.papermc.paper.event.world.border.WorldBorderBoundsChangeFinishEvent.class,

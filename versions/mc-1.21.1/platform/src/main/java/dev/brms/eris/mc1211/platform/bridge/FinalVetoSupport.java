@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.mc1211.platform.DropSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
@@ -10,8 +11,11 @@ import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.ICancellableEvent;
@@ -382,14 +386,8 @@ public final class FinalVetoSupport {
             Player player = toss.getPlayer();
             ItemEntity entity = toss.getEntity();
             ItemStack stack = entity.getItem();
-            if (!stack.isEmpty()) {
-                // Paper puts it back where it was taken from when the slot is free.
-                var inventory = player.getInventory();
-                if (inventory.getSelected().isEmpty()) {
-                    inventory.setItem(inventory.selected, stack);
-                } else {
-                    inventory.placeItemBackInInventory(stack);
-                }
+            if (!stack.isEmpty() && player instanceof ServerPlayer owner) {
+                giveBack(owner, stack);
                 entity.setItem(ItemStack.EMPTY);
             }
             if (player instanceof ServerPlayer serverPlayer) {
@@ -398,6 +396,87 @@ public final class FinalVetoSupport {
         } catch (Throwable t) {
             resyncFailed(event, t);
         }
+    }
+
+    /**
+     * Puts a cancelled drop back without ever dropping it through a cancellable path, which would
+     * ask the plugin again, without end: the inventory first, as Paper 1.21.1 build 133 does, then
+     * the free cursor of the window whose click threw it. Paper discards what still does not fit;
+     * Eris leaves it in the world, for that player only to pick up.
+     */
+    private static void giveBack(ServerPlayer player, ItemStack stack) {
+        ItemStack rest = stack;
+        // A handler may have respawned the player: the object that dropped is then a dead copy.
+        // A mod's fake player is never removed and may share a real player's id.
+        ServerPlayer current =
+                player.isRemoved()
+                        ? player.server.getPlayerList().getPlayer(player.getUUID())
+                        : null;
+        ServerPlayer holder = current != null ? current : player;
+        // Not isAlive(): that is false too while a healthy player changes dimension.
+        boolean keeps =
+                !player.hasDisconnected()
+                        && (!player.isDeadOrDying()
+                                || player.serverLevel()
+                                        .getGameRules()
+                                        .getBoolean(GameRules.RULE_KEEPINVENTORY));
+        if (keeps) {
+            rest = toClickCursor(holder, toInventory(holder.getInventory(), rest));
+        }
+        if (!rest.isEmpty() && rest != DropSupport.conjured()) {
+            // The three-argument drop posts no ItemTossEvent.
+            // Where the player is now, or where the items were lost by dying or leaving.
+            ItemEntity left = (keeps ? holder : player).drop(rest, false, false);
+            if (left != null) {
+                left.setTarget(player.getUUID());
+            }
+        }
+    }
+
+    /** Returns what did not fit. */
+    private static ItemStack toInventory(Inventory inventory, ItemStack stack) {
+        // Paper puts it back where it was taken from when the slot is free.
+        if (inventory.getSelected().isEmpty()) {
+            inventory.setItem(inventory.selected, stack);
+            return ItemStack.EMPTY;
+        }
+        while (!stack.isEmpty()) {
+            int slot = inventory.getSlotWithRemainingSpace(stack);
+            if (slot == -1) {
+                slot = inventory.getFreeSlot();
+            }
+            if (slot == -1) {
+                break;
+            }
+            inventory.add(
+                    slot,
+                    stack.split(stack.getMaxStackSize() - inventory.getItem(slot).getCount()));
+        }
+        return stack;
+    }
+
+    /** Returns what did not fit. */
+    private static ItemStack toClickCursor(ServerPlayer player, ItemStack stack) {
+        AbstractContainerMenu menu = DropSupport.click();
+        if (stack.isEmpty() || menu == null || menu != player.containerMenu) {
+            return stack;
+        }
+        ItemStack carried = menu.getCarried();
+        if (carried.isEmpty()) {
+            menu.setCarried(stack);
+            return ItemStack.EMPTY;
+        }
+        if (ItemStack.isSameItemSameComponents(carried, stack)) {
+            int moved =
+                    Math.max(
+                            0,
+                            Math.min(
+                                    stack.getCount(),
+                                    carried.getMaxStackSize() - carried.getCount()));
+            carried.grow(moved);
+            stack.shrink(moved);
+        }
+        return stack;
     }
 
     /** Row 18, item pickup: the deny, even when a mod answered TRUE. */

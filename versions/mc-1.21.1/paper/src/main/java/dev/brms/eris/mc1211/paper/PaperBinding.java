@@ -683,6 +683,17 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> serverHooks.whitelistCheck().subscribe(serverEvents::onWhitelistCheck),
                 com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent.class);
+        // ADR-070 track N: profile lookups, on the thread that makes them.
+        var profileHooks = server.bridge().profiles().hooks();
+        var profileEvents = new ProfileEvents(server, manager);
+        lazy(
+                () -> profileHooks.lookup().subscribe(profileEvents::onLookup),
+                com.destroystokyo.paper.event.profile.PreLookupProfileEvent.class,
+                com.destroystokyo.paper.event.profile.LookupProfileEvent.class);
+        lazy(
+                () -> profileHooks.fill().subscribe(profileEvents::onFill),
+                com.destroystokyo.paper.event.profile.PreFillProfileEvent.class,
+                com.destroystokyo.paper.event.profile.FillProfileEvent.class);
         furnaceEvents = new FurnaceEvents(server, manager);
         menuEvents = new MenuEvents(server, manager);
         // ADR-050: one hook for both weather events, the handler picks by kind.
@@ -725,6 +736,11 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> worldHooks.border().finish().subscribe(worldState::onBorderFinish),
                 io.papermc.paper.event.world.border.WorldBorderBoundsChangeFinishEvent.class);
+        // ADR-070 track L: the loot of a container.
+        var lootEvents = new LootEvents(server, manager);
+        lazy(
+                () -> worldHooks.loot().subscribe(lootEvents::onLoot),
+                org.bukkit.event.world.LootGenerateEvent.class);
         // ADR-070 track R: raid events.
         var raidEvents = new RaidEvents(server, manager);
         lazy(

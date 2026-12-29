@@ -132,6 +132,27 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.BorderSize(worldBridge, false, 100, 50, 0));
             bridge.bordersHooks.finish.fire(
                     new dev.brms.eris.bridge.BorderFinish(worldBridge, 100, 50, 1000));
+            // ADR-070: profile lookups and fills.
+            var named =
+                    new dev.brms.eris.bridge.ProfileData(
+                            java.util.UUID.randomUUID(), "Fired", java.util.List.of());
+            for (var phase : dev.brms.eris.bridge.Phase.values()) {
+                bridge.profilesHooks.lookup.fire(
+                        new dev.brms.eris.bridge.ProfileLookup(phase, "Fired", Optional.of(named)));
+                bridge.profilesHooks.fill.fire(new dev.brms.eris.bridge.ProfileFill(phase, named));
+            }
+            // ADR-070: the loot of a container.
+            bridge.loot.fire(
+                    new dev.brms.eris.bridge.LootFill(
+                            overworld,
+                            "minecraft:chests/simple_dungeon",
+                            java.util.Optional.empty(),
+                            java.util.Optional.empty(),
+                            java.util.Optional.empty(),
+                            new LocationRecord("minecraft:overworld", 0, 64, 0, 0, 0),
+                            0,
+                            java.util.List.of(),
+                            false));
             // ADR-070: raids.
             var raid = new FakeEventContracts.FakeRaid();
             bridge.raidsHooks.trigger.fire(new dev.brms.eris.bridge.RaidTrigger(raid, player));

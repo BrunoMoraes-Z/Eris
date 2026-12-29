@@ -104,9 +104,14 @@ abstract class MenuClickScopeMixin {
             require = 1)
     private ItemStack eris$afterQuickMove(
             AbstractContainerMenu menu, Player player, int slot, Operation<ItemStack> original) {
+        int before = MenuMixinSupport.unspent(menu, slot);
         ItemStack moved = original.call(menu, player, slot);
         // A window a handler closed ends the shift-click: a repeat would move into a dead menu.
-        if (MenuMixinSupport.flush(menu) && player.containerMenu != menu) {
+        // So does a handler that put back what the move took: the game would move it again and ask
+        // again, without end.
+        if (MenuMixinSupport.flush(menu)
+                && (player.containerMenu != menu
+                        || before >= 0 && MenuMixinSupport.unspent(menu, slot) >= before)) {
             return ItemStack.EMPTY;
         }
         return moved;

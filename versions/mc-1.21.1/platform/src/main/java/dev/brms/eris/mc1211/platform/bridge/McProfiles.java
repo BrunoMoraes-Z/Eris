@@ -11,6 +11,7 @@ import com.mojang.authlib.yggdrasil.ProfileResult;
 import dev.brms.eris.bridge.OfflinePlayerBridge;
 import dev.brms.eris.bridge.ProfileBridge;
 import dev.brms.eris.bridge.ProfileData;
+import dev.brms.eris.bridge.ProfileHooks;
 import dev.brms.eris.bridge.ProfileProperty;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,16 +39,28 @@ final class McProfiles implements ProfileBridge {
 
     private final GameProfileRepository repository;
     private final Consumer<String> requireMainThread;
+    private final ErisProfileHooks hooks;
 
     McProfiles(
             MinecraftServer server,
             McOfflinePlayers directory,
             GameProfileRepository repository,
-            Consumer<String> requireMainThread) {
+            Consumer<String> requireMainThread,
+            ErisProfileHooks hooks) {
+        this.hooks = hooks;
         this.server = server;
         this.directory = directory;
         this.repository = repository;
         this.requireMainThread = requireMainThread;
+    }
+
+    void close() {
+        hooks.close();
+    }
+
+    @Override
+    public ProfileHooks hooks() {
+        return hooks;
     }
 
     @Override
@@ -73,8 +86,9 @@ final class McProfiles implements ProfileBridge {
     private Optional<ProfileData> ask(String name) {
         AtomicReference<GameProfile> found = new AtomicReference<>();
         AtomicReference<Exception> failure = new AtomicReference<>();
-        repository.findProfilesByNames(
-                new String[] {name},
+        // As Paper's repository: a plugin may answer, and then nothing is sent.
+        hooks.lookup(
+                name,
                 new ProfileLookupCallback() {
                     @Override
                     public void onProfileLookupSucceeded(GameProfile profile) {
@@ -85,7 +99,8 @@ final class McProfiles implements ProfileBridge {
                     public void onProfileLookupFailed(String asked, Exception e) {
                         failure.set(e);
                     }
-                });
+                },
+                callback -> repository.findProfilesByNames(new String[] {name}, callback));
         GameProfile profile = found.get();
         if (profile != null) {
             return Optional.of(new ProfileData(profile.getId(), profile.getName(), List.of()));

@@ -28,6 +28,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.EnchantmentMenu;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -122,6 +123,8 @@ final class ErisEnchantHooks
                         station.item(),
                         ((MenuMixinSupport.Bookshelves) menu).eris$bookshelves(),
                         Arrays.asList(shown));
+        // Read before: a stack a handler moved away is empty afterwards and names no item.
+        Item kind = item.getItem();
         offers.fire(payload);
         if (player.containerMenu != menu) {
             return; // a handler closed the window: its items are back with the player
@@ -129,7 +132,7 @@ final class ErisEnchantHooks
         boolean cancelled = payload.cancelled();
         // For another kind of item the game computed other offers, which stay.
         ItemStack now = menu.getSlot(0).getItem();
-        if (!cancelled && (!now.is(item.getItem()) || !now.isEnchantable())) {
+        if (!cancelled && (!now.is(kind) || !now.isEnchantable())) {
             return;
         }
         int[] costs = new int[3];
@@ -204,6 +207,9 @@ final class ErisEnchantHooks
                         menu.costs[button],
                         Optional.ofNullable(clue).map(Holder::getRegisteredName),
                         menu.levelClue[button]);
+        // Read before: a stack a handler moved away is empty afterwards and names no item.
+        Item kind = stacks[0].getItem();
+        int amount = stacks[0].getCount();
         asking = true;
         try {
             enchant.fire(payload);
@@ -212,7 +218,7 @@ final class ErisEnchantHooks
         }
         if (payload.cancelled()
                 || payload.levelCost() > player.experienceLevel && !player.getAbilities().instabuild
-                || !stillThere(menu, player, button, stacks)) {
+                || !stillThere(menu, player, button, stacks, kind, amount)) {
             return List.of();
         }
         if (payload.enchantments().equals(made)) {
@@ -235,16 +241,19 @@ final class ErisEnchantHooks
      * that refills it), count the same.
      */
     private static boolean stillThere(
-            EnchantmentMenu menu, ServerPlayer player, int button, ItemStack[] stacks) {
+            EnchantmentMenu menu,
+            ServerPlayer player,
+            int button,
+            ItemStack[] stacks,
+            Item kind,
+            int amount) {
         if (player.containerMenu != menu || !player.isAlive() || player.hasDisconnected()) {
             return false;
         }
         ItemStack item = menu.getSlot(0).getItem();
         if (item.isEmpty()
                 || item != stacks[0]
-                        && !(item.is(stacks[0].getItem())
-                                && item.getCount() == stacks[0].getCount()
-                                && item.isEnchantable())) {
+                        && !(item.is(kind) && item.getCount() == amount && item.isEnchantable())) {
             return false;
         }
         ItemStack lapis = menu.getSlot(1).getItem();

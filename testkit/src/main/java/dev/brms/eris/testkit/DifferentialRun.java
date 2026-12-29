@@ -192,6 +192,12 @@ public final class DifferentialRun {
      */
     public static Observed run(FixtureScript script, Target target)
             throws IOException, InterruptedException {
+        return run(script, target, List.of());
+    }
+
+    /** {@link #run(FixtureScript, Target)} with JVM arguments added to the server's. */
+    public static Observed run(FixtureScript script, Target target, List<String> jvmArgs)
+            throws IOException, InterruptedException {
         int port = TestEnvironment.freePort();
         String name =
                 "diff-" + script.name() + "-" + target.name().toLowerCase(java.util.Locale.ROOT);
@@ -200,12 +206,12 @@ public final class DifferentialRun {
         if (target == Target.PAPER) {
             PaperReference paper = PaperReference.pinned();
             directory = paper.newServer(name, Map.of("server-port", Integer.toString(port)));
-            command = paper.command();
+            command = withJvmArgs(paper.command(), jvmArgs);
             warmUp(directory, command);
         } else {
             directory =
                     TestEnvironment.newServer(name, Map.of("server-port", Integer.toString(port)));
-            TestEnvironment.warmUp(directory, LaunchMode.ERIS, READY_TIMEOUT);
+            TestEnvironment.warmUp(directory, LaunchMode.ERIS, READY_TIMEOUT, jvmArgs);
             command =
                     new ServerLaunch(
                                     directory,
@@ -216,6 +222,7 @@ public final class DifferentialRun {
                                     List.of(),
                                     "differential")
                             .command();
+            command = withJvmArgs(command, jvmArgs);
         }
         // The plugins go in after the warm-up so first-boot output and the world are the same.
         Path plugins = Files.createDirectories(directory.resolve("plugins"));
@@ -274,6 +281,12 @@ public final class DifferentialRun {
             server.close();
         }
         return new Observed(target, observations, exit);
+    }
+
+    private static List<String> withJvmArgs(List<String> command, List<String> jvmArgs) {
+        List<String> result = new ArrayList<>(command);
+        result.addAll(1, jvmArgs);
+        return result;
     }
 
     /** A client that stays connected and collects its system chat on a background thread. */

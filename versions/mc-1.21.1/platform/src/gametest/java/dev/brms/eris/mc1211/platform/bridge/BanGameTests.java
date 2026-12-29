@@ -707,7 +707,13 @@ public final class BanGameTests {
                         default -> {}
                     }
                 };
-        McProfiles profiles = new McProfiles(server(helper), null, repository, operation -> {});
+        McProfiles profiles =
+                new McProfiles(
+                        server(helper),
+                        null,
+                        repository,
+                        operation -> {},
+                        new ErisProfileHooks(System.getLogger("eris-test")));
         CompletableFuture<Optional<ProfileData>> found = profiles.lookup("found");
         CompletableFuture<Optional<ProfileData>> missing = profiles.lookup("missing");
         CompletableFuture<Optional<ProfileData>> broken = profiles.lookup("broken");

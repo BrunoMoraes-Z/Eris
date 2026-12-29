@@ -326,6 +326,81 @@ public final class EnchantGameTests {
         helper.succeed();
     }
 
+    /**
+     * A handler that gives the shifted item or lapis back to where it came from: the shift-click
+     * must not move it again. It stops by itself far above that, so a failure does not hang.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aShiftClickTheHandlerUndidEnds(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        List<ItemStack> shifted =
+                List.of(
+                        new ItemStack(Items.DIAMOND_SWORD),
+                        new ItemStack(Items.BOOK, 5),
+                        new ItemStack(Items.LAPIS_LAZULI, 3));
+        try (Levels levels = new Levels(helper)) {
+            for (ItemStack item : shifted) {
+                int slot = item.is(Items.LAPIS_LAZULI) ? 1 : 0;
+                int amount = item.getCount();
+                EnchantmentMenu menu = open(helper, player);
+                if (slot == 1) {
+                    menu.getSlot(0).set(new ItemStack(Items.DIAMOND_SWORD));
+                }
+                player.getInventory().setItem(0, item.copy());
+                int[] asked = {0};
+                int[] given = {0};
+                try (Subscription listening =
+                        offers(
+                                helper,
+                                player,
+                                o -> {
+                                    ItemStack held = menu.getSlot(slot).getItem();
+                                    if (++asked[0] < 20 && !held.isEmpty()) {
+                                        ItemStack back = held.copy();
+                                        menu.getSlot(slot).set(ItemStack.EMPTY);
+                                        player.getInventory().add(back);
+                                        given[0]++;
+                                    }
+                                })) {
+                    menu.clicked(hotbarSlot(player, 0), 0, ClickType.QUICK_MOVE, player);
+                }
+                require(helper, given[0] == 1, item + " given back " + given[0] + " times");
+                int left = count(helper, player, item.getItem());
+                require(helper, left == amount, item + " left " + left);
+                player.closeContainer();
+                player.getInventory().clearContent();
+            }
+        }
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** An identical item put in place of the one the handler moved away is the one enchanted. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anIdenticalItemSwappedInIsEnchanted(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        try (Levels levels = new Levels(helper);
+                Subscription listening =
+                        enchants(
+                                helper,
+                                player,
+                                e -> {
+                                    EnchantmentMenu menu = (EnchantmentMenu) player.containerMenu;
+                                    player.getInventory().add(menu.getSlot(0).getItem());
+                                    menu.getSlot(0).set(new ItemStack(Items.DIAMOND_SWORD));
+                                })) {
+            EnchantmentMenu menu = fill(helper, player, new ItemStack(Items.DIAMOND_SWORD));
+            menu.clickMenuButton(player, 2);
+            require(helper, menu.getSlot(0).getItem().isEnchanted(), "not enchanted");
+            require(helper, player.experienceLevel == LEVELS - 3, levels(player));
+            require(helper, enchantedSwords(player) == 1, "enchanted " + enchantedSwords(player));
+            counts(helper, player, 2, LAPIS - 3, "the moved sword and the new one");
+        }
+        player.closeContainer();
+        leave(helper, player);
+        helper.succeed();
+    }
+
     /** A stack of books only a plugin can put there stays as it is, and shift-click moves one. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aStackOfBooksIsNeitherCopiedNorLost(GameTestHelper helper) {
