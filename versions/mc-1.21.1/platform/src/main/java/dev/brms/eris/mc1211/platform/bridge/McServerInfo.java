@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.BanEntry;
 import dev.brms.eris.bridge.ProfileBan;
+import dev.brms.eris.bridge.ServerHooks;
 import dev.brms.eris.bridge.ServerInfoBridge;
 import dev.brms.eris.bridge.TickStats;
 import java.nio.file.Path;
@@ -67,6 +68,7 @@ final class McServerInfo implements ServerInfoBridge {
 
     private final McOfflinePlayers offlinePlayers;
     private final Consumer<String> requireMainThread;
+    private final ErisServerHooks hooks;
 
     McServerInfo(
             MinecraftServer server,
@@ -77,9 +79,16 @@ final class McServerInfo implements ServerInfoBridge {
         this.permissions = permissions;
         this.offlinePlayers = offlinePlayers;
         this.requireMainThread = requireMainThread;
+        this.hooks = new ErisServerHooks(server, System.getLogger("eris"));
+    }
+
+    @Override
+    public ServerHooks hooks() {
+        return hooks;
     }
 
     void close() {
+        hooks.close();
         NeoForge.EVENT_BUS.unregister(preListener);
         NeoForge.EVENT_BUS.unregister(tickListener);
         averages = null;

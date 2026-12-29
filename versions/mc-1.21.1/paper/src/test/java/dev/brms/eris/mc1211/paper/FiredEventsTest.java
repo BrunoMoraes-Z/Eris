@@ -40,6 +40,7 @@ import org.junit.jupiter.api.io.TempDir;
 /**
  * The "fired" flag of the coverage report is derived from {@link FiredEvents}: prove it is true.
  */
+@SuppressWarnings("deprecation") // broadcastMessage, among the paths that fire an event
 class FiredEventsTest {
 
     @Test
@@ -113,6 +114,34 @@ class FiredEventsTest {
                                 true,
                                 dev.brms.eris.bridge.WeatherChange.Cause.COMMAND));
             }
+            // ADR-070: world state and border.
+            var worldBridge = overworld;
+            bridge.worldSave.fire(new dev.brms.eris.bridge.WorldSaving(worldBridge));
+            bridge.timeSkip.fire(
+                    new dev.brms.eris.bridge.TimeSkip(
+                            worldBridge, dev.brms.eris.bridge.TimeSkip.Cause.CUSTOM, 1));
+            bridge.spawnChange.fire(
+                    new dev.brms.eris.bridge.SpawnChanged(
+                            worldBridge, new LocationRecord(overworld.key(), 0, 64, 0, 0, 0)));
+            bridge.gameRule.fire(
+                    new dev.brms.eris.bridge.GameRuleChange(
+                            worldBridge, Optional.empty(), "doDaylightCycle", "false"));
+            bridge.bordersHooks.center.fire(
+                    new dev.brms.eris.bridge.BorderCenter(worldBridge, 0, 0, 1, 1));
+            bridge.bordersHooks.size.fire(
+                    new dev.brms.eris.bridge.BorderSize(worldBridge, false, 100, 50, 0));
+            bridge.bordersHooks.finish.fire(
+                    new dev.brms.eris.bridge.BorderFinish(worldBridge, 100, 50, 1000));
+            // ADR-070: raids.
+            var raid = new FakeEventContracts.FakeRaid();
+            bridge.raidsHooks.trigger.fire(new dev.brms.eris.bridge.RaidTrigger(raid, player));
+            bridge.raidsHooks.wave.fire(
+                    new dev.brms.eris.bridge.RaidWave(raid, Optional.empty(), java.util.List.of()));
+            bridge.raidsHooks.finish.fire(
+                    new dev.brms.eris.bridge.RaidFinish(raid, java.util.List.of(player)));
+            bridge.raidsHooks.stop.fire(
+                    new dev.brms.eris.bridge.RaidStop(
+                            raid, dev.brms.eris.bridge.RaidStop.Reason.PEACE));
             bridge.lightning.fire(
                     new dev.brms.eris.bridge.LightningStrike(
                             new FakeWorlds.FakeBolt(
@@ -316,6 +345,48 @@ class FiredEventsTest {
             bridge.inventoryHooks.pickupItem.fire(
                     new dev.brms.eris.bridge.InventoryPickup(end, dropped));
 
+            // ADR-070: furnaces and brewing stands.
+            var furnaceAt = new dev.brms.eris.bridge.BlockCoord(3, 63, 0);
+            var standAt = new dev.brms.eris.bridge.BlockCoord(4, 63, 0);
+            overworld.setBlockState(3, 63, 0, "minecraft:furnace", false);
+            overworld.setBlockState(4, 63, 0, "minecraft:brewing_stand", false);
+            var furnaceRef = new dev.brms.eris.bridge.BlockRef("minecraft:overworld", furnaceAt);
+            var standRef = new dev.brms.eris.bridge.BlockRef("minecraft:overworld", standAt);
+            var fuel = new FakeLiveStack(bridge, null, 0, new FakeStack(dropped.stack));
+            bridge.inventoryHooks.furnaces.burn.fire(
+                    new dev.brms.eris.bridge.FurnaceBurn(furnaceRef, fuel, 1600, true, true));
+            var cooking =
+                    new dev.brms.eris.bridge.RecipeInfo.Cooking(
+                            "minecraft:stone_from_cobblestone",
+                            "",
+                            "BLOCKS",
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:stone", 1),
+                            dev.brms.eris.bridge.CookingKind.FURNACE,
+                            new dev.brms.eris.bridge.RecipeInfo.Ingredient(
+                                    java.util.List.of(
+                                            dev.brms.eris.bridge.ItemSnapshot.of(
+                                                    "minecraft:cobblestone", 1)),
+                                    false),
+                            0.1f,
+                            200);
+            bridge.inventoryHooks.furnaces.startSmelt.fire(
+                    new dev.brms.eris.bridge.FurnaceStart(furnaceRef, fuel, cooking, 200));
+            bridge.inventoryHooks.furnaces.smelt.fire(
+                    new dev.brms.eris.bridge.FurnaceSmelt(
+                            furnaceRef, fuel, cooking, cooking.result()));
+            bridge.inventoryHooks.furnaces.extract.fire(
+                    new dev.brms.eris.bridge.FurnaceExtract(
+                            furnaceRef, player, dropped.stack, 1, 1));
+            bridge.inventoryHooks.furnaces.brewFuel.fire(
+                    new dev.brms.eris.bridge.BrewFuel(standRef, fuel, 20, true));
+            var air = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:air", 0);
+            bridge.inventoryHooks.furnaces.brew.fire(
+                    new dev.brms.eris.bridge.Brew(
+                            standRef,
+                            bridge.items().createContainer("minecraft:hopper").orElseThrow(),
+                            20,
+                            java.util.List.of(air, air, air)));
+
             // ADR-039: hangings and object damage.
             var frame =
                     new FakeWorlds.FakeEntity(
@@ -357,6 +428,17 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.VehicleDestroy(cart, Optional.of(player)));
             bridge.vehicleMove.fire(
                     new dev.brms.eris.bridge.VehicleMove(cart, cart.location(), cart.location()));
+            // ADR-070: vehicles.
+            bridge.entitySpawn.fire(new dev.brms.eris.bridge.EntitySpawn(cart, false));
+            bridge.vehicleTick.fire(new dev.brms.eris.bridge.VehicleTick(cart));
+            bridge.vehicleHitEntity.fire(new dev.brms.eris.bridge.VehicleHitEntity(cart, player));
+            bridge.vehicleHitBlock.fire(
+                    new dev.brms.eris.bridge.VehicleHitBlock(
+                            cart,
+                            new dev.brms.eris.bridge.BlockRef(
+                                    "minecraft:overworld",
+                                    new dev.brms.eris.bridge.BlockCoord(1, 63, 0)),
+                            dev.brms.eris.bridge.Vec3d.ZERO));
 
             // ADR-062: the lectern.
             bridge.lecternTake.fire(
@@ -644,6 +726,24 @@ class FiredEventsTest {
             chunksHooks.playerChunk.fire(new dev.brms.eris.bridge.PlayerChunk(player, chunk, true));
             chunksHooks.playerChunk.fire(
                     new dev.brms.eris.bridge.PlayerChunk(player, chunk, false));
+            // ADR-070: the server and the whitelist.
+            var serverHooks = bridge.serverHooks;
+            serverHooks.tickStart.fire(new dev.brms.eris.bridge.TickStart(1));
+            serverHooks.tickEnd.fire(new dev.brms.eris.bridge.TickEnd(1, 2.0, 3));
+            serverHooks.reloaded.fire(new dev.brms.eris.bridge.Reloaded(true));
+            serverHooks.whitelistToggle.fire(new dev.brms.eris.bridge.WhitelistToggle(true));
+            var listed = new ProfileData(player.uuid(), "Probe", java.util.List.of());
+            serverHooks.whitelistEntry.fire(new dev.brms.eris.bridge.WhitelistEntry(listed, true));
+            serverHooks.whitelistCheck.fire(
+                    new dev.brms.eris.bridge.WhitelistCheck(
+                            listed, true, false, false, "{\"text\":\"no\"}"));
+            Bukkit.broadcastMessage("all");
+            Bukkit.getScheduler()
+                    .runTask(
+                            plugin,
+                            () -> {
+                                throw new IllegalStateException("expected by this test");
+                            });
 
             bridge.quit.fire(new PlayerQuit(player));
             bridge.tick(1);

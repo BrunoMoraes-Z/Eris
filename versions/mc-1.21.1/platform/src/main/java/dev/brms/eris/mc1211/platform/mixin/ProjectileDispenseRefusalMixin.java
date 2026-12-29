@@ -17,7 +17,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Target: {@code addFreshEntity} in the projectile dispense behaviour. Reason: a refused projectile
- * stays in the dispenser. Deliberate difference: Paper 1.21.1 empties the slot all the same.
+ * stays in the dispenser. Deliberate difference: Paper 1.21.1 empties the slot all the same. A
+ * projectile a handler removed instead of cancelling is spent, as there: keeping it would give a
+ * handler that replaces the shot endless ammunition.
  */
 @Mixin(value = ProjectileDispenseBehavior.class, priority = 1000)
 abstract class ProjectileDispenseRefusalMixin {
@@ -37,7 +39,9 @@ abstract class ProjectileDispenseRefusalMixin {
             @Local(argsOnly = true) ItemStack stack,
             @Cancellable CallbackInfoReturnable<ItemStack> ci) {
         boolean added = original.call(level, entity);
-        if (!added && PluginSpawnRefusal.refused(entity)) {
+        if (!added
+                && PluginSpawnRefusal.refused(entity)
+                && !PluginSpawnRefusal.removedOnly(entity)) {
             ci.setReturnValue(stack);
         }
         return added;

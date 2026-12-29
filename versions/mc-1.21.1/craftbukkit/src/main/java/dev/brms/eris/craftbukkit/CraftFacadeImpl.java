@@ -170,6 +170,7 @@ public final class CraftFacadeImpl implements CraftFacade {
             case TAMEABLE -> new CraftTameable(craft, entity);
             case ANIMALS -> new CraftAnimals(craft, entity);
             case MONSTER -> new CraftMonster(craft, entity);
+            case RAIDER -> new org.bukkit.craftbukkit.entity.CraftRaider(craft, entity);
             case CREATURE -> new CraftCreature(craft, entity);
             case AGEABLE_MONSTER -> new CraftAgeableMonster(craft, entity);
             case AGEABLE_CREATURE -> new CraftAgeable(craft, entity);
@@ -231,6 +232,7 @@ public final class CraftFacadeImpl implements CraftFacade {
                 case TAMEABLE -> CraftTameable.class;
                 case ANIMALS -> CraftAnimals.class;
                 case MONSTER -> CraftMonster.class;
+                case RAIDER -> org.bukkit.craftbukkit.entity.CraftRaider.class;
                 case CREATURE -> CraftCreature.class;
                 case AGEABLE_MONSTER -> CraftAgeableMonster.class;
                 case AGEABLE_CREATURE -> CraftAgeable.class;
@@ -414,7 +416,41 @@ public final class CraftFacadeImpl implements CraftFacade {
             return new org.bukkit.craftbukkit.inventory.CraftInventoryFurnace(
                     server, inventory, holder);
         }
-        return new org.bukkit.craftbukkit.inventory.CraftInventory(server, inventory, holder);
+        if (declared == null) {
+            return new org.bukkit.craftbukkit.inventory.CraftInventory(server, inventory, holder);
+        }
+        // By name: an enum switch would initialise InventoryType, which needs the server.
+        return switch (declared.name()) {
+            case "WORKBENCH" ->
+                    new org.bukkit.craftbukkit.inventory.CraftInventoryCrafting(
+                            server, inventory, holder);
+            case "ANVIL" ->
+                    new org.bukkit.craftbukkit.inventory.CraftInventoryAnvil(
+                            server, inventory, holder);
+            case "SMITHING" ->
+                    new org.bukkit.craftbukkit.inventory.CraftInventorySmithing(
+                            server, inventory, holder);
+            case "GRINDSTONE" ->
+                    new org.bukkit.craftbukkit.inventory.CraftInventoryGrindstone(
+                            server, inventory, holder);
+            case "STONECUTTER" ->
+                    new org.bukkit.craftbukkit.inventory.CraftInventoryStonecutter(
+                            server, inventory, holder);
+            case "LOOM" ->
+                    new org.bukkit.craftbukkit.inventory.CraftInventoryLoom(
+                            server, inventory, holder);
+            case "CARTOGRAPHY" ->
+                    new org.bukkit.craftbukkit.inventory.CraftInventoryCartography(
+                            server, inventory, holder);
+            case "ENCHANTING" ->
+                    new org.bukkit.craftbukkit.inventory.CraftInventoryEnchanting(
+                            server, inventory, holder);
+            case "MERCHANT" ->
+                    new org.bukkit.craftbukkit.inventory.CraftInventoryMerchant(
+                            server, inventory, holder);
+            default ->
+                    new org.bukkit.craftbukkit.inventory.CraftInventory(server, inventory, holder);
+        };
     }
 
     @Override

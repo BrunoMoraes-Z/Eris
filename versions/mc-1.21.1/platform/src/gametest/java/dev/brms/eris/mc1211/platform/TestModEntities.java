@@ -14,6 +14,7 @@ import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.entity.animal.horse.Llama;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Pillager;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.Boat;
@@ -40,6 +41,12 @@ public final class TestModEntities {
     /** A hostile mob (a {@code Monster} in Bukkit). */
     public static final ResourceLocation GRUMBLER_ID =
             ResourceLocation.fromNamespaceAndPath("erismod", "grumbler");
+
+    /** A raider of its own. */
+    public static final ResourceLocation MARAUDER_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "marauder");
+
+    public static volatile EntityType<Marauder> MARAUDER;
 
     /** A tameable animal. */
     public static final ResourceLocation HOUND_ID =
@@ -114,6 +121,11 @@ public final class TestModEntities {
                                     .sized(0.6F, 0.85F)
                                     .build("hound");
                     helper.register(GRUMBLER_ID, GRUMBLER);
+                    MARAUDER =
+                            EntityType.Builder.of(Marauder::new, MobCategory.MONSTER)
+                                    .sized(0.6F, 1.95F)
+                                    .build("marauder");
+                    helper.register(MARAUDER_ID, MARAUDER);
                     helper.register(HOUND_ID, HOUND);
                     STEED =
                             EntityType.Builder.of(Steed::new, MobCategory.CREATURE)
@@ -173,6 +185,7 @@ public final class TestModEntities {
     public static void onAttributes(EntityAttributeCreationEvent event) {
         event.put(GRUMBLER, Zombie.createAttributes().build());
         event.put(HOUND, Wolf.createAttributes().build());
+        event.put(MARAUDER, Pillager.createAttributes().build());
         event.put(STEED, AbstractHorse.createBaseHorseAttributes().build());
         event.put(COURSER, AbstractHorse.createBaseHorseAttributes().build());
         event.put(PACK_LLAMA, Llama.createAttributes().build());
@@ -205,6 +218,13 @@ public final class TestModEntities {
     /** A zombie by another name. */
     public static final class Grumbler extends Zombie {
         public Grumbler(EntityType<? extends Zombie> type, Level level) {
+            super(type, level);
+        }
+    }
+
+    /** A pillager by another name, as a mod's raider. */
+    public static final class Marauder extends Pillager {
+        public Marauder(EntityType<? extends Pillager> type, Level level) {
             super(type, level);
         }
     }

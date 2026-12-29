@@ -150,6 +150,7 @@ final class FakeBlocks implements BlockBridge {
                 true,
                 "minecraft:hopper");
         add("furnace", Map.of(), false, true, true, true, "minecraft:furnace");
+        add("brewing_stand", Map.of(), false, false, true, true, "minecraft:brewing_stand");
     }
 
     private static List<String> range(int from, int to) {

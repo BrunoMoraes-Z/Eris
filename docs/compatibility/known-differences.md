@@ -30,8 +30,16 @@
 
 - The menu runs at the player's position, not at the `Location` given to `openWorkbench`, `openAnvil` and the others: an anvil opened over a real anvil does not wear it.
 - A player who dies with such a window open drops its contents when the player respawns or quits; Paper drops them, and fires `InventoryCloseEvent`, at the death.
-- The top inventory has Paper's slots (a workbench: the result, then the grid), but its type is `CHEST` and it is no `CraftingInventory`, `AnvilInventory` and so on. EssentialsX's `/recipe` asks for type `WORKBENCH` to empty the window on close: it needs the type before the command is made to work (ADR-069 track 3).
 - There is no `openEnchanting`.
+
+**Station inventories and views (ADR-070 P1, 2026-12-28).**
+
+- Types, classes, slots and `getContents` of the vanilla stations (workbench, anvil, smithing table, grindstone, stonecutter, loom, cartography table, enchanting table, trading) are Paper's, placed or opened by a plugin.
+- `getRecipe()` of a crafting or smithing inventory answers `null` without a recipe and throws `UnsupportedOperationException` with one.
+- Not there: `StonecutterView` and `LoomView` members, `setMaximumRepairCost` (the getter answers 40), `bypassEnchantmentLevelRestriction(true)`, `Server#createInventory` of a station type. `MerchantInventory#getMerchant` throws unless the trading entity's wrapper is a `Merchant` (none is yet), and `getSelectedRecipe` is found by the shown result.
+- `getHolder()` of a trading window is `null`: Paper answers the villager or wandering trader, whose wrappers are no `InventoryHolder` yet.
+- A menu class a mod derives from a vanilla station keeps the type `CHEST`.
+- Clicks have no `SlotType.RESULT` or `CRAFTING` yet, and the player's own 2x2 grid is still no crafting inventory (ADR-070 P2).
 
 **Destroying and mining (ADR-067, 2026-12-27).**
 
@@ -101,8 +109,8 @@
 **World writes, redstone power and experience (ADR-055, 2026-12-25).**
 
 - Biome writes (`World#setBiome`, `Block#setBiome`), `World#refreshChunk`, the block power queries, game rule writes with `WorldGameRuleChangeEvent`, `giveExp` with `applyMending`, the live world folder, and components (hex colours, hover, click) through every `sendMessage` overload.
-- Covered by GameTests and binding tests; no differential against Paper.
-- Known differences: game rules are one set for all dimensions; an integer rule outside its range or text that does not parse is refused; `/gamerule` does not fire the event; `PlayerItemMendEvent` does not fire; the `ChatType.Bound` overloads send the bare component; nether and end folders are inside the level folder, and `Server#getWorldContainer` is not the parent of a world folder with a nested `level-name` or `--universe`.
+- Covered by GameTests and binding tests; only the game rule writes have a differential against Paper (`WorldStateDifferentialTest`).
+- Known differences: game rules are one set for all dimensions; an integer rule outside its range or text that does not parse is refused; `PlayerItemMendEvent` does not fire; the `ChatType.Bound` overloads send the bare component; nether and end folders are inside the level folder, and `Server#getWorldContainer` is not the parent of a world folder with a nested `level-name` or `--universe`.
 - Action bar, titles, Adventure sounds and the component tab list, lost at that time, were fixed by ADR-056 (below).
 
 **Action bar, titles, sounds and tab list texts (ADR-056, 2026-12-25).**
@@ -114,7 +122,6 @@
 **Open items:**
 - Argument completion of plugin commands (ADR-041) works, and `AsyncTabCompleteEvent` fires for players. `AsyncPlayerSendSuggestionsEvent`, `AsyncPlayerSendCommandsEvent` and the console's `AsyncTabCompleteEvent` and `TabCompleteEvent` are not fired. Paper's tab-spam kick and length limit are not enforced; a player with 8 requests waiting gets no answer to more.
 - On an offline-mode server `op <name>` for a player who never joined takes the UUID of the Mojang account with that name, if there is one, so the player who joins is not the operator. That is the game's behaviour on official NeoForge too; Paper uses the offline UUID. Use `op` after the player joined.
-- A station opened by a plugin without a block (EssentialsX `/workbench`, `/anvil`) deletes what is left in it on close, and the workbench shows no crafting result (read in the code, not run; fix planned as track 0 of ADR-069).
 - ProtocolLib on a user's Java 25: no action needed, fixed (see [ProtocolLib](plugins.md)).
 
 **Modded entity types and biomes (ADR-057 track 1, 2026-12-25).**
@@ -154,6 +161,13 @@
 - A refusal keeps the vehicle, its contents and its riders.
 - `VehicleEventDifferentialTest` compares them with Paper build 133, WorldGuard 7.0.12 and GriefPrevention 16.18.5 (a fall is covered by GameTests only).
 - Difference: a vehicle a handler removes during either event is not damaged or destroyed further.
+
+**Vehicle creation, tick and collisions (ADR-070 track V).**
+
+- `VehicleCreateEvent` replaces `EntitySpawnEvent` for boats, minecarts and mod vehicles, as on Paper. `VehicleUpdateEvent`, `VehicleEntityCollisionEvent` and `VehicleBlockCollisionEvent` fire.
+- `VehicleLifeDifferentialTest` compares them with Paper build 133.
+- A handler that removes a new entity instead of cancelling refuses it, as on Paper: the placing item is kept. A shot is spent, from a bow or crossbow and from a dispenser (arrows, snowballs, fireworks, fire charges, splash potions), as on Paper; a cancel still keeps it.
+- Differences: update and move fire after the entity's tick; a minecart merely blocked by an entity is not asked, so a refusal does not let it pass through; cart against cart is asked once; horses and pigs get no block collision event; a mod's minecart collision handler takes the question out of the direct push.
 
 **Spawners, skulls, banners and signs (ADR-063 Amendment A).**
 

@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", and track K (chunks and packets), see "Track K as landed"; no other hook is fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M and R, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built" and "Track R as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -99,7 +99,9 @@ A furnace payload carries its recipe as `RecipeInfo.Cooking` built from any `Abs
 | `BrewingStandFuelEvent` | `serverTick`: the blaze powder test (cancel), the 20, the `shrink` | Power 0 to 127 (saved as a byte). Power 0 consumes nothing | None |
 | `BrewEvent` | `doBrew`: value of `onPotionAttemptBrew`, only when no mod answered true | Cancel answers true before anything is taken; three results | Results beyond three are ignored |
 
-**The copy in the crafting grid [read, not run].** When no recipe matches, `RecipeManager#getRemainingItemsFor` returns the stacks of the grid themselves. `ResultSlot#onTake` takes one from the place and then grows the same object by its own count: a place with 16 items holds 30 after one craft. The game never gets there, because without a recipe there is no result. A plugin's own result gets there. It is reachable **today**, because a plugin can already write slot 0 of a workbench. Rule: while plugins run, when the list holds the grid's own stacks and no recipe matches, the remaining items are empty. It ships first, as a fix with a GameTest that fails today (track F0). Forbidding such results is not an option: Eris has no `addRecipe`, so this is how plugins make custom recipes.
+**The copy in the crafting grid [measured, fixed in track F0].** When no recipe matches, `RecipeManager#getRemainingItemsFor` returns the stacks of the grid themselves. `ResultSlot#onTake` takes one from the place and then grows the same object by its own count: a place with 16 items holds 30 after one craft. The game never gets there, because without a recipe there is no result. A plugin's own result gets there. It is reachable **today**, because a plugin can already write slot 0 of a workbench. Rule: while plugins run, when the list holds the grid's own stacks and no recipe matches, the remaining items are empty. It ships first, as a fix with a GameTest that fails today (track F0). Forbidding such results is not an option: Eris has no `addRecipe`, so this is how plugins make custom recipes.
+
+**Where Eris differs from Paper.** Paper build 133 has the same `onTake` and the same answer without a recipe, and duplicates too: 16 in one place reads 30 after the click on both Paper and an unfixed Eris. Eris reads 15 (`CraftRemainderDifferentialTest`); duplicating items is not behaviour to copy. The fix is in `ResultSlot#onTake`, so it covers the placed and the plugin-opened table and the 2x2 grid. A menu of a mod that overrides `onTake` (the Twilight Forest uncrafting table) keeps its own behaviour.
 
 **Differences to record.** The game lets a player take an anvil result only when the cost is above 0; Paper also at 0. Eris does not loosen it. `setMaximumRepairCost` and `bypassEnchantmentLevelRestriction` stay unsupported.
 
@@ -178,7 +180,7 @@ Suggestions    { PlayerBridge player; String line; int start, length; List<Entry
 | `ServerResourcesReloadedEvent` | After the reload finished, in a task (`tell`), with the cause noted in `ReloadCommand` | Same signal clears the recipe list of ADR-069 |
 | `WhitelistToggleEvent` | Head of `PlayerList#setUsingWhiteList` | |
 | `WhitelistStateUpdateEvent` | `StoredUserList#add` and `remove(K)`, `UserWhiteList` only | A mod that edits the list is asked too. Loading the file is not |
-| `ProfileWhitelistVerifyEvent` | Value of `isWhiteListed` in `PlayerList#canPlayerLogin` (`DedicatedPlayerList` overrides the method itself), only during the call of the configuration phase | NeoForge calls `canPlayerLogin` twice per login, Paper once **[read]**. Asking in both could let a player in and refuse him later. The second call is where Eris fires `PlayerLoginEvent`; `LoginFlow` holds back a refusal of the first **[to verify for the whitelist]**. May let in or refuse. Profile and IP bans are separate checks and stay |
+| `ProfileWhitelistVerifyEvent` | Value of `isWhiteListed` in `PlayerList#canPlayerLogin` (`DedicatedPlayerList` overrides the method itself), only during the call of the configuration phase | NeoForge calls `canPlayerLogin` twice per login, Paper once **[read]**. Asking in both could let a player in and refuse him later. The second call is where Eris fires `PlayerLoginEvent`; `LoginFlow` holds back a refusal of the first (verified and fixed for the whitelist, see "Track S as implemented"). May let in or refuse. Profile and IP bans are separate checks and stay |
 | `ServerExceptionEvent` | Binding, in the failure boundary, scheduler, command and enable paths | An exception from its own listener is only logged |
 | `BroadcastMessageEvent` | Binding: `Server#broadcast` and `broadcastMessage` collect the recipients, ask, then send components | Asynchronous when called off the server thread |
 | `UnknownCommandEvent` | `Commands#finishParsing`, conditions on both `sendFailure` calls, one decision | Unedited: both game messages go out as today. Every syntax error passes here, as on Paper |
@@ -273,7 +275,97 @@ Chosen here:
 - No payload has an "edited" flag. For `UnknownCommand`, `Suggestions` and the whitelist message the platform compares with its own copy, and the binding writes back only what the plugin changed, never a value that only went from JSON to a component and back.
 - `BorderSize#moving` is how the change started; after the hook an instant change with `millis` above 0 becomes a move.
 
-Not covered or open: `StonecutterView` has no contract; the pickup and collision flags of `VehicleEntityCollisionEvent` are not carried (track V to verify whether they are needed); `recipeKey` may name a recipe that `RecipeDirectory#byKey` does not know.
+Not covered or open: `StonecutterView` has no contract; the pickup and collision flags of `VehicleEntityCollisionEvent` are not carried (track V found that the server never reads them, see "Track V as implemented"); `recipeKey` may name a recipe that `RecipeDirectory#byKey` does not know.
+
+## Station types and views as landed (P1)
+
+- The type comes from the menu type key **and** the number of slots: a mod's subclass of a station menu keeps the vanilla menu type while `MenuTopContainer` (exact classes) leaves its containers apart, and stays `CHEST`.
+- As Paper's `CraftResultInventory` (read in the build 133 jar), the contents, searches and `addItem` of the anvil, smithing table, grindstone, stonecutter, loom and cartography table cover the inputs only; the crafting inventory includes its result, as `CraftInventoryCrafting` does.
+- A station's `holderBlock` is the block it stands on, or where the player stood when a plugin opened it. The fields behind the three state views are access transformer entries, no Mixin.
+- As on Paper (differential), empty slots of a crafting inventory's `getContents` are air stacks, so `firstEmpty` is -1 and `addItem` only tops up stacks; the holder of a crafting window is its player, and of the other block stations a `BlockInventoryHolder` of the block (the player's position for a plugin-opened one), an enchanting table included; a trading window stands where the trading entity does.
+- `MaximumRepairCost` is read as 40 and not written; `StonecutterView` and `LoomView` members and `getRecipe()` with a matching recipe throw.
+
+## Track S as implemented
+
+The eight events are fired. Verified against the Paper 1.21.1 build 133 jar and the NeoForge 21.1.268 sources:
+
+- **The login flow did not hold back a whitelist refusal by itself.** It postponed the first check only while `player.login` had a subscriber. It now also does while `server.whitelistCheck` has one; without that, a plugin that listens only to `ProfileWhitelistVerifyEvent` could never let anyone in. The check of the configuration phase is the only one that asks (`LoginFlow#check`), and the hook is `PlayerList#canPlayerLogin`'s call of `isWhiteListed`, so a ban is never lifted and the IP bans and the player limit are still asked. Paper asks in the same place and order.
+- **Refusal message.** The event's default is the game's translatable `multiplayer.disconnect.not_whitelisted`; Paper's is the `spigot.yml` text. A message a plugin sets replaces it and `PlayerLoginEvent` sees `KICK_WHITELIST` with it.
+- **Ticks.** NeoForge counts the tick before `ServerTickEvent.Pre`, so start and end carry the same number as on Paper. The listeners exist only while a plugin subscribes. The time left follows the tick rate (Paper subtracts from a fixed 50 ms and counts its catch-up time, which the game does not have).
+- **`ServerExceptionEvent`.** Reported where Paper reports: event handlers, tasks of the server thread (Paper reports none of the asynchronous ones), enabling and disabling, and commands typed on the console or RCON. `Bukkit.dispatchCommand` and `tabComplete` report through the API's own command map. A player's command does not report on Paper (Brigadier), so it does not here. `onLoad` and plugin messaging are not reported.
+- **`BroadcastMessageEvent`.** Only the `Server#broadcast` and `broadcastMessage` overloads. While a plugin listens, the binding collects the recipients and sends components itself; otherwise the platform's broadcast is unchanged, legacy text included.
+- **Known differences:** a failure raised while a `ServerExceptionEvent` is being delivered is not reported again, whatever raised it (Paper skips only failures of that event's own listeners); an empty kick message of the whitelist event falls back to the game's (Paper only on null); commands lower the name of an unknown offline player, as the game does and Paper does not; the reason argument of a ban message showed differently in a differential (Paper none, Eris the reason), so that step is covered by the GameTest alone.
+- **Not covered:** `ServerListPingEvent` (ADR-069) and the unknown-command and suggestion events (track U).
+
+## Track W as landed
+
+World state and border events (7), compared with Paper by `WorldStateDifferentialTest`. Where the code differs from the tables above:
+
+- The border changes are `@WrapMethod`, not a cancellable `@Inject`: values can be edited, and the guard has to cover the listeners that repeat a change on the other dimensions.
+- The finish event is delivered at the end of `WorldBorder#tick`, after the extent was replaced, not inside `MovingBorderExtent#update` (the type is not accessible). A move a listener starts there is kept; Paper overwrites it.
+- A move edited to 0 ms stays a move: listeners of the border get a 0 ms lerp and the finish event follows on the next tick, as on Paper build 133 [read]. An instant change given a duration becomes a move and is asked about a second time, as on Paper.
+- The border of a dimension that repeats another's move has no finish event of its own.
+- A plugin's game rule write is asked in `McWorld#setGameRule` (the binding no longer builds the event itself), with no sender.
+- `WorldBorder#reset` writes the center before the size, the order of Paper's `applySettings`.
+
+## Track V as implemented
+
+The four events are fired. Verified against the Paper 1.21.1 build 133 jar (`javap`) and the NeoForge 21.1.268 sources:
+
+- **`VehicleCreateEvent`** comes from the spawn hook for every entity of the kinds `MINECART`, `BOAT`, `CHEST_BOAT` and `VEHICLE`, in Paper's order (a living `Vehicle` such as a pig stays `CreatureSpawnEvent`), and replaces `EntitySpawnEvent` for them. A plugin that listens only to it subscribes the hook, which also arms the existing item refusal (ADR-044): boat and minecart items and dispensers keep the stack. A mod's own vehicle item that does not go through those calls uses the item up, as it already did with `EntitySpawnEvent`.
+- **`VehicleUpdateEvent`** shares the listener of the move hook. The position of a move is read before its handlers, as on Paper. Eris fires both after the entity's tick; Paper fires them inside the cart's and the boat's tick, before the collisions of that tick. Every `VehicleEntity` is asked, a mod's included; Paper only has carts and boats.
+- **`VehicleEntityCollisionEvent`** is asked where Paper asks: in `AbstractMinecart#push` after the passenger test (not at the head, which would ask about passengers and non-contacts), around the two `super.push` calls of `Boat#push`, and in the cart's tick before `startRiding` and before both `push(this)` calls. The push that the cart's tick causes is not asked again, so cart against cart is one question where Paper asks twice. NeoForge's minecart collision handler is one static value for all carts: while a mod registers one, the direct `AbstractMinecart#push` is not asked for any cart; the cart's tick still asks.
+- **A contact that only blocks is not asked.** A moving minecart stops against a pushable entity in its `canCollideWith`, before the two overlap. Paper asks there too and a refusal lets the cart pass through; Eris, as designed above, does not hook it, so the entity still blocks. Seen in the differential with a cart rolling towards a pig. Hooking it only while a plugin listens would close the gap: a choice for `eris-architect`.
+- **The pickup and collision flags are not needed.** No class of the server reads `isPickupCancelled` or `isCollisionCancelled` (searched in all 8601 classes of the patched jar): only `isCancelled` counts.
+- **`VehicleBlockCollisionEvent`** comes from `Entity#move`, with Paper's block (the vehicle's, one step towards where it was stopped; air is not reported) and the movement as it was asked for. It fires after `stepOn`, a few lines later than Paper. Paper also fires it for living `Vehicle`s (horses, pigs); the contract limits the hook to `VehicleEntity`, so Eris does not.
+- **Subscriptions.** Both collision events share the handler list of `VehicleCollisionEvent`, so a listener of one subscribes both hooks.
+- **A handler that removes a new entity refuses it**, as Paper's add does, so the item that placed it is kept. An arrow of a bow or crossbow removed this way is spent, as on Paper (a cancel still refunds it), and the bow is not worn. A projectile a dispenser shot is spent too. An entity sent to another dimension by the handler is not treated as refused.
+
+Follow-ups:
+
+- **Minecarts blocked by an entity** (above). A safe design: wrap the `getEntityCollisions` call of `Entity#collide` for minecarts and ask after the iteration. Never hook `canCollideWith` itself: it runs while the entities are iterated, and a handler there causes a `ConcurrentModificationException`.
+- A boat that a collision handler removes is still boarded in that tick.
+- A handler that sends a new entity to another dimension leaves the removed original in the first level (this was so before track V).
+- After a cancelled `VehicleCreateEvent` for a joining player's saved ride, which Eris does not honour, the handle the plugin got answers `isValid()` false.
+
+## Track B as built
+
+Where the hooks differ from the text above, or add to it. Checked against the Paper 1.21.1 build 133 bytecode.
+
+- `FurnaceBurn#burning()` is not "whether the furnace lights". Paper sets the burn time either way; `false` only skips the consumption and the change mark. Eris does the same, so the Javadoc of the contract should be corrected by `eris-architect`.
+- A fuel or burn event whose handler replaced or removed the fuel or the input, or broke the block, is treated as refused: the tick had read both before. A furnace or stand removed during a hook is not written back into the world. A brew whose ingredient slot was replaced or emptied by the handler, or whose stand data the handler reloaded, is refused. So is a smelt or a brew whose answer cannot be read after the handlers ran (a result the game cannot build).
+- A place of `Brew#results()` that no plugin changed is brewed by the game from what it holds after the event.
+- A take of no items fires no `FurnaceExtractEvent`, as on Paper; the `BlockExpEvent` Paper fires instead belongs to another family.
+
+## Track M as built
+
+- `FurnaceStartSmeltEvent` hooks the `canBurn` of `serverTick` when the progress is 0. The total time shown is the furnace's current one; Paper recomputes it from the recipe there, which differs only when the two were already apart. A handler that replaces or removes the input, or breaks the furnace, makes the tick count as "cannot cook".
+- `FurnaceSmeltEvent` hooks the `canBurn` and the `assemble` of `burn`. After a plugin that keeps the result, `canBurn` is asked again; a changed result must stack and fit, else the smelt is cancelled. The result shown is the assembled one, not `getResultItem` as on Paper's patched `burn`; a mod that changes the value of `assemble` in `burn` still has its change applied to an unedited result, which the event does not show.
+- The follow-up of track B is done: `NoPluginAllocationGameTests` measures a furnace tick that runs every smelting hook and an idle stand tick, against the figures with the Mixins left out (328 and 0 B/call).
+
+Follow-ups from the review of tracks B and M, not done:
+
+- `ErisItemMeta#addTo` with `ignoreLevelRestriction` accepts an enchantment level above 255, which the game's codec rejects when the stack is built. Paper keeps at most 255 (`ItemEnchantments.Mutable#set` takes the minimum, read in the 1.21.1 jar).
+- A hook failure is logged once per hook name, so later failures of the same hook, from other causes too, are silent.
+- A cooking recipe that cannot be described as a `RecipeInfo.Cooking` skips the event.
+- Reliquified Artifacts injects at the head of `burn` and returns early for the Everlasting Beef, so that item fires no `FurnaceSmeltEvent` and a plugin cannot cancel it.
+
+## Track R as implemented
+
+The four raid events are fired. Verified against the Paper 1.21.1 build 133 jar and the NeoForge 21.1.268 sources, compared by `RaidDifferentialTest`:
+
+- **Trigger.** A cancellable `@Inject` at the first `Raid#isStarted` of `createOrExtendRaid`, because NeoForge puts a new raid in the map before the omen check. Asked on Paper's condition: the raid has not started, or it is running and has room for more omen. A refusal removes the omen and returns null, so a new raid is never saved. Fake players are not asked about (ADR-016); a trigger raised from inside the event asks nobody.
+- **Wave.** Wraps the call of `spawnGroup` in `Raid#tick`. The list is the raiders of the wave, in the order they were made; the leader is the raid's own.
+- **Finish.** The defeat right after the status write, since that path can leave `tick` early; the victory at the `setDirty` that ends the running branch, after the heroes were rewarded and not inside the loop over them. Winners are the heroes who are players in the raid's world and not spectators.
+- **Stop.** Wraps every `stop` call of `tick`. The reason is read from the state, in this order: celebration over (`FINISHED`, also in peaceful), peaceful, 48000 ticks, no village before the first wave, otherwise no place to spawn. `Raids#tick` stopping a raid for `disableRaids` raises nothing, as on Paper.
+- **Raiders in the binding.** `EntityShape.RAIDER` (`ErisRaider`, `CraftRaider`), so a pillager or ravager is a `Raider` in every event. A mod's raider has no API type and the contract carries no raider flag: the raid events and `Raid#getRaiders` wrap it as a `Raider` of its own, and elsewhere it stays a `Monster`.
+
+Where Eris differs from Paper:
+
+- For a ravager with a rider Paper's list holds the ravager twice and never the rider; Eris lists each raider once.
+- A wave without a leader has a null `getPatrolLeader` (Paper throws while building the event).
+
+Not covered: `Raider`'s own members (wave, raid, patrol, celebration), `Raid#getBossBar` and its persistent data, and `World#getRaids`, `getRaid` and `locateNearestRaid` (`WorldBridge` has no access to raids) throw `UnsupportedOperationException`. As on Paper, `Raids#tick` walks the map while raids raise wave, finish and stop events: a handler that created a raid in the same world there would break that walk; no registered command does so (`/raid` exists only where GameTests are enabled).
 
 ## Track K as landed (chunks and packets)
 

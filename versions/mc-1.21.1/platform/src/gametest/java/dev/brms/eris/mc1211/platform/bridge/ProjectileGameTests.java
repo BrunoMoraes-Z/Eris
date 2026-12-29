@@ -186,6 +186,29 @@ public final class ProjectileGameTests {
         helper.succeed();
     }
 
+    /** As Paper: removing the arrow is no cancel, so the ammunition is spent. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anArrowAHandlerRemovesIsSpentAndTheBowIsNotWorn(GameTestHelper helper) {
+        clear(helper);
+        Consumer<EntitySpawn> listener =
+                spawn -> {
+                    var where = spawn.entity().location();
+                    if (near(helper, where.x(), where.z())) {
+                        spawn.entity().remove();
+                    }
+                };
+        try (Subscription plugin =
+                bridge(helper).entityHooks().spawn().subscribe(listener, () -> true)) {
+            Player player = archer(helper, new ItemStack(Items.BOW), new ItemStack(Items.ARROW, 3));
+            shootBow(helper, player);
+            require(helper, arrows(player) == 2, "arrows " + arrows(player));
+            require(helper, player.getMainHandItem().getDamageValue() == 0, "the bow is worn");
+            require(helper, around(helper, AbstractArrow.class).isEmpty(), "an arrow flew");
+        }
+        clear(helper);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void aRefusedIntangibleArrowGivesNothing(GameTestHelper helper) {
         clear(helper);

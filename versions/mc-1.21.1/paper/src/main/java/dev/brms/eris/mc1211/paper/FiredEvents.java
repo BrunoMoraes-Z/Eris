@@ -52,6 +52,15 @@ public final class FiredEvents {
                     // Fired by the API's own services manager, which Eris uses unchanged.
                     ServiceRegisterEvent.class,
                     ServiceUnregisterEvent.class,
+                    // ADR-070: the server and the whitelist
+                    com.destroystokyo.paper.event.server.ServerTickStartEvent.class,
+                    com.destroystokyo.paper.event.server.ServerTickEndEvent.class,
+                    io.papermc.paper.event.server.ServerResourcesReloadedEvent.class,
+                    com.destroystokyo.paper.event.server.WhitelistToggleEvent.class,
+                    io.papermc.paper.event.server.WhitelistStateUpdateEvent.class,
+                    com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent.class,
+                    com.destroystokyo.paper.event.server.ServerExceptionEvent.class,
+                    org.bukkit.event.server.BroadcastMessageEvent.class,
                     // M2: worlds, entities, teleports
                     org.bukkit.event.world.WorldInitEvent.class,
                     WorldLoadEvent.class,
@@ -88,6 +97,13 @@ public final class FiredEvents {
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     // ADR-039: hoppers
                     org.bukkit.event.inventory.InventoryMoveItemEvent.class,
+                    // ADR-070: furnaces and brewing stands
+                    org.bukkit.event.inventory.FurnaceBurnEvent.class,
+                    org.bukkit.event.inventory.FurnaceStartSmeltEvent.class,
+                    org.bukkit.event.inventory.FurnaceSmeltEvent.class,
+                    org.bukkit.event.inventory.FurnaceExtractEvent.class,
+                    org.bukkit.event.inventory.BrewingStandFuelEvent.class,
+                    org.bukkit.event.inventory.BrewEvent.class,
                     org.bukkit.event.inventory.InventoryPickupItemEvent.class,
                     // M3 blocks half
                     org.bukkit.event.block.BlockBreakEvent.class,
@@ -147,6 +163,19 @@ public final class FiredEvents {
                     org.bukkit.event.weather.WeatherChangeEvent.class,
                     org.bukkit.event.weather.ThunderChangeEvent.class,
                     org.bukkit.event.weather.LightningStrikeEvent.class,
+                    // ADR-070: raids
+                    org.bukkit.event.raid.RaidTriggerEvent.class,
+                    org.bukkit.event.raid.RaidSpawnWaveEvent.class,
+                    org.bukkit.event.raid.RaidFinishEvent.class,
+                    org.bukkit.event.raid.RaidStopEvent.class,
+                    // ADR-070: world state and border
+                    org.bukkit.event.world.WorldSaveEvent.class,
+                    org.bukkit.event.world.TimeSkipEvent.class,
+                    org.bukkit.event.world.SpawnChangeEvent.class,
+                    io.papermc.paper.event.world.WorldGameRuleChangeEvent.class,
+                    io.papermc.paper.event.world.border.WorldBorderCenterChangeEvent.class,
+                    io.papermc.paper.event.world.border.WorldBorderBoundsChangeEvent.class,
+                    io.papermc.paper.event.world.border.WorldBorderBoundsChangeFinishEvent.class,
                     // ADR-050: entity state
                     org.bukkit.event.entity.EntityCombustEvent.class,
                     org.bukkit.event.entity.EntityCombustByBlockEvent.class,
@@ -172,6 +201,11 @@ public final class FiredEvents {
                     org.bukkit.event.vehicle.VehicleEnterEvent.class,
                     org.bukkit.event.vehicle.VehicleExitEvent.class,
                     org.bukkit.event.vehicle.VehicleMoveEvent.class,
+                    // ADR-070: the two collisions share VehicleCollisionEvent's list.
+                    org.bukkit.event.vehicle.VehicleCreateEvent.class,
+                    org.bukkit.event.vehicle.VehicleUpdateEvent.class,
+                    org.bukkit.event.vehicle.VehicleEntityCollisionEvent.class,
+                    org.bukkit.event.vehicle.VehicleBlockCollisionEvent.class,
                     org.bukkit.event.entity.EntityMountEvent.class,
                     org.bukkit.event.entity.EntityDismountEvent.class,
                     // ADR-064: growth

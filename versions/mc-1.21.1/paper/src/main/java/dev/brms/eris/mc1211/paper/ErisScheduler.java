@@ -10,6 +10,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.bukkit.plugin.IllegalPluginAccessException;
@@ -30,7 +31,16 @@ final class ErisScheduler extends UnsupportedScheduler {
     private final Function<Plugin, FailureBoundary> boundaries;
     private final ConcurrentHashMap<Integer, ErisTask> live = new ConcurrentHashMap<>();
 
-    ErisScheduler(Scheduler scheduler, Function<Plugin, FailureBoundary> boundaries) {
+    private final BiConsumer<BukkitTask, Throwable> failures;
+
+    /**
+     * @param failures hears what a task of the server thread threw, before the boundary does
+     */
+    ErisScheduler(
+            Scheduler scheduler,
+            Function<Plugin, FailureBoundary> boundaries,
+            BiConsumer<BukkitTask, Throwable> failures) {
+        this.failures = failures;
         this.scheduler = scheduler;
         this.boundaries = boundaries;
     }
@@ -60,6 +70,11 @@ final class ErisScheduler extends UnsupportedScheduler {
                 () -> {
                     try {
                         body.accept(task);
+                    } catch (Throwable thrown) {
+                        if (sync) {
+                            failures.accept(task, thrown);
+                        }
+                        throw thrown;
                     } finally {
                         synchronized (task) { // waits for the scheduling thread to finish binding
                             if (!task.repeating()) {

@@ -87,10 +87,13 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
     private volatile PluginRuntime runtime;
     private volatile java.util.function.Consumer<Class<?>> registrationListener = type -> {};
 
+    private final ServerExceptions exceptions;
+
     @SuppressWarnings({"removal", "this-escape"})
     ErisPluginManager(ErisServer server) {
         this.server = server;
         this.logger = server.getLogger();
+        this.exceptions = new ServerExceptions(this, logger);
         this.commandMap = server.simpleCommandMap();
         // Paper hands plugins a real SimplePluginManager that delegates to its own manager through
         // the public field paperPluginManager (SkinsRestorer casts to SimplePluginManager, and the
@@ -264,13 +267,32 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
         }
     }
 
+    /** Where the failures of handlers, tasks, commands and enables are reported. */
+    ServerExceptions exceptions() {
+        return exceptions;
+    }
+
+    private LoadedPlugin loaded(RegisteredListener registered) {
+        return runtime.find(registered.getPlugin().getName());
+    }
+
     /**
      * A {@code RegisteredListener} a plugin put on a list itself. A plugin Eris does not know (one
      * a plugin implemented) has no boundary, so its failures are only logged.
      */
     private void callByHand(RegisteredListener registered, Event event) {
-        EventInvoker call = e -> registered.callEvent((Event) e);
-        LoadedPlugin loaded = runtime.find(registered.getPlugin().getName());
+        EventInvoker call =
+                e -> {
+                    try {
+                        registered.callEvent((Event) e);
+                    } catch (Throwable t) {
+                        if (loaded(registered) != null) {
+                            exceptions.eventFailed(registered, (Event) e, t);
+                        }
+                        throw t;
+                    }
+                };
+        LoadedPlugin loaded = loaded(registered);
         if (loaded != null) {
             loaded.boundary().invoke(call, event);
             return;
@@ -278,6 +300,7 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
         try {
             call.invoke(event);
         } catch (Throwable t) {
+            exceptions.eventFailed(registered, event, t);
             logger.log(
                     Level.SEVERE,
                     "Could not pass event "
@@ -429,7 +452,8 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
                                         handler.priority(),
                                         plugin,
                                         handler.ignoreCancelled(),
-                                        boundary));
+                                        boundary,
+                                        exceptions));
                 registrationListener.accept(registration);
             } catch (IllegalAccessException e) {
                 logger.log(Level.SEVERE, "Cannot bind " + method + " of " + plugin.getName(), e);
@@ -462,7 +486,13 @@ final class ErisPluginManager extends UnsupportedPluginManager implements Listen
                 .get(event)
                 .register(
                         ErisRegisteredListener.executor(
-                                listener, executor, priority, plugin, ignoreCancelled, boundary));
+                                listener,
+                                executor,
+                                priority,
+                                plugin,
+                                ignoreCancelled,
+                                boundary,
+                                exceptions));
         registrationListener.accept(registration);
     }
 

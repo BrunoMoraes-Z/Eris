@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
+import dev.brms.eris.bridge.EnchantOffers;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.InventoryClose;
 import dev.brms.eris.bridge.ItemSnapshot;
@@ -11,8 +12,10 @@ import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -25,8 +28,12 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -264,6 +271,109 @@ public final class WorkstationCloseGameTests {
     @GameTest(template = "empty", batch = BATCH)
     public static void aDeathWithAHandlerThatClearsTheGridLeavesNothing(GameTestHelper helper) {
         death(helper, e -> e.top().orElseThrow().clear(), 0);
+    }
+
+    /** ADR-070: the current recipe and the anvil cost of a window, read and written. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aStationNamesItsRecipeAndAnvilCost(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        open(helper, player, "minecraft:crafting");
+        InventoryBridge grid = bridge(helper).wrap(player).openView().top().orElseThrow();
+        require(helper, grid.recipeKey().isEmpty(), "recipe " + grid.recipeKey());
+        player.containerMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG));
+        require(
+                helper,
+                grid.recipeKey().equals(Optional.of("minecraft:oak_planks")),
+                "recipe " + grid.recipeKey());
+        require(helper, grid.holderBlock().isPresent(), "no location");
+        player.containerMenu.getSlot(1).set(ItemStack.EMPTY);
+        player.closeContainer();
+
+        open(helper, player, "minecraft:anvil");
+        InventoryBridge anvil = bridge(helper).wrap(player).openView().top().orElseThrow();
+        var state = anvil.anvil().orElseThrow();
+        state.cost(7);
+        state.itemCost(2);
+        require(helper, state.cost() == 7 && state.itemCost() == 2, "cost " + state.cost());
+        player.closeContainer();
+        state.cost(1);
+        require(helper, state.cost() == 7, "written after the close: " + state.cost());
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** ADR-070: the offers of an enchanting table are read and replaced. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anEnchantingTableOffersCanBeReplaced(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        BlockPos table = helper.absolutePos(STAND);
+        player.openMenu(
+                new SimpleMenuProvider(
+                        (id, inventory, who) ->
+                                new EnchantmentMenu(
+                                        id,
+                                        inventory,
+                                        ContainerLevelAccess.create(helper.getLevel(), table)),
+                        Component.literal("Enchant")));
+        InventoryBridge top = bridge(helper).wrap(player).openView().top().orElseThrow();
+        require(helper, top.size() == 2, "size " + top.size());
+        require(helper, top.holderBlock().isPresent(), "no location");
+        var state = top.enchanting().orElseThrow();
+        state.seed(42);
+        require(helper, state.seed() == 42, "seed " + state.seed());
+        List<EnchantOffers.Offer> offers =
+                Arrays.asList(new EnchantOffers.Offer("minecraft:sharpness", 2, 8), null, null);
+        state.offers(offers);
+        require(helper, state.offers().equals(offers), "offers " + state.offers());
+        player.closeContainer();
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /**
+     * A mod's subclass of a station menu keeps the vanilla menu type and is no station: its view
+     * holds one of its containers and nothing is lost when it closes.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSubclassOfAStationMenuIsNoStation(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        player.openMenu(
+                new SimpleMenuProvider(
+                        (id, inventory, who) ->
+                                new CraftingMenu(
+                                        id,
+                                        inventory,
+                                        ContainerLevelAccess.create(
+                                                helper.getLevel(), helper.absolutePos(STAND))) {},
+                        Component.literal("Mod")));
+        InventoryBridge top = bridge(helper).wrap(player).openView().top().orElseThrow();
+        require(helper, top.size() != 10, "size " + top.size());
+        require(helper, top.recipeKey().isEmpty() && top.anvil().isEmpty(), "station state");
+        fill(player, 9);
+        player.closeContainer();
+        require(helper, count(helper, player, name(player)) == 9, "count");
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** The one container of a subclassed enchanting menu has the size, not the state. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSubclassOfAnEnchantingMenuHasNoState(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        player.openMenu(
+                new SimpleMenuProvider(
+                        (id, inventory, who) ->
+                                new EnchantmentMenu(
+                                        id,
+                                        inventory,
+                                        ContainerLevelAccess.create(
+                                                helper.getLevel(), helper.absolutePos(STAND))) {},
+                        Component.literal("Mod")));
+        InventoryBridge top = bridge(helper).wrap(player).openView().top().orElseThrow();
+        require(helper, top.enchanting().isEmpty(), "station state");
+        player.closeContainer();
+        leave(helper, player);
+        helper.succeed();
     }
 
     /** A written result stays: the write must not make the menu compute it again. */

@@ -44,6 +44,7 @@ public class ErisInventory extends UnsupportedInventory {
     private final InventoryBridge bridge;
     private final InventoryHolder holder;
     private volatile String title;
+    private InventoryHolder stationHolder; // main thread only
 
     protected ErisInventory(ErisServer server, InventoryBridge bridge, InventoryHolder holder) {
         this.server = server;
@@ -56,7 +57,7 @@ public class ErisInventory extends UnsupportedInventory {
         return bridge;
     }
 
-    final ErisServer erisServer() {
+    public final ErisServer erisServer() {
         return server;
     }
 
@@ -90,7 +91,16 @@ public class ErisInventory extends UnsupportedInventory {
 
     /** Slots addable by {@code addItem}: every slot except a player's armor and off hand. */
     int storageSize() {
-        return bridge.size();
+        return contentSize();
+    }
+
+    /**
+     * The slots {@code getContents} and the searches cover: all of them, except the separate result
+     * of a station, which is its last slot ({@link ResultStation}).
+     */
+    private int contentSize() {
+        int size = bridge.size();
+        return this instanceof ResultStation && size > 0 ? size - 1 : size;
     }
 
     // --- size, slots -------------------------------------------------------------------------
@@ -124,10 +134,15 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public ItemStack[] getContents() {
-        ItemStack[] result = new ItemStack[getSize()];
+        ItemStack[] result = new ItemStack[contentSize()];
         for (int i = 0; i < result.length; i++) {
             // peek, not getItem: listing a loot chest does not generate its loot, as on Paper.
             result[i] = server.objects().view(bridge, i, true);
+            if (result[i] == null && this instanceof CraftingSlots) {
+                // As Paper's CraftInventoryCrafting: an empty slot is a stack of air, so there is
+                // no free slot and addItem never puts into the grid or the result.
+                result[i] = items().stack(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+            }
         }
         return result;
     }
@@ -185,7 +200,7 @@ public class ErisInventory extends UnsupportedInventory {
         if (amount <= 0) {
             return true;
         }
-        for (int i = 0; i < getSize(); i++) {
+        for (int i = 0; i < contentSize(); i++) {
             ItemSnapshot snapshot = bridge.peek(i);
             if (!snapshot.isEmpty()
                     && typeOf(snapshot, items()) == material
@@ -204,7 +219,7 @@ public class ErisInventory extends UnsupportedInventory {
         if (amount <= 0) {
             return true;
         }
-        for (int i = 0; i < getSize(); i++) {
+        for (int i = 0; i < contentSize(); i++) {
             ItemSnapshot snapshot = bridge.peek(i);
             if (!snapshot.isEmpty() && item.equals(items().stack(snapshot)) && --amount <= 0) {
                 return true;
@@ -237,7 +252,7 @@ public class ErisInventory extends UnsupportedInventory {
     public HashMap<Integer, ItemStack> all(Material material) {
         Preconditions.checkArgument(material != null, "Material cannot be null");
         HashMap<Integer, ItemStack> slots = new HashMap<>();
-        for (int i = 0; i < getSize(); i++) {
+        for (int i = 0; i < contentSize(); i++) {
             ItemStack view = server.objects().view(bridge, i, true);
             if (view != null && view.getType() == material) {
                 slots.put(i, view);
@@ -251,7 +266,7 @@ public class ErisInventory extends UnsupportedInventory {
         HashMap<Integer, ItemStack> slots = new HashMap<>();
         if (item != null) {
             ItemSnapshot wanted = items().snapshotOf(item);
-            for (int i = 0; i < getSize(); i++) {
+            for (int i = 0; i < contentSize(); i++) {
                 ItemSnapshot snapshot = bridge.peek(i);
                 if (!snapshot.isEmpty()
                         && items().similar(snapshot, wanted)
@@ -266,7 +281,7 @@ public class ErisInventory extends UnsupportedInventory {
     @Override
     public int first(Material material) {
         Preconditions.checkArgument(material != null, "Material cannot be null");
-        for (int i = 0; i < getSize(); i++) {
+        for (int i = 0; i < contentSize(); i++) {
             ItemSnapshot snapshot = bridge.peek(i);
             if (!snapshot.isEmpty() && typeOf(snapshot, items()) == material) {
                 return i;
@@ -285,7 +300,7 @@ public class ErisInventory extends UnsupportedInventory {
             return -1;
         }
         ItemSnapshot wanted = items().snapshotOf(item);
-        for (int i = 0; i < getSize(); i++) {
+        for (int i = 0; i < contentSize(); i++) {
             ItemSnapshot snapshot = bridge.peek(i);
             if (snapshot.isEmpty()) {
                 continue;
@@ -300,6 +315,9 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public int firstEmpty() {
+        if (this instanceof CraftingSlots) {
+            return -1;
+        }
         for (int i : storageSlots()) {
             if (bridge.peek(i).isEmpty()) {
                 return i;
@@ -310,6 +328,9 @@ public class ErisInventory extends UnsupportedInventory {
 
     /** The free slot for a write: reads with get, so pending loot is generated first. */
     private int freeSlotForWrite() {
+        if (this instanceof CraftingSlots) {
+            return -1;
+        }
         for (int i : storageSlots()) {
             if (bridge.get(i).isEmpty()) {
                 return i;
@@ -332,7 +353,7 @@ public class ErisInventory extends UnsupportedInventory {
 
     @Override
     public boolean isEmpty() {
-        for (int i = 0; i < getSize(); i++) {
+        for (int i = 0; i < contentSize(); i++) {
             if (!bridge.get(i).isEmpty()) {
                 return false;
             }
@@ -414,7 +435,7 @@ public class ErisInventory extends UnsupportedInventory {
     private HashMap<Integer, ItemStack> takeItems(ItemStack[] items, boolean storageOnly) {
         Preconditions.checkArgument(items != null, "items cannot be null");
         HashMap<Integer, ItemStack> leftover = new HashMap<>();
-        int limit = storageOnly ? storageSize() : getSize();
+        int limit = storageOnly ? storageSize() : contentSize();
         for (int i = 0; i < items.length; i++) {
             ItemStack item = items[i];
             Preconditions.checkArgument(
@@ -445,7 +466,7 @@ public class ErisInventory extends UnsupportedInventory {
     @Override
     public void remove(Material material) {
         Preconditions.checkArgument(material != null, "Material cannot be null");
-        for (int i = 0; i < getSize(); i++) {
+        for (int i = 0; i < contentSize(); i++) {
             ItemSnapshot snapshot = bridge.get(i);
             if (!snapshot.isEmpty() && typeOf(snapshot, items()) == material) {
                 clear(i);
@@ -459,7 +480,7 @@ public class ErisInventory extends UnsupportedInventory {
             return;
         }
         ItemSnapshot wanted = items().snapshotOf(item);
-        for (int i = 0; i < getSize(); i++) {
+        for (int i = 0; i < contentSize(); i++) {
             if (items().similar(bridge.get(i), wanted) && bridge.get(i).count() == wanted.count()) {
                 clear(i);
             }
@@ -512,7 +533,13 @@ public class ErisInventory extends UnsupportedInventory {
         if (menu.isEmpty()) {
             return null;
         }
-        return switch (menu.get()) {
+        InventoryType station = stationType(menu.get(), bridge);
+        return station != null ? station : containerType(menu.get());
+    }
+
+    /** The type the menu key of a container that is no station names, or null. */
+    private static InventoryType containerType(String menu) {
+        return switch (menu) {
             case "minecraft:hopper" -> InventoryType.HOPPER;
             case "minecraft:generic_3x3" -> InventoryType.DISPENSER;
             case "minecraft:furnace" -> InventoryType.FURNACE;
@@ -521,6 +548,49 @@ public class ErisInventory extends UnsupportedInventory {
             case "minecraft:brewing_stand" -> InventoryType.BREWING;
             default -> null;
         };
+    }
+
+    /**
+     * The type of a vanilla station, or null. The size is checked as well as the key: a mod's
+     * subclass of a station menu keeps the vanilla menu type while its container is only one part
+     * of the window.
+     */
+    private static InventoryType stationType(String menu, InventoryBridge bridge) {
+        InventoryType type =
+                switch (menu) {
+                    case "minecraft:crafting" -> InventoryType.WORKBENCH;
+                    case "minecraft:anvil" -> InventoryType.ANVIL;
+                    case "minecraft:smithing" -> InventoryType.SMITHING;
+                    case "minecraft:grindstone" -> InventoryType.GRINDSTONE;
+                    case "minecraft:stonecutter" -> InventoryType.STONECUTTER;
+                    case "minecraft:loom" -> InventoryType.LOOM;
+                    case "minecraft:cartography_table" -> InventoryType.CARTOGRAPHY;
+                    case "minecraft:enchantment" -> InventoryType.ENCHANTING;
+                    case "minecraft:merchant" -> InventoryType.MERCHANT;
+                    default -> null;
+                };
+        if (type == null) {
+            return null;
+        }
+        int slots =
+                switch (menu) {
+                    case "minecraft:crafting" -> 10;
+                    case "minecraft:smithing", "minecraft:loom" -> 4;
+                    case "minecraft:stonecutter", "minecraft:enchantment" -> 2;
+                    default -> 3;
+                };
+        if (bridge.size() != slots) {
+            return null;
+        }
+        // The enchanting and trading menus have one container, so a mod's subclass has the size
+        // too: only the state of the vanilla menu tells them apart.
+        boolean vanilla =
+                switch (type.name()) {
+                    case "ENCHANTING" -> bridge.enchanting().isPresent();
+                    case "MERCHANT" -> bridge.merchant().isPresent();
+                    default -> true;
+                };
+        return vanilla ? type : null;
     }
 
     /** The wrapper of the class Paper gives this kind of container, without the facade. */
@@ -532,7 +602,22 @@ public class ErisInventory extends UnsupportedInventory {
         if (isFurnace(declared)) {
             return new ErisFurnaceInventory(server, bridge, holder);
         }
-        return new ErisInventory(server, bridge, holder) {};
+        if (declared == null) {
+            return new ErisInventory(server, bridge, holder) {};
+        }
+        // By name: an enum switch would initialise InventoryType, which needs the server.
+        return switch (declared.name()) {
+            case "WORKBENCH" -> new ErisCraftingInventory(server, bridge, holder);
+            case "ANVIL" -> new ErisAnvilInventory(server, bridge, holder);
+            case "SMITHING" -> new ErisSmithingInventory(server, bridge, holder);
+            case "GRINDSTONE" -> new ErisGrindstoneInventory(server, bridge, holder);
+            case "STONECUTTER" -> new ErisStonecutterInventory(server, bridge, holder);
+            case "LOOM" -> new ErisLoomInventory(server, bridge, holder);
+            case "CARTOGRAPHY" -> new ErisCartographyInventory(server, bridge, holder);
+            case "ENCHANTING" -> new ErisEnchantingInventory(server, bridge, holder);
+            case "MERCHANT" -> new ErisMerchantInventory(server, bridge, holder);
+            default -> new ErisInventory(server, bridge, holder) {};
+        };
     }
 
     public static boolean isFurnace(InventoryType type) {
@@ -541,18 +626,94 @@ public class ErisInventory extends UnsupportedInventory {
                 || type == InventoryType.SMOKER;
     }
 
+    private InventoryType stationClassType() {
+        if (this instanceof CraftingSlots) {
+            return InventoryType.WORKBENCH;
+        }
+        if (this instanceof AnvilSlots) {
+            return InventoryType.ANVIL;
+        }
+        if (this instanceof SmithingSlots) {
+            return InventoryType.SMITHING;
+        }
+        if (this instanceof GrindstoneSlots) {
+            return InventoryType.GRINDSTONE;
+        }
+        if (this instanceof StonecutterSlots) {
+            return InventoryType.STONECUTTER;
+        }
+        if (this instanceof LoomSlots) {
+            return InventoryType.LOOM;
+        }
+        if (this instanceof CartographySlots) {
+            return InventoryType.CARTOGRAPHY;
+        }
+        if (this instanceof EnchantingSlots) {
+            return InventoryType.ENCHANTING;
+        }
+        return this instanceof MerchantSlots ? InventoryType.MERCHANT : null;
+    }
+
     @Override
     public InventoryType getType() {
         if (holder instanceof ContainerHolder container) {
             return container.type();
         }
-        InventoryType declared = declaredType(bridge, holder);
+        // A station answers from its class, fixed when the wrapper was made: the size and state of
+        // the window are not asked again, which a plugin may do from another thread.
+        InventoryType declared = stationClassType();
+        if (declared == null) {
+            declared =
+                    holder instanceof Containers.StateHolder state
+                            ? state.type()
+                            : bridge.menuTypeKey().map(ErisInventory::containerType).orElse(null);
+        }
         return declared == null ? InventoryType.CHEST : declared;
     }
 
     @Override
     public InventoryHolder getHolder() {
-        return holder instanceof ContainerHolder container ? container.resolve() : holder;
+        if (holder instanceof ContainerHolder container) {
+            return container.resolve();
+        }
+        return holder == null ? stationHolder() : holder;
+    }
+
+    /**
+     * Paper's holder of a station's window: the crafting player, and for the other stations with a
+     * block the {@code BlockInventoryHolder} of it (the player's position for a window a plugin
+     * opened). Null for every other container without a holder.
+     */
+    private InventoryHolder stationHolder() {
+        InventoryHolder known = stationHolder;
+        if (known != null) {
+            return known;
+        }
+        if (this instanceof CraftingSlots) {
+            var viewers = bridge.viewers();
+            known = viewers.isEmpty() ? null : server.objects().player(viewers.getFirst());
+        } else if (this instanceof ResultStation || this instanceof EnchantingSlots) {
+            known =
+                    bridge.holderBlock()
+                            .map(at -> stationBlock(server.objects().location(at).getBlock()))
+                            .orElse(null);
+        }
+        stationHolder = known;
+        return known;
+    }
+
+    private InventoryHolder stationBlock(org.bukkit.block.Block block) {
+        return new org.bukkit.inventory.BlockInventoryHolder() {
+            @Override
+            public org.bukkit.block.Block getBlock() {
+                return block;
+            }
+
+            @Override
+            public org.bukkit.inventory.Inventory getInventory() {
+                return ErisInventory.this;
+            }
+        };
     }
 
     @Override
@@ -591,6 +752,13 @@ public class ErisInventory extends UnsupportedInventory {
         if (holder instanceof org.bukkit.entity.Minecart
                 || holder instanceof org.bukkit.entity.ChestBoat) {
             return ((org.bukkit.entity.Entity) holder).getLocation();
+        }
+        if (this instanceof MerchantSlots) {
+            // As Paper: a trading window stands where the trading entity does.
+            var trader = bridge.merchant().flatMap(merchant -> merchant.entity());
+            if (trader.isPresent()) {
+                return server.objects().entity(trader.get()).getLocation();
+            }
         }
         return bridge.holderBlock().map(at -> server.objects().location(at)).orElse(null);
     }

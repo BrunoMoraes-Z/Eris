@@ -15,7 +15,7 @@ import org.bukkit.inventory.ItemStack;
  * player's own inventory (Paper has a crafting inventory there) and the type is {@code CRAFTING}.
  */
 @SuppressWarnings({"cast", "deprecation", "removal"})
-final class ErisInventoryView implements InventoryView {
+class ErisInventoryView implements InventoryView {
 
     private final ErisServer server;
     private final HumanEntity player;
@@ -40,6 +40,34 @@ final class ErisInventoryView implements InventoryView {
     private final int menuTopSlots;
 
     private static final int PLAYER_MENU_SLOTS = 36;
+
+    /** The view class Paper gives what is on top. */
+    static ErisInventoryView of(
+            ErisServer server,
+            HumanEntity player,
+            ErisInventory top,
+            ErisInventory bottom,
+            boolean craftingOnly,
+            String title) {
+        if (!craftingOnly) {
+            if (top instanceof org.bukkit.inventory.AnvilInventory) {
+                return new ErisAnvilView(server, player, top, bottom, title);
+            }
+            if (top instanceof org.bukkit.inventory.EnchantingInventory) {
+                return new ErisEnchantmentView(server, player, top, bottom, title);
+            }
+            if (top instanceof org.bukkit.inventory.MerchantInventory) {
+                return new ErisMerchantView(server, player, top, bottom, title);
+            }
+            if (top instanceof org.bukkit.inventory.StonecutterInventory) {
+                return new ErisStonecutterView(server, player, top, bottom, title);
+            }
+            if (top instanceof org.bukkit.inventory.LoomInventory) {
+                return new ErisLoomView(server, player, top, bottom, title);
+            }
+        }
+        return new ErisInventoryView(server, player, top, bottom, craftingOnly, title);
+    }
 
     ErisInventoryView(
             ErisServer server,

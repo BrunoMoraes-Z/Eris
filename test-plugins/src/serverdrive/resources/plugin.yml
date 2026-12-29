@@ -1,0 +1,16 @@
+name: ServerDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.serverdrive.ServerDrivePlugin
+api-version: '1.21'
+description: Eris fixture that reports the server and whitelist events.
+commands:
+  srvticks:
+    description: Reports what the tick events carry
+  srvcast:
+    description: Broadcasts a line and reports the outcome
+  srvboom:
+    description: Throws from a command
+  srvtask:
+    description: Schedules a task that throws
+  srvevent:
+    description: Fires an event whose listener throws

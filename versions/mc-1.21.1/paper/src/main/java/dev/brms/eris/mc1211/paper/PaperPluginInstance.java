@@ -55,7 +55,12 @@ final class PaperPluginInstance implements PluginInstance {
     public void enable() {
         // The line JavaPluginLoader#enablePlugin logs, which scripts and admins look for.
         plugin.getLogger().info("Enabling " + plugin.getPluginMeta().getDisplayName());
-        plugin.setEnabled(true);
+        try {
+            plugin.setEnabled(true);
+        } catch (Throwable t) {
+            server.erisPluginManager().exceptions().enableFailed(plugin, "enabling", t);
+            throw t;
+        }
         // JavaPluginLoader fires the event after onEnable returned; a listener failure must not
         // undo an enabled plugin.
         if (plugin.isEnabled()) {
@@ -79,7 +84,12 @@ final class PaperPluginInstance implements PluginInstance {
             if (plugin.isEnabled()) {
                 // Before onDisable, as in JavaPluginLoader#disablePlugin.
                 fire(new PluginDisableEvent(plugin));
-                plugin.setEnabled(false);
+                try {
+                    plugin.setEnabled(false);
+                } catch (Throwable t) {
+                    server.erisPluginManager().exceptions().enableFailed(plugin, "disabling", t);
+                    throw t;
+                }
             }
         } finally {
             try {
@@ -154,11 +164,9 @@ final class PaperPluginInstance implements PluginInstance {
                                                             .guarded(
                                                                     "command /" + label,
                                                                     () ->
-                                                                            command.execute(
-                                                                                    server.objects()
-                                                                                            .sender(
-                                                                                                    sender),
-                                                                                    label,
+                                                                            ErisCommandMap.execute(
+                                                                                    server, command,
+                                                                                    sender, label,
                                                                                     args));
                                                     return true;
                                                 }

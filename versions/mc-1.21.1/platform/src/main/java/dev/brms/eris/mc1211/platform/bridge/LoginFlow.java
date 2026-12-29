@@ -117,7 +117,10 @@ public final class LoginFlow {
      * configuration phase, where the login hook can still override it.
      */
     public static boolean defersVerdict() {
-        return pick(ErisHooks::loginHook) != null;
+        // A whitelist listener may let in a player the game would refuse, and it is only asked in
+        // the configuration phase (ADR-070).
+        return pick(ErisHooks::loginHook) != null
+                || dev.brms.eris.mc1211.platform.PlatformHooks.WHITELIST_CHECK.active();
     }
 
     /**
@@ -321,6 +324,35 @@ public final class LoginFlow {
     public record LoginDecision(@Nullable Component refusal, ServerPlayer player) {}
 
     /**
+     * The game's verdict of the configuration phase's check, with the whitelist listeners asked
+     * (ADR-070). Nothing else asks them: the login phase's check and calls of mods do not.
+     */
+    public static Verdict check(java.util.function.Supplier<Component> gameCheck) {
+        Component verdict;
+        Component whitelist;
+        ServerFlow.beginLoginCheck();
+        try {
+            verdict = gameCheck.get();
+        } finally {
+            whitelist = ServerFlow.endLoginCheck();
+        }
+        return verdict(verdict, whitelist);
+    }
+
+    private static Verdict verdict(@Nullable Component game, @Nullable Component whitelist) {
+        // A ban verdict never gets here with a whitelist note: the game asks the ban list first.
+        if (game != null
+                && whitelist != null
+                && "multiplayer.disconnect.not_whitelisted".equals(keyOf(game))) {
+            return new Verdict(whitelist, LoginResult.KICK_WHITELIST);
+        }
+        return new Verdict(game, classify(game));
+    }
+
+    /** The refusal of the game and of the whitelist listeners, and its Bukkit kind. */
+    public record Verdict(@Nullable Component refusal, LoginResult result) {}
+
+    /**
      * Creates the player, fires the login hook with the game's own verdict and returns the final
      * one; {@code null} when nobody subscribed (the caller keeps the game's verdict and creates the
      * player itself).
@@ -332,6 +364,19 @@ public final class LoginFlow {
             GameProfile profile,
             ClientInformation information,
             @Nullable Component verdict) {
+        return loginChecked(
+                list, address, profile, information, new Verdict(verdict, classify(verdict)));
+    }
+
+    /** {@link #login} with the verdict of {@link #check}. */
+    @Nullable
+    public static LoginDecision loginChecked(
+            PlayerList list,
+            SocketAddress address,
+            GameProfile profile,
+            ClientInformation information,
+            Verdict game) {
+        Component verdict = game.refusal();
         ErisHooks hooks = pick(ErisHooks::loginHook);
         if (hooks == null) {
             return null;
@@ -346,7 +391,7 @@ public final class LoginFlow {
             String gameJson = verdict == null ? "" : toJson(hooks, verdict);
             PlayerLogin event =
                     new PlayerLogin(
-                            bridge.wrap(player), inet(address), "", classify(verdict), gameJson);
+                            bridge.wrap(player), inet(address), "", game.result(), gameJson);
             hooks.loginHook().fire(event);
             Component refusal;
             if (event.result() == LoginResult.ALLOWED) {

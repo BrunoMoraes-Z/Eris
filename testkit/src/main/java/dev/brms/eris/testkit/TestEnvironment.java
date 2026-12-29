@@ -65,6 +65,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.asynctail");
     }
 
+    /** The {@code vehiclelifedrive} fixture plugin: creation, tick and collisions (ADR-070). */
+    public static Path vehicleLifeDrivePlugin() {
+        return required("eris.test.fixture.vehiclelifedrive");
+    }
+
+    /** The {@code serverdrive} fixture plugin: the server and whitelist events (ADR-070). */
+    public static Path serverdrivePlugin() {
+        return required("eris.test.fixture.serverdrive");
+    }
+
     /**
      * The login fixture plugin jar ({@code eris.test.fixture.login}): reports and steers the
      * pre-login, login and kick events by player name.
@@ -216,6 +226,16 @@ public final class TestEnvironment {
         return required("eris.test.fixture.weatherdrive");
     }
 
+    /** The {@code worlddrive} fixture plugin: drives the world and border events (ADR-070). */
+    public static Path worldDrivePlugin() {
+        return required("eris.test.fixture.worlddrive");
+    }
+
+    /** The {@code raiddrive} fixture plugin: drives the raid events (ADR-070). */
+    public static Path raidDrivePlugin() {
+        return required("eris.test.fixture.raiddrive");
+    }
+
     /** The {@code statedrive} fixture plugin: stages entity state changes (ADR-050). */
     public static Path stateDrivePlugin() {
         return required("eris.test.fixture.statedrive");
@@ -349,6 +369,11 @@ public final class TestEnvironment {
     /** The {@code stationdrive} fixture plugin: windows opened without a block (ADR-069). */
     public static Path stationDrivePlugin() {
         return required("eris.test.fixture.stationdrive");
+    }
+
+    /** The {@code furnacedrive} fixture plugin: furnaces and brewing stands (ADR-070). */
+    public static Path furnaceDrivePlugin() {
+        return required("eris.test.fixture.furnacedrive");
     }
 
     /** The {@code viewdrive} fixture plugin: stacks a plugin takes from inventories (ADR-049). */

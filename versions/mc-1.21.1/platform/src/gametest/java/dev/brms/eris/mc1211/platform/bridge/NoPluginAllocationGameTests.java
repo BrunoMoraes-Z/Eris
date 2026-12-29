@@ -22,6 +22,12 @@ import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -119,6 +125,11 @@ public final class NoPluginAllocationGameTests {
      * with it left out (21.1.268). Below one more small object.
      */
     static final long ENTITY_SAVE_BUDGET_BYTES = 1080;
+
+    /** ADR-070: the game's own figure, measured with the two Mixins left out. */
+    static final long FURNACE_TICK_BUDGET_BYTES = 328;
+
+    static final long STAND_TICK_BUDGET_BYTES = 0;
 
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
@@ -321,6 +332,60 @@ public final class NoPluginAllocationGameTests {
     }
 
     /**
+     * ADR-070: a furnace tick that starts and finishes an item, so that every smelting hook runs,
+     * and the tick of an idle brewing stand. Compare with {@code
+     * -Peris.gametest.skipMixins=AbstractFurnaceBlockEntityMixin,BrewingStandBlockEntityMixin}.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void furnaceAndStandTicksAllocateNothingExtra(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        var level = helper.getLevel();
+        BlockPos furnaceAt = helper.absolutePos(new BlockPos(1, 2, 1));
+        BlockPos standAt = helper.absolutePos(new BlockPos(3, 2, 1));
+        level.setBlock(furnaceAt, Blocks.FURNACE.defaultBlockState(), 2 | 16);
+        level.setBlock(standAt, Blocks.BREWING_STAND.defaultBlockState(), 2 | 16);
+        var furnace = (AbstractFurnaceBlockEntity) level.getBlockEntity(furnaceAt);
+        var stand = (BrewingStandBlockEntity) level.getBlockEntity(standAt);
+        var lit = AbstractFurnaceBlockEntity.class.getDeclaredField("litTime");
+        var total = AbstractFurnaceBlockEntity.class.getDeclaredField("cookingTotalTime");
+        lit.setAccessible(true);
+        total.setAccessible(true);
+        furnace.setItem(0, new ItemStack(Items.RAW_IRON, 64));
+        var input = furnace.getItem(0);
+        lit.setInt(furnace, 1000);
+        var furnaceState = level.getBlockState(furnaceAt).setValue(AbstractFurnaceBlock.LIT, true);
+        level.setBlock(furnaceAt, furnaceState, 2 | 16);
+        long[] smelting =
+                perCall(() -> {
+                    try {
+                        lit.setInt(furnace, 1000);
+                        total.setInt(furnace, 1);
+                    } catch (IllegalAccessException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    input.setCount(64);
+                    furnace.setItem(2, ItemStack.EMPTY);
+                    AbstractFurnaceBlockEntity.serverTick(level, furnaceAt, furnaceState, furnace);
+                });
+        var standState = level.getBlockState(standAt);
+        long[] idle =
+                perCall(() ->
+                        BrewingStandBlockEntity.serverTick(level, standAt, standState, stand));
+        System.out.println("ERIS-ALLOC-CALL furnaceTick " + describe(smelting));
+        System.out.println("ERIS-ALLOC-CALL idleStandTick " + describe(idle));
+        if (furnace.getItem(2).isEmpty()) {
+            helper.fail("the measured furnace never smelted");
+        }
+        if (smelting[2] > FURNACE_TICK_BUDGET_BYTES) {
+            helper.fail("furnace tick allocates " + describe(smelting));
+        }
+        if (idle[2] > STAND_TICK_BUDGET_BYTES) {
+            helper.fail("idle stand tick allocates " + describe(idle));
+        }
+        helper.succeed();
+    }
+
+    /**
      * ADR-019: the save hook of an entity without plugin data. Compare with {@code
      * -Peris.gametest.skipMixins=EntityPluginDataMixin} for the game's own figure.
      */
@@ -337,6 +402,44 @@ public final class NoPluginAllocationGameTests {
     }
 
     /** ADR-014 Amendment F: with no plugin the rule is off and a command check allocates 0 B. */
+    /**
+     * ADR-070: the tick events are the hot site of the server hooks, and without a subscriber they
+     * have no listener at all, so a tick pays nothing for them.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void serverTickHooksHaveNoListenerWhileIdle(GameTestHelper helper) {
+        ErisServerHooks hooks =
+                new ErisServerHooks(helper.getLevel().getServer(), System.getLogger("eris"));
+        try {
+            if (hooks.listeningToTicks()) {
+                helper.fail("listening with no subscriber");
+            }
+            var start = hooks.tickStart().subscribe(tick -> {});
+            var end = hooks.tickEnd().subscribe(tick -> {});
+            if (!hooks.listeningToTicks()) {
+                helper.fail("not listening with subscribers");
+            }
+            start.close();
+            end.close();
+            if (hooks.listeningToTicks()) {
+                helper.fail("a listener stayed after the last subscriber left");
+            }
+        } finally {
+            hooks.close();
+        }
+        helper.succeed();
+    }
+
+    /** ADR-070 track V: the collision hooks sit on {@code Entity#move} and the cart's tick. */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void vehicleCollisionHooksAreOffWithoutPlugins(GameTestHelper helper) {
+        if (dev.brms.eris.mc1211.platform.VehicleMixinSupport.hitEntity() != null
+                || dev.brms.eris.mc1211.platform.VehicleMixinSupport.hitBlock() != null) {
+            helper.fail("a vehicle collision hook is on without a listener");
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void commandCheckAllocatesNothingWithoutPlugins(GameTestHelper helper) {
         ServerPlayer player = player(helper);
@@ -1604,6 +1707,21 @@ public final class NoPluginAllocationGameTests {
             dev.brms.eris.mc1211.platform.WeatherMixinSupport.set(weatherBefore);
             dev.brms.eris.mc1211.platform.LightningMixinSupport.setActive(lightningBefore);
             restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-070 track W: the one hook of the group that runs every tick, the end of the tick of a
+     * world border, allocates nothing on a border that stands still.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void borderTickAllocatesNothing(GameTestHelper helper) throws Throwable {
+        var border = new net.minecraft.world.level.border.WorldBorder();
+        long bytes = smallestRound(border::tick);
+        System.out.println("ERIS-ALLOC border tick bytes=" + bytes + "/" + PER_CALL_SAMPLES);
+        if (bytes != 0) {
+            helper.fail("the border tick allocates " + bytes + " B");
         }
         helper.succeed();
     }

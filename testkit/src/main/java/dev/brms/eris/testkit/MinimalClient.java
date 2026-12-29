@@ -547,7 +547,7 @@ public final class MinimalClient implements AutoCloseable {
             float[] shoot,
             Double fallTo,
             boolean respawn,
-            Integer shiftClickSlot,
+            int[] click,
             SignLines sign) {
         public Walk(double x, double z, String doneCommand) {
             this(x, z, doneCommand, null, null, null, null, null, null, false, null, null);
@@ -653,7 +653,27 @@ public final class MinimalClient implements AutoCloseable {
                     null,
                     null,
                     false,
-                    slot,
+                    new int[] {0, slot, 1},
+                    null);
+        }
+
+        /**
+         * A client that left clicks one slot of the open window {@code window}, in the click mode
+         * {@code mode} (0 picks up, 1 is a shift click).
+         */
+        public static Walk clickSlot(int window, int slot, int mode) {
+            return new Walk(
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    new int[] {window, slot, mode},
                     null);
         }
 
@@ -946,8 +966,8 @@ public final class MinimalClient implements AutoCloseable {
             signUpdate(walk.sign(), chat);
             return;
         }
-        if (walk.shiftClickSlot() != null) {
-            shiftClick(walk.shiftClickSlot(), chat);
+        if (walk.click() != null) {
+            click(walk.click()[0], walk.click()[1], walk.click()[2], chat);
             return;
         }
         if (walk.attack() != null && walk.attack()[1] < 0) {
@@ -1094,16 +1114,16 @@ public final class MinimalClient implements AutoCloseable {
      * container_click}, protocol 767: window, state id, slot, button, mode 1, no predicted slots
      * and an empty cursor). The server runs the click and sends back what differs.
      */
-    private void shiftClick(int slot, List<String> chat)
+    private void click(int window, int slot, int mode, List<String> chat)
             throws IOException, DataFormatException, InterruptedException {
         drain(chat);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream data = new DataOutputStream(bytes);
-        data.writeByte(0); // the player's inventory menu
+        data.writeByte(window); // 0 is the player's inventory menu
         writeVarInt(data, 0); // state id
         data.writeShort(slot);
         data.writeByte(0); // left button
-        writeVarInt(data, 1); // mode: quick move
+        writeVarInt(data, mode);
         writeVarInt(data, 0); // changed slots
         writeVarInt(data, 0); // carried: empty
         send(PLAY_CONTAINER_CLICK, bytes.toByteArray());

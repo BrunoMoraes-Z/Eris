@@ -5,6 +5,7 @@ package dev.brms.eris.testkit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.DifferentialRun.Result;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -45,7 +46,11 @@ class WorkstationDifferentialTest {
             script.console("station result " + station, "station: " + station + " done")
                     .collectConsole("station: " + station + " result .*");
         }
-        for (String handler : List.of("keep", "clear", "move")) {
+        for (String station : STATIONS) {
+            script.console("station probe " + station, "station: " + station + " done")
+                    .collectConsole("station: " + station + " probe .*");
+        }
+        for (String handler : List.of("keep", "clear", "move", "essentials")) {
             run(script, "station " + handler, handler);
         }
         script.console("station quit", "station: quit done")
@@ -63,5 +68,26 @@ class WorkstationDifferentialTest {
 
         result.requireMatch();
         assertThat(result.markdown()).contains("count quit total={APPLE=2, OAK_LOG=3}");
+    }
+
+    /** ADR-070 P1: the placed stations and a trader say what they are as on Paper. */
+    @Test
+    void placedStationsAreTypedAsOnPaper() throws Exception {
+        FixtureScript script =
+                FixtureScript.named("workstation-placed")
+                        .plugin(TestEnvironment.stationDrivePlugin())
+                        .awaitConsole("enabled", "station: enabled")
+                        .joinAndWalk(
+                                "Walker", Duration.ofMinutes(3), "wg: welcome", "wg: scenario done")
+                        .collectConsole("station: .* placed.*")
+                        .stop()
+                        .build();
+
+        Result result = DifferentialRun.both(script);
+        System.out.println(result.markdown());
+
+        result.requireMatch();
+        assertThat(result.markdown())
+                .contains("type=WORKBENCH", "type=MERCHANT", "type=ENCHANTING");
     }
 }
