@@ -42,6 +42,10 @@ final class ProfileEvents {
             if (uuid != null) {
                 List<dev.brms.eris.bridge.ProfileProperty> properties = new ArrayList<>();
                 for (ProfileProperty property : event.getProfileProperties()) {
+                    // The event's set is plain: nothing has applied the profile limit to it.
+                    if (properties.size() == ErisPlayerProfile.MAX_PROPERTIES) {
+                        break;
+                    }
                     properties.add(convert(property));
                 }
                 lookup.answer(Optional.of(new ProfileData(uuid, lookup.name(), properties)));
@@ -75,7 +79,7 @@ final class ProfileEvents {
     private ErisPlayerProfile mirror(ProfileData data) {
         ErisPlayerProfile profile = server.objects().profile(data.uuid(), data.name());
         for (dev.brms.eris.bridge.ProfileProperty property : data.properties()) {
-            profile.setProperty(
+            profile.load(
                     new ProfileProperty(
                             property.name(), property.value(), property.signature().orElse(null)));
         }

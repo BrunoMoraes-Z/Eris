@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.paper;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
+import com.google.common.base.Preconditions;
 import dev.brms.eris.bridge.ItemSnapshot;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -56,9 +57,14 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
         return new int[] {(int) (most >> 32), (int) most, (int) (least >> 32), (int) least};
     }
 
-    /** The saved form of a profile, of an item and of a head block alike. */
+    /**
+     * The saved form of a profile, for every write of an item or a head block. It refuses what the
+     * game cannot save or send, before anything changes: a name outside the player name rule and
+     * more than 16 properties.
+     */
     static Map<String, Object> profileTag(
             UUID id, String name, Iterable<ProfileProperty> properties) {
+        ErisPlayerProfile.checkName(name);
         Map<String, Object> map = new LinkedHashMap<>();
         if (id != null) {
             map.put("id", ints(id));
@@ -76,6 +82,9 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
             entry.put("value", property.getValue());
             list.add(entry);
         }
+        Preconditions.checkArgument(
+                list.size() <= ErisPlayerProfile.MAX_PROPERTIES,
+                ErisPlayerProfile.TOO_MANY_PROPERTIES);
         if (!list.isEmpty()) {
             map.put("properties", list);
         }
@@ -99,7 +108,7 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
         if (map.get("properties") instanceof List<?> list) {
             for (Object raw : list) {
                 Map<String, Object> entry = (Map<String, Object>) raw;
-                result.setProperty(
+                result.load(
                         new ProfileProperty(
                                 (String) entry.get("name"),
                                 (String) entry.get("value"),
@@ -107,6 +116,19 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
             }
         }
         return result;
+    }
+
+    /** Paper's {@code validateSkullProfile} (build 133), which {@code setOwnerProfile} applies. */
+    static void checkOwnerProfile(org.bukkit.profile.PlayerProfile profile) {
+        boolean present =
+                profile.getName() != null
+                        || profile.getUniqueId() != null
+                        // Paper asks for the property only; its value is not decoded.
+                        || (profile instanceof PlayerProfile paper
+                                ? paper.hasProperty("textures")
+                                : profile.getTextures().getSkin() != null
+                                        || profile.getTextures().getCape() != null);
+        Preconditions.checkArgument(present, "The skull profile is missing a name or textures!");
     }
 
     static OfflinePlayer owningPlayer(ErisServer server, Object tree) {
@@ -120,6 +142,14 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
         }
         String name = map.get("name") instanceof String known ? known : null;
         return name == null || name.isEmpty() ? null : server.getOfflinePlayer(name);
+    }
+
+    /**
+     * The name stored for an owning player: as Paper, empty when unknown. Also empty for one the
+     * game cannot encode (a fake player of a mod or plugin); the id still says who it is.
+     */
+    static String ownerName(String name) {
+        return name != null && ErisPlayerProfile.isValidName(name) ? name : "";
     }
 
     private PlayerProfile read() {
@@ -146,7 +176,8 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
 
     @Override
     public boolean setOwner(String owner) {
-        if (owner != null && owner.length() > 16) {
+        // Paper checks only the length here and keeps a head it then cannot save.
+        if (owner != null && !ErisPlayerProfile.isValidName(owner)) {
             return false;
         }
         if (owner == null) {
@@ -172,11 +203,10 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
         if (owner == null) {
             clear(PROFILE);
         } else if (owner instanceof Player player) {
-            write(player.getPlayerProfile());
+            PlayerProfile profile = player.getPlayerProfile();
+            putProfile(profile.getId(), ownerName(profile.getName()), profile.getProperties());
         } else {
-            // As Paper, a player whose name is unknown gets an empty one.
-            String name = owner.getName();
-            putProfile(owner.getUniqueId(), name == null ? "" : name, List.of());
+            putProfile(owner.getUniqueId(), ownerName(owner.getName()), List.of());
         }
         return true;
     }
@@ -204,7 +234,10 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
     public void setOwnerProfile(org.bukkit.profile.PlayerProfile profile) {
         if (profile == null) {
             clear(PROFILE);
-        } else if (profile instanceof PlayerProfile paper) {
+            return;
+        }
+        checkOwnerProfile(profile);
+        if (profile instanceof PlayerProfile paper) {
             write(paper);
         } else {
             putProfile(profile.getUniqueId(), profile.getName(), List.of());

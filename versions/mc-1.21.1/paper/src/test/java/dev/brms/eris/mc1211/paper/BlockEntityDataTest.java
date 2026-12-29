@@ -364,6 +364,34 @@ class BlockEntityDataTest {
     }
 
     @Test
+    void aHeadRefusesAnOwnerTheGameCannotEncode() {
+        Block head = place(Material.PLAYER_HEAD);
+        Skull skull = (Skull) head.getState();
+        assertThat(skull.setOwner("Before")).isTrue();
+        assertThat(skull.setOwner("Two Words")).isFalse();
+        assertThat(skull.setOwner("Jos\u00e9")).isFalse();
+        assertThat(skull.getOwner()).isEqualTo("Before");
+
+        skull.setOwningPlayer(Bukkit.getOfflinePlayer("Two Words"));
+        assertThat(skull.getOwner()).isEmpty();
+        assertThat(skull.getOwningPlayer()).isNotNull();
+
+        var crowded = Bukkit.createProfile(new java.util.UUID(1, 2), "eris");
+        for (int i = 0; i < 16; i++) {
+            crowded.setProperty(new com.destroystokyo.paper.profile.ProfileProperty("p" + i, "v"));
+        }
+        assertThatThrownBy(() ->
+                        crowded.setProperty(
+                                new com.destroystokyo.paper.profile.ProfileProperty("more", "v")))
+                .isInstanceOf(IllegalArgumentException.class);
+        var nameless = Bukkit.createProfile((java.util.UUID) null, "x");
+        nameless.setName(null);
+        assertThatThrownBy(() -> skull.setOwnerProfile(nameless))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(skull.update()).isTrue();
+    }
+
+    @Test
     void aBannerKeepsItsPatternsAndItsBaseColourIsTheBlocks() {
         Block block = place(Material.RED_BANNER);
         Banner banner = (Banner) block.getState();

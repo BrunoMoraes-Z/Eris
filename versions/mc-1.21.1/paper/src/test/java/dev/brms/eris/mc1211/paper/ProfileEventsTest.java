@@ -111,6 +111,51 @@ class ProfileEventsTest {
     }
 
     @Test
+    void aPreLookupAnswerKeepsSixteenPropertiesAtMost() {
+        on(
+                PreLookupProfileEvent.class,
+                event -> {
+                    Set<ProfileProperty> many = new java.util.LinkedHashSet<>();
+                    for (int i = 0; i < 17; i++) {
+                        many.add(new ProfileProperty("p" + i, "v"));
+                    }
+                    event.setUUID(ID);
+                    event.setProfileProperties(many);
+                });
+        ProfileLookup lookup = new ProfileLookup(Phase.BEFORE, "Alice", Optional.empty());
+
+        bridge.profilesHooks.lookup.fire(lookup);
+
+        assertThat(lookup.answer().orElseThrow().properties()).hasSize(16);
+    }
+
+    @Test
+    void aPreLoginProfileTheGameCannotSendIsNotTaken() throws InterruptedException {
+        List<Object> saved = new ArrayList<>();
+        for (int i = 0; i < 17; i++) {
+            saved.add(java.util.Map.of("name", "p" + i, "value", "v"));
+        }
+        on(
+                org.bukkit.event.player.AsyncPlayerPreLoginEvent.class,
+                event ->
+                        event.setPlayerProfile(
+                                ErisPlayerProfile.deserialize(
+                                        java.util.Map.of("name", "Crowd", "properties", saved))));
+        var login =
+                new dev.brms.eris.bridge.PlayerPreLogin(
+                        "Crowd",
+                        ID,
+                        java.net.InetAddress.getLoopbackAddress(),
+                        false,
+                        "",
+                        data("Crowd", "skin"));
+
+        onWorker(() -> bridge.preLogin.fire(login));
+
+        assertThat(login.profile()).isEqualTo(data("Crowd", "skin"));
+    }
+
+    @Test
     void aPreLookupAnswerNeedsAUuid() {
         List<Boolean> asynchronous = new ArrayList<>();
         on(
