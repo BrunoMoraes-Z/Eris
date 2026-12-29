@@ -3,22 +3,35 @@
 package dev.brms.eris.mc1211.paper;
 
 import com.destroystokyo.paper.event.inventory.PrepareResultEvent;
+import dev.brms.eris.bridge.BlockRef;
+import dev.brms.eris.bridge.EnchantOffers;
+import dev.brms.eris.bridge.Enchanting;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.MenuResult;
+import dev.brms.eris.bridge.OpenView;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import org.bukkit.block.Block;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.enchantments.EnchantmentOffer;
 import org.bukkit.entity.Player;
+import org.bukkit.event.enchantment.EnchantItemEvent;
+import org.bukkit.event.enchantment.PrepareItemEnchantEvent;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.event.inventory.PrepareGrindstoneEvent;
 import org.bukkit.event.inventory.PrepareSmithingEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.view.AnvilView;
+import org.bukkit.inventory.view.EnchantmentView;
 
 /**
  * The Bukkit events behind the station result hook (ADR-070, track A): {@code PrepareAnvilEvent},
  * {@code PrepareSmithingEvent}, {@code PrepareGrindstoneEvent} and, for the stonecutter, loom and
- * cartography table, {@code PrepareResultEvent}.
+ * cartography table, {@code PrepareResultEvent}. Also the two events of the enchanting table (track
+ * E).
  */
 final class MenuEvents {
 
@@ -67,6 +80,105 @@ final class MenuEvents {
             // changed inputs the slot holds what the game computed for them, which stays.
             station.set(slot, was);
         }
+    }
+
+    void onOffers(EnchantOffers hook) {
+        if (!manager.hasListeners(PrepareItemEnchantEvent.class)) {
+            return;
+        }
+        Block block = block(hook.table());
+        if (block == null) {
+            return;
+        }
+        Player player = server.objects().player(hook.player());
+        EnchantmentView view = (EnchantmentView) view(player, hook.view());
+        EnchantmentOffer[] offers = new EnchantmentOffer[hook.offers().size()];
+        for (int i = 0; i < offers.length; i++) {
+            EnchantOffers.Offer offer = hook.offers().get(i);
+            Enchantment enchantment =
+                    offer == null ? null : server.enchantment(offer.enchantmentKey());
+            if (enchantment != null) {
+                offers[i] = new EnchantmentOffer(enchantment, offer.level(), offer.cost());
+            }
+        }
+        PrepareItemEnchantEvent event =
+                new PrepareItemEnchantEvent(
+                        player,
+                        view,
+                        block,
+                        server.objects().mirror(hook.item()),
+                        offers,
+                        hook.bookshelves());
+        manager.callEvent(event);
+        hook.cancelled(event.isCancelled());
+        EnchantmentOffer[] decided = event.getOffers();
+        for (int i = 0; i < decided.length; i++) {
+            EnchantmentOffer offer = decided[i];
+            hook.offers()
+                    .set(
+                            i,
+                            offer == null || offer.getEnchantment() == null
+                                    ? null
+                                    : new EnchantOffers.Offer(
+                                            offer.getEnchantment().getKey().toString(),
+                                            offer.getEnchantmentLevel(),
+                                            offer.getCost()));
+        }
+    }
+
+    void onEnchant(Enchanting hook) {
+        if (!manager.hasListeners(EnchantItemEvent.class)) {
+            return;
+        }
+        Block block = block(hook.table());
+        if (block == null) {
+            return;
+        }
+        Player player = server.objects().player(hook.player());
+        Map<Enchantment, Integer> enchantments = new LinkedHashMap<>();
+        hook.enchantments()
+                .forEach((key, level) -> {
+                    Enchantment enchantment = server.enchantment(key);
+                    if (enchantment != null) {
+                        enchantments.put(enchantment, level);
+                    }
+                });
+        EnchantItemEvent event =
+                new EnchantItemEvent(
+                        player,
+                        view(player, hook.view()),
+                        block,
+                        server.objects().mirror(hook.item()),
+                        hook.levelCost(),
+                        enchantments,
+                        hook.hintKey().map(server::enchantment).orElse(null),
+                        hook.hintLevel(),
+                        hook.button());
+        manager.callEvent(event);
+        hook.cancelled(event.isCancelled());
+        hook.levelCost(event.getExpLevelCost());
+        // The event holds a copy of the map; an untouched one leaves the game's list alone.
+        if (!event.getEnchantsToAdd().equals(enchantments)) {
+            hook.enchantments().clear();
+            event.getEnchantsToAdd()
+                    .forEach((enchantment, level) ->
+                            hook.enchantments().put(enchantment.getKey().toString(), level));
+        }
+    }
+
+    private ErisInventoryView view(Player player, OpenView view) {
+        return ErisInventoryView.of(
+                server,
+                player,
+                server.objects().inventory(view.top().orElseThrow()),
+                (ErisInventory) player.getInventory(),
+                false,
+                view.legacyTitle());
+    }
+
+    private Block block(BlockRef at) {
+        ErisWorld world = server.objects().worldByKey(at.worldKey());
+        return world == null ? null : world.getBlockAt(at.pos().x(), at.pos().y(), at.pos().z());
     }
 
     private static List<ItemSnapshot> inputs(InventoryBridge station, int resultSlot) {

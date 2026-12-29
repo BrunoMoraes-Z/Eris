@@ -2,20 +2,26 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import java.util.List;
 import javax.annotation.Nullable;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.CartographyTableMenu;
+import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentInstance;
 
 /**
- * Entry of the station menu Mixins into the bridge (ADR-070, track A). The handler field is null
- * unless a plugin listens to a prepare event, so a server without such plugins pays one volatile
- * read per station change and click.
+ * Entry of the station menu Mixins into the bridge (ADR-070, tracks A and E). Each handler field is
+ * null unless a plugin listens to its event, so a server without such plugins pays one volatile
+ * read per station change and click. The offers of the enchanting table are deferred like the
+ * station results, and have a handler of their own: listening to them changes nothing else.
  *
  * <p>While a player's click runs, the changes of the menu he clicks in are only noted and the event
  * is asked when the game is done with the items: after every {@code quickMoveStack} (so a
@@ -39,10 +45,39 @@ public final class MenuMixinSupport {
         void eris$resetVeto();
     }
 
+    /** The enchanting table's offers; never throws. */
+    public interface OffersHandler {
+        /** Asks the plugins about the offers {@code menu} shows now. */
+        void offers(EnchantmentMenu menu);
+    }
+
+    /** A player enchanting an item; never throws. */
+    public interface EnchantHandler {
+        /**
+         * What the game is to enchant with: {@code list} or another one, empty to take nothing.
+         * {@code item} and {@code lapis} are the stacks the game is about to use up; the handler
+         * may replace them by the ones the slots hold now.
+         */
+        List<EnchantmentInstance> enchant(
+                EnchantmentMenu menu,
+                Player player,
+                int button,
+                ItemStack[] stacks,
+                List<EnchantmentInstance> list);
+    }
+
+    /** Implemented on the enchanting menu by its Mixin. */
+    public interface Bookshelves {
+        /** The power of the bookshelves of the last computed offers. */
+        int eris$bookshelves();
+    }
+
     /** The click that was running before the current one. */
     public record Scope(@Nullable AbstractContainerMenu menu, boolean pending) {}
 
     private static volatile Handler handler;
+    private static volatile OffersHandler offers;
+    private static volatile EnchantHandler enchant;
 
     private static AbstractContainerMenu clicking;
     private static boolean pending;
@@ -58,6 +93,39 @@ public final class MenuMixinSupport {
         handler = value;
     }
 
+    public static OffersHandler offers() {
+        return offers;
+    }
+
+    public static void offers(OffersHandler value) {
+        offers = value;
+    }
+
+    public static EnchantHandler enchant() {
+        return enchant;
+    }
+
+    public static void enchant(EnchantHandler value) {
+        enchant = value;
+    }
+
+    /** Whether clicks have to be followed, for a station result or the offers of a table. */
+    public static boolean followsClicks() {
+        return handler != null || offers != null;
+    }
+
+    /** An enchanting table computed its offers. */
+    public static void offered(EnchantmentMenu menu) {
+        if (offers == null || menu == asking) {
+            return; // a handler's own change does not ask again
+        }
+        if (menu == clicking) {
+            pending = true;
+        } else {
+            ask(menu);
+        }
+    }
+
     /** A station recomputed (or kept) its result. */
     public static void changed(AbstractContainerMenu menu) {
         Handler current = handler;
@@ -67,7 +135,7 @@ public final class MenuMixinSupport {
         if (menu == clicking) {
             pending = true;
         } else {
-            ask(current, menu);
+            ask(menu);
         }
     }
 
@@ -106,20 +174,29 @@ public final class MenuMixinSupport {
 
     /** Asks about a noted change of {@code menu}; true when it asked. */
     public static boolean flush(AbstractContainerMenu menu) {
-        Handler current = handler;
-        if (current == null || menu != clicking || !pending) {
+        if (!followsClicks() || menu != clicking || !pending) {
             return false;
         }
         pending = false;
-        ask(current, menu);
+        ask(menu);
         return true;
     }
 
-    private static void ask(Handler current, AbstractContainerMenu menu) {
+    private static void ask(AbstractContainerMenu menu) {
         AbstractContainerMenu outer = asking;
         asking = menu;
         try {
-            current.prepare(menu);
+            if (menu instanceof EnchantmentMenu table) {
+                OffersHandler current = offers;
+                if (current != null) {
+                    current.offers(table);
+                }
+            } else {
+                Handler current = handler;
+                if (current != null) {
+                    current.prepare(menu);
+                }
+            }
         } finally {
             asking = outer;
         }

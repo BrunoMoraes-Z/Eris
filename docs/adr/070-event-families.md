@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A and U, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A and U, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented" and "Track E as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -418,6 +418,20 @@ Follow-ups, found in review and not fixed:
 - **Suggestions of `AsyncTabCompleteEvent`.** The platform offers them, not the binding (the text above), on the same completion thread: the binding cannot express a changed range or order through `PlayerTabComplete`.
 - **Payload.** `cancelled` starts true for an empty list, as on Paper. Left that way and still empty, the game's empty packet goes out (Paper sends nothing; the client shows no difference). Tooltips the plugin keeps stay the game's own objects; a `Message` of a plugin's own reaches the client as plain text.
 - **Not covered:** the plain and legacy serializers of the plugin layer do not translate the game's keys, so `UnknownCommandEvent#getMessage()` answers keys such as `command.unknown.command` where Paper answers English. `MessageComponentSerializer` has no provider, so a plugin reads a tooltip through `Message#getString` only. Paper filters namespaced suggestions when `spigot.yml` says so; Eris has no such setting.
+
+## Track E as implemented
+
+`PrepareItemEnchantEvent` and `EnchantItemEvent` are fired. Checked against the Paper 1.21.1 build 133 bytecode (`EnchantmentMenu`) and the NeoForge 21.1.268 sources, compared by `EnchantDifferentialTest`. Where the code differs from the tables above, or adds to them:
+
+- **Sites.** The offers: before the `broadcastChanges` of the `slotsChanged` lambda, so after every `EnchantmentLevelSetEvent`, which mods use to change the levels. The enchant: the value of `getEnchantmentList` in the `clickMenuButton` lambda only. Only the vanilla `EnchantmentMenu` class is asked, real players, server thread.
+- **The offers of a click come when the game is done with the items**, as the station results of track A do. `quickMoveStack` calls `slotsChanged` before it empties the slot it took from: a handler that closed the window there would get its item back into a slot that is wiped next. The enchanting table has a handler of its own, so listening to it changes nothing at the other stations.
+- **Offers.** As on Paper the event's offers are written after it, over direct `setOffers` writes, and cancel clears them. When the handler changed the item itself, the offers the game computed for the new one stay. Nothing is written after the window closed.
+- **The enchant takes nothing** when the event is cancelled, the map is empty, the cost is above the player's level outside creative, or the game could no longer use the stacks it holds: the window was closed, the player died or left, the item slot no longer holds that item (an equal stack counts), or the lapis slot holds less than `button + 1` lapis outside creative. Paper goes on with the stacks it read before the event: with the window closed by the handler it took the levels and no lapis (seen on build 133).
+- **Lapis is taken from what the slot holds after the event**, so a plugin that refills the slot in the handler pays with the new stack; on Paper the old, detached stack pays and the refill is kept whole.
+- An untouched map leaves the game's own list, in its order; an edited one reaches `applyEnchantments` and `PlayerEnchantItemEvent` of mods. As on Paper the event fires also when the game's list is empty.
+- `setItem` on `EnchantItemEvent` is ignored, as the table above says, and so is a change of the item's type through the event's stack (the enchant takes nothing). Paper takes the new stack.
+- `PrepareItemEnchantEvent` is not fired for an item that cannot be enchanted; Paper fires it cancelled, also right after an enchant.
+- **Not covered:** `openEnchanting` is still not there, and tables of mods, subclasses included (Apothic-style), are not asked.
 
 ## Consequences
 

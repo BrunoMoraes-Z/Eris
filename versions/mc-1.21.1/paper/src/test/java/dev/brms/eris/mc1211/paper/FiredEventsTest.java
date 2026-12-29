@@ -387,6 +387,35 @@ class FiredEventsTest {
                             20,
                             java.util.List.of(air, air, air)));
 
+            // ADR-070: the two events of the enchanting table.
+            var table = new FakeItems.FakeInventory(bridge, 2, "minecraft:enchantment");
+            table.enchanting = new FakeEventContracts.FakeEnchantState();
+            var tableView =
+                    new dev.brms.eris.bridge.OpenView(
+                            Optional.of(table), "Enchant", "minecraft:enchantment");
+            var tableRef = new dev.brms.eris.bridge.BlockRef("minecraft:overworld", furnaceAt);
+            var enchanted = new FakeLiveStack(bridge, null, 0, new FakeStack(dropped.stack));
+            player.view = tableView;
+            bridge.inventoryHooks.menus.enchantOffers.fire(
+                    new dev.brms.eris.bridge.EnchantOffers(
+                            player,
+                            tableView,
+                            tableRef,
+                            enchanted,
+                            15,
+                            java.util.Arrays.asList(null, null, null)));
+            bridge.inventoryHooks.menus.enchant.fire(
+                    new dev.brms.eris.bridge.Enchanting(
+                            player,
+                            tableView,
+                            tableRef,
+                            enchanted,
+                            0,
+                            java.util.Map.of(),
+                            1,
+                            Optional.empty(),
+                            0));
+
             // ADR-070: the station results, and the click that makes a SmithItemEvent.
             for (var kind :
                     new dev.brms.eris.bridge.MenuResult.Kind[] {
