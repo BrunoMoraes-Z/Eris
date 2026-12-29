@@ -1,0 +1,8 @@
+name: LootDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.lootdrive.LootDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-070) that rolls container loot and records the events.
+commands:
+  lootdone:
+    description: The walking test client reports that its step ended.

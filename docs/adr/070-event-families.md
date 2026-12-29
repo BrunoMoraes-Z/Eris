@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A, U and N, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented", see also "Track N as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A, U, N and L, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented", see also "Track N as implemented", see also "Track L as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -439,6 +439,20 @@ Where Eris differs from Paper:
 - A head already resolved by id is kept in the game's cache under its id alone; Paper keys that cache by id and profile. So for up to 10 minutes after its last use, textures a plugin gave for an id also show on heads with that id alone, and a head of an id already cached takes no textures from a later lookup answer and raises no fill event.
 - `OldUsersConverter`, which converts name-based files of old servers at startup, asks the repository itself and raises nothing.
 - Heads loaded from a world with an id and a name, or with properties, are already resolved and raise nothing, on both.
+
+## Track L as implemented
+
+`LootGenerateEvent` is fired, compared with Paper build 133 by `LootDifferentialTest`. Checked against the build 133 jar (`javap` of `LootTable#fillInventory`, `CraftEventFactory#callLootGenerateEvent`, `CraftLootTable#convertContext`) and the NeoForge 21.1.268 sources.
+
+- **Site.** A `@WrapOperation` on `getAvailableSlots` in `LootTable#fill`, not the value of `getRandomItems` as the table above says: the loot modifiers have run and the container is not yet touched, which is where Paper asks. A refused fill returns no slots without reading any. With an empty list at the earlier site the slots would still be read, and reading one rolls a table the handler had put back, inside the same call, without end.
+- **What is asked.** Every `fill` on the server thread: the unpacking of block and minecart containers (hoppers included) and any call of a mod. Nothing off it, nothing for a table without a key (built in code), for an unknown level or a context with no position.
+- **Items.** A list the handler left alone is the game's own list and objects. In an edited one, an entry left alone is still the game's object, used once; every other entry is a new stack, all built before the list is touched, so an item that cannot be built leaves the rolled loot (logged once). A stack over 99 is split into stacks of its maximum size, at most one per slot of the container. Paper puts it as it is, and the container cuts it to its stack limit (`limitSize` in `setItem`), so the rest is lost there.
+- **Holder.** The container's own block state or entity, so a double chest asks once per half with that half's `Chest`, as Paper. A container that is neither (a mod's own inventory) has no holder.
+- **A broken container.** An unopened chest rolls its table while it drops its contents, after the block is gone: a refusal leaves only the block. Paper hands out the chest state of the block entity as the holder; the binding has no typed state for a block that is gone and gives a plain `BlockInventoryHolder` (position and inventory). For a `Chest` there, `LootFill` would have to carry the block type (contract gap, for `eris-architect`).
+- **Destroyed inside the handler.** The loot goes into the removed container and is lost, as on Paper; nothing is copied.
+- **Guard (rule 6).** By container, held until the free slots are read: a handler that puts the table back, whether it reads a slot itself or the game does right after, rolls it once without being asked again; another container is asked.
+- **Lootr** (1.11.38.128, run in review): it fills each player's inventory through `LootTable#fill`; the event is asked per player, and a refusal and an edit work. Its filters run afterwards, on the edited list (after a refusal they have no slot to put anything in). No other mod of the test pack injects into `fill`.
+- **Not covered:** `LootTable#fillInventory` and `populateLoot` for plugins still throw, so `plugin` is always false.
 
 ## Consequences
 

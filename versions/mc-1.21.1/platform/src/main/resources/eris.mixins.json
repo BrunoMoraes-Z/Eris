@@ -153,6 +153,7 @@
     "ServerLevelWorldEventsMixin",
     "TimeCommandMixin",
     "GameRuleCommandMixin",
+    "LootTableMixin",
     "WorldBorderMixin",
     "RaidAccess",
     "RaidMixin",
