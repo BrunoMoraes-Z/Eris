@@ -21,13 +21,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.ClientboundPingPacket;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.Appender;
-import org.apache.logging.log4j.core.Filter;
-import org.apache.logging.log4j.core.LogEvent;
-import org.apache.logging.log4j.core.LoggerContext;
-import org.apache.logging.log4j.core.appender.AbstractAppender;
-import org.apache.logging.log4j.core.config.Property;
 
 /** ADR-018 Amendment E.2 and E.8 tests 2 to 4: a disconnect is an entry of the send queue. */
 @GameTestHolder(ErisPlatform.MOD_ID)
@@ -364,29 +358,16 @@ public final class ConfigDisconnectGameTests {
     }
 
     static Appender capture(String part, List<String> into) {
-        Appender appender =
-                new AbstractAppender(
-                        "eris-cancel-capture", (Filter) null, null, true, Property.EMPTY_ARRAY) {
-                    @Override
-                    public void append(LogEvent event) {
-                        String message = event.getMessage().getFormattedMessage();
-                        if (message.contains(part)) {
-                            into.add(message);
-                        }
-                    }
-                };
-        appender.start();
-        LoggerContext context = (LoggerContext) LogManager.getContext(false);
-        context.getConfiguration().getRootLogger().addAppender(appender, null, null);
-        context.updateLoggers();
-        return appender;
+        return LogCapture.root(event -> {
+            String message = event.getMessage().getFormattedMessage();
+            if (message.contains(part)) {
+                into.add(message);
+            }
+        });
     }
 
     static void release(Appender appender) {
-        LoggerContext context = (LoggerContext) LogManager.getContext(false);
-        context.getConfiguration().getRootLogger().removeAppender(appender.getName());
-        context.updateLoggers();
-        appender.stop();
+        LogCapture.release(appender);
     }
 
     /** ARCHITECTURE 8.3: the Mixin applied. */
