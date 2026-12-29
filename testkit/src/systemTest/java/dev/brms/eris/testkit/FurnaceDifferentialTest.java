@@ -10,9 +10,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-070 track B on the pinned Paper reference and on Eris: {@code FurnaceBurnEvent}, {@code
- * BrewingStandFuelEvent}, {@code BrewEvent} and {@code FurnaceExtractEvent}, with the items left
- * after each cancel and edit. A cancelled burn is asked again each tick on both.
+ * ADR-070 tracks B and M on the pinned Paper reference and on Eris: {@code FurnaceBurnEvent},
+ * {@code FurnaceStartSmeltEvent}, {@code FurnaceSmeltEvent}, {@code BrewingStandFuelEvent}, {@code
+ * BrewEvent} and {@code FurnaceExtractEvent}, with the items left after each cancel and edit. A
+ * cancelled burn is asked again each tick on both.
  */
 class FurnaceDifferentialTest {
 
@@ -33,6 +34,9 @@ class FurnaceDifferentialTest {
         for (String name : List.of("untouched", "cancel", "edit", "clear")) {
             script.awaitConsole("brew " + name, "furnace: brew " + name + " slots=.*");
         }
+        for (String name : List.of("untouched", "cancel", "edit", "no-stack", "quick", "blast")) {
+            script.awaitConsole("smelt " + name, "furnace: smelt " + name + " input=.*");
+        }
         for (int mode : new int[] {0, 1, 2, 4}) {
             script.awaitConsole("take " + mode, "furnace: take " + mode + " output=.*");
         }
@@ -47,6 +51,9 @@ class FurnaceDifferentialTest {
                 .contains("furnace: burn untouched lit=true", "fuel=COALx2", "furnace: breaks 0")
                 .containsPattern("furnace: brew edit slots=\\[.*DIAMONDx3")
                 .containsPattern("furnace: take 0 .*ErisBot/NETHERITE_SCRAPx2/4")
-                .containsPattern("furnace: take 2 output=- events=\\[\\]");
+                .containsPattern("furnace: take 2 output=- events=\\[\\]")
+                .containsPattern(
+                        "furnace: smelt edit input=RAW_IRONx1 output=DIAMONDx2 starts=1 smelts=1")
+                .contains("BlastingRecipe minecraft:iron_ingot_from_blasting_raw_iron");
     }
 }

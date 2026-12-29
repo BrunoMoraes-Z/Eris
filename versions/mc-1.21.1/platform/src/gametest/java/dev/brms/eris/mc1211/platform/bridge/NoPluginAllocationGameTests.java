@@ -13,6 +13,7 @@ import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.management.ManagementFactory;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -21,6 +22,12 @@ import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
+import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -118,6 +125,11 @@ public final class NoPluginAllocationGameTests {
      * with it left out (21.1.268). Below one more small object.
      */
     static final long ENTITY_SAVE_BUDGET_BYTES = 1080;
+
+    /** ADR-070: the game's own figure, measured with the two Mixins left out. */
+    static final long FURNACE_TICK_BUDGET_BYTES = 328;
+
+    static final long STAND_TICK_BUDGET_BYTES = 0;
 
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
@@ -315,6 +327,60 @@ public final class NoPluginAllocationGameTests {
         new EmbeddedChannel(connection);
         helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
         return player;
+    }
+
+    /**
+     * ADR-070: a furnace tick that starts and finishes an item, so that every smelting hook runs,
+     * and the tick of an idle brewing stand. Compare with {@code
+     * -Peris.gametest.skipMixins=AbstractFurnaceBlockEntityMixin,BrewingStandBlockEntityMixin}.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void furnaceAndStandTicksAllocateNothingExtra(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        var level = helper.getLevel();
+        BlockPos furnaceAt = helper.absolutePos(new BlockPos(1, 2, 1));
+        BlockPos standAt = helper.absolutePos(new BlockPos(3, 2, 1));
+        level.setBlock(furnaceAt, Blocks.FURNACE.defaultBlockState(), 2 | 16);
+        level.setBlock(standAt, Blocks.BREWING_STAND.defaultBlockState(), 2 | 16);
+        var furnace = (AbstractFurnaceBlockEntity) level.getBlockEntity(furnaceAt);
+        var stand = (BrewingStandBlockEntity) level.getBlockEntity(standAt);
+        var lit = AbstractFurnaceBlockEntity.class.getDeclaredField("litTime");
+        var total = AbstractFurnaceBlockEntity.class.getDeclaredField("cookingTotalTime");
+        lit.setAccessible(true);
+        total.setAccessible(true);
+        furnace.setItem(0, new ItemStack(Items.RAW_IRON, 64));
+        var input = furnace.getItem(0);
+        lit.setInt(furnace, 1000);
+        var furnaceState = level.getBlockState(furnaceAt).setValue(AbstractFurnaceBlock.LIT, true);
+        level.setBlock(furnaceAt, furnaceState, 2 | 16);
+        long[] smelting =
+                perCall(() -> {
+                    try {
+                        lit.setInt(furnace, 1000);
+                        total.setInt(furnace, 1);
+                    } catch (IllegalAccessException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    input.setCount(64);
+                    furnace.setItem(2, ItemStack.EMPTY);
+                    AbstractFurnaceBlockEntity.serverTick(level, furnaceAt, furnaceState, furnace);
+                });
+        var standState = level.getBlockState(standAt);
+        long[] idle =
+                perCall(() ->
+                        BrewingStandBlockEntity.serverTick(level, standAt, standState, stand));
+        System.out.println("ERIS-ALLOC-CALL furnaceTick " + describe(smelting));
+        System.out.println("ERIS-ALLOC-CALL idleStandTick " + describe(idle));
+        if (furnace.getItem(2).isEmpty()) {
+            helper.fail("the measured furnace never smelted");
+        }
+        if (smelting[2] > FURNACE_TICK_BUDGET_BYTES) {
+            helper.fail("furnace tick allocates " + describe(smelting));
+        }
+        if (idle[2] > STAND_TICK_BUDGET_BYTES) {
+            helper.fail("idle stand tick allocates " + describe(idle));
+        }
+        helper.succeed();
     }
 
     /**

@@ -1284,6 +1284,12 @@ public final class PaperBinding implements AutoCloseable {
                 org.bukkit.event.inventory.FurnaceBurnEvent.class,
                 () -> furnaces.burn().subscribe(furnaceEvents::onBurn));
         follow(
+                org.bukkit.event.inventory.FurnaceStartSmeltEvent.class,
+                () -> furnaces.startSmelt().subscribe(furnaceEvents::onStartSmelt));
+        follow(
+                org.bukkit.event.inventory.FurnaceSmeltEvent.class,
+                () -> furnaces.smelt().subscribe(furnaceEvents::onSmelt));
+        follow(
                 org.bukkit.event.inventory.FurnaceExtractEvent.class,
                 () -> furnaces.extract().subscribe(furnaceEvents::onExtract));
         follow(
@@ -1378,6 +1384,9 @@ public final class PaperBinding implements AutoCloseable {
                     // BlockBreakEvent's handler list is BlockExpEvent's (Bukkit declares it there).
                     org.bukkit.event.block.BlockExpEvent.class,
                     org.bukkit.event.inventory.FurnaceBurnEvent.class,
+                    // Their handler lists are those of BlockCookEvent and InventoryBlockStartEvent.
+                    org.bukkit.event.block.BlockCookEvent.class,
+                    org.bukkit.event.block.InventoryBlockStartEvent.class,
                     org.bukkit.event.inventory.BrewingStandFuelEvent.class,
                     org.bukkit.event.inventory.BrewEvent.class,
                     org.bukkit.event.block.BlockDropItemEvent.class,

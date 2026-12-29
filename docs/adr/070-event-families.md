@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks S, W, V and B, see "Track S as implemented", "Track W as landed", "Track V as implemented" and "Track B as built"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks S, W, V, B and M, see "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built" and "Track M as built"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -329,6 +329,12 @@ Where the hooks differ from the text above, or add to it. Checked against the Pa
 - Follow-up: no permanent allocation test covers the furnace and brewing stand ticks without plugins (`NoPluginAllocationGameTests`); the cost was checked by reading the code only.
 - A place of `Brew#results()` that no plugin changed is brewed by the game from what it holds after the event.
 - A take of no items fires no `FurnaceExtractEvent`, as on Paper; the `BlockExpEvent` Paper fires instead belongs to another family.
+
+## Track M as built
+
+- `FurnaceStartSmeltEvent` hooks the `canBurn` of `serverTick` when the progress is 0. The total time shown is the furnace's current one; Paper recomputes it from the recipe there, which differs only when the two were already apart. A handler that replaces or removes the input, or breaks the furnace, makes the tick count as "cannot cook".
+- `FurnaceSmeltEvent` hooks the `canBurn` and the `assemble` of `burn`. After a plugin that keeps the result, `canBurn` is asked again; a changed result must stack and fit, else the smelt is cancelled. The result shown is the assembled one, not `getResultItem` as on Paper's patched `burn`; a mod that changes the value of `assemble` in `burn` still has its change applied to an unedited result, which the event does not show.
+- The follow-up of track B is done: `NoPluginAllocationGameTests` measures a furnace tick that runs every smelting hook and an idle stand tick, against the figures with the Mixins left out (328 and 0 B/call).
 
 ## Consequences
 
