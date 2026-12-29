@@ -25,6 +25,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * injection returns at once. A cancelled click is dropped and the container is resent to the
  * player; a drag is reported once, when it ends.
  *
+ * <p>A handler that closes the window, or opens another one, ends the click too: the player's open
+ * menu is compared before and after it (not with the clicked menu, so a menu a mod wraps keeps
+ * working), because the game would go on to act on a menu whose items are already back with the
+ * player. Paper 1.21.1 does the same for clicks in {@code
+ * ServerGamePacketListenerImpl#handleContainerClick}; for drags it has no such check, and Eris
+ * cancels them as well, which keeps every item. The menu the player now has is resent.
+ *
  * <p>Order against other mods that inject at the head of the same method: the mixin priority is 1,
  * the lowest in use, so Mixin applies this one first; at one injection point the callbacks run in
  * application order and a cancelled callback returns before the next one, so a click Eris cancels
@@ -62,7 +69,9 @@ abstract class AbstractContainerMenuMixin {
             return false;
         }
         AbstractContainerMenu self = (AbstractContainerMenu) (Object) this;
+        AbstractContainerMenu open = serverPlayer.containerMenu;
         boolean cancelled;
+        boolean replaced;
         if (type == ClickType.QUICK_CRAFT) {
             // Only the end of a drag (header 2) is reported, with the slots it touched.
             if (AbstractContainerMenu.getQuickcraftHeader(button) != 2
@@ -73,16 +82,21 @@ abstract class AbstractContainerMenuMixin {
             cancelled =
                     handler.drag(
                             serverPlayer, self, new ArrayList<>(quickcraftSlots), quickcraftType);
-            if (cancelled) {
+            replaced = serverPlayer.containerMenu != open;
+            if (cancelled || replaced) {
                 resetQuickCraft();
             }
         } else {
             cancelled = handler.click(serverPlayer, self, slot, button, type);
+            replaced = serverPlayer.containerMenu != open;
         }
-        if (cancelled) {
+        if (replaced) {
+            // The client may have predicted the click into the window it no longer has.
+            serverPlayer.containerMenu.sendAllDataToRemote();
+        } else if (cancelled) {
             self.sendAllDataToRemote();
         }
-        return cancelled;
+        return cancelled || replaced;
     }
 
     @SuppressWarnings("unused")
