@@ -47,6 +47,12 @@
 - A menu class a mod derives from a vanilla station keeps the type `CHEST`.
 - Clicks have no `SlotType.RESULT` or `CRAFTING` yet, and the player's own 2x2 grid is still no crafting inventory (ADR-070 P2).
 
+**Enchanting table (ADR-070 track E, 2026-12-29).**
+
+- `PrepareItemEnchantEvent` is not fired for an item that cannot be enchanted; Paper fires it cancelled. In a click it comes after the items moved.
+- `EnchantItemEvent`: `setItem` and a change of the item's type are ignored. A handler that closes the window, or moves the item or the lapis out of their slots, refuses the enchant and nothing is taken; Paper still takes the levels. Lapis is taken from what the slot holds after the event, a refill included.
+- Tables of mods, subclasses of the vanilla one included, are not asked.
+
 **Destroying and mining (ADR-067, 2026-12-27).**
 
 - When the caller of `destroyBlock` asked for no drops, a cancel of `BlockDestroyEvent` and `setWillDrop(true)` are ignored (Paper applies both). The event still fires. Such callers, Create's wrench among them, hand out the items themselves and ignore the answer, so either would duplicate them.

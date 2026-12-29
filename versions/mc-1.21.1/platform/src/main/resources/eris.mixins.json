@@ -128,6 +128,7 @@
     "FireChargeFireMixin",
     "FlintAndSteelFireMixin",
     "AnvilMenuMixin",
+    "EnchantmentMenuMixin",
     "CartographyTableMenuMixin",
     "GrindstoneMenuMixin",
     "ItemCombinerMenuMixin",

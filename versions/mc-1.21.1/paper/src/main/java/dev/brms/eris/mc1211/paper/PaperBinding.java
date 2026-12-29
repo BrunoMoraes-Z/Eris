@@ -1346,6 +1346,12 @@ public final class PaperBinding implements AutoCloseable {
                 dev.brms.eris.bridge.MenuResult.class,
                 () -> hooks.menus().prepare().subscribe(menuEvents::onPrepare),
                 com.destroystokyo.paper.event.inventory.PrepareResultEvent.class);
+        follow(
+                org.bukkit.event.enchantment.PrepareItemEnchantEvent.class,
+                () -> hooks.menus().enchantOffers().subscribe(menuEvents::onOffers));
+        follow(
+                org.bukkit.event.enchantment.EnchantItemEvent.class,
+                () -> hooks.menus().enchant().subscribe(menuEvents::onEnchant));
         // ADR-070: furnaces and brewing stands. FurnaceExtractEvent has the handler list of
         // BlockExpEvent, which BlockBreakEvent listeners share.
         var furnaces = hooks.furnaces();
@@ -1450,6 +1456,8 @@ public final class PaperBinding implements AutoCloseable {
                     com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
                     com.destroystokyo.paper.event.inventory.PrepareResultEvent.class
                             .getSuperclass(),
+                    org.bukkit.event.enchantment.PrepareItemEnchantEvent.class,
+                    org.bukkit.event.enchantment.EnchantItemEvent.class,
                     org.bukkit.event.player.PlayerDropItemEvent.class,
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     org.bukkit.event.inventory.InventoryMoveItemEvent.class,

@@ -106,6 +106,9 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.PrepareGrindstoneEvent.class,
                     com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
                     org.bukkit.event.inventory.SmithItemEvent.class,
+                    // ADR-070: the enchanting table
+                    org.bukkit.event.enchantment.PrepareItemEnchantEvent.class,
+                    org.bukkit.event.enchantment.EnchantItemEvent.class,
                     // ADR-070: furnaces and brewing stands
                     org.bukkit.event.inventory.FurnaceBurnEvent.class,
                     org.bukkit.event.inventory.FurnaceStartSmeltEvent.class,

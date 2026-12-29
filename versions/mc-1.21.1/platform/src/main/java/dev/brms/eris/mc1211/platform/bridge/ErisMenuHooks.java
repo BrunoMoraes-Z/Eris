@@ -2,6 +2,8 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.EnchantOffers;
+import dev.brms.eris.bridge.Enchanting;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.MenuHooks;
@@ -24,9 +26,10 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
- * The result hooks of the stations (ADR-070, track A). Only the vanilla menu classes: a mod's
- * subclass has its own slots and keeps the chest view (P1). The Mixins call through {@link
- * MenuMixinSupport}, whose handler exists only while a plugin listens.
+ * The result hooks of the stations (ADR-070, track A); those of the enchanting table are in {@link
+ * ErisEnchantHooks} (track E). Only the vanilla menu classes: a mod's subclass has its own slots
+ * and keeps the chest view (P1). The Mixins call through {@link MenuMixinSupport}, whose handler
+ * exists only while a plugin listens.
  */
 final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
 
@@ -35,6 +38,7 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
     private final SimpleHookPoint<MenuResult> prepare;
     private final ActivatingHookPoint<MenuResult> prepareHook;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
+    private final ErisEnchantHooks enchanting;
     private boolean closed; // guarded by this
 
     ErisMenuHooks(ErisGameBridge bridge, System.Logger logger) {
@@ -42,6 +46,7 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
         this.logger = logger;
         this.prepare = new SimpleHookPoint<>("inventory.prepare", logger);
         this.prepareHook = new ActivatingHookPoint<>(prepare, this::sync);
+        this.enchanting = new ErisEnchantHooks(bridge, logger);
     }
 
     private synchronized void sync() {
@@ -53,6 +58,17 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
     synchronized void close() {
         closed = true;
         MenuMixinSupport.handler(null);
+        enchanting.close();
+    }
+
+    @Override
+    public HookPoint<EnchantOffers> enchantOffers() {
+        return enchanting.offersHook();
+    }
+
+    @Override
+    public HookPoint<Enchanting> enchant() {
+        return enchanting.enchantHook();
     }
 
     @Override

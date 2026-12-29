@@ -19,8 +19,8 @@ import org.spongepowered.asm.mixin.injection.At;
 /**
  * Target: {@code AbstractContainerMenu#clicked}, its call of {@code doClick}, and the {@code
  * quickMoveStack} and {@code canTakeItemForPickAll} calls of {@code doClick}. Reason: the prepare
- * events of the stations (ADR-070) are asked when the game is done with the items of a click, not
- * from the middle of a take. With no handler both return at once.
+ * events of the stations and the enchanting table (ADR-070) are asked when the game is done with
+ * the items of a click, not from the middle of a take. With no handler both return at once.
  */
 @Mixin(value = AbstractContainerMenu.class, priority = 1100)
 abstract class MenuClickScopeMixin {
@@ -28,7 +28,7 @@ abstract class MenuClickScopeMixin {
     @WrapMethod(method = "clicked")
     private void eris$scope(
             int slot, int button, ClickType type, Player player, Operation<Void> original) {
-        if (MenuMixinSupport.handler() == null || !(player instanceof ServerPlayer)) {
+        if (!MenuMixinSupport.followsClicks() || !(player instanceof ServerPlayer)) {
             original.call(slot, button, type, player);
             return;
         }
@@ -59,7 +59,7 @@ abstract class MenuClickScopeMixin {
             require = 1)
     private boolean eris$beforeClick(
             AbstractContainerMenu menu, int slot, int button, ClickType type, Player player) {
-        if (MenuMixinSupport.handler() == null) {
+        if (!MenuMixinSupport.followsClicks()) {
             return true;
         }
         AbstractContainerMenu open = player.containerMenu;
@@ -104,9 +104,14 @@ abstract class MenuClickScopeMixin {
             require = 1)
     private ItemStack eris$afterQuickMove(
             AbstractContainerMenu menu, Player player, int slot, Operation<ItemStack> original) {
+        int before = MenuMixinSupport.unspent(menu, slot);
         ItemStack moved = original.call(menu, player, slot);
         // A window a handler closed ends the shift-click: a repeat would move into a dead menu.
-        if (MenuMixinSupport.flush(menu) && player.containerMenu != menu) {
+        // So does a handler that put back what the move took: the game would move it again and ask
+        // again, without end.
+        if (MenuMixinSupport.flush(menu)
+                && (player.containerMenu != menu
+                        || before >= 0 && MenuMixinSupport.unspent(menu, slot) >= before)) {
             return ItemStack.EMPTY;
         }
         return moved;
