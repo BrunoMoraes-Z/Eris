@@ -215,6 +215,12 @@
 - EssentialsX `/createkit` stores items as NBT by default (ADR-061).
 - Known difference: a refused trident still loses a point of durability.
 
+**Raiders and plugin chunk tickets (ADR-070 and ADR-066, Amendments A).**
+
+- `Raider#getCelebrationSound` of a mod's raider whose sound has no `Sound` constant answers `ENTITY_PILLAGER_CELEBRATE`; the game still plays the mod's sound.
+- A world without players, forced chunks or plugin chunk tickets stops ticking its entities after 300 ticks, as on official NeoForge; Paper's default keeps every world ticking. A world with a plugin ticket keeps ticking, as on Paper.
+- A plugin chunk ticket asked of a world that is being unloaded is refused (`false`).
+
 ## Material enum extension (stage 2)
 
 - [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.

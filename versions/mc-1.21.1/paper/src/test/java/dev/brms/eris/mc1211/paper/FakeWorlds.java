@@ -255,6 +255,53 @@ final class FakeWorlds implements WorldDirectory {
             return value ? forced.add(coord) : forced.remove(coord);
         }
 
+        // ADR-066 Amendment A.
+        final Map<ChunkCoord, java.util.Set<String>> tickets =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
+        @Override
+        public boolean addPluginTicket(int chunkX, int chunkZ, String owner) {
+            game.requireMain("plugin chunk ticket");
+            return tickets.computeIfAbsent(
+                            new ChunkCoord(chunkX, chunkZ),
+                            c -> java.util.concurrent.ConcurrentHashMap.newKeySet())
+                    .add(owner);
+        }
+
+        @Override
+        public boolean removePluginTicket(int chunkX, int chunkZ, String owner) {
+            game.requireMain("plugin chunk ticket");
+            java.util.Set<String> owners = tickets.get(new ChunkCoord(chunkX, chunkZ));
+            boolean removed = owners != null && owners.remove(owner);
+            tickets.values().removeIf(java.util.Set::isEmpty);
+            return removed;
+        }
+
+        @Override
+        public void removePluginTickets(String owner) {
+            if (!tickets.isEmpty()) {
+                game.requireMain("plugin chunk ticket release");
+                tickets.values().forEach(owners -> owners.remove(owner));
+                tickets.values().removeIf(java.util.Set::isEmpty);
+            }
+        }
+
+        @Override
+        public List<String> pluginTicketOwners(int chunkX, int chunkZ) {
+            return List.copyOf(
+                    tickets.getOrDefault(new ChunkCoord(chunkX, chunkZ), java.util.Set.of()));
+        }
+
+        @Override
+        public Map<String, List<ChunkCoord>> pluginTickets() {
+            Map<String, List<ChunkCoord>> byOwner = new java.util.HashMap<>();
+            tickets.forEach((chunk, owners) ->
+                    owners.forEach(owner ->
+                            byOwner.computeIfAbsent(owner, o -> new java.util.ArrayList<>())
+                                    .add(chunk)));
+            return byOwner;
+        }
+
         @Override
         public dev.brms.eris.bridge.DimensionTraits dimensionTraits() {
             return traits;
@@ -1782,6 +1829,111 @@ final class FakeWorlds implements WorldDirectory {
 
     /** A living entity of the fake game. */
     /** An area effect cloud; only its potion and radius are kept. */
+    static final class FakeRaider implements dev.brms.eris.bridge.RaiderBridge {
+        private final FakeBridge game;
+        final List<String> writes = new CopyOnWriteArrayList<>();
+        volatile dev.brms.eris.bridge.RaidBridge raid;
+        volatile int wave;
+        volatile dev.brms.eris.bridge.BlockCoord target;
+        volatile boolean leader;
+        volatile boolean join;
+        volatile int outside;
+        volatile boolean celebrating;
+        volatile String sound = "minecraft:entity.vindicator.celebrate";
+
+        FakeRaider(FakeBridge game) {
+            this.game = game;
+        }
+
+        private void write(String what) {
+            game.requireMain("raider change");
+            writes.add(what);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.RaidBridge> raid() {
+            game.requireMain("raider raid");
+            return Optional.ofNullable(raid);
+        }
+
+        @Override
+        public void setRaid(dev.brms.eris.bridge.RaidBridge value) {
+            write("raid");
+            raid = value;
+        }
+
+        @Override
+        public int wave() {
+            return wave;
+        }
+
+        @Override
+        public void setWave(int value) {
+            write("wave");
+            wave = value;
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.BlockCoord> patrolTarget() {
+            return Optional.ofNullable(target);
+        }
+
+        @Override
+        public void setPatrolTarget(dev.brms.eris.bridge.BlockCoord value) {
+            write("target");
+            target = value;
+        }
+
+        @Override
+        public boolean isPatrolLeader() {
+            return leader;
+        }
+
+        @Override
+        public void setPatrolLeader(boolean value) {
+            write("leader");
+            leader = value;
+        }
+
+        @Override
+        public boolean canJoinRaid() {
+            return join;
+        }
+
+        @Override
+        public void setCanJoinRaid(boolean value) {
+            write("join");
+            join = value;
+        }
+
+        @Override
+        public int ticksOutsideRaid() {
+            return outside;
+        }
+
+        @Override
+        public void setTicksOutsideRaid(int value) {
+            write("outside");
+            outside = value;
+        }
+
+        @Override
+        public boolean isCelebrating() {
+            return celebrating;
+        }
+
+        @Override
+        public void setCelebrating(boolean value) {
+            write("celebrating");
+            celebrating = value;
+        }
+
+        @Override
+        public Optional<String> celebrationSoundKey() {
+            return Optional.ofNullable(sound);
+        }
+    }
+
     static final class FakeCloud extends FakeEntity {
         dev.brms.eris.bridge.CloudPotion potion = dev.brms.eris.bridge.CloudPotion.EMPTY;
         float radius = 3;
@@ -1868,6 +2020,14 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     static class FakeLiving extends FakeEntity implements LivingEntityBridge {
+        /** Non-null for a raider of the game's kind. */
+        volatile FakeRaider raider;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.RaiderBridge> raider() {
+            return Optional.ofNullable(raider);
+        }
+
         volatile boolean saddled;
 
         @Override

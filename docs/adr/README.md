@@ -65,11 +65,11 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [062](062-vehicles-and-riding.md) | Vehicle damage, destroy, enter, exit and move events, riding, `Boat` and mod vehicles by class; the lectern and egg events | Accepted; contracts only |
 | [064](064-portal-and-growth-events.md) | Portal travel and creation, growing, fading, leaf decay, trees and bone meal | Accepted; platform side implemented, bindings and G3 pending |
 | [065](065-projectile-events.md) | Projectile hit, bow, splash and lingering potion events; the area effect cloud | Accepted; implemented on the platform side, bindings pending |
-| [066](066-entity-and-world-method-batch.md) | Next batch of Paper API methods: entity state, attributes, combat and line of sight (track E); ray traces, particles, forced chunks, dimension facts, spawn settings and trees (track W); contracts and tracks | Proposed; contracts only |
+| [066](066-entity-and-world-method-batch.md) | Next batch of Paper API methods: entity state, attributes, combat and line of sight (track E); ray traces, particles, forced chunks, dimension facts, spawn settings and trees (track W); contracts and tracks; plugin chunk tickets (Amendment A, implemented) | Proposed; contracts only except Amendment A |
 | [067](067-pickup-mining-command-and-login-hooks.md) | Block destroy and damage, item and arrow pickup, console, RCON and command block commands, spawn location at login; player latency and respawn; contracts and tracks | Accepted; blocks and pickups implemented |
 | [068](068-worlds-created-by-plugins.md) | Worlds created, loaded and unloaded by plugins (`createWorld`, `unloadWorld`, Multiverse): an unregistered level in Paper's folder layout with the server's own generator; unload, contracts and tracks | Accepted; T1 implemented (storage and level data), nothing creates a world yet |
 | [069](069-statistics-recipes-command-list-and-ping.md) | Offline statistics, recipe listing, command list, server ping and game event for plugins | Accepted, not implemented |
-| [070](070-event-families.md) | Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle; contracts, deferred events and tracks | Accepted, not implemented |
+| [070](070-event-families.md) | Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle; contracts, deferred events and tracks; the members of `Raider` (Amendment A, implemented) | Accepted |
 
 ## Template
 

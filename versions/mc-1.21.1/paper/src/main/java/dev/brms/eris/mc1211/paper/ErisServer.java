@@ -15,7 +15,9 @@ import dev.brms.eris.plugin.boundary.FailureBoundary;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -1889,11 +1891,60 @@ public class ErisServer extends UnsupportedServer {
 
     /** What Paper releases when a plugin is disabled: services, channels and metadata. */
     void releasePlugin(org.bukkit.plugin.Plugin plugin) {
-        services.unregisterAll(plugin);
-        messenger.unregisterIncomingPluginChannel(plugin);
-        messenger.unregisterOutgoingPluginChannel(plugin);
-        playerMetadata.removeAll(plugin);
+        // Marked first: a plugin that failed while it was enabled still says it is enabled.
+        released.add(plugin);
+        try {
+            services.unregisterAll(plugin);
+            messenger.unregisterIncomingPluginChannel(plugin);
+            messenger.unregisterOutgoingPluginChannel(plugin);
+            playerMetadata.removeAll(plugin);
+        } finally {
+            releaseChunkTickets(plugin);
+        }
     }
+
+    /**
+     * The last step, as in {@code PaperPluginInstanceManager#disablePlugin}. A direct call on the
+     * server thread and during the stop, when a queued task may never run. A plugin disabled from
+     * another thread of a running server has its release queued: the game refuses the change there,
+     * and the tickets must not stay. No ticket can be added in between.
+     */
+    private void releaseChunkTickets(org.bukkit.plugin.Plugin plugin) {
+        if (isPrimaryThread() || isStopping()) {
+            releaseChunkTicketsNow(plugin);
+        } else {
+            mainQueue.execute(() -> releaseChunkTicketsNow(plugin));
+        }
+    }
+
+    private void releaseChunkTicketsNow(org.bukkit.plugin.Plugin plugin) {
+        for (dev.brms.eris.bridge.WorldBridge world : bridge.worlds().list()) {
+            try {
+                world.removePluginTickets(plugin.getName());
+            } catch (RuntimeException | LinkageError e) {
+                logger.log(
+                        java.util.logging.Level.SEVERE,
+                        "Could not release the chunk tickets of " + plugin.getName(),
+                        e);
+            }
+        }
+    }
+
+    /** Whether the plugin may take a chunk ticket: enabled and not yet released. */
+    boolean mayHoldTickets(org.bukkit.plugin.Plugin plugin) {
+        return plugin.isEnabled() && !released.contains(plugin);
+    }
+
+    /** The plugin a ticket owner names, or {@code null} when the name is no longer known. */
+    org.bukkit.plugin.Plugin ticketOwner(String name) {
+        org.bukkit.plugin.Plugin plugin = erisPluginManager().getPlugin(name);
+        return plugin != null && plugin.getName().equals(name) ? plugin : null;
+    }
+
+    // By instance: a plugin equals any other of its name. A released instance is never enabled
+    // again, the runtime enables only freshly loaded ones.
+    private final Set<org.bukkit.plugin.Plugin> released =
+            Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
 
     /**
      * The permissions of every entity that is not a player: one shared base, never operator, and

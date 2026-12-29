@@ -241,6 +241,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.raiddrive");
     }
 
+    /** The {@code ticketdrive} fixture plugin: drives the plugin chunk tickets (ADR-066). */
+    public static Path ticketDrivePlugin() {
+        return required("eris.test.fixture.ticketdrive");
+    }
+
     /** The {@code statedrive} fixture plugin: stages entity state changes (ADR-050). */
     public static Path stateDrivePlugin() {
         return required("eris.test.fixture.statedrive");

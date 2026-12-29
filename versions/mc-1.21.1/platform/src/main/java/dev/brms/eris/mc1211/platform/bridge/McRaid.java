@@ -31,6 +31,10 @@ final class McRaid implements RaidBridge {
         this.worldKey = raid.getLevel().dimension().location().toString();
     }
 
+    Raid game() {
+        return raid;
+    }
+
     /** The living raiders of the raid in the order they were made. */
     static List<Raider> ordered(Set<Raider> raiders) {
         List<Raider> list = new ArrayList<>(raiders);

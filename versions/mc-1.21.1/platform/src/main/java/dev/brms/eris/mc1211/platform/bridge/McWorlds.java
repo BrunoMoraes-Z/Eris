@@ -85,6 +85,7 @@ final class McWorlds implements WorldDirectory {
         NeoForge.EVENT_BUS.unregister(chunkLoadListener);
         NeoForge.EVENT_BUS.unregister(chunkUnloadingListener);
         NeoForge.EVENT_BUS.unregister(chunkUnloadListener);
+        all.values().forEach(McWorld::dropPluginTickets);
         synchronized (lock) {
             snapshot = EMPTY;
         }

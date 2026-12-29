@@ -656,4 +656,17 @@ public interface EntityBridge {
     default void setDropsItem(boolean drops) {
         throw new UnsupportedOperationException("EntityBridge#setDropsItem");
     }
+
+    // --- ADR-070 Amendment A -----------------------------------------------------------------
+
+    /**
+     * What a raider has beyond a monster; present exactly when the entity's game class is the
+     * game's {@code Raider} or a subclass, a mod's included. This is what makes an entity a raider
+     * for the binding. Like {@link #minecart()} it is fixed per game class, so it is present for a
+     * raider that is gone too, and may be kept.
+     */
+    @AnyThread
+    default Optional<RaiderBridge> raider() {
+        return Optional.empty();
+    }
 }

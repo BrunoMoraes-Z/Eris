@@ -46,7 +46,7 @@ final class RaidEvents {
             return;
         }
         ErisRaid raid = new ErisRaid(server, wave.raid());
-        Raider leader = wave.leader().map(server.objects()::raider).orElse(null);
+        Raider leader = wave.leader().map(entity -> ErisRaid.raider(server, entity)).orElse(null);
         manager.callEvent(
                 new RaidSpawnWaveEvent(
                         raid, raid.world(), leader, ErisRaid.raiders(server, wave.raiders())));

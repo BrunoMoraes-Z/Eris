@@ -33,6 +33,10 @@ final class ErisRaid implements Raid {
         this.bridge = bridge;
     }
 
+    RaidBridge bridge() {
+        return bridge;
+    }
+
     World world() {
         return server.objects().worldByKey(bridge.location().worldKey());
     }
@@ -104,12 +108,17 @@ final class ErisRaid implements Raid {
     static List<Raider> raiders(ErisServer server, List<EntityBridge> entities) {
         List<Raider> raiders = new ArrayList<>(entities.size());
         for (EntityBridge entity : entities) {
-            Raider raider = server.objects().raider(entity);
+            Raider raider = raider(server, entity);
             if (raider != null) {
                 raiders.add(raider);
             }
         }
         return raiders;
+    }
+
+    /** The raider this entity is, or null when it is none. */
+    static Raider raider(ErisServer server, EntityBridge entity) {
+        return server.objects().entity(entity) instanceof Raider raider ? raider : null;
     }
 
     @Override

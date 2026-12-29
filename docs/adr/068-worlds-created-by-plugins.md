@@ -188,7 +188,7 @@ The call must be finished when it returns, because Multiverse deletes the folder
 
 If the drain does not finish in time:
 
-- with `save`, the level stays loaded and works on. What left memory was saved, so nothing is lost. Its spawn and forced-chunk tickets are added again, one WARN is logged, the answer is false;
+- with `save`, the level stays loaded and works on. What left memory was saved, so nothing is lost. Its spawn, forced-chunk and plugin tickets (ADR-066 Amendment A) are added again, one WARN is logged, the answer is false;
 - without `save`, the unload goes on with steps 4 to 6 and one WARN. A level that has begun to discard must never return to service: some of its chunks would be old and some new, which doubles or loses items. That closing with chunk work left cannot hang is **[to verify]**; WorldEdit's `//regen` and Paper close without a drain.
 
 **`save = false` must discard**, because plugins that reset an arena unload without saving and load again. But the drain and `close` both save. A flag on the level therefore stops three writers, each by one Mixin that tests for a `RuntimeLevel` first: the `isUnsaved()` test in `ChunkMap#save` answers false, and the `simpleRegionStorage.write` calls in `EntityStorage#storeEntities` and `SectionStorage#writeColumn` answer a finished future. Only the write call may be skipped: `writeColumn` also clears the list of changed columns, and without that `hasWork()` stays true and the drain never ends. What an autosave wrote before stays written, as on Paper; `World#setAutoSave(false)` prevents that.
