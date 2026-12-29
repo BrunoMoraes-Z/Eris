@@ -16,9 +16,7 @@ import dev.brms.eris.mc1211.platform.mixin.ServerLevelEntityManagerAccess;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Consumer;
-import java.util.function.Predicate;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.FullChunkStatus;
@@ -341,7 +339,7 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
                 return false;
             }
             Asked last = world.askedUnloads().get(pos);
-            prune(world.askedUnloads(), asked -> !recent(asked));
+            world.askedUnloads().prune(server.getTickCount(), asked -> !recent(asked));
             world.askedUnloads().put(pos, new Asked(server.getTickCount(), recent(last)));
             LevelChunk before = ChunkMixinSupport.offer(level, holder, chunk);
             world.chunkOffered(chunk);
@@ -393,13 +391,6 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
         return asked != null && server.getTickCount() - asked.tick() < UNLOAD_DELAY_TICKS;
     }
 
-    /** Keeps a map of past questions from growing with every chunk the server ever unloaded. */
-    private static <V> void prune(Map<Long, V> asked, Predicate<V> expired) {
-        if (asked.size() >= 4096) {
-            asked.values().removeIf(expired);
-        }
-    }
-
     private static void hold(ServerLevel level, long pos) {
         ChunkPos chunk = new ChunkPos(pos);
         level.getChunkSource().addRegionTicket(UNLOAD_DELAY, chunk, 0, chunk);
@@ -433,7 +424,7 @@ final class ErisChunkHooks implements ChunkHooks, ChunkMixinSupport.Handler {
                 return;
             }
             int now = server.getTickCount();
-            prune(world.askedEntityUnloads(), tick -> now - tick >= UNLOAD_DELAY_TICKS);
+            world.askedEntityUnloads().prune(now, tick -> now - tick >= UNLOAD_DELAY_TICKS);
             world.askedEntityUnloads().put(pos, now);
             entitiesUnload.fire(
                     new ChunkEntities(view(world, pos), entities((EntityChunkView) manager, pos)));

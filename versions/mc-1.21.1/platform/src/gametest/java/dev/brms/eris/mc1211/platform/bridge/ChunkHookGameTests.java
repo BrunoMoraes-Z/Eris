@@ -8,10 +8,14 @@ import dev.brms.eris.mc1211.platform.ChunkMixinSupport;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.UnlistedPlayers;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -20,6 +24,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ChunkHolder;
+import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
@@ -543,6 +549,197 @@ public final class ChunkHookGameTests {
                                     == 7,
                             "emeralds changed");
                 });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "eris_chunk_flush_chest")
+    public static void aFullSaveEndsWhenTheHandlerRevivesAChunkAboutToUnload(
+            GameTestHelper helper) {
+        flushAcrossTheBorder(helper, false);
+    }
+
+    /** The handler closes its subscription in the call, which switches the Mixins off. */
+    @GameTest(template = "empty", timeoutTicks = 1200, batch = "eris_chunk_flush_once")
+    public static void aFullSaveEndsWhenTheHandlerRevivesAChunkAndUnsubscribes(
+            GameTestHelper helper) {
+        flushAcrossTheBorder(helper, true);
+    }
+
+    /**
+     * Two chunks with a double chest between them are released and fully saved in one tick. The
+     * handler reads the chest, which revives the other chunk while its unload is queued, and
+     * claims it as a generation task would, so the outcome does not depend on the workers. A save
+     * that does not end is broken off by a watchdog; {@code timeoutTicks} cannot do that, as the
+     * server thread never leaves the save.
+     */
+    private static void flushAcrossTheBorder(GameTestHelper helper, boolean once) {
+        ServerLevel level = helper.getLevel();
+        var chest = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH);
+        AtomicInteger ticks = new AtomicInteger();
+        AtomicInteger round = new AtomicInteger();
+        AtomicReference<ChunkPos> west = new AtomicReference<>();
+        eventually(
+                helper,
+                () -> {
+                    int step = ticks.incrementAndGet();
+                    if (step == 1) {
+                        ChunkPos first = farChunk();
+                        ChunkPos second = new ChunkPos(first.x + 1, first.z);
+                        west.set(first);
+                        for (ChunkPos pos : List.of(first, second)) {
+                            level.setChunkForced(pos.x, pos.z, true);
+                            level.getChunk(pos.x, pos.z);
+                        }
+                        BlockPos left = leftHalf(first);
+                        level.setBlock(left, chest.setValue(ChestBlock.TYPE, ChestType.LEFT), 2);
+                        level.setBlock(
+                                left.east(), chest.setValue(ChestBlock.TYPE, ChestType.RIGHT), 2);
+                        ((ChestBlockEntity) level.getBlockEntity(left))
+                                .setItem(0, new ItemStack(Items.DIAMOND, 5));
+                        ((ChestBlockEntity) level.getBlockEntity(left.east()))
+                                .setItem(0, new ItemStack(Items.EMERALD, 7));
+                    }
+                    require(helper, step >= 30, "settling");
+                    ChunkPos first = west.get();
+                    ChunkPos second = new ChunkPos(first.x + 1, first.z);
+                    BlockPos left = leftHalf(first);
+                    if (step == 30) {
+                        level.setChunkForced(first.x, first.z, false);
+                        level.setChunkForced(second.x, second.z, false);
+                        fullSaveWhileReading(helper, first, second, once);
+                    }
+                    require(
+                            helper,
+                            gone(helper, first) && gone(helper, second),
+                            "waiting for the unload");
+                    level.getChunk(first.x, first.z);
+                    level.getChunk(second.x, second.z);
+                    require(
+                            helper,
+                            ((ChestBlockEntity) level.getBlockEntity(left)).countItem(Items.DIAMOND)
+                                    == 5,
+                            "diamonds changed");
+                    require(
+                            helper,
+                            ((ChestBlockEntity) level.getBlockEntity(left.east()))
+                                            .countItem(Items.EMERALD)
+                                    == 7,
+                            "emeralds changed");
+                    if (round.incrementAndGet() < 3) {
+                        ticks.set(0);
+                        require(helper, false, "next round");
+                    }
+                });
+    }
+
+    private static BlockPos leftHalf(ChunkPos west) {
+        return new BlockPos(west.getMaxBlockX(), 80, west.getMinBlockZ() + 3);
+    }
+
+    private static void fullSaveWhileReading(
+            GameTestHelper helper, ChunkPos west, ChunkPos east, boolean once) {
+        ServerLevel level = helper.getLevel();
+        var chunkMap = level.getChunkSource().chunkMap;
+        Queue<Runnable> queue = unloadQueue(chunkMap);
+        AtomicReference<ChunkHolder> claimed = new AtomicReference<>();
+        AtomicReference<Subscription> subscription = new AtomicReference<>();
+        subscription.set(
+                chunks(helper)
+                        .unload()
+                        .subscribe(event -> {
+                            boolean isWest = same(event.chunk(), west);
+                            if (claimed.get() != null || !isWest && !same(event.chunk(), east)) {
+                                return;
+                            }
+                            if (once) {
+                                subscription.get().close();
+                            }
+                            BlockPos own = isWest ? leftHalf(west) : leftHalf(west).east();
+                            ChestBlock.getContainer(
+                                            (ChestBlock) Blocks.CHEST,
+                                            level.getBlockState(own),
+                                            level,
+                                            own,
+                                            true)
+                                    .countItem(Items.DIAMOND);
+                            ChunkPos other = isWest ? east : west;
+                            ChunkHolder holder = chunkMap.getVisibleChunkIfPresent(other.toLong());
+                            holder.increaseGenerationRefCount();
+                            claimed.set(holder);
+                        }));
+        Runnable breakOff = () -> {
+            throw new SaveNeverEnded();
+        };
+        CountDownLatch saved = new CountDownLatch(1);
+        Thread watchdog =
+                new Thread(() -> {
+                    try {
+                        if (!saved.await(15, TimeUnit.SECONDS)) {
+                            queue.add(breakOff);
+                        }
+                    } catch (InterruptedException ignored) {
+                        // the test is over
+                    }
+                });
+        watchdog.setDaemon(true);
+        watchdog.start();
+        boolean ended = true;
+        try {
+            level.save(null, true, false);
+        } catch (SaveNeverEnded e) {
+            ended = false;
+            // What is left would spin in the next tick as well.
+            queue.clear();
+        } finally {
+            saved.countDown();
+            queue.remove(breakOff);
+            subscription.get().close();
+            ChunkHolder holder = claimed.get();
+            if (holder != null) {
+                holder.decreaseGenerationRefCount();
+            }
+        }
+        // Not an assertion: succeedWhen would try again next tick.
+        if (!ended || claimed.get() == null) {
+            throw new IllegalStateException(
+                    ended ? "the handler was never asked" : "the full save did not end");
+        }
+    }
+
+    private static final class SaveNeverEnded extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Queue<Runnable> unloadQueue(ChunkMap chunkMap) {
+        try {
+            Field field = ChunkMap.class.getDeclaredField("unloadQueue");
+            field.setAccessible(true);
+            return (Queue<Runnable>) field.get(chunkMap);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = "eris_chunk_prune")
+    public static void thePastQuestionsArePrunedAtMostOncePerInterval(GameTestHelper helper) {
+        AskedChunks<Integer> asked = new AskedChunks<>();
+        AtomicInteger checked = new AtomicInteger();
+        for (int i = 0; i < 40_000; i++) {
+            asked.put((long) i, 0);
+            asked.prune(
+                    7,
+                    tick -> {
+                        checked.incrementAndGet();
+                        return false;
+                    });
+        }
+        require(
+                helper,
+                checked.get() == AskedChunks.PRUNE_SIZE,
+                "one scan expected, entries checked: " + checked);
+        asked.prune(7 + AskedChunks.PRUNE_INTERVAL_TICKS, tick -> true);
+        require(helper, asked.isEmpty(), "expired entries stayed: " + asked.size());
+        helper.succeed();
     }
 
     @GameTest(template = "empty", timeoutTicks = 600, batch = "eris_chunk_saveall")
