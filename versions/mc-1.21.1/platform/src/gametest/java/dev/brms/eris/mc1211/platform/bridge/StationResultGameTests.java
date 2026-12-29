@@ -60,19 +60,23 @@ public final class StationResultGameTests {
 
     /** A station with its inputs and the slot the result is in. */
     private enum Station {
-        ANVIL("minecraft:anvil", 2),
-        SMITHING("minecraft:smithing", 3),
-        GRINDSTONE("minecraft:grindstone", 2),
-        STONECUTTER("minecraft:stonecutter", 1),
-        LOOM("minecraft:loom", 3),
-        CARTOGRAPHY("minecraft:cartography_table", 2);
+        ANVIL("minecraft:anvil", 2, 2),
+        SMITHING("minecraft:smithing", 3, 3),
+        GRINDSTONE("minecraft:grindstone", 2, 1),
+        STONECUTTER("minecraft:stonecutter", 1, 1),
+        LOOM("minecraft:loom", 3, 2),
+        CARTOGRAPHY("minecraft:cartography_table", 2, 2);
 
         final String menu;
         final int result;
 
-        Station(String menu, int result) {
+        /** The items one take of the plugin's result uses up, with an anvil item cost of 1. */
+        final int uses;
+
+        Station(String menu, int result, int uses) {
             this.menu = menu;
             this.result = result;
+            this.uses = uses;
         }
     }
 
@@ -163,7 +167,10 @@ public final class StationResultGameTests {
                     ItemStack shown = player.containerMenu.getSlot(station.result).getItem();
                     got -= named(shown, OUT) ? shown.getCount() : 0;
                     require(helper, got == 2, station + " " + type + " took " + got);
-                    require(helper, left < before, station + " " + type + " consumed nothing");
+                    require(
+                            helper,
+                            before - left == station.uses,
+                            station + " " + type + " used " + (before - left));
                 }
                 player.closeContainer();
                 clear(helper, player);
@@ -314,7 +321,7 @@ public final class StationResultGameTests {
                     int got = count(helper, player, OUT, station);
                     require(
                             helper,
-                            got >= 2 && left < before,
+                            got == 2 && before - left == station.uses,
                             station + " " + type + ": got " + got + ", " + before + " -> " + left);
                 }
                 player.closeContainer();

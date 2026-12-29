@@ -30,6 +30,19 @@ abstract class GrindstoneMenuMixin implements MenuMixinSupport.MenuVeto {
         return eris$vetoed;
     }
 
+    /** Before the call, not at its head: a mod may cancel {@code createResult} there. */
+    @Inject(
+            method = "slotsChanged",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/inventory/GrindstoneMenu;createResult()V"),
+            require = 1)
+    private void eris$resetVeto(Container container, CallbackInfo ci) {
+        eris$vetoed = false;
+    }
+
     @Inject(
             method = "slotsChanged",
             at =
