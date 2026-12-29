@@ -61,5 +61,16 @@ class OwnScreenDifferentialTest {
 
         result.requireMatch();
         assertThat(result.markdown()).contains("view=CRAFTING", "view=CREATIVE", "top=CRAFTING/5");
+        // Both servers agreeing is not enough: a case whose events fell elsewhere agrees too.
+        assertThat(result.markdown()).contains("[drag view=CRAFTING");
+        for (String name : CASES) {
+            if (List.of("drag", "close", "creative").contains(name)) {
+                continue;
+            }
+            assertThat(result.markdown().lines().filter(l -> l.contains("case " + name + " ")))
+                    .as(name)
+                    .isNotEmpty()
+                    .allMatch(line -> line.contains("case " + name + " [click "));
+        }
     }
 }

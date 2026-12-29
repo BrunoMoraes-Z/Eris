@@ -45,7 +45,10 @@
 - Not there: `StonecutterView` and `LoomView` members, `setMaximumRepairCost` (the getter answers 40), `bypassEnchantmentLevelRestriction(true)`, `Server#createInventory` of a station type. `MerchantInventory#getMerchant` throws unless the trading entity's wrapper is a `Merchant` (none is yet), and `getSelectedRecipe` is found by the shown result.
 - `getHolder()` of a trading window is `null`: Paper answers the villager or wandering trader, whose wrappers are no `InventoryHolder` yet.
 - A menu class a mod derives from a vanilla station keeps the type `CHEST`.
-- Clicks have no `SlotType.RESULT` or `CRAFTING` yet, and the player's own 2x2 grid is still no crafting inventory (ADR-070 P2).
+- The player's own screen has Paper's view: the crafting inventory (result and 2x2 grid) on top, its slot numbers and slot types (ADR-070 P2). `setCurrentItem`, or a write through the view, on a slot a mod appended to that menu (raw slot 46 and above) throws `IndexOutOfBoundsException`; such a slot reads `null` and belongs to no inventory.
+- `openInventory` of the own crafting inventory or view opens nothing (Paper returns to the own menu). `CraftItemEvent` and the other crafting events are not fired yet.
+- A click in a crafting table, enchanting table, furnace or brewing stand has the slot type `CONTAINER` where Paper answers `RESULT`, `CRAFTING` or `FUEL`; the anvil, smithing table, grindstone, stonecutter, loom and cartography table answer `RESULT` and `CRAFTING`.
+- In every other window a click outside has the click type `WINDOW_BORDER_LEFT` or `WINDOW_BORDER_RIGHT` where Paper answers `LEFT` or `RIGHT`.
 
 **Enchanting table (ADR-070 track E, 2026-12-29).**
 

@@ -89,7 +89,14 @@ final class InventoryEvents {
         Player player = server.objects().player(close.player());
         // The close is heard while the menu is still the open one: without a container above, its
         // key tells the player's own screen from a menu of a mod.
-        String menuTypeKey = close.top().isEmpty() ? close.player().openView().menuTypeKey() : null;
+        // A machine has no own screen: an acting one is answered by its owner's player object,
+        // whose grid is not the machine's (ADR-040), so it keeps the view without one.
+        String menuTypeKey =
+                !close.top().isEmpty()
+                        ? null
+                        : close.player().machine().isPresent()
+                                ? "eris:machine"
+                                : close.player().openView().menuTypeKey();
         dev.brms.eris.bridge.OpenView open =
                 new dev.brms.eris.bridge.OpenView(close.top(), "Container", menuTypeKey);
         manager.callEvent(new InventoryCloseEvent(server.objects().view(player, open)));

@@ -216,8 +216,9 @@ public final class OwnGridDrivePlugin extends JavaPlugin implements Listener {
                                 running = next;
                                 seen.setLength(0);
                                 next.cues().forEach(player::sendMessage);
-                                later(
-                                        20,
+                                awaitEvents(
+                                        1,
+                                        0,
                                         () -> {
                                             say("case " + next.name() + seen + " " + holds(player));
                                             running = null;
@@ -225,6 +226,20 @@ public final class OwnGridDrivePlugin extends JavaPlugin implements Listener {
                                         });
                             });
                 });
+    }
+
+    /**
+     * Runs {@code then} a second after the case raised {@code expected} events. The client takes
+     * half a second per packet, so a fixed wait would cut a case of several packets short and let
+     * its events fall into the next one. After ten seconds it runs anyway and the line shows it.
+     */
+    private void awaitEvents(int expected, int waited, Runnable then) {
+        int raised = seen.toString().split(" \\[", -1).length - 1;
+        if (raised >= expected || waited >= 200) {
+            later(20, then);
+            return;
+        }
+        later(5, () -> awaitEvents(expected, waited + 5, then));
     }
 
     /** The creative screen: the view's facts and the two events of an emptied slot. */
@@ -243,8 +258,9 @@ public final class OwnGridDrivePlugin extends JavaPlugin implements Listener {
                                 seen.setLength(0);
                                 player.sendMessage("wg: creativeclear 36");
                                 player.sendMessage("wg: creativeclear -1");
-                                later(
-                                        20,
+                                awaitEvents(
+                                        2,
+                                        0,
                                         () -> {
                                             say("case creative" + seen + " " + holds(player));
                                             running = null;

@@ -840,6 +840,34 @@ class ItemsTest {
     }
 
     @Test
+    void aDragInTheOwnScreenUsesItsSlotsAndCanBeCancelled() {
+        player("sam");
+        seen.clear();
+        var none = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
+        var drag =
+                new dev.brms.eris.bridge.InventoryDrag(
+                        fake("sam"),
+                        fake("sam").inventory(),
+                        List.of(1, 2, 36, 45),
+                        List.of(none, none, none, none),
+                        ItemSnapshot.of("minecraft:diamond", 8),
+                        0);
+        cancelDrags = true;
+        try {
+            bridge.inventoryHooks.drag.fire(drag);
+        } finally {
+            cancelDrags = false;
+        }
+
+        var event = last(org.bukkit.event.inventory.InventoryDragEvent.class);
+        assertThat(event.getView().getType()).isEqualTo(InventoryType.CRAFTING);
+        assertThat(event.getRawSlots()).containsExactlyInAnyOrder(1, 2, 36, 45);
+        assertThat(event.getInventorySlots()).containsExactlyInAnyOrder(1, 2, 0, 40);
+        assertThat(event.getNewItems().get(45).getAmount()).isEqualTo(2);
+        assertThat(drag.cancelled()).isTrue();
+    }
+
+    @Test
     void aMenuWithoutAContainerKeepsItsOwnSlots() {
         Player player = player("pia");
         fake("pia").view =
