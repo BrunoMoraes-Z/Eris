@@ -52,6 +52,8 @@ class FurnaceDifferentialTest {
                 .containsPattern("furnace: brew edit slots=\\[.*DIAMONDx3")
                 .containsPattern("furnace: take 0 .*ErisBot/NETHERITE_SCRAPx2/4")
                 .containsPattern("furnace: take 2 output=- events=\\[\\]")
+                // InventoryBlockStartEvent, heard through the furnace's start (ADR-071).
+                .containsPattern("smelt untouched .*parents=2 parent=blockstart RAW_IRONx2")
                 .containsPattern(
                         "furnace: smelt edit input=RAW_IRONx1 output=DIAMONDx2 starts=1 smelts=1")
                 .contains("BlastingRecipe minecraft:iron_ingot_from_blasting_raw_iron");

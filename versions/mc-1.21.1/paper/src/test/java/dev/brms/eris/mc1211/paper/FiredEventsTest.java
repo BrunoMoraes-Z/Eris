@@ -453,10 +453,15 @@ class FiredEventsTest {
                         dev.brms.eris.bridge.MenuResult.Kind.ANVIL,
                         dev.brms.eris.bridge.MenuResult.Kind.SMITHING,
                         dev.brms.eris.bridge.MenuResult.Kind.GRINDSTONE,
-                        dev.brms.eris.bridge.MenuResult.Kind.LOOM
+                        dev.brms.eris.bridge.MenuResult.Kind.LOOM,
+                        dev.brms.eris.bridge.MenuResult.Kind.CARTOGRAPHY
                     }) {
                 boolean smithing = kind == dev.brms.eris.bridge.MenuResult.Kind.SMITHING;
-                String menu = "minecraft:" + kind.name().toLowerCase(java.util.Locale.ROOT);
+                boolean cartography = kind == dev.brms.eris.bridge.MenuResult.Kind.CARTOGRAPHY;
+                String menu =
+                        "minecraft:"
+                                + kind.name().toLowerCase(java.util.Locale.ROOT)
+                                + (cartography ? "_table" : "");
                 var station = new FakeItems.FakeInventory(bridge, smithing ? 4 : 3, menu);
                 if (kind == dev.brms.eris.bridge.MenuResult.Kind.ANVIL) {
                     station.anvil = new FakeEventContracts.FakeAnvilState();
@@ -476,19 +481,32 @@ class FiredEventsTest {
                                 station.size() - 1,
                                 Optional.empty(),
                                 false));
-                if (smithing) {
+                if (smithing || cartography) {
                     bridge.inventoryHooks.click.fire(
                             new dev.brms.eris.bridge.InventoryClick(
                                     player,
                                     station,
-                                    3,
+                                    station.size() - 1,
                                     dev.brms.eris.bridge.ClickKind.LEFT,
                                     -1,
                                     dev.brms.eris.bridge.ItemSnapshot.of("minecraft:air", 0),
-                                    station.slots().get(3),
+                                    station.slots().get(station.size() - 1),
                                     false));
                 }
             }
+
+            // ADR-071 track A0: plugin channels, and a player hidden and shown.
+            for (boolean registered : new boolean[] {true, false}) {
+                bridge.pluginMessaging.change.fire(
+                        new dev.brms.eris.bridge.PluginChannelChange(
+                                player, "minecraft:probe", registered));
+            }
+            var viewer = Bukkit.getPlayerExact("Probe");
+            FakeBridge.FakePlayer hidden = new FakeBridge.FakePlayer("Hidden");
+            bridge.online.add(hidden);
+            bridge.join.fire(new dev.brms.eris.bridge.PlayerJoin(hidden));
+            viewer.hidePlayer(plugin, Bukkit.getPlayerExact("Hidden"));
+            viewer.showPlayer(plugin, Bukkit.getPlayerExact("Hidden"));
 
             // ADR-039: hangings and object damage.
             var frame =

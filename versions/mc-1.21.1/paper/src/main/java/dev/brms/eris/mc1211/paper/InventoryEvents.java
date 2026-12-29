@@ -13,6 +13,7 @@ import dev.brms.eris.bridge.InventoryPickup;
 import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.ItemSnapshot;
+import io.papermc.paper.event.player.CartographyItemEvent;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.entity.AbstractArrow;
@@ -114,8 +115,9 @@ final class InventoryEvents {
     }
 
     /**
-     * A click on the result of a smithing table is a {@code SmithItemEvent}, as on Paper (ADR-070);
-     * it has the handler list of the plain click.
+     * A click on the result of a smithing table is a {@code SmithItemEvent} (ADR-070), and one on
+     * the result of a cartography table a {@code CartographyItemEvent} (ADR-071), as on Paper; both
+     * have the handler list of the plain click.
      */
     private static InventoryClickEvent clickEvent(
             ErisInventoryView view,
@@ -132,9 +134,21 @@ final class InventoryEvents {
                     ? new SmithItemEvent(view, slotType, raw, type, action, click.hotbarButton())
                     : new SmithItemEvent(view, slotType, raw, type, action);
         }
+        if (raw == 2
+                && view.getTopInventory() instanceof org.bukkit.inventory.CartographyInventory map
+                && hasItem(map.getResult())) {
+            return key
+                    ? new CartographyItemEvent(
+                            view, slotType, raw, type, action, click.hotbarButton())
+                    : new CartographyItemEvent(view, slotType, raw, type, action);
+        }
         return key
                 ? new InventoryClickEvent(view, slotType, raw, type, action, click.hotbarButton())
                 : new InventoryClickEvent(view, slotType, raw, type, action);
+    }
+
+    private static boolean hasItem(ItemStack stack) {
+        return stack != null && !stack.isEmpty();
     }
 
     private static InventoryType.SlotType slotType(int raw, ErisInventoryView view, boolean own) {

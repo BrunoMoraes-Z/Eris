@@ -94,7 +94,10 @@ class MenuEventsTest {
             FakeBridge.FakePlayer player, FakeItems.FakeInventory top, MenuResult.Kind kind) {}
 
     private Station station(MenuResult.Kind kind) {
-        String menu = "minecraft:" + kind.name().toLowerCase(java.util.Locale.ROOT);
+        String menu =
+                "minecraft:"
+                        + kind.name().toLowerCase(java.util.Locale.ROOT)
+                        + (kind == MenuResult.Kind.CARTOGRAPHY ? "_table" : "");
         int size = 3;
         if (kind == MenuResult.Kind.SMITHING) {
             size = 4;
@@ -215,6 +218,28 @@ class MenuEventsTest {
         assertThat(seen).isEmpty();
         station.top().slots().set(3, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
         ((FakeItems.FakeInventoryHooks) game.inventoryHooks()).click.fire(click(station, 3));
+        assertThat(seen).isEmpty();
+    }
+
+    @Test
+    void aClickOnACartographyResultIsACartographyItemEvent() {
+        listen(io.papermc.paper.event.player.CartographyItemEvent.class);
+        also = e -> ((InventoryClickEvent) e).setCancelled(true);
+        Station station = station(MenuResult.Kind.CARTOGRAPHY);
+        seen.clear();
+
+        InventoryClick click = click(station, 2);
+        ((FakeItems.FakeInventoryHooks) game.inventoryHooks()).click.fire(click);
+
+        assertThat(seen).hasSize(1);
+        var event = (io.papermc.paper.event.player.CartographyItemEvent) seen.get(0);
+        assertThat(event.getSlotType()).isEqualTo(InventoryType.SlotType.RESULT);
+        assertThat(click.cancelled()).isTrue();
+
+        seen.clear();
+        ((FakeItems.FakeInventoryHooks) game.inventoryHooks()).click.fire(click(station, 0));
+        station.top().slots().set(2, ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0));
+        ((FakeItems.FakeInventoryHooks) game.inventoryHooks()).click.fire(click(station, 2));
         assertThat(seen).isEmpty();
     }
 

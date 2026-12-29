@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import dev.brms.eris.testkit.MinimalClient.Payload;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
@@ -43,6 +44,18 @@ class PluginMessagingDifferentialTest {
                     MinimalClient.payloads(client.collectPackets(Duration.ofSeconds(3)))) {
                 seen.add("reply " + payload.channel() + " " + show(payload.data()));
             }
+            client.sendCustomPayload(
+                    "minecraft:unregister", "bungeecord:main".getBytes(StandardCharsets.UTF_8));
+            Thread.sleep(500);
+            try (MinimalClient second =
+                    MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20))) {
+                var other = second.join("127.0.0.1", port, "SeenBot");
+                if (!other.joined()) {
+                    throw new IllegalStateException("not joined: " + other.disconnectReason());
+                }
+                second.collectPackets(Duration.ofSeconds(3));
+                client.collectPackets(Duration.ofSeconds(1));
+            }
         }
         return seen;
     }
@@ -62,6 +75,14 @@ class PluginMessagingDifferentialTest {
                         .awaitConsole(
                                 "plugin received",
                                 "msgprobe: received \\S+ from ProxyBot 0102030405")
+                        .awaitConsole("unregister event", "msgprobe: unregister ProxyBot \\S+")
+                        .awaitConsole(
+                                "hidden",
+                                "msgprobe: hide ProxyBot SeenBot canSee=false same=true/true")
+                        .awaitConsole(
+                                "shown",
+                                "msgprobe: show ProxyBot SeenBot canSee=true same=true/true")
+                        .awaitConsole("visibility", "msgprobe: visibility done")
                         .stop()
                         .build();
         Result result = DifferentialRun.both(script);

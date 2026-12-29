@@ -32,7 +32,13 @@ class StationResultDifferentialTest {
                     "smithing-cancel",
                     "loom-take",
                     "loom-refuse",
-                    "loom-edit-shift");
+                    "loom-edit-shift",
+                    "cartography-take",
+                    "cartography-shift",
+                    "cartography-cancel",
+                    "cartography-shift-cancel",
+                    "cartography-key",
+                    "cartography-key-cancel");
 
     @Test
     void stationResultsAreDecidedAndTakenAsOnPaper() throws Exception {
@@ -59,6 +65,7 @@ class StationResultDifferentialTest {
                         "PrepareSmithingEvent",
                         "PrepareGrindstoneEvent",
                         "PrepareResultEvent",
-                        "SmithItemEvent");
+                        "SmithItemEvent",
+                        "CartographyItemEvent");
     }
 }

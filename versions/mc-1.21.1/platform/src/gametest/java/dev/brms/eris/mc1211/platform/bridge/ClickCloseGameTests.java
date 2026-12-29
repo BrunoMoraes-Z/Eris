@@ -31,6 +31,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
@@ -70,7 +71,12 @@ public final class ClickCloseGameTests {
     private static void stationResults(GameTestHelper helper, ClickType type, int button) {
         ServerPlayer player = join(helper);
         for (boolean prepare : new boolean[] {false, true}) {
-            for (String menu : List.of(ANVIL, "minecraft:grindstone", "minecraft:loom")) {
+            for (String menu :
+                    List.of(
+                            ANVIL,
+                            "minecraft:grindstone",
+                            "minecraft:loom",
+                            "minecraft:cartography_table")) {
                 require(
                         helper,
                         bridge(helper).wrap(player).openWorkstation(menu, "Station"),
@@ -353,6 +359,11 @@ public final class ClickCloseGameTests {
                             .getHolderOrThrow(Enchantments.SHARPNESS),
                     2);
             return List.of(sword);
+        }
+        if (menu.equals("minecraft:cartography_table")) {
+            return List.of(
+                    MapItem.create(helper.getLevel(), 0, 0, (byte) 0, false, false),
+                    new ItemStack(Items.MAP));
         }
         return List.of(
                 new ItemStack(Items.WHITE_BANNER, 2),

@@ -679,6 +679,60 @@ class BlocksTest {
         assertThat(fake.damage).containsExactly("4.0|none", "2.0|minecraft:player");
     }
 
+    /** ADR-071: the event follows a change of visibility, and only a change. */
+    @Test
+    void hideAndShowEventsFollowAChangeOnly() {
+        fake("Viewer");
+        Player player = player("Viewer");
+        fake("Other");
+        Player other = player("Other");
+        java.util.List<String> seen = new java.util.ArrayList<>();
+        var plugin = Bukkit.getPluginManager().getPlugins()[0];
+        org.bukkit.plugin.EventExecutor record =
+                (listener, event) -> {
+                    var entity =
+                            event instanceof org.bukkit.event.player.PlayerHideEntityEvent hide
+                                    ? hide.getEntity()
+                                    : ((org.bukkit.event.player.PlayerShowEntityEvent) event)
+                                            .getEntity();
+                    seen.add(
+                            event.getEventName()
+                                    + " "
+                                    + entity.getName()
+                                    + " "
+                                    + player.canSee(other));
+                    // A handler that undoes the hide: each change is reported, none twice.
+                    if (event instanceof org.bukkit.event.player.PlayerHideEntityEvent
+                            && seen.size() > 2) {
+                        player.showPlayer(other);
+                    }
+                };
+        var listener = new org.bukkit.event.Listener() {};
+        for (var type :
+                java.util.List.of(
+                        org.bukkit.event.player.PlayerHideEntityEvent.class,
+                        org.bukkit.event.player.PlayerShowEntityEvent.class)) {
+            Bukkit.getPluginManager()
+                    .registerEvent(
+                            type, listener, org.bukkit.event.EventPriority.NORMAL, record, plugin);
+        }
+        player.showPlayer(other);
+        player.hidePlayer(player);
+        assertThat(seen).isEmpty();
+        player.hidePlayer(other);
+        player.hidePlayer(other);
+        player.showPlayer(other);
+        player.showPlayer(other);
+        assertThat(seen)
+                .containsExactly(
+                        "PlayerHideEntityEvent Other false", "PlayerShowEntityEvent Other true");
+        player.hidePlayer(other);
+        assertThat(seen)
+                .endsWith("PlayerHideEntityEvent Other false", "PlayerShowEntityEvent Other true");
+        assertThat(player.canSee(other)).isTrue();
+        org.bukkit.event.HandlerList.unregisterAll(listener);
+    }
+
     @Test
     void hidePlayerChatCommandsAndStatistics() {
         FakeBridge.FakePlayer viewer = fake("Viewer");
