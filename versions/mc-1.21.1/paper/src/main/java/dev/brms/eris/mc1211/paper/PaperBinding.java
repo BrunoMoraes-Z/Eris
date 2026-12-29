@@ -919,7 +919,13 @@ public final class PaperBinding implements AutoCloseable {
         }
         // Read back from the event: a plugin may replace the profile as well as change this one.
         ProfileData changed = profileData(event.getPlayerProfile(), login.profile());
-        if (!changed.equals(login.profile())) {
+        if (changed.properties().size() > ErisPlayerProfile.MAX_PROPERTIES) {
+            // The player list packet could not carry it; the game's profile stays.
+            logger.log(
+                    System.Logger.Level.WARNING,
+                    "Ignoring a pre-login profile change: "
+                            + ErisPlayerProfile.TOO_MANY_PROPERTIES);
+        } else if (!changed.equals(login.profile())) {
             login.profile(changed);
         }
     }

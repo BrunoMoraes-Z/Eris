@@ -121,14 +121,15 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
 
     /** Paper's {@code validateSkullProfile} (build 133), which {@code setOwnerProfile} applies. */
     static void checkOwnerProfile(org.bukkit.profile.PlayerProfile profile) {
-        Preconditions.checkArgument(
+        boolean present =
                 profile.getName() != null
                         || profile.getUniqueId() != null
-                        || profile.getTextures().getSkin() != null
-                        || profile.getTextures().getCape() != null
+                        // Paper asks for the property only; its value is not decoded.
                         || (profile instanceof PlayerProfile paper
-                                && paper.hasProperty("textures")),
-                "The skull profile is missing a name or textures!");
+                                ? paper.hasProperty("textures")
+                                : profile.getTextures().getSkin() != null
+                                        || profile.getTextures().getCape() != null);
+        Preconditions.checkArgument(present, "The skull profile is missing a name or textures!");
     }
 
     static OfflinePlayer owningPlayer(ErisServer server, Object tree) {
