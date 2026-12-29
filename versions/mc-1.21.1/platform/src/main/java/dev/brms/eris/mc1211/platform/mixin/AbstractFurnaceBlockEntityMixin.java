@@ -32,6 +32,7 @@ abstract class AbstractFurnaceBlockEntityMixin {
 
     @Shadow int cookingProgress;
     @Shadow int cookingTotalTime;
+    @Shadow protected NonNullList<ItemStack> items;
 
     private static final String CAN_BURN =
             "Lnet/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity;canBurn(Lnet/minecraft/core/RegistryAccess;Lnet/minecraft/world/item/crafting/RecipeHolder;Lnet/minecraft/core/NonNullList;ILnet/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity;)Z";
@@ -126,7 +127,7 @@ abstract class AbstractFurnaceBlockEntityMixin {
             boolean cooks,
             @Local(argsOnly = true) RegistryAccess registries,
             @Local(argsOnly = true) RecipeHolder<?> recipe,
-            @Local(argsOnly = true) NonNullList<ItemStack> items,
+            @Local(argsOnly = true) NonNullList<ItemStack> list,
             @Local(argsOnly = true) int limit,
             @Local(argsOnly = true) AbstractFurnaceBlockEntity furnace) {
         if (!cooks) {
@@ -136,8 +137,12 @@ abstract class AbstractFurnaceBlockEntityMixin {
         if (answer == null) {
             return true;
         }
+        // burn works on the list it was given. A reload of the block's data leaves it behind:
+        // nothing would be consumed, yet the recipe would count as used and pay experience.
+        AbstractFurnaceBlockEntityMixin self = (AbstractFurnaceBlockEntityMixin) (Object) furnace;
         return !answer.refused()
-                && (answer.result() != null || canBurn(registries, recipe, items, limit, furnace));
+                && list == self.items
+                && (answer.result() != null || canBurn(registries, recipe, list, limit, furnace));
     }
 
     /** Target: the {@code assemble} of {@code burn}. Reason: a result the event's handler set. */

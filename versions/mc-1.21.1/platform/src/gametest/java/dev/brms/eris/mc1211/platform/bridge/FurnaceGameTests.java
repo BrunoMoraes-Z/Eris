@@ -520,10 +520,21 @@ public final class FurnaceGameTests {
             }
             require(helper, seen.size() == 1, one.name() + " asked " + seen.size());
             slots(helper, furnace, one.name(), one.input(), one.output());
+            // The input stays in every refused case, and then no experience may be owed.
+            require(
+                    helper,
+                    recipesUsed(level, furnace) == (one.input() == spent ? 1 : 0),
+                    one.name() + ": recipes " + recipesUsed(level, furnace));
             furnace.clearContent();
             level.setBlock(base, Blocks.AIR.defaultBlockState(), 2 | 16);
         }
         helper.succeed();
+    }
+
+    private static int recipesUsed(ServerLevel level, AbstractFurnaceBlockEntity furnace) {
+        return furnace.saveWithoutMetadata(level.registryAccess())
+                .getCompound("RecipesUsed")
+                .size();
     }
 
     private static ItemStack ingots(int count) {
@@ -564,13 +575,29 @@ public final class FurnaceGameTests {
                                                 f.saveWithoutMetadata(level.registryAccess()),
                                                 level.registryAccess()),
                                 iron,
+                                ItemStack.EMPTY),
+                        new Case(
+                                "reloaded with a result",
+                                f ->
+                                        f.loadWithComponents(
+                                                f.saveWithoutMetadata(level.registryAccess()),
+                                                level.registryAccess()),
+                                iron,
                                 ItemStack.EMPTY))) {
             AbstractFurnaceBlockEntity furnace = cooking(level, base);
             try (Subscription ignored =
-                    hooks(helper).smelt().subscribe(s -> one.change().accept(furnace))) {
+                    hooks(helper)
+                            .smelt()
+                            .subscribe(s -> {
+                                one.change().accept(furnace);
+                                if (one.name().endsWith("with a result")) {
+                                    s.result(ItemSnapshot.of("minecraft:diamond", 1));
+                                }
+                            })) {
                 ticks(level, furnace, 200);
             }
             slots(helper, furnace, one.name(), one.input(), one.output());
+            require(helper, recipesUsed(level, furnace) == 0, one.name() + ": experience owed");
             require(helper, ItemStack.EMPTY.getCount() == 0, "the empty stack was shrunk");
             furnace.clearContent();
             level.setBlock(base, Blocks.AIR.defaultBlockState(), 2 | 16);
