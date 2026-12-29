@@ -25,6 +25,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.BrewingStandMenu;
 import net.minecraft.world.inventory.ChestMenu;
@@ -34,10 +35,13 @@ import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -411,6 +415,125 @@ public final class DropReturnGameTests {
         player.setHealth(20);
         clear(helper, player);
         leave(helper, player);
+        helper.succeed();
+    }
+
+    /**
+     * Changing dimension removes the player for a moment and the game drops the cursor and the
+     * grid; a plugin that cancels those drops leaves them with the healthy player.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCancelledDropOfAChangeOfDimensionStaysWithThePlayer(GameTestHelper helper) {
+        for (boolean chest : new boolean[] {false, true}) {
+            ServerPlayer player = join(helper);
+            ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
+            if (chest) {
+                chest(player);
+            } else {
+                player.inventoryMenu.getSlot(1).set(gold(3));
+            }
+            player.containerMenu.setCarried(gold(7));
+            try (Drops drops = drops(helper, player, d -> d.cancelled(true))) {
+                player.teleportTo(nether, 100000.5, 200, 100000.5, 0f, 0f);
+                require(helper, !drops.seen.isEmpty(), "chest=" + chest + ": no drop event");
+            }
+            require(helper, ground(helper).isEmpty(), "chest=" + chest + ": left behind");
+            requireGold(helper, player, null, chest ? 7 : 10, "dimension chest=" + chest);
+            clear(helper, player);
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /** Leaving the End removes the player and then respawns it with everything. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCancelledDropOfLeavingTheEndStaysWithThePlayer(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        player.inventoryMenu.getSlot(1).set(gold(3));
+        player.containerMenu.setCarried(gold(7));
+        try (Drops drops = drops(helper, player, d -> d.cancelled(true))) {
+            player.showEndCredits();
+        }
+        require(helper, ground(helper).isEmpty(), "left behind");
+        ServerPlayer next =
+                helper.getLevel()
+                        .getServer()
+                        .getPlayerList()
+                        .respawn(player, true, Entity.RemovalReason.CHANGED_DIMENSION);
+        requireGold(helper, next, null, 10, "end");
+        clear(helper, next);
+        leave(helper, next);
+        helper.succeed();
+    }
+
+    /**
+     * A handler kills the player and respawns it before cancelling: the object that dropped is no
+     * longer the player.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCancelledDropAfterARespawnReachesTheNewPlayer(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var rule = server.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY);
+        boolean before = rule.get();
+        try {
+            for (boolean keep : new boolean[] {true, false}) {
+                rule.set(keep, server);
+                ServerPlayer player = join(helper);
+                player.containerMenu.setCarried(gold(7));
+                ServerPlayer[] next = new ServerPlayer[1];
+                // The death site is no longer near a player, so the area search cannot be trusted:
+                // the thrown entity is taken as it joins.
+                List<ItemEntity> thrown = new ArrayList<>();
+                Consumer<EntityJoinLevelEvent> joins =
+                        event -> {
+                            if (event.getEntity() instanceof ItemEntity item
+                                    && item.getItem().is(Items.GOLD_INGOT)) {
+                                thrown.add(item);
+                            }
+                        };
+                NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, joins);
+                try (Drops drops =
+                        drops(
+                                helper,
+                                player,
+                                d -> {
+                                    player.setHealth(0);
+                                    next[0] =
+                                            server.getPlayerList()
+                                                    .respawn(
+                                                            player,
+                                                            false,
+                                                            Entity.RemovalReason.KILLED);
+                                    d.cancelled(true);
+                                })) {
+                    player.containerMenu.clicked(-999, 0, ClickType.PICKUP, player);
+                }
+                NeoForge.EVENT_BUS.unregister(joins);
+                require(helper, next[0] != null && next[0] != player, "no respawn");
+                // With the rule the new player holds it, without it the world does.
+                if (keep) {
+                    require(helper, thrown.isEmpty(), "keep: thrown " + thrown);
+                    requireGold(helper, next[0], null, 7, "respawn keep");
+                } else {
+                    require(helper, thrown.size() == 1, "thrown " + thrown);
+                    ItemEntity item = thrown.get(0);
+                    require(
+                            helper,
+                            !item.isRemoved()
+                                    && item.getItem().getCount() == 7
+                                    && item.level() == helper.getLevel()
+                                    && item.position().distanceTo(player.position()) < 8
+                                    && player.getUUID().equals(item.getTarget()),
+                            "lost or elsewhere " + item);
+                    requireGold(helper, next[0], null, 0, "respawn without keep");
+                    item.discard();
+                }
+                clear(helper, next[0]);
+                leave(helper, next[0]);
+            }
+        } finally {
+            rule.set(before, server);
+        }
         helper.succeed();
     }
 

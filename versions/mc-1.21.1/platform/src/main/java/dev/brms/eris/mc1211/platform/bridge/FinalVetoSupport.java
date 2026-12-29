@@ -406,17 +406,27 @@ public final class FinalVetoSupport {
      */
     private static void giveBack(ServerPlayer player, ItemStack stack) {
         ItemStack rest = stack;
-        // The game drops, not places, the items of a dead or leaving player.
-        if (!player.hasDisconnected()
-                && (player.isAlive()
-                        || player.serverLevel()
-                                .getGameRules()
-                                .getBoolean(GameRules.RULE_KEEPINVENTORY))) {
-            rest = toClickCursor(player, toInventory(player.getInventory(), rest));
+        // A handler may have respawned the player: the object that dropped is then a dead copy.
+        // A mod's fake player is never removed and may share a real player's id.
+        ServerPlayer current =
+                player.isRemoved()
+                        ? player.server.getPlayerList().getPlayer(player.getUUID())
+                        : null;
+        ServerPlayer holder = current != null ? current : player;
+        // Not isAlive(): that is false too while a healthy player changes dimension.
+        boolean keeps =
+                !player.hasDisconnected()
+                        && (!player.isDeadOrDying()
+                                || player.serverLevel()
+                                        .getGameRules()
+                                        .getBoolean(GameRules.RULE_KEEPINVENTORY));
+        if (keeps) {
+            rest = toClickCursor(holder, toInventory(holder.getInventory(), rest));
         }
         if (!rest.isEmpty() && rest != DropSupport.conjured()) {
             // The three-argument drop posts no ItemTossEvent.
-            ItemEntity left = player.drop(rest, false, false);
+            // Where the player is now, or where the items were lost by dying or leaving.
+            ItemEntity left = (keeps ? holder : player).drop(rest, false, false);
             if (left != null) {
                 left.setTarget(player.getUUID());
             }
