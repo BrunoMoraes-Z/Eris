@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A, U, E, N and L, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented" and "Track E as implemented", see also "Track N as implemented", see also "Track L as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A, U, E, N and L, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented" and "Track E as implemented", see also "Track N as implemented", see also "Track L as implemented", see also "Track T as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -456,6 +456,16 @@ Where Eris differs from Paper:
 - A head already resolved by id is kept in the game's cache under its id alone; Paper keys that cache by id and profile. So for up to 10 minutes after its last use, textures a plugin gave for an id also show on heads with that id alone, and a head of an id already cached takes no textures from a later lookup answer and raises no fill event.
 - `OldUsersConverter`, which converts name-based files of old servers at startup, asks the repository itself and raises nothing.
 - Heads loaded from a world with an id and a name, or with properties, are already resolved and raise nothing, on both.
+
+## Track T as implemented
+
+`TradeSelectEvent` is fired. Checked against the Paper 1.21.1 build 133 bytecode (`handleSelectTrade`) and the NeoForge 21.1.268 sources, compared by `TradeSelectDifferentialTest`. Where the code differs from the tables above, or adds to them:
+
+- **Sites.** `@WrapWithCondition` on `setSelectionHint` and `tryMoveItems` of `handleSelectTrade`, one decision. So the event comes after the game's `stillValid`; Paper fires it before, also for a window that is no longer valid.
+- **Asked** for the exact class `MerchantMenu`, real players, server thread, any index the client sends. Not asked again for a selection made from inside the event, which runs as the game would.
+- **After the event** the selection is refused when it was cancelled, the window is no longer the player's (closed, or closed and reopened for the same villager, where the old menu is valid again and would swallow the payment), it is no longer valid, the player is dead or disconnected, or the trader was removed by the handler. A refusal resends the player's current window. A hook that fails goes on only if the same checks pass.
+- **Not covered:** `getMerchant()` (no wrapper of Eris is a `Merchant`), mod subclasses of the merchant menu.
+- The site runs once per client packet, so it has no allocation measurement; the `@Share` flag costs one small object per trade a client picks, also with no listener.
 
 ## Track L as implemented
 

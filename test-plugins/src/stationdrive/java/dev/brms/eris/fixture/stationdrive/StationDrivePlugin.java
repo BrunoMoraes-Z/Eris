@@ -75,6 +75,8 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(results, this);
         enchants = new EnchantCases(this);
         getServer().getPluginManager().registerEvents(enchants, this);
+        trades = new TradeCases(this);
+        getServer().getPluginManager().registerEvents(trades, this);
         getLogger().info("station: enabled");
     }
 
@@ -173,6 +175,10 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
                 enchants.arm();
                 say("enchants armed");
             }
+            case "trades" -> {
+                trades.arm();
+                say("trades armed");
+            }
             case "result" -> result(player, station(args[1]), args[1]);
             case "probe" -> probe(player, station(args[1]), args[1]);
             case "essentials" -> run(player, station("workbench"), what, args[0]);
@@ -211,6 +217,7 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
 
     private ResultCases results;
     private EnchantCases enchants;
+    private TradeCases trades;
 
     private static final List<String> CRAFTS =
             List.of("pickup", "shift", "places", "placed", "replaced", "recipe");

@@ -10,6 +10,7 @@ import dev.brms.eris.bridge.MenuHooks;
 import dev.brms.eris.bridge.MenuResult;
 import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.bridge.TradeSelect;
 import dev.brms.eris.mc1211.platform.MenuMixinSupport;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -27,9 +28,10 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
  * The result hooks of the stations (ADR-070, track A); those of the enchanting table are in {@link
- * ErisEnchantHooks} (track E). Only the vanilla menu classes: a mod's subclass has its own slots
- * and keeps the chest view (P1). The Mixins call through {@link MenuMixinSupport}, whose handler
- * exists only while a plugin listens.
+ * ErisEnchantHooks} (track E) and that of a trade selection in {@link ErisTradeHooks} (track T).
+ * Only the vanilla menu classes: a mod's subclass has its own slots and keeps the chest view (P1).
+ * The Mixins call through {@link MenuMixinSupport}, whose handler exists only while a plugin
+ * listens.
  */
 final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
 
@@ -39,6 +41,7 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
     private final ActivatingHookPoint<MenuResult> prepareHook;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     private final ErisEnchantHooks enchanting;
+    private final ErisTradeHooks trading;
     private boolean closed; // guarded by this
 
     ErisMenuHooks(ErisGameBridge bridge, System.Logger logger) {
@@ -47,6 +50,7 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
         this.prepare = new SimpleHookPoint<>("inventory.prepare", logger);
         this.prepareHook = new ActivatingHookPoint<>(prepare, this::sync);
         this.enchanting = new ErisEnchantHooks(bridge, logger);
+        this.trading = new ErisTradeHooks(bridge, logger);
     }
 
     private synchronized void sync() {
@@ -59,6 +63,7 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
         closed = true;
         MenuMixinSupport.handler(null);
         enchanting.close();
+        trading.close();
     }
 
     @Override
@@ -69,6 +74,11 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
     @Override
     public HookPoint<Enchanting> enchant() {
         return enchanting.enchantHook();
+    }
+
+    @Override
+    public HookPoint<TradeSelect> tradeSelect() {
+        return trading.hook();
     }
 
     @Override

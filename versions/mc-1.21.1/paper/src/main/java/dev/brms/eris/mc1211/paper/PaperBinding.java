@@ -1358,6 +1358,9 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.enchantment.EnchantItemEvent.class,
                 () -> hooks.menus().enchant().subscribe(menuEvents::onEnchant));
+        follow(
+                org.bukkit.event.inventory.TradeSelectEvent.class,
+                () -> hooks.menus().tradeSelect().subscribe(menuEvents::onTradeSelect));
         // ADR-070: furnaces and brewing stands. FurnaceExtractEvent has the handler list of
         // BlockExpEvent, which BlockBreakEvent listeners share.
         var furnaces = hooks.furnaces();

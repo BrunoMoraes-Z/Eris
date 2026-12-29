@@ -53,6 +53,12 @@
 - `EnchantItemEvent`: `setItem` and a change of the item's type are ignored. A handler that closes the window, or moves the item or the lapis out of their slots, refuses the enchant and nothing is taken; Paper still takes the levels. Lapis is taken from what the slot holds after the event, a refill included.
 - Tables of mods, subclasses of the vanilla one included, are not asked.
 
+**Trading (ADR-070 track T, 2026-12-29).**
+
+- `TradeSelectEvent` is asked for the vanilla merchant menu only; a mod's subclass of it is not. It is not fired for a window that is no longer valid, nor again for a selection made from inside it.
+- A handler that closes or reopens the window, removes the villager, kills or disconnects the player, refuses the selection: nothing moves and the window is resent.
+- `event.getMerchant()` and `MerchantInventory#getMerchant()` throw for every trader, as no entity wrapper is a `Merchant`.
+
 **Destroying and mining (ADR-067, 2026-12-27).**
 
 - When the caller of `destroyBlock` asked for no drops, a cancel of `BlockDestroyEvent` and `setWillDrop(true)` are ignored (Paper applies both). The event still fires. Such callers, Create's wrench among them, hand out the items themselves and ignore the answer, so either would duplicate them.

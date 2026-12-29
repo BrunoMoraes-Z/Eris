@@ -156,6 +156,9 @@ public record FixtureScript(
     /** {@code wg: button <window> <button>}: a button of the open screen, such as a lectern's. */
     public static final Pattern BUTTON_CUE = Pattern.compile("^wg: button (\\d+) (\\d+)\\s*$");
 
+    /** {@code wg: trade <index>}: picks a trade of the open merchant window. */
+    public static final Pattern TRADE_CUE = Pattern.compile("^wg: trade (\\d+)\\s*$");
+
     /** {@code wg: attack <entity id> <times>}: left clicks on one entity, a tick apart. */
     public static final Pattern ATTACK_CUE = Pattern.compile("^wg: attack (\\d+) (\\d+)\\s*$");
 
