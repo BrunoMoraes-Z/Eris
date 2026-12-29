@@ -125,6 +125,11 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     ';extends=org.bukkit.craftbukkit.entity.CraftCreature' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
                     ';delegate=org.bukkit.entity.Monster;accessor=monsterDelegate',
+            'CraftRaiderBase=org.bukkit.entity.Raider' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftMonster' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Monster' +
+                    ';delegate=org.bukkit.entity.Raider;accessor=raiderDelegate',
             'CraftAnimalsBase=org.bukkit.entity.Animals' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftAgeable' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +

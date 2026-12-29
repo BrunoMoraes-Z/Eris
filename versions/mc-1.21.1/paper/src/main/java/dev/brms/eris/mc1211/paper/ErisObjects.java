@@ -450,6 +450,9 @@ final class ErisObjects {
         if (shape == EntityShape.ANIMALS) {
             return Animals.class;
         }
+        if (shape == EntityShape.RAIDER) {
+            return org.bukkit.entity.Raider.class;
+        }
         if (shape == EntityShape.MONSTER || shape == EntityShape.AGEABLE_MONSTER) {
             return Monster.class;
         }
@@ -661,6 +664,9 @@ final class ErisObjects {
             if (shape == EntityShape.AGEABLE_MONSTER) {
                 return ErisAgeableMonster.class;
             }
+            if (shape == EntityShape.RAIDER) {
+                return ErisRaider.class;
+            }
             if (shape == EntityShape.MONSTER) {
                 return ErisMonster.class;
             }
@@ -722,6 +728,24 @@ final class ErisObjects {
             return new ErisArmorStand(server, living);
         }
         return null;
+    }
+
+    /**
+     * The wrapper of an entity a raid holds, which makes it a raider. A mod's raider has no API
+     * type and the bridge has no flag for it, so it gets a {@code Raider} of its own, as for a
+     * hanging; elsewhere it stays the monster it is. Null for an entity that is not living.
+     */
+    org.bukkit.entity.Raider raider(EntityBridge entity) {
+        if (entity(entity) instanceof org.bukkit.entity.Raider raider) {
+            return raider;
+        }
+        if (!(entity instanceof LivingEntityBridge living)) {
+            return null;
+        }
+        return (org.bukkit.entity.Raider)
+                (facade == null
+                        ? new ErisRaider(server, living)
+                        : facade.newLivingEntity(server, living, EntityShape.RAIDER));
     }
 
     /**
@@ -798,6 +822,9 @@ final class ErisObjects {
         // Only the API knows which of the others are Ageable: a mod's entity (category only)
         // never gets these two shapes.
         boolean ageable = org.bukkit.entity.Ageable.class.isAssignableFrom(type);
+        if (org.bukkit.entity.Raider.class.isAssignableFrom(type)) {
+            return EntityShape.RAIDER;
+        }
         if (Monster.class.isAssignableFrom(type)) {
             return ageable ? EntityShape.AGEABLE_MONSTER : EntityShape.MONSTER;
         }
@@ -863,6 +890,9 @@ final class ErisObjects {
         }
         if (shape == EntityShape.AGEABLE_MONSTER) {
             return new ErisAgeableMonster(server, living);
+        }
+        if (shape == EntityShape.RAIDER) {
+            return new ErisRaider(server, living);
         }
         if (shape == EntityShape.MONSTER) {
             return new ErisMonster(server, living);
