@@ -238,6 +238,23 @@ final class ErisFurnaceHooks
                             inventory(level, furnace).live(INPUT),
                             info,
                             shown);
+            return afterSmelt(furnace, input, shown, payload);
+        } catch (Throwable t) {
+            failed("smelt", t);
+            return null;
+        }
+    }
+
+    /**
+     * Asks the plugins and reads their answer. From here on a failure is a refusal and never null:
+     * the handlers may have changed the furnace, and null would skip the checks on what they left.
+     */
+    private FurnaceMixinSupport.SmeltAnswer afterSmelt(
+            AbstractFurnaceBlockEntity furnace,
+            ItemStack input,
+            ItemSnapshot shown,
+            FurnaceSmelt payload) {
+        try {
             smeltHook.fire(payload);
             // The game reads the input after the plugins and takes one whatever it places.
             if (payload.cancelled() || furnace.isRemoved() || replaced(furnace, input)) {
@@ -252,7 +269,7 @@ final class ErisFurnaceHooks
                     : new FurnaceMixinSupport.SmeltAnswer(true, null);
         } catch (Throwable t) {
             failed("smelt", t);
-            return null;
+            return new FurnaceMixinSupport.SmeltAnswer(true, null);
         }
     }
 
@@ -329,6 +346,21 @@ final class ErisFurnaceHooks
                             inventory(level, stand),
                             ((BrewingStandAccess) stand).eris$fuel(),
                             computed);
+            return afterBrew(stand, items, ingredient, computed, payload);
+        } catch (Throwable t) {
+            failed("brew", t);
+            return null;
+        }
+    }
+
+    /** As {@link #afterSmelt}: once the plugins are asked, a failure refuses the brew. */
+    private FurnaceMixinSupport.BrewAnswer afterBrew(
+            BrewingStandBlockEntity stand,
+            NonNullList<ItemStack> items,
+            ItemStack ingredient,
+            List<ItemSnapshot> computed,
+            Brew payload) {
+        try {
             brewHook.fire(payload);
             // The game reads the ingredient after the plugins: another stack in its place would
             // be eaten, and results would come from an empty one for free. It reads the list it
@@ -353,7 +385,7 @@ final class ErisFurnaceHooks
             return new FurnaceMixinSupport.BrewAnswer(false, edits);
         } catch (Throwable t) {
             failed("brew", t);
-            return null;
+            return new FurnaceMixinSupport.BrewAnswer(true, null);
         }
     }
 

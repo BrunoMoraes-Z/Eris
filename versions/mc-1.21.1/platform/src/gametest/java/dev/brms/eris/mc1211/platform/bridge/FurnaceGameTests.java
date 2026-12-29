@@ -656,6 +656,67 @@ public final class FurnaceGameTests {
         helper.succeed();
     }
 
+    /** A result the game refuses to build: its codec takes no level above 255. */
+    private static ItemSnapshot unbuildable() {
+        return new ItemSnapshot(
+                "minecraft:diamond_sword",
+                1,
+                java.util.Map.of(
+                        "minecraft:enchantments", "{levels:{\"minecraft:sharpness\":1000}}"),
+                java.util.Set.of(),
+                null);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aResultThatCannotBeBuiltRefusesTheSmelt(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        for (String change : List.of("output filled", "reloaded")) {
+            AbstractFurnaceBlockEntity furnace = cooking(level, base);
+            try (Subscription ignored =
+                    hooks(helper)
+                            .smelt()
+                            .subscribe(s -> {
+                                s.result(unbuildable());
+                                if (change.equals("output filled")) {
+                                    furnace.setItem(2, new ItemStack(Items.DIRT, 4));
+                                } else {
+                                    furnace.loadWithComponents(
+                                            furnace.saveWithoutMetadata(level.registryAccess()),
+                                            level.registryAccess());
+                                }
+                            })) {
+                ticks(level, furnace, 200);
+            }
+            slots(
+                    helper,
+                    furnace,
+                    change,
+                    new ItemStack(Items.RAW_IRON, 8),
+                    change.equals("reloaded") ? ItemStack.EMPTY : new ItemStack(Items.DIRT, 4));
+            require(helper, recipesUsed(level, furnace) == 0, change + ": experience owed");
+            furnace.clearContent();
+            level.setBlock(base, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aResultThatCannotBeBuiltRefusesTheBrew(GameTestHelper helper) {
+        brewWith(
+                helper,
+                brew -> brew.results().set(0, unbuildable()),
+                stand -> {
+                    for (int i = 0; i < 3; i++) {
+                        require(
+                                helper,
+                                isPotion(stand.getItem(i), Potions.WATER),
+                                "bottle " + stand.getItem(i));
+                    }
+                    require(helper, stand.getItem(3).getCount() == 4, "wart " + stand.getItem(3));
+                });
+    }
+
     // --- extract -------------------------------------------------------------------------
 
     private static AbstractFurnaceBlockEntity cooked(

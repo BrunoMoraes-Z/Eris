@@ -325,7 +325,7 @@ Follow-ups:
 Where the hooks differ from the text above, or add to it. Checked against the Paper 1.21.1 build 133 bytecode.
 
 - `FurnaceBurn#burning()` is not "whether the furnace lights". Paper sets the burn time either way; `false` only skips the consumption and the change mark. Eris does the same, so the Javadoc of the contract should be corrected by `eris-architect`.
-- A fuel or burn event whose handler replaced or removed the fuel or the input, or broke the block, is treated as refused: the tick had read both before. A furnace or stand removed during a hook is not written back into the world. A brew whose ingredient slot was replaced or emptied by the handler, or whose stand data the handler reloaded, is refused.
+- A fuel or burn event whose handler replaced or removed the fuel or the input, or broke the block, is treated as refused: the tick had read both before. A furnace or stand removed during a hook is not written back into the world. A brew whose ingredient slot was replaced or emptied by the handler, or whose stand data the handler reloaded, is refused. So is a smelt or a brew whose answer cannot be read after the handlers ran (a result the game cannot build).
 - A place of `Brew#results()` that no plugin changed is brewed by the game from what it holds after the event.
 - A take of no items fires no `FurnaceExtractEvent`, as on Paper; the `BlockExpEvent` Paper fires instead belongs to another family.
 
@@ -334,6 +334,13 @@ Where the hooks differ from the text above, or add to it. Checked against the Pa
 - `FurnaceStartSmeltEvent` hooks the `canBurn` of `serverTick` when the progress is 0. The total time shown is the furnace's current one; Paper recomputes it from the recipe there, which differs only when the two were already apart. A handler that replaces or removes the input, or breaks the furnace, makes the tick count as "cannot cook".
 - `FurnaceSmeltEvent` hooks the `canBurn` and the `assemble` of `burn`. After a plugin that keeps the result, `canBurn` is asked again; a changed result must stack and fit, else the smelt is cancelled. The result shown is the assembled one, not `getResultItem` as on Paper's patched `burn`; a mod that changes the value of `assemble` in `burn` still has its change applied to an unedited result, which the event does not show.
 - The follow-up of track B is done: `NoPluginAllocationGameTests` measures a furnace tick that runs every smelting hook and an idle stand tick, against the figures with the Mixins left out (328 and 0 B/call).
+
+Follow-ups from the review of tracks B and M, not done:
+
+- `ErisItemMeta#addTo` with `ignoreLevelRestriction` accepts an enchantment level above 255, which the game's codec rejects when the stack is built. Paper keeps at most 255 (`ItemEnchantments.Mutable#set` takes the minimum, read in the 1.21.1 jar).
+- A hook failure is logged once per hook name, so later failures of the same hook, from other causes too, are silent.
+- A cooking recipe that cannot be described as a `RecipeInfo.Cooking` skips the event.
+- Reliquified Artifacts injects at the head of `burn` and returns early for the Everlasting Beef, so that item fires no `FurnaceSmeltEvent` and a plugin cannot cancel it.
 
 ## Consequences
 
