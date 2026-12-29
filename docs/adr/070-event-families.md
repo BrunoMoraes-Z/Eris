@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks S, W and V, see "Track S as implemented", "Track W as landed" and "Track V as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks S, W, V and B, see "Track S as implemented", "Track W as landed", "Track V as implemented" and "Track B as built"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -319,6 +319,16 @@ Follow-ups:
 - A boat that a collision handler removes is still boarded in that tick.
 - A handler that sends a new entity to another dimension leaves the removed original in the first level (this was so before track V).
 - After a cancelled `VehicleCreateEvent` for a joining player's saved ride, which Eris does not honour, the handle the plugin got answers `isValid()` false.
+
+## Track B as built
+
+Where the hooks differ from the text above, or add to it. Checked against the Paper 1.21.1 build 133 bytecode.
+
+- `FurnaceBurn#burning()` is not "whether the furnace lights". Paper sets the burn time either way; `false` only skips the consumption and the change mark. Eris does the same, so the Javadoc of the contract should be corrected by `eris-architect`.
+- A fuel or burn event whose handler replaced or removed the fuel or the input, or broke the block, is treated as refused: the tick had read both before. A furnace or stand removed during a hook is not written back into the world. A brew whose ingredient slot was replaced or emptied by the handler, or whose stand data the handler reloaded, is refused.
+- Follow-up: no permanent allocation test covers the furnace and brewing stand ticks without plugins (`NoPluginAllocationGameTests`); the cost was checked by reading the code only.
+- A place of `Brew#results()` that no plugin changed is brewed by the game from what it holds after the event.
+- A take of no items fires no `FurnaceExtractEvent`, as on Paper; the `BlockExpEvent` Paper fires instead belongs to another family.
 
 ## Consequences
 

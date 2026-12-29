@@ -361,6 +361,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.stationdrive");
     }
 
+    /** The {@code furnacedrive} fixture plugin: furnaces and brewing stands (ADR-070). */
+    public static Path furnaceDrivePlugin() {
+        return required("eris.test.fixture.furnacedrive");
+    }
+
     /** The {@code viewdrive} fixture plugin: stacks a plugin takes from inventories (ADR-049). */
     public static Path viewDrivePlugin() {
         return required("eris.test.fixture.viewdrive");

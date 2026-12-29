@@ -335,6 +335,29 @@ class FiredEventsTest {
             bridge.inventoryHooks.pickupItem.fire(
                     new dev.brms.eris.bridge.InventoryPickup(end, dropped));
 
+            // ADR-070: furnaces and brewing stands.
+            var furnaceAt = new dev.brms.eris.bridge.BlockCoord(3, 63, 0);
+            var standAt = new dev.brms.eris.bridge.BlockCoord(4, 63, 0);
+            overworld.setBlockState(3, 63, 0, "minecraft:furnace", false);
+            overworld.setBlockState(4, 63, 0, "minecraft:brewing_stand", false);
+            var furnaceRef = new dev.brms.eris.bridge.BlockRef("minecraft:overworld", furnaceAt);
+            var standRef = new dev.brms.eris.bridge.BlockRef("minecraft:overworld", standAt);
+            var fuel = new FakeLiveStack(bridge, null, 0, new FakeStack(dropped.stack));
+            bridge.inventoryHooks.furnaces.burn.fire(
+                    new dev.brms.eris.bridge.FurnaceBurn(furnaceRef, fuel, 1600, true, true));
+            bridge.inventoryHooks.furnaces.extract.fire(
+                    new dev.brms.eris.bridge.FurnaceExtract(
+                            furnaceRef, player, dropped.stack, 1, 1));
+            bridge.inventoryHooks.furnaces.brewFuel.fire(
+                    new dev.brms.eris.bridge.BrewFuel(standRef, fuel, 20, true));
+            var air = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:air", 0);
+            bridge.inventoryHooks.furnaces.brew.fire(
+                    new dev.brms.eris.bridge.Brew(
+                            standRef,
+                            bridge.items().createContainer("minecraft:hopper").orElseThrow(),
+                            20,
+                            java.util.List.of(air, air, air)));
+
             // ADR-039: hangings and object damage.
             var frame =
                     new FakeWorlds.FakeEntity(
