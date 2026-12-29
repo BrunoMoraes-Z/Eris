@@ -292,7 +292,12 @@
     "BlockDamageMixin",
     "LevelDestroyBlockMixin",
     "BaseCommandBlockMixin",
-    "DedicatedServerCommandMixin"
+    "DedicatedServerCommandMixin",
+    "ChunkMapUnloadMixin",
+    "ServerChunkCacheOfferMixin",
+    "PersistentEntitySectionManagerChunkMixin",
+    "PlayerChunkSenderDropMixin",
+    "ServerLevelEntityManagerAccess"
   ],
   "injectors": {
     "defaultRequire": 1

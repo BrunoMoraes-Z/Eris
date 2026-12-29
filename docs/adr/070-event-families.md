@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks S, W, V, B, M, R and A, see "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built" "Track R as implemented" and "Track A as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R and A, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -366,6 +366,22 @@ Where Eris differs from Paper:
 - A wave without a leader has a null `getPatrolLeader` (Paper throws while building the event).
 
 Not covered: `Raider`'s own members (wave, raid, patrol, celebration), `Raid#getBossBar` and its persistent data, and `World#getRaids`, `getRaid` and `locateNearestRaid` (`WorldBridge` has no access to raids) throw `UnsupportedOperationException`. As on Paper, `Raids#tick` walks the map while raids raise wave, finish and stop events: a handler that created a raid in the same world there would break that walk; no registered command does so (`/raid` exists only where GameTests are enabled).
+
+## Track K as landed (chunks and packets)
+
+All seven events fire. Deviations from the table and what it left open, for `eris-architect`:
+
+- **A load of a chunk that is not full by delivery time waits** instead of being dropped: the game posts no second `Load` for it, so a dropped one would be lost for good. A chunk that was unloaded is dropped, and its unload is silent.
+- **The offered chunk is findable by the game too.** While `ChunkUnloadEvent` runs, `ChunkHolder#currentlyLoading` holds the chunk, `ChunkMap#getVisibleChunkIfPresent` answers its holder and `ServerChunkCache#hasChunk` answers true. Without this a read through `getBlockEntity` revives the chunk on every unload (it would never unload), and a changed block entity would not mark the chunk unsaved, so the change would be lost. `Chunk#load` in the handler answers true and does not keep the chunk, as the existing "unloading chunk" never adds a ticket.
+- **`EntitiesUnloadEvent` is asked before `processUnloads` walks `chunksToUnload`**, over a copy of it, because a handler that loads any chunk changes that set. The saves ask at the head of `processChunkUnload`.
+- Loads are delivered for the level at the end of its tick and for all levels at the start of the next, only what was noted before the delivery started, so a handler that loads a neighbour walks one chunk per delivery.
+- No `ChunkUnloadEvent` for the chunks still loaded when a plugin world closes (the world is detached first) or while the server stops.
+- **A handler that reads what it is asked about does load it again**, a neighbour included (a double chest across a chunk border), so asking is limited to what Paper's default `delay-chunk-unloads-by` (10 s, 200 ticks) gives there. The entities of a chunk are asked at most once in 200 ticks and stay loaded meanwhile. A chunk that is loaded again, or taken back a second time, within 200 ticks of being asked about gets a ticket for 200 ticks. In Paper 1.21.1 build 133 `EntitiesUnloadEvent` comes from `LevelChunk#unloadCallback` while the chunk itself unloads, after the chunk was saved and before its entities are (read in the jar; a read from that handler was not run on Paper). A handler that reads across a chunk border still keeps both chunks loaded, asked far less often.
+- **A holder that left `pendingUnloads` is not queued for unload again**, once a chunk listener was seen. A handler that reads a neighbour revives a holder whose unload is queued; while a generation task claims it, the game's lambda queues itself again, and a full save drains that queue with no time limit, so `save-all flush` never returned. The lambda of a revived holder can remove nothing, and a later drop queues a new one. Without plugins the game's behaviour is kept. The question stays inside the queue loop, where the holder can still be taken back.
+- The maps of past questions are pruned at most once per 100 ticks, because a scan per insert made a mass unload quadratic.
+- A save inside those 200 ticks (autosave or `save-all flush`) stores and removes such hidden entities without asking again. Chunks already loaded before a plugin listened fire no load, but do fire unload, as on Paper.
+- Open follow-ups: a handler that revives a chunk whose entities were already asked about can leave the entity events unpaired; a teleport inside `PlayerChunkUnloadEvent` is overwritten by the tracking view the game is still applying.
+- `Chunk#isEntitiesLoaded` still answers `isLoaded()`: the bridge has no view of the entity load status (the contracts are frozen).
 
 ## Track A as implemented
 

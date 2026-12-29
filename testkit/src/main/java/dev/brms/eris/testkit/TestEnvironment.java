@@ -276,6 +276,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.wedrive");
     }
 
+    /** The {@code chunkevdrive} fixture plugin: drives the chunk events (ADR-070). */
+    public static Path chunkEventsDrivePlugin() {
+        return required("eris.test.fixture.chunkevdrive");
+    }
+
     /** The {@code chunkdrive} fixture plugin: loads a chunk from a spawn event (ADR-044). */
     public static Path chunkDrivePlugin() {
         return required("eris.test.fixture.chunkdrive");

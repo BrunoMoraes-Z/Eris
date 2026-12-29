@@ -845,13 +845,36 @@ public final class MinimalClient implements AutoCloseable {
         return chat;
     }
 
+    /**
+     * The chat line that makes the play loop acknowledge chunk batches from then on, as a real
+     * client does. Off otherwise: the game then sends one batch and waits, which keeps the chunk
+     * traffic of the other scripts as it always was.
+     */
+    private static final String ACK_CHUNKS_CUE = "wg: ack chunks";
+
+    private boolean ackChunks;
+
+    private void acknowledgeChunkBatch() throws IOException {
+        send(PLAY_CHUNK_BATCH_RECEIVED, java.nio.ByteBuffer.allocate(4).putFloat(25f).array());
+    }
+
     /** Answers keep-alives, confirms position packets; returns the text of a system chat. */
     private String handlePlay(Packet packet) throws IOException, DataFormatException {
         switch (packet.id()) {
             case PLAY_KEEP_ALIVE_CLIENTBOUND -> send(PLAY_KEEP_ALIVE_SERVERBOUND, packet.data());
             case PLAY_SYSTEM_CHAT -> {
                 DataInputStream data = new DataInputStream(new ByteArrayInputStream(packet.data()));
-                return wholeChat ? NbtText.readWhole(data) : NbtText.read(data);
+                String text = wholeChat ? NbtText.readWhole(data) : NbtText.read(data);
+                if (ACK_CHUNKS_CUE.equals(text) && !ackChunks) {
+                    ackChunks = true;
+                    acknowledgeChunkBatch(); // the one batch that is waiting
+                }
+                return text;
+            }
+            case PLAY_CHUNK_BATCH_FINISHED -> {
+                if (ackChunks) {
+                    acknowledgeChunkBatch();
+                }
             }
             case PLAY_BOSS_EVENT -> {
                 if (bossBars != null) {

@@ -786,6 +786,25 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> projectiles.lingeringSplash().subscribe(projectileEvents::onLingeringSplash),
                 org.bukkit.event.entity.LingeringPotionSplashEvent.class);
+        var chunks = worldHooks.chunks();
+        var chunkEvents = new ChunkEvents(server, manager);
+        lazy(
+                () -> chunks.load().subscribe(chunkEvents::onLoad),
+                org.bukkit.event.world.ChunkLoadEvent.class,
+                org.bukkit.event.world.ChunkPopulateEvent.class);
+        lazy(
+                () -> chunks.unload().subscribe(chunkEvents::onUnload),
+                org.bukkit.event.world.ChunkUnloadEvent.class);
+        lazy(
+                () -> chunks.entitiesLoad().subscribe(chunkEvents::onEntitiesLoad),
+                org.bukkit.event.world.EntitiesLoadEvent.class);
+        lazy(
+                () -> chunks.entitiesUnload().subscribe(chunkEvents::onEntitiesUnload),
+                org.bukkit.event.world.EntitiesUnloadEvent.class);
+        lazy(
+                () -> chunks.playerChunk().subscribe(chunkEvents::onPlayerChunk),
+                io.papermc.paper.event.packet.PlayerChunkLoadEvent.class,
+                io.papermc.paper.event.packet.PlayerChunkUnloadEvent.class);
         var portals = worldHooks.portals();
         var portalEvents = new PortalEvents(server, manager);
         lazy(

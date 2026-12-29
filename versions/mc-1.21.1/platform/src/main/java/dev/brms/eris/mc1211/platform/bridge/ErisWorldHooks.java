@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.BorderHooks;
+import dev.brms.eris.bridge.ChunkHooks;
 import dev.brms.eris.bridge.CommandSenderBridge;
 import dev.brms.eris.bridge.GameRuleChange;
 import dev.brms.eris.bridge.HookPoint;
@@ -43,6 +44,7 @@ final class ErisWorldHooks
 
     private final ErisGameBridge bridge;
     private final ErisPortalHooks portals;
+    private final ErisChunkHooks chunks;
     private final ErisBorderHooks borders;
     private final ErisRaidHooks raids;
     private final SimpleHookPoint<WorldSaving> save;
@@ -90,6 +92,12 @@ final class ErisWorldHooks
         this.lightning = new SimpleHookPoint<>("world.lightning", logger);
         this.weatherActive = new ActivatingHookPoint<>(weather, this::sync);
         this.lightningActive = new ActivatingHookPoint<>(lightning, this::sync);
+        this.chunks = new ErisChunkHooks(bridge, logger);
+    }
+
+    @Override
+    public ChunkHooks chunks() {
+        return chunks;
     }
 
     /** Fires the init hook of a world, when anyone listens. */
@@ -192,6 +200,7 @@ final class ErisWorldHooks
     synchronized void close() {
         closed = true;
         portals.close();
+        chunks.close();
         borders.close();
         raids.close();
         WorldEventMixinSupport.clear(this);
