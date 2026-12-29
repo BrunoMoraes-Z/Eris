@@ -113,7 +113,7 @@ Everything else is composed in the binding. Off the server thread it uses `Async
 | `unloadChunk` (3), `unloadChunkRequest` | `save = false` throws away unsaved chunk data, that of mods included; owner decision |
 | `generateTree` with a consumer, predicate or delegate | needs a capture of the changes; no target plugin uses it without its own fallback **[to verify]** |
 
-**Next batch, no obstacle known:** plugin chunk tickets (removed when the plugin is disabled), item use (`getActiveItem` and relatives), arrows and stingers in the body, body yaw, `launchProjectile`, falling blocks, `spawnArrow`, save and autosave, counts, players seeing a chunk, plugin messages to a world, view distance reads, and the `Server` reads of `/wg report` (`getAllowFlight`, `getViewDistance`, `getGenerateStructures`, `getWorldType`).
+**Next batch, no obstacle known:** item use (`getActiveItem` and relatives), arrows and stingers in the body, body yaw, `launchProjectile`, falling blocks, `spawnArrow`, save and autosave, counts, players seeing a chunk, plugin messages to a world, view distance reads, and the `Server` reads of `/wg report` (`getAllowFlight`, `getViewDistance`, `getGenerateStructures`, `getWorldType`).
 
 ## Tracks
 
@@ -154,3 +154,49 @@ Every new `@MainThread` method throws off the server thread.
 - Off the server thread, ray traces and `lineOfSightExists` wait for the server thread (up to 10 s, then they throw), and a plugin's block filter runs there.
 - A very long upward ray keeps walking above the build height, as on Paper.
 - The EssentialsX `/tree` and `/bigtree` differential and a Paper differential for the entity track are not written.
+
+## Amendment A: plugin chunk tickets (2026-12-29, accepted by `eris-architect` with changes)
+
+Status: contract in `bridge-api`; platform and binding not implemented. Paper facts were read in the decompiled 1.21.1 build 133, game facts in the NeoForge 21.1.268 sources. Nothing was run.
+
+### Facts
+
+- **Paper.** `CraftWorld#addPluginChunkTicket` requires an enabled plugin, adds a ticket of its own type at distance 2 (level 31, entity ticking) and loads the chunk synchronously when the ticket is new. `PaperPluginInstanceManager#disablePlugin` removes a plugin's tickets of every world as its last step.
+- **Paper, empty worlds.** `WorldConfiguration.UnsupportedSettings#disableWorldTickingWhenEmpty` is `false` by default, so on Paper every world always ticks its entities, with or without tickets.
+- **NeoForge, empty worlds.** `ServerLevel#tick` stops entities and block entities after 300 ticks without players unless `ForcedChunkManager.hasForcedChunks` is true. That knows `/forceload` and the chunks mods force through NeoForge, not other ticket types.
+- `DistanceManager#removeTicketsOnClosing` drops every ticket that is not `UNKNOWN` or `POST_TELEPORT`. The unload of ADR-068 calls it, many times, while it drains.
+- `MinecraftServer#execute` on the server thread queues the task when another task is running, so it is no way to release something at once.
+
+### Decision
+
+| Point | Decision |
+|---|---|
+| Contract | `WorldBridge`: `addPluginTicket`, `removePluginTicket`, `removePluginTickets`, `pluginTicketOwners`, `pluginTickets` |
+| Owner | **The plugin's name, a `String`**, not an `Object` as proposed. Identity through stable keys (ARCHITECTURE section 9.2); an object would hold the plugin's class loader in the game layer if a release were ever missed. The binding turns names into `Plugin` objects and leaves out a name that is no longer known |
+| Empty world | **A world with a plugin ticket keeps ticking.** A plugin that holds a chunk for a farm or a machine expects that, and on Paper it holds. A world without a ticket goes idle as on official NeoForge; that stays a known difference from Paper |
+| Threads | Changes on the server thread, done when the call returns. The two lists are racy snapshots, as Paper does not guard them |
+| Defaults | They throw, except `removePluginTickets`: it runs at every disable, and nothing can be held before the platform implements `addPluginTicket` |
+
+### Rules for the platform
+
+1. Its own record, chunk to owners, kept with the **level** and not with the key, is the truth. The game gets **one** ticket per chunk of one `TicketType<ChunkPos>` (distance 2, `forceTicks` false, no timeout), added with the first owner and removed with the last. The record can be read from any thread.
+2. While a level has a ticket, a `LevelTickEvent.Pre` listener calls the public `ServerLevel#resetEmptyTime` for it. NeoForge posts that event right before `ServerLevel#tick`. The listener is registered with the first ticket and removed with the last: no Mixin, and nothing exists on a server without plugins.
+3. **Unload (ADR-068 T3).** While a level is being unloaded, `addPluginTicket` answers `false`, or a handler of a chunk unload could keep the drain from ending; removals still work on the record. A failed unload puts the game tickets back from the record. A finished unload, or a discard, drops the record.
+4. `forcedChunks`, NeoForge's `ForcedChunkManager` and `chunks.dat` are not touched.
+
+### Rules for the binding
+
+1. `addPluginChunkTicket` checks for null and `isEnabled` as Paper does. A call from another thread checks `isEnabled` again when it runs on the server thread, or a ticket could appear after its plugin's release.
+2. The release calls the bridge directly for every world, never through `AsyncGuard`, the main queue or `server.execute`. It runs after `onDisable` even when that threw, and also when a plugin fails while it is being enabled (`PluginInstance#discard`), because `onEnable` may have taken tickets already. One world that fails does not keep the others from being released.
+3. `getPluginChunkTickets()` may load a chunk to answer, as on Paper, and is then a server thread call like `getChunkAt`; the bridge call under it is not.
+
+### Acceptance
+
+- **GameTests:** a new ticket loads the chunk and its entities tick; two owners on one chunk, the first release keeps it; the chunk unloads after the last; a `/forceload` mark and a plugin ticket on one chunk do not remove each other; nothing in `chunks.dat`; an entity in an empty dimension still ticks after 400 ticks with a ticket and stops without; no listener is registered without tickets.
+- **Binding tests:** a disabled plugin is refused; an off-thread add that runs after the disable adds nothing; the release after an `onDisable` and an `onEnable` that throw.
+- **Differential:** add, list and remove, and the tickets of a disabled plugin.
+- With T3: a failed unload keeps the tickets, a finished one followed by a load of the same key has none.
+
+### Compared with the reference projects
+
+Paper adds the ticket type and its queries to the game's chunk system, and ports of CraftBukkit carry that as patches. Eris adopts Paper's level and life cycle and avoids the patch: the record lives beside the game, which sees an ordinary ticket.
