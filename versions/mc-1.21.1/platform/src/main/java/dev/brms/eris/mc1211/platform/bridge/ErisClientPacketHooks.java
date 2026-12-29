@@ -14,7 +14,7 @@ import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.Suggestions.Entry;
 import dev.brms.eris.mc1211.platform.ClientPacketMixinSupport;
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -276,7 +276,8 @@ final class ErisClientPacketHooks
             StringRange range = suggestions.getRange();
             List<Suggestion> list = suggestions.getList();
             List<Entry> entries = new ArrayList<>(list.size());
-            Map<Entry, Message> tooltips = new IdentityHashMap<>();
+            // By value: a binding that edits the list builds equal entries anew.
+            Map<Entry, Message> tooltips = new HashMap<>();
             for (Suggestion suggestion : list) {
                 Message tooltip = suggestion.getTooltip();
                 Entry entry =
