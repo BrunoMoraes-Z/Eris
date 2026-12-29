@@ -20,6 +20,7 @@ import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.ServerCommand;
 import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.bridge.UnknownCommand;
 import dev.brms.eris.mc1211.platform.Slf4jSystemLogger;
 import dev.brms.eris.mc1211.platform.command.CommandPolicy;
 import dev.brms.eris.mc1211.platform.command.ErisRootNode;
@@ -119,6 +120,7 @@ final class BrigadierCommands implements CommandBridge {
             new WeakHashMap<>();
     private final Object lock = new Object();
     private final ServerCommands serverCommands;
+    private final UnknownCommands unknownCommands;
     private Function<Entity, EntityBridge> entities;
     // Set by close(): nothing is published after the overlay was withdrawn.
     private volatile boolean closed;
@@ -142,6 +144,7 @@ final class BrigadierCommands implements CommandBridge {
         this.server = server;
         this.senders = senders;
         this.serverCommands = new ServerCommands(senders, new Slf4jSystemLogger("eris"));
+        this.unknownCommands = new UnknownCommands(senders, new Slf4jSystemLogger("eris"));
         this.policy = policy;
         // LOWEST: Brigadier merges a node onto an existing one of the same name and keeps the
         // existing `requires`, so Eris must see every mod's literal first and then leave it alone.
@@ -220,6 +223,11 @@ final class BrigadierCommands implements CommandBridge {
                         .toLowerCase(Locale.ROOT);
         CommandOwner owner = ownerOf(label);
         if (owner == CommandOwner.NONE) {
+            if (unknownCommands.listening()) {
+                // As Paper's CraftServer#dispatchCommand: the game is still asked, so that
+                // UnknownCommandEvent fires and the sender is told (ADR-070).
+                perform(SenderSources.stackOf(sender), commandLine, label);
+            }
             return false;
         }
         CommandSourceStack source = SenderSources.stackOf(sender);
@@ -231,6 +239,11 @@ final class BrigadierCommands implements CommandBridge {
             // minecraft:<label> node yet; the command itself is the bare label then.
             line = label.substring(MINECRAFT_PREFIX.length()) + line.substring(label.length());
         }
+        perform(source, line, label);
+        return true;
+    }
+
+    private void perform(CommandSourceStack source, String line, String label) {
         try {
             var commands = server.getCommands();
             commands.performCommand(commands.getDispatcher().parse(line, source), line);
@@ -242,7 +255,6 @@ final class BrigadierCommands implements CommandBridge {
             // The label only: the arguments may hold a password.
             LOGGER.error("Command '{}' threw while being dispatched; isolated", label, t);
         }
-        return true;
     }
 
     /** How {@link #selectEntities} wraps what it found; set by the game bridge. */
@@ -421,8 +433,14 @@ final class BrigadierCommands implements CommandBridge {
         return serverCommands.hook();
     }
 
+    @Override
+    public HookPoint<UnknownCommand> unknownCommand() {
+        return unknownCommands.hook();
+    }
+
     void close() {
         serverCommands.close();
+        unknownCommands.close();
         NeoForge.EVENT_BUS.unregister(listener);
         NeoForge.EVENT_BUS.unregister(reloadListener);
         live.clear();

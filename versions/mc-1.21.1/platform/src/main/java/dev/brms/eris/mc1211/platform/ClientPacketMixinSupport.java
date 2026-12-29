@@ -2,6 +2,8 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import com.mojang.brigadier.suggestion.Suggestions;
+import java.util.function.Consumer;
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
@@ -28,10 +30,35 @@ public final class ClientPacketMixinSupport {
                 ServerboundCommandSuggestionPacket packet);
     }
 
+    /** The game is about to send completions to a player (ADR-070). */
+    public interface Offers {
+        /**
+         * The consumer to use in place of {@code send}. It asks the plugins, on the server thread,
+         * and passes on to {@code send} what they leave.
+         */
+        Consumer<Suggestions> offering(
+                ServerPlayer player, String line, Consumer<Suggestions> send);
+    }
+
+    private static volatile Offers offers;
     private static volatile Locales locales;
     private static volatile Completions completions;
 
     private ClientPacketMixinSupport() {}
+
+    public static Offers offers() {
+        return offers;
+    }
+
+    public static synchronized void setOffers(Offers handler) {
+        offers = handler;
+    }
+
+    public static synchronized void clearOffers(Offers handler) {
+        if (offers == handler) {
+            offers = null;
+        }
+    }
 
     public static Locales locales() {
         return locales;

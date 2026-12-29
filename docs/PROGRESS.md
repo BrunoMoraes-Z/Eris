@@ -1,6 +1,6 @@
 # 📊 Eris compatibility progress
 
-![Updated](https://img.shields.io/badge/updated-2026--12--28-blue) ![Source](https://img.shields.io/badge/numbers-paperCoverageReport-informational)
+![Updated](https://img.shields.io/badge/updated-2026--12--29-blue) ![Source](https://img.shields.io/badge/numbers-paperCoverageReport-informational)
 
 Where Eris stands against each target. Numbers come from a test or a generated report, never from an estimate.
 Coverage and events: `paperCoverageReport` with the block entity data states. Test results are carried over from the runs that recorded them.
@@ -12,7 +12,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
 | 🧩 API methods | `██████░░░░░░░░░░░░░░` | **31.8%** | 1495 | 4696 | 3201 |
-| ⚡ Events | `███████░░░░░░░░░░░░░` | **38.0%** | 153 | 403 | 250 |
+| ⚡ Events | `███████░░░░░░░░░░░░░` | **38.5%** | 155 | 403 | 248 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **11.8%** | 85 | 721 | 636 |
 | 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **36.9%** | 266 | 721 | 455 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
@@ -26,7 +26,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 33.6% of the methods |
-| 📜 Paper API | 🟡 | 31.8% of the whole API, 38.0% of the events |
+| 📜 Paper API | 🟡 | 31.8% of the whole API, 38.5% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 95 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
@@ -44,9 +44,9 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | API layer | Methods | Events |
 |---|---|---|
-| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1451 / 4315 (33.6%) | 136 / 261 |
+| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1451 / 4315 (33.6%) | 137 / 261 |
 | 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 6 / 68 |
-| 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 10 / 73 |
+| 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 11 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `████████████████████` 37 / 37 (100%) | 1 / 1 |
 
 ¹ Includes the members Paper added to Bukkit interfaces. These rows also credit members implemented through a subtype, so they add up to the total; the higher Bukkit and Paper figures than before come from that change of counting.
@@ -112,10 +112,10 @@ The rows add up to 1325, not 1495: methods implemented only through a subtype ar
 | ⚔️ Raid | `████████████████████` | 100.0% | 4 / 4 |
 | 🖼️ Hanging | `████████████████████` | 100.0% | 3 / 3 |
 | 🌦️ Weather | `████████████████████` | 100.0% | 3 / 3 |
-| 🧭 Brigadier | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 3 |
+| 🧭 Brigadier | `██████░░░░░░░░░░░░░░` | 33.3% | 1 / 3 |
 | 📡 Packet | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 2 |
 | ✨ Enchantment | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 2 |
-| ⌨️ Command | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 1 |
+| ⌨️ Command | `████████████████████` | 100.0% | 1 / 1 |
 | 📁 Other | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 1 |
 
 <a id="target-plugins"></a>

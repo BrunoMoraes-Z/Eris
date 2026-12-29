@@ -6,8 +6,9 @@
 
 **Current stage:**
 
-- 153 of 403 fire.
-- Client language and completion (`PlayerLocaleChangeEvent`, `AsyncTabCompleteEvent` for players, ADR-041 Amendment A) are compared with Paper build 133, with `Server#selectEntities`, by `ClientEventsDifferentialTest`; the console's completion events, `AsyncPlayerSendSuggestionsEvent` and `AsyncPlayerSendCommandsEvent` do not fire. `CommandRegisteredEvent` never fires on Paper 1.21.1 either.
+- 155 of 403 fire.
+- Client language and completion (`PlayerLocaleChangeEvent`, `AsyncTabCompleteEvent` for players, ADR-041 Amendment A) are compared with Paper build 133, with `Server#selectEntities`, by `ClientEventsDifferentialTest`; the console's completion events and `AsyncPlayerSendCommandsEvent` do not fire. `CommandRegisteredEvent` never fires on Paper 1.21.1 either.
+- Unknown commands and offered suggestions (ADR-070 track U: `UnknownCommandEvent`, `AsyncPlayerSendSuggestionsEvent`) are compared with Paper build 133 by `CommandEventDifferentialTest`. An unknown-command message nobody changed is still the game's two messages (Paper sends one); an empty list left cancelled still sends the game's empty packet; a fake player's command asks nobody; a plugin's own tooltip reaches the client as plain text; `UnknownCommandEvent#getMessage()` answers translation keys, not Paper's English.
 - Picking up (ADR-067, `PlayerAttemptPickupItemEvent`, `PlayerPickupItemEvent`, `PlayerPickupArrowEvent`): items and arrows are compared with Paper build 133, WorldGuard's `item-pickup` flag included, by `PickupDifferentialTest`. `EntityPickupItemEvent` now fires only when something fits and never during the pickup delay.
 - Server commands (ADR-067, `ServerCommandEvent`, `RemoteServerCommandEvent`): the console, RCON and command blocks, cancel and edit, are compared with Paper build 133 and LuckPerms by `ServerCommandDifferentialTest`; command minecarts are covered by GameTests only. Commands of plugins, functions and mods fire neither.
 - Login place (ADR-067, `PlayerSpawnLocationEvent`): fires at every login of a real player and may move it to another world, compared with Paper build 133 by `SpigotApiDifferentialTest` together with `Spigot#respawn` and the reason `PLUGIN`.

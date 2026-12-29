@@ -650,6 +650,18 @@ public final class PaperBinding implements AutoCloseable {
         hangingEvents = new HangingEvents(server, manager);
         vehicleEvents = new VehicleEvents(server, manager);
         lecternEvents = new LecternEvents(server, manager);
+        // ADR-070: unknown commands and the suggestions about to be sent.
+        var commandEvents = new CommandEvents(server, manager);
+        lazy(
+                () ->
+                        server.bridge()
+                                .commands()
+                                .unknownCommand()
+                                .subscribe(commandEvents::onUnknownCommand),
+                org.bukkit.event.command.UnknownCommandEvent.class);
+        lazy(
+                () -> server.bridge().hooks().suggestions().subscribe(commandEvents::onSuggestions),
+                com.destroystokyo.paper.event.brigadier.AsyncPlayerSendSuggestionsEvent.class);
         // ADR-070: the server and the whitelist.
         var serverHooks = server.bridge().serverInfo().hooks();
         var serverEvents = new ServerEvents(server, manager);

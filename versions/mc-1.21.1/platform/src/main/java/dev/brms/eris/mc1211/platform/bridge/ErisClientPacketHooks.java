@@ -3,11 +3,18 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import com.google.common.primitives.Ints;
+import com.mojang.brigadier.Message;
+import com.mojang.brigadier.context.StringRange;
+import com.mojang.brigadier.suggestion.Suggestion;
+import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import dev.brms.eris.bridge.PlayerLocaleChange;
 import dev.brms.eris.bridge.PlayerTabComplete;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.bridge.Suggestions.Entry;
 import dev.brms.eris.mc1211.platform.ClientPacketMixinSupport;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,7 +24,9 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentUtils;
 import net.minecraft.network.protocol.game.ClientboundCommandSuggestionsPacket;
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
 import net.minecraft.server.MinecraftServer;
@@ -34,7 +43,9 @@ import net.minecraft.server.network.ServerGamePacketListenerImpl;
  * completion. Paper's tab-spam kick and length limit are not enforced (ADR-041).
  */
 final class ErisClientPacketHooks
-        implements ClientPacketMixinSupport.Locales, ClientPacketMixinSupport.Completions {
+        implements ClientPacketMixinSupport.Locales,
+                ClientPacketMixinSupport.Completions,
+                ClientPacketMixinSupport.Offers {
 
     private static final int THREADS = 4;
     private static final int QUEUE = 256;
@@ -49,6 +60,8 @@ final class ErisClientPacketHooks
     private final ActivatingHookPoint<PlayerLocaleChange> localeActive;
     private final SimpleHookPoint<PlayerTabComplete> complete;
     private final ActivatingHookPoint<PlayerTabComplete> completeActive;
+    private final SimpleHookPoint<dev.brms.eris.bridge.Suggestions> offer;
+    private final ActivatingHookPoint<dev.brms.eris.bridge.Suggestions> offerActive;
     private final Map<UUID, AtomicInteger> waiting = new ConcurrentHashMap<>();
     private final Object poolLock = new Object();
     private ThreadPoolExecutor pool;
@@ -61,6 +74,8 @@ final class ErisClientPacketHooks
         this.localeActive = new ActivatingHookPoint<>(locale, this::syncLocale);
         this.complete = new SimpleHookPoint<>("player.tabComplete", logger);
         this.completeActive = new ActivatingHookPoint<>(complete, this::syncComplete);
+        this.offer = new SimpleHookPoint<>("player.suggestions", logger);
+        this.offerActive = new ActivatingHookPoint<>(offer, this::syncOffer);
     }
 
     ActivatingHookPoint<PlayerLocaleChange> localeChange() {
@@ -69,6 +84,18 @@ final class ErisClientPacketHooks
 
     ActivatingHookPoint<PlayerTabComplete> tabComplete() {
         return completeActive;
+    }
+
+    ActivatingHookPoint<dev.brms.eris.bridge.Suggestions> suggestions() {
+        return offerActive;
+    }
+
+    private synchronized void syncOffer() {
+        if (offer.hasSubscribers()) {
+            ClientPacketMixinSupport.setOffers(this);
+        } else {
+            ClientPacketMixinSupport.clearOffers(this);
+        }
     }
 
     private synchronized void syncLocale() {
@@ -90,6 +117,7 @@ final class ErisClientPacketHooks
     void close() {
         ClientPacketMixinSupport.clear((ClientPacketMixinSupport.Locales) this);
         ClientPacketMixinSupport.clear((ClientPacketMixinSupport.Completions) this);
+        ClientPacketMixinSupport.clearOffers(this);
         synchronized (poolLock) {
             closed = true;
             if (pool != null) {
@@ -181,7 +209,7 @@ final class ErisClientPacketHooks
             }
             if (request.handled()) {
                 if (!request.completions().isEmpty()) {
-                    send(listener, packet, request.completions());
+                    send(listener, player, packet, request.completions());
                 }
                 return;
             }
@@ -212,9 +240,99 @@ final class ErisClientPacketHooks
         });
     }
 
+    @Override
+    public Consumer<Suggestions> offering(
+            ServerPlayer player, String line, Consumer<Suggestions> send) {
+        return suggestions -> {
+            MinecraftServer server = bridge.server();
+            if (server.isSameThread()) {
+                offerThenSend(player, line, suggestions, send);
+            } else {
+                // A mod completed on a thread of its own: the plugins are asked on the server's.
+                server.execute(() -> offerThenSend(player, line, suggestions, send));
+            }
+        };
+    }
+
+    private void offerThenSend(
+            ServerPlayer player, String line, Suggestions suggestions, Consumer<Suggestions> send) {
+        if (player.hasDisconnected()) {
+            return;
+        }
+        Suggestions left = offered(player, line, suggestions);
+        if (left != null) {
+            send.accept(left);
+        }
+    }
+
+    /**
+     * What the plugins leave of {@code suggestions}: the same instance when they changed nothing,
+     * null when they cancelled. As Paper, an empty list reaches them already cancelled; left that
+     * way and still empty, it is the game's packet that goes out.
+     */
+    private Suggestions offered(ServerPlayer player, String line, Suggestions suggestions) {
+        try {
+            var registries = bridge.server().registryAccess();
+            StringRange range = suggestions.getRange();
+            List<Suggestion> list = suggestions.getList();
+            List<Entry> entries = new ArrayList<>(list.size());
+            Map<Entry, Message> tooltips = new IdentityHashMap<>();
+            for (Suggestion suggestion : list) {
+                Message tooltip = suggestion.getTooltip();
+                Entry entry =
+                        new Entry(
+                                suggestion.getText(),
+                                tooltip == null
+                                        ? null
+                                        : Texts.toJson(
+                                                ComponentUtils.fromMessage(tooltip), registries));
+                entries.add(entry);
+                if (tooltip != null) {
+                    tooltips.put(entry, tooltip);
+                }
+            }
+            dev.brms.eris.bridge.Suggestions request =
+                    new dev.brms.eris.bridge.Suggestions(
+                            bridge.ownerPlayer(player),
+                            line,
+                            range.getStart(),
+                            range.getLength(),
+                            entries);
+            boolean empty = entries.isEmpty();
+            request.cancelled(empty);
+            offer.fire(request);
+            boolean unchanged =
+                    request.start() == range.getStart()
+                            && request.length() == range.getLength()
+                            && request.entries().equals(entries);
+            if (request.cancelled() && !(empty && unchanged)) {
+                return null;
+            }
+            if (unchanged) {
+                return suggestions;
+            }
+            StringRange replaced =
+                    StringRange.between(request.start(), request.start() + request.length());
+            List<Suggestion> edited = new ArrayList<>(request.entries().size());
+            for (Entry entry : request.entries()) {
+                Message tooltip = tooltips.get(entry);
+                if (tooltip == null && entry.tooltipJson() != null) {
+                    tooltip = Texts.json(entry.tooltipJson(), registries);
+                }
+                edited.add(new Suggestion(replaced, entry.text(), tooltip));
+            }
+            return new Suggestions(replaced, edited);
+        } catch (RuntimeException e) {
+            // Never the line: it may hold a password.
+            logger.log(System.Logger.Level.WARNING, "The suggestions hook failed", e);
+            return suggestions;
+        }
+    }
+
     /** Paper's {@code handleCustomCommandSuggestions0} for a handled request. */
     private void send(
             ServerGamePacketListenerImpl listener,
+            ServerPlayer player,
             ServerboundCommandSuggestionPacket packet,
             List<PlayerTabComplete.Completion> completions) {
         String line = packet.getCommand();
@@ -234,13 +352,20 @@ final class ErisClientPacketHooks
                 builder.suggest(completion.text(), tooltip);
             }
         }
-        var suggestions = builder.build();
+        Suggestions suggestions = builder.build();
         if (suggestions.isEmpty()) {
             return;
         }
+        // As Paper, on this thread: AsyncPlayerSendSuggestionsEvent sees these too.
+        if (offer.hasSubscribers()) {
+            suggestions = offered(player, line, suggestions);
+            if (suggestions == null) {
+                return;
+            }
+        }
         if (suggestions.getList().size() > LIMIT) {
             suggestions =
-                    new com.mojang.brigadier.suggestion.Suggestions(
+                    new Suggestions(
                             suggestions.getRange(), suggestions.getList().subList(0, LIMIT));
         }
         listener.send(new ClientboundCommandSuggestionsPacket(packet.getId(), suggestions));

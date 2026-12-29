@@ -583,7 +583,13 @@ public class ErisServer extends UnsupportedServer {
                 if (commandMap.rawKnown().get(label) != null) {
                     return commandMap.dispatch(sender, commandLine);
                 }
-                requireMappable(sender); // as Paper, which throws for an unmappable sender here
+                // As Paper, which throws for an unmappable sender here and parses an unknown line,
+                // so UnknownCommandEvent fires for it too (ADR-070).
+                dev.brms.eris.bridge.CommandSenderBridge source = toBridge(sender);
+                if (pluginManager.hasListeners(
+                        org.bukkit.event.command.UnknownCommandEvent.class)) {
+                    bridge.commands().dispatch(source, commandLine);
+                }
                 return false;
             }
         }

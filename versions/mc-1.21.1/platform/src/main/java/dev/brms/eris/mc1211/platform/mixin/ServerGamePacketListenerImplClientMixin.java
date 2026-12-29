@@ -2,7 +2,13 @@
 
 package dev.brms.eris.mc1211.platform.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.brigadier.suggestion.Suggestions;
 import dev.brms.eris.mc1211.platform.ClientPacketMixinSupport;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
 import net.minecraft.network.protocol.game.ServerboundCommandSuggestionPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,7 +21,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * {@code PlayerLocaleChangeEvent} and {@code AsyncTabCompleteEvent}.
+ * {@code PlayerLocaleChangeEvent}, {@code AsyncTabCompleteEvent} and {@code
+ * AsyncPlayerSendSuggestionsEvent}.
  *
  * <p>Locale: before the {@code ServerPlayer#updateOptions} call of {@code handleClientInformation},
  * already on the server thread. NeoForge's {@code ClientInformationUpdatedEvent} is not used
@@ -26,6 +33,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * <p>Completion: the head of {@code handleCustomCommandSuggestions}, on the network thread only.
  * NeoForge has no event for the request. A request the bridge takes over is cancelled here and, if
  * no plugin answers it, handled again from the server thread, which this injection lets through.
+ *
+ * <p>Offered suggestions (ADR-070): the {@code thenAccept} of {@code
+ * handleCustomCommandSuggestions}, whose consumer limits the list to 1000 and sends the packet.
+ * NeoForge has no event for it. The consumer is wrapped rather than the send inside it, so plugins
+ * see the whole list, as on Paper, and an untouched list reaches the game's own code. With no
+ * subscriber the game's consumer is passed on as it is.
  */
 @Mixin(value = ServerGamePacketListenerImpl.class, priority = ProtectionMixinPriority.VALUE)
 abstract class ServerGamePacketListenerImplClientMixin {
@@ -64,6 +77,26 @@ abstract class ServerGamePacketListenerImplClientMixin {
         if (eris$intercepted(packet)) {
             ci.cancel();
         }
+    }
+
+    @WrapOperation(
+            method = "handleCustomCommandSuggestions",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Ljava/util/concurrent/CompletableFuture;thenAccept(Ljava/util/function/Consumer;)Ljava/util/concurrent/CompletableFuture;"),
+            require = 1)
+    private CompletableFuture<Void> eris$offer(
+            CompletableFuture<Suggestions> future,
+            Consumer<Suggestions> send,
+            Operation<CompletableFuture<Void>> original,
+            @Local(argsOnly = true) ServerboundCommandSuggestionPacket packet) {
+        ClientPacketMixinSupport.Offers handler = ClientPacketMixinSupport.offers();
+        if (handler == null || player instanceof FakePlayer) {
+            return original.call(future, send);
+        }
+        return original.call(future, handler.offering(player, packet.getCommand(), send));
     }
 
     private boolean eris$intercepted(ServerboundCommandSuggestionPacket packet) {

@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks S, W, V, B, M and R, see "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built" and "Track R as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks S, W, V, B, M, R and U, see "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track U as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -295,7 +295,7 @@ The eight events are fired. Verified against the Paper 1.21.1 build 133 jar and 
 - **`ServerExceptionEvent`.** Reported where Paper reports: event handlers, tasks of the server thread (Paper reports none of the asynchronous ones), enabling and disabling, and commands typed on the console or RCON. `Bukkit.dispatchCommand` and `tabComplete` report through the API's own command map. A player's command does not report on Paper (Brigadier), so it does not here. `onLoad` and plugin messaging are not reported.
 - **`BroadcastMessageEvent`.** Only the `Server#broadcast` and `broadcastMessage` overloads. While a plugin listens, the binding collects the recipients and sends components itself; otherwise the platform's broadcast is unchanged, legacy text included.
 - **Known differences:** a failure raised while a `ServerExceptionEvent` is being delivered is not reported again, whatever raised it (Paper skips only failures of that event's own listeners); an empty kick message of the whitelist event falls back to the game's (Paper only on null); commands lower the name of an unknown offline player, as the game does and Paper does not; the reason argument of a ban message showed differently in a differential (Paper none, Eris the reason), so that step is covered by the GameTest alone.
-- **Not covered:** `ServerListPingEvent` (ADR-069) and the unknown-command and suggestion events (track U).
+- **Not covered here:** `ServerListPingEvent` (ADR-069); the unknown-command and suggestion events are track U's.
 
 ## Track W as landed
 
@@ -366,6 +366,17 @@ Where Eris differs from Paper:
 - A wave without a leader has a null `getPatrolLeader` (Paper throws while building the event).
 
 Not covered: `Raider`'s own members (wave, raid, patrol, celebration), `Raid#getBossBar` and its persistent data, and `World#getRaids`, `getRaid` and `locateNearestRaid` (`WorldBridge` has no access to raids) throw `UnsupportedOperationException`. As on Paper, `Raids#tick` walks the map while raids raise wave, finish and stop events: a handler that created a raid in the same world there would break that walk; no registered command does so (`/raid` exists only where GameTests are enabled).
+
+## Track U as implemented
+
+`UnknownCommandEvent` and `AsyncPlayerSendSuggestionsEvent` are fired. Verified against the Paper 1.21.1 build 133 jar (the only classes that construct either event are `Commands` and `ServerGamePacketListenerImpl`) and the NeoForge 21.1.268 sources, compared by `CommandEventDifferentialTest`:
+
+- **Unknown command.** `@WrapWithCondition` on both `sendFailure` calls of `Commands#finishParsing`. The plugin is asked once, at the first call, with Paper's single message (red; the error, a line break, the context), built from the game's two. Left alone, the game sends its two messages as without plugins; changed, the replacement goes out as Paper sends it (without the red of a failure, nothing to a silent source) and the second is held back. Server thread only; a command whose source is a fake player asks nobody.
+- **`Bukkit.dispatchCommand`.** Paper parses a line its command map does not know, so the event fires there too. Eris now hands such a line to the game while a plugin listens (and only then); the method still answers false.
+- **Suggestions of the game, mods and plugin commands.** The consumer of the `thenAccept` in `handleCustomCommandSuggestions` is wrapped, not the `send` inside it, so plugins see the list before the limit of 1000, as on Paper, and an untouched list reaches the game's own code. A mod that completes on a thread of its own hops to the server thread while a plugin listens.
+- **Suggestions of `AsyncTabCompleteEvent`.** The platform offers them, not the binding (the text above), on the same completion thread: the binding cannot express a changed range or order through `PlayerTabComplete`.
+- **Payload.** `cancelled` starts true for an empty list, as on Paper. Left that way and still empty, the game's empty packet goes out (Paper sends nothing; the client shows no difference). Tooltips the plugin keeps stay the game's own objects; a `Message` of a plugin's own reaches the client as plain text.
+- **Not covered:** the plain and legacy serializers of the plugin layer do not translate the game's keys, so `UnknownCommandEvent#getMessage()` answers keys such as `command.unknown.command` where Paper answers English. `MessageComponentSerializer` has no provider, so a plugin reads a tooltip through `Message#getString` only. Paper filters namespaced suggestions when `spigot.yml` says so; Eris has no such setting.
 
 ## Consequences
 
