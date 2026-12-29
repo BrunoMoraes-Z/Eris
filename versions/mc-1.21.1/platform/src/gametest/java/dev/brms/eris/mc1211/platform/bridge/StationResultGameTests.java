@@ -443,6 +443,117 @@ public final class StationResultGameTests {
         helper.succeed();
     }
 
+    /**
+     * A double-click that collects from an input changes the result and then reaches it in the same
+     * click: the result is not taken before the plugins answered.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aDoubleClickTakesNoResultThePluginsHaveNotSeen(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        for (boolean refuse : new boolean[] {true, false}) {
+            try (Subscription listening =
+                    listen(
+                            helper,
+                            player,
+                            r -> {
+                                if (refuse) {
+                                    r.station().set(r.resultSlot(), NONE);
+                                } else {
+                                    r.station().anvil().ifPresent(anvil -> anvil.cost(20));
+                                }
+                            })) {
+                open(helper, player, Station.ANVIL);
+                player.experienceLevel = 30;
+                AnvilMenu menu = (AnvilMenu) player.containerMenu;
+                menu.getSlot(0).set(new ItemStack(Items.DIRT, 5));
+                menu.setItemName("X");
+                ItemStack named = new ItemStack(Items.DIRT);
+                named.set(DataComponents.CUSTOM_NAME, Component.literal("X"));
+                menu.getSlot(1).set(named.copy());
+                menu.setCarried(named.copy());
+                click(player, 10, 0, ClickType.PICKUP_ALL);
+                require(
+                        helper,
+                        menu.getCarried().getCount() == 2
+                                && menu.getSlot(0).getItem().getCount() == 5
+                                && player.experienceLevel == 30,
+                        "refuse="
+                                + refuse
+                                + " took "
+                                + menu.getCarried()
+                                + " level "
+                                + player.experienceLevel);
+                require(
+                        helper,
+                        refuse ? !menu.getSlot(2).hasItem() : menu.getCost() == 20,
+                        "refuse=" + refuse + " not asked afterwards");
+            }
+            player.closeContainer();
+            clear(helper, player);
+        }
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** A click handler that writes an input is answered before the click takes the result. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aClickHandlersWriteIsAskedAboutBeforeTheTake(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        for (Station station : Station.values()) {
+            try (Subscription listening =
+                            listen(helper, player, r -> r.station().set(r.resultSlot(), NONE));
+                    Subscription clicks =
+                            bridge(helper)
+                                    .inventoryHooks()
+                                    .click()
+                                    .subscribe(c -> {
+                                        if (c.player().uuid().equals(player.getUUID())) {
+                                            c.top().set(0, c.top().get(0));
+                                        }
+                                    })) {
+                fill(helper, player, station);
+                String before = inputs(player, station);
+                click(player, station.result, 0, ClickType.PICKUP);
+                require(
+                        helper,
+                        player.containerMenu.getCarried().isEmpty()
+                                && before.equals(inputs(player, station)),
+                        station + " took " + player.containerMenu.getCarried());
+            }
+            player.closeContainer();
+            clear(helper, player);
+        }
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** The game cannot save a stack above 99, and a number key would move it to the player. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPluginResultIsAtMostNinetyNine(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemSnapshot one = bridge(helper).itemCodec().snapshot(new ItemStack(Items.EMERALD));
+        ItemSnapshot many = new ItemSnapshot(one.typeKey(), 120, one.set(), one.removed(), null);
+        for (Station station : Station.values()) {
+            try (Subscription listening =
+                    listen(
+                            helper,
+                            player,
+                            r -> {
+                                r.station().set(r.resultSlot(), many);
+                                r.station().anvil().ifPresent(anvil -> anvil.cost(1));
+                            })) {
+                fill(helper, player, station);
+                click(player, station.result, 0, ClickType.SWAP);
+                int moved = player.getInventory().getItem(0).getCount();
+                require(helper, moved > 0 && moved <= 99, station + " moved " + moved);
+            }
+            player.closeContainer();
+            clear(helper, player);
+        }
+        leave(helper, player);
+        helper.succeed();
+    }
+
     // --- helpers -----------------------------------------------------------------------------
 
     /** The plugin's answer: two named emeralds, for one level of the anvil. */

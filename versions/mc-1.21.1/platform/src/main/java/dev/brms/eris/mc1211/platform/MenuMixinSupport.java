@@ -4,7 +4,13 @@ package dev.brms.eris.mc1211.platform;
 
 import javax.annotation.Nullable;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.CartographyTableMenu;
+import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.LoomMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.SmithingMenu;
+import net.minecraft.world.inventory.StonecutterMenu;
 
 /**
  * Entry of the station menu Mixins into the bridge (ADR-070, track A). The handler field is null
@@ -25,9 +31,12 @@ public final class MenuMixinSupport {
         void prepare(AbstractContainerMenu menu);
     }
 
-    /** A menu a mod refused to give a result for (ADR-031): plugins are not asked. */
+    /** A menu a mod may refuse to give a result for (ADR-031): plugins are not asked then. */
     public interface MenuVeto {
         boolean eris$vetoed();
+
+        /** Forgets the last refusal; called before the game computes a result. */
+        void eris$resetVeto();
     }
 
     /** The click that was running before the current one. */
@@ -72,6 +81,27 @@ public final class MenuMixinSupport {
     public static void leave(Scope outer) {
         clicking = outer.menu();
         pending = outer.pending();
+    }
+
+    /**
+     * Whether {@code slot} is the result slot of the clicked menu while the plugins have not been
+     * asked about its latest change. Nothing may be taken from it then.
+     */
+    public static boolean unasked(AbstractContainerMenu menu, Slot slot) {
+        return handler != null && pending && menu == clicking && slot.index == resultSlot(menu);
+    }
+
+    /** The result slot of a vanilla station that is asked about, or -1. */
+    public static int resultSlot(AbstractContainerMenu menu) {
+        Class<?> type = menu.getClass();
+        if (type == AnvilMenu.class
+                || type == GrindstoneMenu.class
+                || type == CartographyTableMenu.class) {
+            return 2;
+        } else if (type == SmithingMenu.class || type == LoomMenu.class) {
+            return 3;
+        }
+        return type == StonecutterMenu.class ? 1 : -1;
     }
 
     /** Asks about a noted change of {@code menu}; true when it asked. */

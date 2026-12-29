@@ -14,7 +14,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -44,8 +43,20 @@ abstract class AnvilMenuMixin implements MenuMixinSupport.MenuVeto {
         MenuMixinSupport.changed((AbstractContainerMenu) (Object) this);
     }
 
-    @Inject(method = "createResult", at = @At("HEAD"), require = 1)
-    private void eris$resetVeto(CallbackInfo ci) {
+    @Override
+    public void eris$resetVeto() {
+        eris$vetoed = false;
+    }
+
+    /** Before the call, not at its head: a mod may cancel {@code createResult} there. */
+    @Inject(
+            method = "setItemName",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/world/inventory/AnvilMenu;createResult()V"),
+            require = 1)
+    private void eris$forgetVeto(String name, CallbackInfoReturnable<Boolean> cir) {
         eris$vetoed = false;
     }
 

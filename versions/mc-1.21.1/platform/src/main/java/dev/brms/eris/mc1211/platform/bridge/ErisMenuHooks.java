@@ -92,7 +92,7 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
                 && (menu.getSlot(0).getItem().isEmpty() || menu.getSlot(1).getItem().isEmpty())) {
             return;
         }
-        int resultSlot = resultSlot(kind);
+        int resultSlot = MenuMixinSupport.resultSlot(menu);
         String menuKey = ErisInventoryHooks.menuKey(menu);
         InventoryBridge station = ErisInventoryHooks.stationView(bridge, menu, menuKey);
         if (station == null) {
@@ -147,13 +147,5 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
             return MenuResult.Kind.CARTOGRAPHY;
         }
         return null;
-    }
-
-    private static int resultSlot(MenuResult.Kind kind) {
-        return switch (kind) {
-            case SMITHING, LOOM -> 3;
-            case STONECUTTER -> 1;
-            default -> 2;
-        };
     }
 }

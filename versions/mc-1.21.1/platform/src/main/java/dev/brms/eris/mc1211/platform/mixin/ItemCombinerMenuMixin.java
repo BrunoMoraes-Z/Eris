@@ -18,6 +18,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ItemCombinerMenu.class)
 abstract class ItemCombinerMenuMixin {
 
+    /** Before the call, not at its head: a mod may cancel {@code createResult} there. */
+    @Inject(
+            method = "slotsChanged",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/inventory/ItemCombinerMenu;"
+                                            + "createResult()V"),
+            require = 1)
+    private void eris$forgetVeto(Container container, CallbackInfo ci) {
+        if (this instanceof MenuMixinSupport.MenuVeto veto) {
+            veto.eris$resetVeto();
+        }
+    }
+
     @Inject(
             method = "slotsChanged",
             at =

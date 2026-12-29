@@ -342,12 +342,13 @@ Where the hooks differ from the text above, or add to it. Checked against the Pa
 
 `PrepareAnvilEvent`, `PrepareSmithingEvent`, `PrepareGrindstoneEvent`, `PrepareResultEvent` (stonecutter, loom, cartography table) and `SmithItemEvent` are fired. Checked against the Paper 1.21.1 build 133 jar (`javap`) and the NeoForge 21.1.268 sources. Where the code differs from the tables above, or adds to them:
 
-- **The event of a click comes when the game is done with the items.** While a player's click runs, a change of the open station is only noted; it is asked after every `quickMoveStack` of the click and at its end. Paper asks from inside the change, also between the inputs a take consumes, where a handler that closes the window gets those inputs back although the take still counts on them (a copy), and a handler that writes the anvil's item cost changes what this take consumes. So a take asks once, with the inputs consumed. Changes outside a click (a rename, a plugin's write, a recipe button) are asked at once.
+- **The event of a click comes when the game is done with the items.** While a player's click runs, a change of the open station is only noted; it is asked before the game acts on the click (what a click handler changed), after every `quickMoveStack` of the click and at its end. **No result is taken while the event is owed:** a double-click that collects from an input leaves the result in its slot. Paper asks from inside the change, also between the inputs a take consumes, where a handler that closes the window gets those inputs back although the take still counts on them (a copy), and a handler that writes the anvil's item cost changes what this take consumes. So a take asks once, with the inputs consumed. Changes outside a click (a rename, a plugin's write, a recipe button) are asked at once.
 - After a handler closed the window the platform neither drops nor resends anything (what the binding still writes goes into the discarded result slot), and the shift-click that was running ends there: a repeat would move items into the closed menu and lose them.
 - **Sites.** As designed: the anvil and smithing table in `ItemCombinerMenu#slotsChanged`, the anvil also in `setItemName`; the grindstone, stonecutter, loom and cartography table in `slotsChanged`. The stonecutter and loom are also asked when a recipe button sets the result, where Paper is silent, so a refused result cannot be had by picking it again. The loom says nothing without a banner and a dye, as on Paper.
 - **The cartography table** computes its result again when its result container changes, which a click on the slot does. Paper removed that call; while a plugin listens Eris skips it, or a refused or edited result would be back on the next click.
 - **What is written.** The event's result, when the handler changed it. When it did not, a direct write of the result slot is taken back, as on Paper, unless the handler also changed an input: then the slot holds what the game computed for the new inputs (Paper would put the old result back over inputs that are gone). The change a handler makes is not asked about again (rule 6). A result over empty inputs is dropped.
 - After a listener ran, the whole menu is sent again: the client computes a result of its own.
+- A stack written into a station by a plugin is limited as one written into the player's inventory (99, or what it held): a number key moves it there as it is.
 - **Mod vetoes:** a cancelled `AnvilUpdateEvent` or `GrindstoneEvent.OnPlaceItem` with an empty result is not asked about. Only the vanilla menu classes are asked, as for the views of P1.
 - Clicks on the result and inputs of these six stations now report the slot types `RESULT` and `CRAFTING` (they reported `CONTAINER`).
 - `MenuResult#recipeKey` is empty and `repair` false for these kinds.
@@ -355,6 +356,12 @@ Where the hooks differ from the text above, or add to it. Checked against the Pa
 - Without a result Paper's anvil cost reads -1 (its `DEFAULT_DENIED_COST`); Eris keeps the game's value, which is 0.
 - A handler that sets a result for every change makes a shift-click repeat until an input is used up, without asking the slot again whether it may be taken, as on Paper.
 - **Mixins of the test pack on these menus** (read in the jars, not run together): AE2 (anvil `createResult`), Create (smithing `createResult` and `onTake`), Supplementaries (grindstone `createResult` head, cartography), Moonlight (grindstone, loom and cartography `quickMoveStack`), Refined Storage and GeckoLib (`doClick`), Deeper Darker (`stillValid`), Lootr (comparator output). None overwrites or redirects a call Eris injects on, and all their result changes happen inside the methods Eris asks after. A grindstone result a mod sets at the head of `createResult` is asked about.
+
+Follow-ups, found in review and not fixed:
+
+- A menu that a mod wraps (`player.containerMenu` is not the menu that runs `quickMoveStack`) is not asked, and a shift-click in it stops after one move once a change was noted.
+- A mod that calls `quickMoveStack` itself, outside a click, gets the event from the middle of its take.
+- A first listener registered inside a click handler installs the hook during the click, which has no scope: its events come from inside the slot changes of that one click.
 
 ## Consequences
 
