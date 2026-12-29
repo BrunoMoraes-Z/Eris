@@ -71,6 +71,8 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
     @Override
     public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
+        results = new ResultCases(this);
+        getServer().getPluginManager().registerEvents(results, this);
         getLogger().info("station: enabled");
     }
 
@@ -161,6 +163,10 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
                 crafts = true;
                 say("crafts armed");
             }
+            case "results" -> {
+                results.arm();
+                say("results armed");
+            }
             case "result" -> result(player, station(args[1]), args[1]);
             case "probe" -> probe(player, station(args[1]), args[1]);
             case "essentials" -> run(player, station("workbench"), what, args[0]);
@@ -196,6 +202,8 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
     private boolean crafts;
 
     private int windows;
+
+    private ResultCases results;
 
     private static final List<String> CRAFTS =
             List.of("pickup", "shift", "places", "placed", "replaced", "recipe");
@@ -579,7 +587,7 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private static String contents(Inventory top) {
+    static String contents(Inventory top) {
         StringBuilder out = new StringBuilder("size=" + top.getSize());
         for (int slot = 0; slot < top.getSize(); slot++) {
             out.append(' ').append(slot).append(':').append(text(top.getItem(slot)));
@@ -587,14 +595,14 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
         return out.toString();
     }
 
-    private static String text(ItemStack item) {
+    static String text(ItemStack item) {
         return item == null || item.getType().isAir()
                 ? "-"
                 : item.getType() + "x" + item.getAmount();
     }
 
     /** What the player carries and what lies around, by type. */
-    private static String holdings(Player player) {
+    static String holdings(Player player) {
         Map<String, Integer> carried = new TreeMap<>();
         for (ItemStack item : player.getInventory().getContents()) {
             add(carried, item);
@@ -621,17 +629,17 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
                 .toList();
     }
 
-    private static void clean(Player player) {
+    static void clean(Player player) {
         player.getInventory().clear();
         player.setItemOnCursor(null);
         near(player).forEach(Entity::remove);
     }
 
-    private void later(int ticks, Runnable task) {
+    void later(int ticks, Runnable task) {
         Bukkit.getScheduler().runTaskLater(this, task, ticks);
     }
 
-    private void say(String text) {
+    void say(String text) {
         getLogger().info("station: " + text);
     }
 }

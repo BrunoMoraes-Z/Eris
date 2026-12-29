@@ -387,6 +387,49 @@ class FiredEventsTest {
                             20,
                             java.util.List.of(air, air, air)));
 
+            // ADR-070: the station results, and the click that makes a SmithItemEvent.
+            for (var kind :
+                    new dev.brms.eris.bridge.MenuResult.Kind[] {
+                        dev.brms.eris.bridge.MenuResult.Kind.ANVIL,
+                        dev.brms.eris.bridge.MenuResult.Kind.SMITHING,
+                        dev.brms.eris.bridge.MenuResult.Kind.GRINDSTONE,
+                        dev.brms.eris.bridge.MenuResult.Kind.LOOM
+                    }) {
+                boolean smithing = kind == dev.brms.eris.bridge.MenuResult.Kind.SMITHING;
+                String menu = "minecraft:" + kind.name().toLowerCase(java.util.Locale.ROOT);
+                var station = new FakeItems.FakeInventory(bridge, smithing ? 4 : 3, menu);
+                if (kind == dev.brms.eris.bridge.MenuResult.Kind.ANVIL) {
+                    station.anvil = new FakeEventContracts.FakeAnvilState();
+                }
+                station.slots()
+                        .set(
+                                station.size() - 1,
+                                dev.brms.eris.bridge.ItemSnapshot.of("minecraft:diamond", 1));
+                var open = new dev.brms.eris.bridge.OpenView(Optional.of(station), "Station", menu);
+                player.view = open;
+                bridge.inventoryHooks.menus.prepare.fire(
+                        new dev.brms.eris.bridge.MenuResult(
+                                player,
+                                open,
+                                station,
+                                kind,
+                                station.size() - 1,
+                                Optional.empty(),
+                                false));
+                if (smithing) {
+                    bridge.inventoryHooks.click.fire(
+                            new dev.brms.eris.bridge.InventoryClick(
+                                    player,
+                                    station,
+                                    3,
+                                    dev.brms.eris.bridge.ClickKind.LEFT,
+                                    -1,
+                                    dev.brms.eris.bridge.ItemSnapshot.of("minecraft:air", 0),
+                                    station.slots().get(3),
+                                    false));
+                }
+            }
+
             // ADR-039: hangings and object damage.
             var frame =
                     new FakeWorlds.FakeEntity(

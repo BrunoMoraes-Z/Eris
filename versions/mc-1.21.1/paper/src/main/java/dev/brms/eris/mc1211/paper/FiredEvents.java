@@ -97,6 +97,12 @@ public final class FiredEvents {
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     // ADR-039: hoppers
                     org.bukkit.event.inventory.InventoryMoveItemEvent.class,
+                    // ADR-070: station results
+                    org.bukkit.event.inventory.PrepareAnvilEvent.class,
+                    org.bukkit.event.inventory.PrepareSmithingEvent.class,
+                    org.bukkit.event.inventory.PrepareGrindstoneEvent.class,
+                    com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
+                    org.bukkit.event.inventory.SmithItemEvent.class,
                     // ADR-070: furnaces and brewing stands
                     org.bukkit.event.inventory.FurnaceBurnEvent.class,
                     org.bukkit.event.inventory.FurnaceStartSmeltEvent.class,

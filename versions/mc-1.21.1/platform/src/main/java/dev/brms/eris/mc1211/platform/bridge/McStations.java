@@ -79,7 +79,7 @@ final class McStations {
     }
 
     /** The player whose window this is. */
-    private static Player viewer(AbstractContainerMenu menu) {
+    static Player viewer(AbstractContainerMenu menu) {
         for (var slot : menu.slots) {
             if (slot.container instanceof Inventory inventory) {
                 return inventory.player;
