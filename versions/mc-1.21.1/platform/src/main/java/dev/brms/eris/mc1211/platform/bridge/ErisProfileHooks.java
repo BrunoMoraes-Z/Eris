@@ -75,9 +75,7 @@ final class ErisProfileHooks implements ProfileHooks, ProfileMixinSupport.Handle
 
     @Override
     public void lookup(
-            String name,
-            ProfileLookupCallback callback,
-            Consumer<ProfileLookupCallback> request) {
+            String name, ProfileLookupCallback callback, Consumer<ProfileLookupCallback> request) {
         if (!lookup.hasSubscribers()) {
             request.accept(callback);
             return;
@@ -117,13 +115,11 @@ final class ErisProfileHooks implements ProfileHooks, ProfileMixinSupport.Handle
     }
 
     @Override
-    public ProfileResult fill(
-            GameProfile known, UUID id, Function<UUID, ProfileResult> request) {
+    public ProfileResult fill(GameProfile known, UUID id, Function<UUID, ProfileResult> request) {
         GameProfile profile = known;
         UUID asked = id;
         try {
-            ProfileData given =
-                    known != null ? data(known) : new ProfileData(id, "", List.of());
+            ProfileData given = known != null ? data(known) : new ProfileData(id, "", List.of());
             ProfileData wanted = given;
             if (fill.hasSubscribers()) {
                 ProfileFill before = new ProfileFill(Phase.BEFORE, given);
@@ -154,7 +150,10 @@ final class ErisProfileHooks implements ProfileHooks, ProfileMixinSupport.Handle
             if (!after.profile().properties().equals(found.properties())) {
                 // Paper keeps only the property changes: the name and the id stay.
                 return new ProfileResult(
-                        profile(result.profile().getId(), result.profile().getName(), after.profile()),
+                        profile(
+                                result.profile().getId(),
+                                result.profile().getName(),
+                                after.profile()),
                         result.actions());
             }
         } catch (Throwable t) {
@@ -194,7 +193,10 @@ final class ErisProfileHooks implements ProfileHooks, ProfileMixinSupport.Handle
             failed = true;
             logger.log(
                     System.Logger.Level.WARNING,
-                    "Eris profile " + what + " hook failed and was skipped (the game goes on): " + t);
+                    "Eris profile "
+                            + what
+                            + " hook failed and was skipped (the game goes on): "
+                            + t);
         }
     }
 }

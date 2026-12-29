@@ -211,7 +211,7 @@ public final class DifferentialRun {
         } else {
             directory =
                     TestEnvironment.newServer(name, Map.of("server-port", Integer.toString(port)));
-            TestEnvironment.warmUp(directory, LaunchMode.ERIS, READY_TIMEOUT);
+            TestEnvironment.warmUp(directory, LaunchMode.ERIS, READY_TIMEOUT, jvmArgs);
             command =
                     new ServerLaunch(
                                     directory,

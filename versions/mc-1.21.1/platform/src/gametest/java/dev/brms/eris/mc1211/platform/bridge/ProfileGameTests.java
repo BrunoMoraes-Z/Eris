@@ -14,7 +14,6 @@ import dev.brms.eris.bridge.Phase;
 import dev.brms.eris.bridge.ProfileData;
 import dev.brms.eris.bridge.ProfileFill;
 import dev.brms.eris.bridge.ProfileHooks;
-import dev.brms.eris.bridge.ProfileLookup;
 import dev.brms.eris.bridge.ProfileProperty;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
@@ -105,8 +104,7 @@ public final class ProfileGameTests {
                                     throw new UnsupportedOperationException(method.getName());
                                 }
                                 requests.incrementAndGet();
-                                GameProfile profile =
-                                        new GameProfile((UUID) args[0], "Mojang");
+                                GameProfile profile = new GameProfile((UUID) args[0], "Mojang");
                                 profile.getProperties()
                                         .put(
                                                 "textures",
@@ -147,8 +145,8 @@ public final class ProfileGameTests {
         }
     }
 
-    private static Optional<GameProfile> head(java.util.concurrent.CompletableFuture<
-            Optional<GameProfile>> future) {
+    private static Optional<GameProfile> head(
+            java.util.concurrent.CompletableFuture<Optional<GameProfile>> future) {
         try {
             return future.get(20, TimeUnit.SECONDS);
         } catch (Exception e) {
@@ -183,25 +181,21 @@ public final class ProfileGameTests {
         Thread server = Thread.currentThread();
         try (Subscription subscription =
                 hooks.lookup()
-                        .subscribe(
-                                lookup -> {
-                                    seen.add(
-                                            lookup.phase()
-                                                    + " "
-                                                    + lookup.name()
-                                                    + " "
-                                                    + (Thread.currentThread() == server));
-                                    if (lookup.name().equals("Alice")) {
-                                        lookup.answer(
-                                                Optional.of(
-                                                        withTextures(
-                                                                new ProfileData(
-                                                                        id("given"),
-                                                                        "",
-                                                                        List.of()),
-                                                                "given")));
-                                    }
-                                })) {
+                        .subscribe(lookup -> {
+                            seen.add(
+                                    lookup.phase()
+                                            + " "
+                                            + lookup.name()
+                                            + " "
+                                            + (Thread.currentThread() == server));
+                            if (lookup.name().equals("Alice")) {
+                                lookup.answer(
+                                        Optional.of(
+                                                withTextures(
+                                                        new ProfileData(id("given"), "", List.of()),
+                                                        "given")));
+                            }
+                        })) {
             Repository asked = new Repository();
             GameProfile answered = cache(asked).get("Alice").orElseThrow();
             require(helper, asked.requests.get() == 0, "an answer still sent a request");
@@ -252,15 +246,12 @@ public final class ProfileGameTests {
                         (ErisProfileHooks) hooks);
         try (Subscription subscription =
                 hooks.lookup()
-                        .subscribe(
-                                lookup -> {
-                                    if (lookup.name().equals("Dave")) {
-                                        lookup.answer(
-                                                Optional.of(
-                                                        new ProfileData(
-                                                                id("given"), "", List.of())));
-                                    }
-                                })) {
+                        .subscribe(lookup -> {
+                            if (lookup.name().equals("Dave")) {
+                                lookup.answer(
+                                        Optional.of(new ProfileData(id("given"), "", List.of())));
+                            }
+                        })) {
             ProfileData answered = profiles.lookup("Dave").get(20, TimeUnit.SECONDS).orElseThrow();
             require(helper, answered.uuid().equals(id("given")), "wrong id " + answered);
             require(helper, repository.requests.get() == 0, "an answer still sent a request");
@@ -279,16 +270,14 @@ public final class ProfileGameTests {
         Sessions sessions = new Sessions();
         try (Subscription lookup =
                         hooks.lookup()
-                                .subscribe(
-                                        event -> {
-                                            throw new IllegalStateException("lookup test");
-                                        });
+                                .subscribe(event -> {
+                                    throw new IllegalStateException("lookup test");
+                                });
                 Subscription fill =
                         hooks.fill()
-                                .subscribe(
-                                        event -> {
-                                            throw new IllegalStateException("fill test");
-                                        })) {
+                                .subscribe(event -> {
+                                    throw new IllegalStateException("fill test");
+                                })) {
             require(helper, cache(repository).get("Frank").isPresent(), "lookup lost");
             require(helper, repository.requests.get() == 1, "one request");
             withHeads(
@@ -296,8 +285,7 @@ public final class ProfileGameTests {
                     sessions,
                     () -> {
                         GameProfile profile =
-                                head(SkullBlockEntity.fetchGameProfile(id("frank")))
-                                        .orElseThrow();
+                                head(SkullBlockEntity.fetchGameProfile(id("frank"))).orElseThrow();
                         require(helper, textures(profile).equals(SIGNED), "skin lost");
                     });
             require(helper, sessions.requests.get() == 1, "one session request");
@@ -315,23 +303,22 @@ public final class ProfileGameTests {
         AtomicInteger mode = new AtomicInteger();
         try (Subscription subscription =
                 hooks.fill()
-                        .subscribe(
-                                (ProfileFill fill) -> {
-                                    synchronized (seen) {
-                                        seen.add(
-                                                fill.phase()
-                                                        + " '"
-                                                        + fill.profile().name()
-                                                        + "' "
-                                                        + (Thread.currentThread() == server));
-                                    }
-                                    if (mode.get() == 1 && fill.phase() == Phase.BEFORE) {
-                                        fill.profile(withTextures(fill.profile(), "before"));
-                                    }
-                                    if (mode.get() == 2 && fill.phase() == Phase.AFTER) {
-                                        fill.profile(withTextures(fill.profile(), "after"));
-                                    }
-                                })) {
+                        .subscribe((ProfileFill fill) -> {
+                            synchronized (seen) {
+                                seen.add(
+                                        fill.phase()
+                                                + " '"
+                                                + fill.profile().name()
+                                                + "' "
+                                                + (Thread.currentThread() == server));
+                            }
+                            if (mode.get() == 1 && fill.phase() == Phase.BEFORE) {
+                                fill.profile(withTextures(fill.profile(), "before"));
+                            }
+                            if (mode.get() == 2 && fill.phase() == Phase.AFTER) {
+                                fill.profile(withTextures(fill.profile(), "after"));
+                            }
+                        })) {
             // Untouched: the session's own signed answer, not a copy.
             withHeads(
                     repository,
@@ -384,10 +371,11 @@ public final class ProfileGameTests {
             withHeads(
                     repository,
                     sessions,
-                    () -> require(
-                            helper,
-                            head(SkullBlockEntity.fetchGameProfile("Heidi")).isPresent(),
-                            "no head"));
+                    () ->
+                            require(
+                                    helper,
+                                    head(SkullBlockEntity.fetchGameProfile("Heidi")).isPresent(),
+                                    "no head"));
             require(
                     helper,
                     seen.equals(List.of("BEFORE 'heidi' false", "AFTER 'Mojang' false")),
@@ -403,12 +391,11 @@ public final class ProfileGameTests {
         Sessions sessions = new Sessions();
         try (Subscription subscription =
                 hooks.lookup()
-                        .subscribe(
-                                lookup -> lookup.answer(
+                        .subscribe(lookup ->
+                                lookup.answer(
                                         Optional.of(
                                                 withTextures(
-                                                        new ProfileData(
-                                                                id("given"), "", List.of()),
+                                                        new ProfileData(id("given"), "", List.of()),
                                                         "given"))))) {
             withHeads(
                     repository,

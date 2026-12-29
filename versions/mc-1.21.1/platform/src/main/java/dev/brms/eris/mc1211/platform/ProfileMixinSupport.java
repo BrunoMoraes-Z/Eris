@@ -28,8 +28,8 @@ public final class ProfileMixinSupport {
                 Consumer<ProfileLookupCallback> request);
 
         /**
-         * Fills the profile {@code id}: {@code known} is what the caller already has (null for an id
-         * alone), and {@code request} asks the session service.
+         * Fills the profile {@code id}: {@code known} is what the caller already has (null for an
+         * id alone), and {@code request} asks the session service.
          */
         ProfileResult fill(GameProfile known, UUID id, Function<UUID, ProfileResult> request);
     }

@@ -59,15 +59,20 @@ class ProfileDifferentialTest {
                 Matcher name = Pattern.compile("\"([^\"]+)\"").matcher(body);
                 while (name.find()) {
                     found.add(
-                            "{\"id\":\"" + undashed(idOf(name.group(1)))
-                                    + "\",\"name\":\"" + name.group(1) + "\"}");
+                            "{\"id\":\""
+                                    + undashed(idOf(name.group(1)))
+                                    + "\",\"name\":\""
+                                    + name.group(1)
+                                    + "\"}");
                 }
                 reply = "[" + String.join(",", found) + "]";
             } else if (path.startsWith("/session/minecraft/profile/")) {
                 String id = path.substring(path.lastIndexOf('/') + 1);
                 requests.add("session " + id);
                 reply =
-                        "{\"id\":\"" + id + "\",\"name\":\"SessionName\",\"properties\":[{"
+                        "{\"id\":\""
+                                + id
+                                + "\",\"name\":\"SessionName\",\"properties\":[{"
                                 + "\"name\":\"textures\",\"value\":\"sessionskin\","
                                 + "\"signature\":\"sessionsig\"}]}";
             } else if (path.equals("/publickeys")) {
@@ -83,8 +88,9 @@ class ProfileDifferentialTest {
         }
 
         private static UUID idOf(String name) {
-            return UUID.nameUUIDFromBytes(("stub:" + name.toLowerCase(java.util.Locale.ROOT))
-                    .getBytes(StandardCharsets.UTF_8));
+            return UUID.nameUUIDFromBytes(
+                    ("stub:" + name.toLowerCase(java.util.Locale.ROOT))
+                            .getBytes(StandardCharsets.UTF_8));
         }
 
         private static String undashed(UUID id) {
@@ -167,8 +173,8 @@ class ProfileDifferentialTest {
             List<String> differences = DifferentialRun.compare(reference, eris);
             System.out.println("Paper requests: " + paperServices.requests);
             System.out.println("Eris requests:  " + erisServices.requests);
-            System.out.println(new DifferentialRun.Result(script, reference, eris, differences)
-                    .markdown());
+            System.out.println(
+                    new DifferentialRun.Result(script, reference, eris, differences).markdown());
 
             assertThat(differences).isEmpty();
             assertThat(erisServices.requests).containsExactlyElementsOf(paperServices.requests);
@@ -177,9 +183,7 @@ class ProfileDifferentialTest {
                     .noneMatch(r -> r.toLowerCase(java.util.Locale.ROOT).contains("answered"))
                     .noneMatch(r -> r.contains("00000001000000020000000300000004"));
             List<String> rows =
-                    eris.observations().stream()
-                            .map(DifferentialRun.Observation::text)
-                            .toList();
+                    eris.observations().stream().map(DifferentialRun.Observation::text).toList();
             assertThat(rows).noneMatch(row -> row.startsWith("MISSING"));
             for (String text :
                     new String[] {

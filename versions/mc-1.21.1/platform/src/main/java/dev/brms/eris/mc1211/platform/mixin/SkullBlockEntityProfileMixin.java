@@ -28,8 +28,8 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class SkullBlockEntityProfileMixin {
 
     /**
-     * Target: the id cache lookup of a name lookup in {@code fetchProfileByName}. Its loader runs on
-     * this thread, so the found profile reaches {@code fetchProfileById} below.
+     * Target: the id cache lookup of a name lookup in {@code fetchProfileByName}. Its loader runs
+     * on this thread, so the found profile reaches {@code fetchProfileById} below.
      */
     @WrapOperation(
             method =

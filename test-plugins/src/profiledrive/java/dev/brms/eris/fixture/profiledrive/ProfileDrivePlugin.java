@@ -53,7 +53,11 @@ public final class ProfileDrivePlugin extends JavaPlugin implements Listener {
     public void onPreFill(PreFillProfileEvent event) {
         PlayerProfile profile = event.getPlayerProfile();
         log(
-                "prefill '" + profile.getName() + "' " + profile.getId() + " textures="
+                "prefill '"
+                        + profile.getName()
+                        + "' "
+                        + profile.getId()
+                        + " textures="
                         + profile.hasProperty("textures"),
                 event.isAsynchronous());
         if (FILLED.equals(profile.getId())) {
@@ -75,7 +79,13 @@ public final class ProfileDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void log(String what, boolean asynchronous) {
-        getLogger().info("prof: " + what + " async=" + asynchronous
-                + " primary=" + Bukkit.isPrimaryThread());
+        getLogger()
+                .info(
+                        "prof: "
+                                + what
+                                + " async="
+                                + asynchronous
+                                + " primary="
+                                + Bukkit.isPrimaryThread());
     }
 }

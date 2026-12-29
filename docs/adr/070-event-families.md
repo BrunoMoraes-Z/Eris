@@ -381,7 +381,8 @@ Where Eris differs from Paper:
 - In offline mode Paper asks Mojang for no name, so raises neither lookup event; the game NeoForge runs does ask, and Eris raises them there.
 - Property edits in `LookupProfileEvent` are lost: the contract takes no answer after the lookup (a gap for `eris-architect`).
 - `ErisPlayerProfile#completeFromCache` and `complete` still do not look up a name over the network (ADR-054), so they raise no lookup event where Paper's blocking completion does.
-- A head already resolved by id is kept in the game's cache under its id alone; Paper keys that cache by id and profile.
+- A head already resolved by id is kept in the game's cache under its id alone; Paper keys that cache by id and profile. So for up to 10 minutes after its last use, textures a plugin gave for an id also show on heads with that id alone, and a head of an id already cached takes no textures from a later lookup answer and raises no fill event.
+- `OldUsersConverter`, which converts name-based files of old servers at startup, asks the repository itself and raises nothing.
 - Heads loaded from a world with an id and a name, or with properties, are already resolved and raise nothing, on both.
 
 ## Consequences

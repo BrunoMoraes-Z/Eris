@@ -48,8 +48,7 @@ final class ProfileEvents {
             }
         } else if (manager.hasListeners(LookupProfileEvent.class) && lookup.answer().isPresent()) {
             // The contract takes nothing back after the lookup.
-            manager.callEvent(
-                    new LookupProfileEvent(mirror(lookup.answer().get())));
+            manager.callEvent(new LookupProfileEvent(mirror(lookup.answer().get())));
         }
     }
 
@@ -78,9 +77,7 @@ final class ProfileEvents {
         for (dev.brms.eris.bridge.ProfileProperty property : data.properties()) {
             profile.setProperty(
                     new ProfileProperty(
-                            property.name(),
-                            property.value(),
-                            property.signature().orElse(null)));
+                            property.name(), property.value(), property.signature().orElse(null)));
         }
         return profile;
     }

@@ -138,10 +138,8 @@ class FiredEventsTest {
                             java.util.UUID.randomUUID(), "Fired", java.util.List.of());
             for (var phase : dev.brms.eris.bridge.Phase.values()) {
                 bridge.profilesHooks.lookup.fire(
-                        new dev.brms.eris.bridge.ProfileLookup(
-                                phase, "Fired", Optional.of(named)));
-                bridge.profilesHooks.fill.fire(
-                        new dev.brms.eris.bridge.ProfileFill(phase, named));
+                        new dev.brms.eris.bridge.ProfileLookup(phase, "Fired", Optional.of(named)));
+                bridge.profilesHooks.fill.fire(new dev.brms.eris.bridge.ProfileFill(phase, named));
             }
             // ADR-070: raids.
             var raid = new FakeEventContracts.FakeRaid();

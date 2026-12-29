@@ -112,15 +112,17 @@ class ProfileEventsTest {
     @Test
     void aPreLookupAnswerNeedsAUuid() {
         List<Boolean> asynchronous = new ArrayList<>();
-        on(PreLookupProfileEvent.class, event -> {
-            asynchronous.add(event.isAsynchronous());
-            if (event.getName().equals("Alice")) {
-                event.setUUID(ID);
-                event.setProfileProperties(Set.of(new ProfileProperty("textures", "skin")));
-            } else {
-                event.setProfileProperties(Set.of(new ProfileProperty("textures", "skin")));
-            }
-        });
+        on(
+                PreLookupProfileEvent.class,
+                event -> {
+                    asynchronous.add(event.isAsynchronous());
+                    if (event.getName().equals("Alice")) {
+                        event.setUUID(ID);
+                        event.setProfileProperties(Set.of(new ProfileProperty("textures", "skin")));
+                    } else {
+                        event.setProfileProperties(Set.of(new ProfileProperty("textures", "skin")));
+                    }
+                });
         assertThat(bridge.profilesHooks.lookup.hasSubscribers()).isTrue();
 
         ProfileLookup alice = new ProfileLookup(Phase.BEFORE, "Alice", Optional.empty());
@@ -139,10 +141,22 @@ class ProfileEventsTest {
     @Test
     void theEventsAreAsynchronousOffTheServerThread() throws InterruptedException {
         List<String> seen = new ArrayList<>();
-        on(LookupProfileEvent.class, event -> seen.add(
-                "lookup " + event.getPlayerProfile().getName() + " " + event.isAsynchronous()));
-        on(FillProfileEvent.class, event -> seen.add(
-                "fill " + event.getProperties().size() + " " + event.isAsynchronous()));
+        on(
+                LookupProfileEvent.class,
+                event ->
+                        seen.add(
+                                "lookup "
+                                        + event.getPlayerProfile().getName()
+                                        + " "
+                                        + event.isAsynchronous()));
+        on(
+                FillProfileEvent.class,
+                event ->
+                        seen.add(
+                                "fill "
+                                        + event.getProperties().size()
+                                        + " "
+                                        + event.isAsynchronous()));
 
         onWorker(() -> {
             bridge.profilesHooks.lookup.fire(
@@ -155,11 +169,13 @@ class ProfileEventsTest {
 
     @Test
     void onlyWhatAPluginChangedGoesBack() {
-        on(PreFillProfileEvent.class, event -> {
-            if ("Changed".equals(event.getPlayerProfile().getName())) {
-                event.setProperties(List.of(new ProfileProperty("textures", "new")));
-            }
-        });
+        on(
+                PreFillProfileEvent.class,
+                event -> {
+                    if ("Changed".equals(event.getPlayerProfile().getName())) {
+                        event.setProperties(List.of(new ProfileProperty("textures", "new")));
+                    }
+                });
 
         ProfileData untouched = data("Kept", "old");
         ProfileFill kept = new ProfileFill(Phase.BEFORE, untouched);
@@ -178,10 +194,12 @@ class ProfileEventsTest {
     @SuppressWarnings("removal") // setId is what a plugin built against 1.21.1 may still call
     void aNullUuidKeepsTheOneAsked() {
         List<String> names = new ArrayList<>();
-        on(PreFillProfileEvent.class, event -> {
-            names.add(event.getPlayerProfile().getName());
-            event.getPlayerProfile().setId(null);
-        });
+        on(
+                PreFillProfileEvent.class,
+                event -> {
+                    names.add(event.getPlayerProfile().getName());
+                    event.getPlayerProfile().setId(null);
+                });
         ProfileFill fill = new ProfileFill(Phase.BEFORE, data("", null));
 
         bridge.profilesHooks.fill.fire(fill);
