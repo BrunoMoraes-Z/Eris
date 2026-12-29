@@ -464,7 +464,7 @@ Where Eris differs from Paper:
 - **Sites.** `@WrapWithCondition` on `setSelectionHint` and `tryMoveItems` of `handleSelectTrade`, one decision. So the event comes after the game's `stillValid`; Paper fires it before, also for a window that is no longer valid.
 - **Asked** for the exact class `MerchantMenu`, real players, server thread, any index the client sends. Not asked again for a selection made from inside the event, which runs as the game would.
 - **After the event** the selection is refused when it was cancelled, the window is no longer the player's (closed, or closed and reopened for the same villager, where the old menu is valid again and would swallow the payment), it is no longer valid, the player is dead or disconnected, or the trader was removed by the handler. A refusal resends the player's current window. A hook that fails goes on only if the same checks pass.
-- **Not covered:** `getMerchant()` (no wrapper of Eris is a `Merchant`), mod subclasses of the merchant menu.
+- **Not covered:** mod subclasses of the merchant menu. `getMerchant()` answers since ADR-071 track W1.
 - The site runs once per client packet, so it has no allocation measurement; the `@Share` flag costs one small object per trade a client picks, also with no listener.
 
 ## Track L as implemented

@@ -22,10 +22,12 @@ import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
 import org.bukkit.block.CreatureSpawner;
+import org.bukkit.block.EndGateway;
 import org.bukkit.block.Hopper;
 import org.bukkit.block.Sign;
 import org.bukkit.block.Skull;
 import org.bukkit.block.TileState;
+import org.bukkit.block.TrialSpawner;
 import org.bukkit.block.banner.Pattern;
 import org.bukkit.block.banner.PatternType;
 import org.bukkit.entity.EntityType;
@@ -92,6 +94,9 @@ class BlockEntityDataTest {
                 false,
                 true,
                 "minecraft:red_banner");
+        for (String typed : List.of("end_gateway", "trial_spawner")) {
+            game.blocks.add(typed, Map.of(), false, false, false, true, "minecraft:stick");
+        }
         game.items.add("minecraft:spawner", 64, 0, "minecraft:spawner");
         game.items.add("minecraft:shield", 1, 336, null);
         game.blocks.add(
@@ -127,6 +132,28 @@ class BlockEntityDataTest {
         world.blockData.clear();
         world.entityData.clear();
         game.tick(1);
+    }
+
+    /** ADR-071 W1: the states the new events demand by type. */
+    @Test
+    void theEndGatewayAndTrialSpawnerStatesAreTypedAndKeepData() {
+        Map<Material, Class<?>> types =
+                Map.of(
+                        Material.END_GATEWAY,
+                        EndGateway.class,
+                        Material.TRIAL_SPAWNER,
+                        TrialSpawner.class);
+        types.forEach((type, api) -> {
+            fake().blockData.clear();
+            Block block = place(type);
+            BlockState state = block.getState();
+            assertThat(state).isInstanceOf(api);
+            assertThat(block.getState(false)).isInstanceOf(api);
+            put(state, "a", type.name());
+            state.update();
+            assertThat(read(block.getState(), "a")).isEqualTo(type.name());
+            block.setType(Material.AIR);
+        });
     }
 
     private FakeWorlds.FakeWorld fake() {

@@ -10,20 +10,22 @@ import org.bukkit.Material;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.WanderingTrader;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Merchant;
 import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.view.MerchantView;
 
 /**
  * Fixture (ADR-070 track T): {@code TradeSelectEvent}. A trader with two trades, payment given by
  * the plugin, and the joined client picks a trade on a cue. Each case prints what the event said,
- * the window and what the player holds. {@code getMerchant} is not asked: no wrapper of Eris is a
- * {@code Merchant}.
+ * the window and what the player holds. The merchant is read before the handler refuses, as a
+ * protection plugin does (ADR-071 W1).
  */
 final class TradeCases implements Listener {
 
@@ -148,6 +150,27 @@ final class TradeCases implements Listener {
                         + StationDrivePlugin.holdings(player));
     }
 
+    /** What the merchant of the event answers; index 7 has no recipe. */
+    private static String merchant(TradeSelectEvent event) {
+        Merchant merchant = event.getMerchant();
+        String read =
+                "wanderer="
+                        + (merchant instanceof WanderingTrader)
+                        + " same="
+                        + merchant.equals(event.getInventory().getMerchant())
+                        + " trading="
+                        + merchant.isTrading()
+                        + " trader="
+                        + (merchant.getTrader() == event.getWhoClicked())
+                        + " recipes="
+                        + merchant.getRecipeCount();
+        if (event.getIndex() < merchant.getRecipeCount()) {
+            ItemStack result = merchant.getRecipe(event.getIndex()).getResult();
+            read += " recipe=" + result.getType() + "x" + result.getAmount();
+        }
+        return read;
+    }
+
     @EventHandler
     public void onSelect(TradeSelectEvent event) {
         if (running == null) {
@@ -162,7 +185,9 @@ final class TradeCases implements Listener {
                         + " view="
                         + event.getView().getType()
                         + " "
-                        + StationDrivePlugin.contents(top));
+                        + StationDrivePlugin.contents(top)
+                        + " "
+                        + merchant(event));
         Player player = (Player) event.getWhoClicked();
         Inventory own = player.getInventory();
         switch (running.listener()) {

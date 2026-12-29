@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed"; no hook is fired yet. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is W1, see "Track W1 as implemented"; no hook of the contracts is fired yet. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -284,3 +284,14 @@ Track C is approved with these changes, which are in `bridge-api`:
 
 **Later amendment, which opens wave 4:** `PlayerChat`'s renderer and its console viewer, and advancement progress.
 
+
+## Track W1 as implemented
+
+Binding and facade only; no change to `bridge-api` or the platform. Types checked with `javap` against the API jar and the Paper 1.21.1 build 133 server jar.
+
+- **Types:** `ExperienceOrb`; `Cod`, `Salmon`, `TropicalFish`, `Tadpole` and `PufferFish` (all `Fish`; `PufferFish` is listed under W2 but `PlayerBucketFishEvent` needs it here); `Villager` and `WanderingTrader`; the states `EndGateway` and `TrialSpawner`. Vanilla keys only; `typedEntity` also builds them for a mod's subclass an event demands. Their own members throw.
+- **Merchant.** A villager or trader answers `getRecipes`, `getRecipe`, `getRecipeCount`, `isTrading` and `getTrader` from the window an online player has open with it. While nobody trades, the recipe reads throw (Paper answers); writes always throw. The recipes are copies: a setter on one does not reach the game (Paper's does).
+- **`MerchantInventory#getMerchant()`** never throws: the trader's wrapper, else (a mod's trader, no entity) a read-only merchant over the window.
+- **Spawn by class** of the new entity types is still refused, so that `spawn(...).setExperience(...)` leaves no stray orb.
+- **Seen by plugins now:** villagers are `InventoryHolder`, `NPC` and `Merchant`; fish are `Fish` (GriefPrevention's bucket rule). `getInventory()` of a villager throws.
+- **Open, needs other modules:** a trade accessor on the entity (`bridge-api`), the value of an orb (`bridge-api`), the inventory of a villager (platform: `containerInventory` answers only for container entities). `MerchantInventory#getHolder()` stays null (Paper: the trader): a holder would offer a `getInventory()` that throws until then.

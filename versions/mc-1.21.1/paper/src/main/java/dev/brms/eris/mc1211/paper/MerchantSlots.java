@@ -53,21 +53,7 @@ public interface MerchantSlots extends MerchantInventory {
         if (found == null) {
             return null;
         }
-        ErisItems items = erisServer().items();
-        MerchantRecipe recipe =
-                new MerchantRecipe(
-                        items.stack(found.result()),
-                        found.uses(),
-                        found.maxUses(),
-                        found.experienceReward(),
-                        found.villagerExperience(),
-                        found.priceMultiplier(),
-                        found.demand(),
-                        found.specialPrice());
-        for (ItemSnapshot ingredient : found.ingredients()) {
-            recipe.addIngredient(items.stack(ingredient));
-        }
-        return recipe;
+        return Traders.recipe(erisServer(), found);
     }
 
     private boolean sells(MerchantTrade trade, ItemSnapshot shown) {
@@ -75,12 +61,13 @@ public interface MerchantSlots extends MerchantInventory {
                 && erisServer().items().similar(trade.result(), shown);
     }
 
+    /**
+     * The trader's own wrapper when it is a {@code Merchant}, as Paper; else (a mod's trader, or
+     * none) a merchant read from this window.
+     */
     @Override
     default Merchant getMerchant() {
         var trader = merchantState().entity().map(erisServer().objects()::entity).orElse(null);
-        if (trader instanceof Merchant found) {
-            return found;
-        }
-        throw Unsupported.method("MerchantInventory#getMerchant()");
+        return trader instanceof Merchant found ? found : new ViewMerchant(erisServer(), bridge());
     }
 }

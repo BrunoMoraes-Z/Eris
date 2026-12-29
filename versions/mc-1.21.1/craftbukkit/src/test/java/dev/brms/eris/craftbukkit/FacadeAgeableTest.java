@@ -5,6 +5,12 @@ package dev.brms.eris.craftbukkit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.bridge.EntityBridge;
+import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.OpenView;
+import dev.brms.eris.bridge.MerchantTrade;
+import dev.brms.eris.bridge.MerchantBridge;
+import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.TickSource;
@@ -13,6 +19,10 @@ import dev.brms.eris.mc1211.paper.ErisServer;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.entity.Ageable;
 import org.junit.jupiter.api.Test;
@@ -30,6 +40,14 @@ class FacadeAgeableTest {
                         FacadeAgeableTest.class.getClassLoader(),
                         new Class<?>[] {type},
                         (proxy, called, args) -> called.getName().equals(method) ? answer : null));
+    }
+
+    private static <T> T answering(Class<T> type, Map<String, Object> answers) {
+        return type.cast(
+                Proxy.newProxyInstance(
+                        FacadeAgeableTest.class.getClassLoader(),
+                        new Class<?>[] {type},
+                        (proxy, called, args) -> answers.get(called.getName())));
     }
 
     /**
@@ -63,6 +81,84 @@ class FacadeAgeableTest {
         assertThat(wrap("minecraft:cow", EntityShape.ANIMALS)).isInstanceOf(Ageable.class);
         assertThat(wrap("minecraft:creeper", EntityShape.MONSTER)).isNotInstanceOf(Ageable.class);
         assertThat(wrap("somemod:golem", EntityShape.CREATURE)).isNotInstanceOf(Ageable.class);
+    }
+
+    /** ADR-071 W1: the facade's typed wrappers, and the class announced for a spawn. */
+    @Test
+    void theFacadeWrappersOfTheTypesOfAdr071HaveTheirInterfaces() throws Exception {
+        var facade = new CraftFacadeImpl();
+        Object[][] rows = {
+            {"cod", EntityShape.CREATURE, org.bukkit.entity.Cod.class},
+            {"salmon", EntityShape.CREATURE, org.bukkit.entity.Salmon.class},
+            {"tropical_fish", EntityShape.CREATURE, org.bukkit.entity.TropicalFish.class},
+            {"pufferfish", EntityShape.CREATURE, org.bukkit.entity.PufferFish.class},
+            {"tadpole", EntityShape.CREATURE, org.bukkit.entity.Tadpole.class},
+            {"villager", EntityShape.AGEABLE_CREATURE, org.bukkit.entity.Villager.class},
+            {
+                "wandering_trader",
+                EntityShape.AGEABLE_CREATURE,
+                org.bukkit.entity.WanderingTrader.class
+            }
+        };
+        for (Object[] row : rows) {
+            String key = "minecraft:" + row[0];
+            EntityShape shape = (EntityShape) row[1];
+            Object wrapper = wrap(key, shape);
+            assertThat(wrapper)
+                    .as(key)
+                    .isInstanceOf((Class<?>) row[2])
+                    .isInstanceOf(org.bukkit.craftbukkit.entity.CraftCreature.class);
+            assertThat(wrapper.getClass()).isEqualTo(facade.wrapperClass(key, shape, true));
+        }
+        EntityBridge orb = answering(EntityBridge.class, "typeKey", "minecraft:experience_orb");
+        var wrapped = facade.newEntity(offThreadServer(), orb, EntityShape.PLAIN);
+        assertThat(wrapped).isInstanceOf(org.bukkit.entity.ExperienceOrb.class);
+        assertThat(wrapped.getClass())
+                .isEqualTo(
+                        facade.wrapperClass("minecraft:experience_orb", EntityShape.PLAIN, false));
+    }
+
+    /** The facade's villager forwards {@code Merchant} to the window somebody trades in. */
+    @Test
+    void theFacadeVillagerAnswersFromTheWindowItIsTradedIn() throws Exception {
+        UUID uuid = UUID.randomUUID();
+        LivingEntityBridge trader =
+                answering(
+                        LivingEntityBridge.class,
+                        Map.of("uuid", uuid, "typeKey", "minecraft:villager"));
+        MerchantTrade trade =
+                new MerchantTrade(
+                        ItemSnapshot.of("minecraft:bread", 6),
+                        List.of(ItemSnapshot.of("minecraft:emerald", 3)),
+                        0,
+                        16,
+                        true,
+                        1,
+                        0.05f,
+                        0,
+                        0);
+        MerchantBridge merchant =
+                answering(
+                        MerchantBridge.class,
+                        Map.of("entity", Optional.of(trader), "trades", List.of(trade)));
+        InventoryBridge top =
+                answering(InventoryBridge.class, "merchant", Optional.of(merchant));
+        PlayerBridge player =
+                answering(
+                        PlayerBridge.class,
+                        "openView",
+                        new OpenView(Optional.of(top), "Trade", "minecraft:merchant"));
+        CraftServer server = offThreadServer();
+        Field bridge = ErisServer.class.getDeclaredField("bridge");
+        bridge.setAccessible(true);
+        bridge.set(server, answering(GameBridge.class, "onlinePlayers", List.of(player)));
+
+        var villager =
+                (org.bukkit.entity.Villager)
+                        new CraftFacadeImpl()
+                                .newLivingEntity(server, trader, EntityShape.AGEABLE_CREATURE);
+        assertThat(villager.isTrading()).isTrue();
+        assertThat(villager.getRecipeCount()).isEqualTo(1);
     }
 
     @Test
