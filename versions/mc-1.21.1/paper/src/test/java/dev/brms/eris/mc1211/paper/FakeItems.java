@@ -575,6 +575,27 @@ final class FakeItems implements ItemBridge {
 
     /** A container of stack objects ({@link FakeSlots}), equal only to itself. */
     static final class FakeInventory implements InventoryBridge {
+        /** As the platform: a player's crafting grid is equal across sessions of one player. */
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) {
+                return true;
+            }
+            return other instanceof FakeInventory grid
+                    && isGrid()
+                    && grid.isGrid()
+                    && holder.uuid().equals(grid.holder.uuid());
+        }
+
+        @Override
+        public int hashCode() {
+            return isGrid() ? holder.uuid().hashCode() : System.identityHashCode(this);
+        }
+
+        private boolean isGrid() {
+            return "minecraft:crafting".equals(menu) && slots.size() == 5 && holder != null;
+        }
+
         private final FakeBridge game;
         private final FakeSlots slots;
         private final String menu;

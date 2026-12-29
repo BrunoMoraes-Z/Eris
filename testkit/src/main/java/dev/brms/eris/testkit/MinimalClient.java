@@ -63,6 +63,10 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_PLAYER_ACTION = 0x24;
     // Serverbound container_click, the 15th entry of the same table.
     private static final int PLAY_CONTAINER_CLICK = 0x0E;
+    // The 51st entry of the 1.21.1 serverbound play table (GameProtocols).
+    private static final int PLAY_SET_CREATIVE_MODE_SLOT = 0x32;
+    private static final int CLOSE_WINDOW = -1;
+    private static final int CREATIVE_CLEAR = -2;
 
     private static final int PLAY_CONTAINER_CLOSE = 0x0F;
     // Serverbound move_vehicle in the same 1.21.1 table.
@@ -677,6 +681,41 @@ public final class MinimalClient implements AutoCloseable {
                     null);
         }
 
+        /**
+         * A client that clicks one slot of the window {@code window} with the button {@code button}
+         * in the click mode {@code mode}, as {@code container_click} carries them: 0 pick up, 1
+         * shift, 2 swap with a hotbar slot (40 the off hand), 4 drop, 5 drag, 6 collect.
+         */
+        public static Walk windowClick(int window, int slot, int mode, int button) {
+            return clickArray(new int[] {window, slot, mode, button});
+        }
+
+        /** A client that closes the window {@code window}. */
+        public static Walk closeWindow(int window) {
+            return clickArray(new int[] {window, 0, CLOSE_WINDOW, 0});
+        }
+
+        /** A creative client that empties the slot {@code slot} of its inventory menu. */
+        public static Walk creativeClear(int slot) {
+            return clickArray(new int[] {0, slot, CREATIVE_CLEAR, 0});
+        }
+
+        private static Walk clickArray(int[] click) {
+            return new Walk(
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    click,
+                    null);
+        }
+
         /** A dead client that presses the respawn button. */
         public static Walk pressRespawn() {
             return new Walk(
@@ -967,7 +1006,18 @@ public final class MinimalClient implements AutoCloseable {
             return;
         }
         if (walk.click() != null) {
-            click(walk.click()[0], walk.click()[1], walk.click()[2], chat);
+            int[] click = walk.click();
+            if (click[2] == CLOSE_WINDOW) {
+                play(PLAY_CONTAINER_CLOSE, new byte[] {(byte) click[0]}, chat);
+            } else if (click[2] == CREATIVE_CLEAR) {
+                // set_creative_mode_slot: the slot and an empty item stack (a count of 0).
+                play(
+                        PLAY_SET_CREATIVE_MODE_SLOT,
+                        new byte[] {(byte) (click[1] >> 8), (byte) click[1], 0},
+                        chat);
+            } else {
+                click(click[0], click[1], click[2], click.length > 3 ? click[3] : 0, chat);
+            }
             return;
         }
         if (walk.attack() != null && walk.attack()[1] < 0) {
@@ -1109,12 +1159,20 @@ public final class MinimalClient implements AutoCloseable {
         drain(chat);
     }
 
+    /** Sends one play packet and reads what the server answers. */
+    private void play(int id, byte[] body, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        send(id, body);
+        drain(chat);
+    }
+
     /**
      * Shift clicks one slot of the player's own inventory menu (play packet {@code
      * container_click}, protocol 767: window, state id, slot, button, mode 1, no predicted slots
      * and an empty cursor). The server runs the click and sends back what differs.
      */
-    private void click(int window, int slot, int mode, List<String> chat)
+    private void click(int window, int slot, int mode, int button, List<String> chat)
             throws IOException, DataFormatException, InterruptedException {
         drain(chat);
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -1122,7 +1180,7 @@ public final class MinimalClient implements AutoCloseable {
         data.writeByte(window); // 0 is the player's inventory menu
         writeVarInt(data, 0); // state id
         data.writeShort(slot);
-        data.writeByte(0); // left button
+        data.writeByte(button);
         writeVarInt(data, mode);
         writeVarInt(data, 0); // changed slots
         writeVarInt(data, 0); // carried: empty

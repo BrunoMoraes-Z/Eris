@@ -29,6 +29,7 @@ import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.ItemCombinerMenu;
 import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -268,13 +269,15 @@ final class McStations {
             return Optional.empty();
         }
         Level level = player.level();
-        if (menu instanceof CraftingMenu) {
+        if (menu instanceof CraftingMenu || menu instanceof InventoryMenu) {
+            // The workbench's grid is 3x3, the own screen's 2x2; both start after the result.
+            int width = menu instanceof CraftingMenu ? 3 : 2;
             List<ItemStack> grid = new ArrayList<>();
-            for (int slot = 1; slot <= 9; slot++) {
+            for (int slot = 1; slot <= width * width; slot++) {
                 grid.add(menu.getSlot(slot).getItem());
             }
             return level.getRecipeManager()
-                    .getRecipeFor(RecipeType.CRAFTING, CraftingInput.of(3, 3, grid), level)
+                    .getRecipeFor(RecipeType.CRAFTING, CraftingInput.of(width, width, grid), level)
                     .map(found -> found.id().toString());
         }
         if (menu instanceof SmithingMenu) {

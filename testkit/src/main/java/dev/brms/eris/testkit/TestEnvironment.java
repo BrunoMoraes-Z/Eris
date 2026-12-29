@@ -391,6 +391,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.stationdrive");
     }
 
+    /** The {@code owngriddrive} fixture plugin: clicks in the player's own screen (ADR-070). */
+    public static Path ownGridDrivePlugin() {
+        return required("eris.test.fixture.owngriddrive");
+    }
+
     /** The {@code furnacedrive} fixture plugin: furnaces and brewing stands (ADR-070). */
     public static Path furnaceDrivePlugin() {
         return required("eris.test.fixture.furnacedrive");

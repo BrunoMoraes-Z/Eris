@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A, U, E, N and L, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented" and "Track E as implemented", see also "Track N as implemented", see also "Track L as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A, U, E, N and L, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented" and "Track E as implemented", see also "Track N as implemented", see also "Track L as implemented", see also "Track P2 as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -506,3 +506,24 @@ Status: implemented (platform and binding). Read in `CraftRaider` of Paper 1.21.
 **For the binding.** Paper's argument checks stay there (`wave` and `ticks` not negative, a patrol target in the same world). `getCelebrationSound` must not answer null, and `Sound` has no constant for a mod's sound: for such a key, and for an empty answer, it returns `ENTITY_PILLAGER_CELEBRATE`. Only the answer to the plugin is replaced, the game still plays the mod's sound. A new known difference.
 
 **Acceptance.** GameTests: every member on a vanilla raider and on a mod's, read back from the game object; a gone raider; `setRaid(null)` on a raider of a running raid, which goes on and ends. Binding: a mod's raider is a `Raider` from `getEntities`, in a damage event and in a raid event; with the facade on and off. Differential against Paper: each member after each setter. When both halves land, `docs/compatibility/events.md` and `known-differences.md` follow.
+
+## Track P2 as implemented
+
+The view of the player's own screen has the own crafting inventory (5 slots: result, then the 2x2 grid) as its top and the player's inventory below. No `bridge-api` change: `OpenView.top()` stays empty for the own screen (menu type key null) and the grid is `PlayerBridge#craftingGrid()`, now implemented by the platform.
+
+**Paper's behaviour** (read in Paper build 133 with `javap`): `InventoryMenu#getBukkitView` is a `CraftInventoryView` over a `CraftInventoryCrafting`; `CraftAbstractInventoryView#convertSlot` maps raw 5-8 to 39-36, 36-44 to 0-8 and 45 to 40; `getSlotType` is RESULT for 0, CRAFTING for 1-4, ARMOR for 5-8, CONTAINER up to 35, QUICKBAR above; `getType` answers CREATIVE in creative mode; `countSlots` is 46. No `InventoryOpenEvent` is fired for the own screen; `InventoryCloseEvent` is, when the client closes it, and not on a quit (`PlayerList#remove` closes only another menu). `handleSetCreativeModeSlot` sends this view with its own slot types (OUTSIDE with raw -999, ARMOR 5-8, CONTAINER below 36, QUICKBAR above).
+
+**Which view a click gets.** The platform sends the player's inventory as the top of a click whenever the menu has no container. Only an open view with an empty top and a null menu type key is the own screen; a mod's menu without a container (an unregistered type now reads `eris:unnamed`) keeps the previous view and slot numbers.
+
+**Changes for plugins.** `getClickedInventory`, `getSlot`, `getCurrentItem`, `setCurrentItem` and `getInventory` now answer in the own screen as on Paper. Before, raw slots were converted as if nothing were above them, so a listener read and wrote the wrong slot there.
+
+**Known differences.**
+- A slot a mod appends to the own menu (raw 46 and above) belongs to no inventory: it reads null and cannot be written.
+- A plugin cannot open the crafting inventory as a window: `openInventory` answers null and `openInventory(InventoryView)` of the own view does nothing, where Paper closes the current window and returns to the own menu.
+- A machine player (ADR-040) has no crafting grid and keeps the previous view.
+- `CraftItemEvent` and the crafting events are track X.
+- `InventoryCreativeEvent` is still fired when the packet's stack equals the slot's, which Paper skips.
+- In every other window a click outside has the click type `WINDOW_BORDER_LEFT` or `WINDOW_BORDER_RIGHT` where Paper answers `LEFT` or `RIGHT`. This is older than this track; the own screen answers as Paper.
+- `CraftingInventory#getRecipe` is unsupported while a recipe matches, as at a crafting table.
+
+The click differential is `OwnScreenDifferentialTest`; the item counts across close, quit and respawn are in `OwnGridGameTests`.

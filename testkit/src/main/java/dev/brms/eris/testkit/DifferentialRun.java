@@ -613,6 +613,22 @@ public final class DifferentialRun {
         if (shiftClick.find()) {
             return MinimalClient.Walk.shiftClick(Integer.parseInt(shiftClick.group(1)));
         }
+        Matcher window = FixtureScript.WINDOW_CLICK_CUE.matcher(text);
+        if (window.find()) {
+            return MinimalClient.Walk.windowClick(
+                    Integer.parseInt(window.group(1)),
+                    Integer.parseInt(window.group(2)),
+                    Integer.parseInt(window.group(3)),
+                    Integer.parseInt(window.group(4)));
+        }
+        Matcher close = FixtureScript.CLOSE_WINDOW_CUE.matcher(text);
+        if (close.find()) {
+            return MinimalClient.Walk.closeWindow(Integer.parseInt(close.group(1)));
+        }
+        Matcher creative = FixtureScript.CREATIVE_CLEAR_CUE.matcher(text);
+        if (creative.find()) {
+            return MinimalClient.Walk.creativeClear(Integer.parseInt(creative.group(1)));
+        }
         Matcher clickSlot = FixtureScript.CLICK_SLOT_CUE.matcher(text);
         if (clickSlot.find()) {
             return MinimalClient.Walk.clickSlot(

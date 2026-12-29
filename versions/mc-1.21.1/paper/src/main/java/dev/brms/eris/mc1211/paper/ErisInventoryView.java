@@ -11,8 +11,9 @@ import org.bukkit.inventory.ItemStack;
 /**
  * What a player has open (ADR-020): the container above and the player's own inventory below. Raw
  * slots count the top container first, then the 27 main slots, then the hotbar, the order of the
- * game's menus. Known difference from Paper: with no container open the top inventory is the
- * player's own inventory (Paper has a crafting inventory there) and the type is {@code CRAFTING}.
+ * game's menus. The player's own screen is {@link ErisOwnView}. A view made with {@code
+ * craftingOnly} has no container above: a menu without one, or an actor without a crafting grid (a
+ * machine, ADR-040). Its top inventory is the player's own.
  */
 @SuppressWarnings({"cast", "deprecation", "removal"})
 class ErisInventoryView implements InventoryView {

@@ -144,6 +144,17 @@ public record FixtureScript(
     public static final Pattern CLICK_SLOT_CUE =
             Pattern.compile("^wg: clickslot (\\d+) (\\d+) (\\d+)\\s*$");
 
+    /** {@code wg: windowclick <window> <slot> <mode> <button>}: any click on a window's slot. */
+    public static final Pattern WINDOW_CLICK_CUE =
+            Pattern.compile("^wg: windowclick (\\d+) (-?\\d+) (\\d+) (\\d+)\\s*$");
+
+    /** {@code wg: closewindow <window>}: the client closes a window, its own screen is 0. */
+    public static final Pattern CLOSE_WINDOW_CUE = Pattern.compile("^wg: closewindow (\\d+)\\s*$");
+
+    /** {@code wg: creativeclear <slot>}: a creative client empties a slot of its menu. */
+    public static final Pattern CREATIVE_CLEAR_CUE =
+            Pattern.compile("^wg: creativeclear (-?\\d+)\\s*$");
+
     /**
      * {@code wg: drive <x> <y> <z> <toX> <toZ>}: the client, riding, drives its vehicle from the
      * one position to the other in steps of a quarter block a tick.

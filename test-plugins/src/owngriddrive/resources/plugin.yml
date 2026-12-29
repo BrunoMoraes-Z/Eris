@@ -1,0 +1,7 @@
+name: OwnGridDrive
+version: '1.0'
+main: dev.brms.eris.fixture.owngriddrive.OwnGridDrivePlugin
+api-version: '1.21'
+commands:
+  owngrid:
+    description: Drives the clicks in the player's own screen.
