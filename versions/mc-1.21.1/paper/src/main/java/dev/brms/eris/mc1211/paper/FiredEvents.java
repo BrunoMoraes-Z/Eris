@@ -156,6 +156,11 @@ public final class FiredEvents {
                     org.bukkit.event.weather.WeatherChangeEvent.class,
                     org.bukkit.event.weather.ThunderChangeEvent.class,
                     org.bukkit.event.weather.LightningStrikeEvent.class,
+                    // ADR-070: raids
+                    org.bukkit.event.raid.RaidTriggerEvent.class,
+                    org.bukkit.event.raid.RaidSpawnWaveEvent.class,
+                    org.bukkit.event.raid.RaidFinishEvent.class,
+                    org.bukkit.event.raid.RaidStopEvent.class,
                     // ADR-070: world state and border
                     org.bukkit.event.world.WorldSaveEvent.class,
                     org.bukkit.event.world.TimeSkipEvent.class,

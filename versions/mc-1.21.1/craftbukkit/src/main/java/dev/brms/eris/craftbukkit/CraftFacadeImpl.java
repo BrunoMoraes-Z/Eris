@@ -170,6 +170,7 @@ public final class CraftFacadeImpl implements CraftFacade {
             case TAMEABLE -> new CraftTameable(craft, entity);
             case ANIMALS -> new CraftAnimals(craft, entity);
             case MONSTER -> new CraftMonster(craft, entity);
+            case RAIDER -> new org.bukkit.craftbukkit.entity.CraftRaider(craft, entity);
             case CREATURE -> new CraftCreature(craft, entity);
             case AGEABLE_MONSTER -> new CraftAgeableMonster(craft, entity);
             case AGEABLE_CREATURE -> new CraftAgeable(craft, entity);
@@ -231,6 +232,7 @@ public final class CraftFacadeImpl implements CraftFacade {
                 case TAMEABLE -> CraftTameable.class;
                 case ANIMALS -> CraftAnimals.class;
                 case MONSTER -> CraftMonster.class;
+                case RAIDER -> org.bukkit.craftbukkit.entity.CraftRaider.class;
                 case CREATURE -> CraftCreature.class;
                 case AGEABLE_MONSTER -> CraftAgeableMonster.class;
                 case AGEABLE_CREATURE -> CraftAgeable.class;

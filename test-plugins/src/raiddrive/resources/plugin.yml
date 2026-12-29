@@ -1,0 +1,8 @@
+name: RaidDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.raiddrive.RaidDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-070) that drives the raid events and records them.
+commands:
+  raiddone:
+    description: The walking test client reports that its step ended.

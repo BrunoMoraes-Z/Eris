@@ -132,6 +132,16 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.BorderSize(worldBridge, false, 100, 50, 0));
             bridge.bordersHooks.finish.fire(
                     new dev.brms.eris.bridge.BorderFinish(worldBridge, 100, 50, 1000));
+            // ADR-070: raids.
+            var raid = new FakeEventContracts.FakeRaid();
+            bridge.raidsHooks.trigger.fire(new dev.brms.eris.bridge.RaidTrigger(raid, player));
+            bridge.raidsHooks.wave.fire(
+                    new dev.brms.eris.bridge.RaidWave(raid, Optional.empty(), java.util.List.of()));
+            bridge.raidsHooks.finish.fire(
+                    new dev.brms.eris.bridge.RaidFinish(raid, java.util.List.of(player)));
+            bridge.raidsHooks.stop.fire(
+                    new dev.brms.eris.bridge.RaidStop(
+                            raid, dev.brms.eris.bridge.RaidStop.Reason.PEACE));
             bridge.lightning.fire(
                     new dev.brms.eris.bridge.LightningStrike(
                             new FakeWorlds.FakeBolt(

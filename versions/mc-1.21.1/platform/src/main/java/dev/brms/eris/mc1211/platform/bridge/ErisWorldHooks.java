@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.LightningStrike;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PortalHooks;
+import dev.brms.eris.bridge.RaidHooks;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.SpawnChanged;
 import dev.brms.eris.bridge.TimeSkip;
@@ -43,6 +44,7 @@ final class ErisWorldHooks
     private final ErisGameBridge bridge;
     private final ErisPortalHooks portals;
     private final ErisBorderHooks borders;
+    private final ErisRaidHooks raids;
     private final SimpleHookPoint<WorldSaving> save;
     private final SimpleHookPoint<TimeSkip> timeSkip;
     private final SimpleHookPoint<SpawnChanged> spawnChange;
@@ -71,6 +73,7 @@ final class ErisWorldHooks
         this.bridge = bridge;
         this.portals = new ErisPortalHooks(bridge, logger);
         this.borders = new ErisBorderHooks(bridge, logger);
+        this.raids = new ErisRaidHooks(bridge, logger);
         this.save = new SimpleHookPoint<>("world.save", logger);
         this.timeSkip = new SimpleHookPoint<>("world.timeSkip", logger);
         this.spawnChange = new SimpleHookPoint<>("world.spawnChange", logger);
@@ -115,6 +118,11 @@ final class ErisWorldHooks
     @Override
     public BorderHooks border() {
         return borders;
+    }
+
+    @Override
+    public RaidHooks raids() {
+        return raids;
     }
 
     @Override
@@ -185,6 +193,7 @@ final class ErisWorldHooks
         closed = true;
         portals.close();
         borders.close();
+        raids.close();
         WorldEventMixinSupport.clear(this);
         WeatherMixinSupport.clear(this);
         LightningMixinSupport.setActive(false);

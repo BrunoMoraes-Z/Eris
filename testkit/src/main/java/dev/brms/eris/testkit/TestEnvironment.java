@@ -226,6 +226,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.worlddrive");
     }
 
+    /** The {@code raiddrive} fixture plugin: drives the raid events (ADR-070). */
+    public static Path raidDrivePlugin() {
+        return required("eris.test.fixture.raiddrive");
+    }
+
     /** The {@code statedrive} fixture plugin: stages entity state changes (ADR-050). */
     public static Path stateDrivePlugin() {
         return required("eris.test.fixture.statedrive");

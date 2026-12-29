@@ -12,9 +12,9 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
 | 🧩 API methods | `██████░░░░░░░░░░░░░░` | **30.8%** | 1448 | 4696 | 3248 |
-| ⚡ Events | `███████░░░░░░░░░░░░░` | **34.5%** | 139 | 403 | 264 |
+| ⚡ Events | `███████░░░░░░░░░░░░░` | **35.5%** | 143 | 403 | 260 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **10.4%** | 75 | 721 | 646 |
-| 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.4%** | 255 | 721 | 466 |
+| 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **35.6%** | 257 | 721 | 464 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
 | 🔧 CraftBukkit classes present by name | `██░░░░░░░░░░░░░░░░░░` | **10.8%** | 85 | 784 | 699 |
 
@@ -26,7 +26,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 32.5% of the methods |
-| 📜 Paper API | 🟡 | 30.8% of the whole API, 34.5% of the events |
+| 📜 Paper API | 🟡 | 30.8% of the whole API, 35.5% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 85 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
@@ -44,7 +44,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | API layer | Methods | Events |
 |---|---|---|
-| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1404 / 4315 (32.5%) | 122 / 261 |
+| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1404 / 4315 (32.5%) | 126 / 261 |
 | 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 6 / 68 |
 | 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 10 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `████████████████████` 37 / 37 (100%) | 1 / 1 |
@@ -109,7 +109,7 @@ The rows add up to 1279, not 1448: methods implemented only through a subtype ar
 | 🖥️ Server | `███████████████░░░░░` | 75.0% | 15 / 20 |
 | 🚤 Vehicle | `███████████░░░░░░░░░` | 55.6% | 5 / 9 |
 | 👤 Profile | `████░░░░░░░░░░░░░░░░` | 20.0% | 1 / 5 |
-| ⚔️ Raid | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 4 |
+| ⚔️ Raid | `████████████████████` | 100.0% | 4 / 4 |
 | 🖼️ Hanging | `████████████████████` | 100.0% | 3 / 3 |
 | 🌦️ Weather | `████████████████████` | 100.0% | 3 / 3 |
 | 🧭 Brigadier | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 3 |

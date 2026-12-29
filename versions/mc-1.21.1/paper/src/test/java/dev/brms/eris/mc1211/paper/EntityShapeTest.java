@@ -104,8 +104,14 @@ class EntityShapeTest {
         return keys;
     }
 
-    /** The category cannot tell Ageable apart; only a vanilla key gets those shapes. */
+    /**
+     * The category cannot tell Ageable or a raider apart; only a vanilla key gets those shapes (a
+     * mod's raider is known by its game class).
+     */
     private static EntityShape withoutAge(EntityShape shape) {
+        if (shape == EntityShape.RAIDER) {
+            return EntityShape.MONSTER;
+        }
         if (shape == EntityShape.AGEABLE_CREATURE) {
             return EntityShape.CREATURE;
         }

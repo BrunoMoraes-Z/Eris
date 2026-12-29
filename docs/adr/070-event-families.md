@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are track S, see "Track S as implemented", and track W, see "Track W as landed"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are track S, see "Track S as implemented", track W, see "Track W as landed", and track R, see "Track R as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -299,6 +299,23 @@ World state and border events (7), compared with Paper by `WorldStateDifferentia
 - The border of a dimension that repeats another's move has no finish event of its own.
 - A plugin's game rule write is asked in `McWorld#setGameRule` (the binding no longer builds the event itself), with no sender.
 - `WorldBorder#reset` writes the center before the size, the order of Paper's `applySettings`.
+
+## Track R as implemented
+
+The four raid events are fired. Verified against the Paper 1.21.1 build 133 jar and the NeoForge 21.1.268 sources, compared by `RaidDifferentialTest`:
+
+- **Trigger.** A cancellable `@Inject` at the first `Raid#isStarted` of `createOrExtendRaid`, because NeoForge puts a new raid in the map before the omen check. Asked on Paper's condition: the raid has not started, or it is running and has room for more omen. A refusal removes the omen and returns null, so a new raid is never saved. Fake players are not asked about (ADR-016); a trigger raised from inside the event asks nobody.
+- **Wave.** Wraps the call of `spawnGroup` in `Raid#tick`. The list is the raiders of the wave, in the order they were made; the leader is the raid's own.
+- **Finish.** The defeat right after the status write, since that path can leave `tick` early; the victory at the `setDirty` that ends the running branch, after the heroes were rewarded and not inside the loop over them. Winners are the heroes who are players in the raid's world and not spectators.
+- **Stop.** Wraps every `stop` call of `tick`. The reason is read from the state, in this order: celebration over (`FINISHED`, also in peaceful), peaceful, 48000 ticks, no village before the first wave, otherwise no place to spawn. `Raids#tick` stopping a raid for `disableRaids` raises nothing, as on Paper.
+- **Raiders in the binding.** `EntityShape.RAIDER` (`ErisRaider`, `CraftRaider`), so a pillager or ravager is a `Raider` in every event. A mod's raider has no API type and the contract carries no raider flag: the raid events and `Raid#getRaiders` wrap it as a `Raider` of its own, and elsewhere it stays a `Monster`.
+
+Where Eris differs from Paper:
+
+- For a ravager with a rider Paper's list holds the ravager twice and never the rider; Eris lists each raider once.
+- A wave without a leader has a null `getPatrolLeader` (Paper throws while building the event).
+
+Not covered: `Raider`'s own members (wave, raid, patrol, celebration), `Raid#getBossBar` and its persistent data, and `World#getRaids`, `getRaid` and `locateNearestRaid` (`WorldBridge` has no access to raids) throw `UnsupportedOperationException`. As on Paper, `Raids#tick` walks the map while raids raise wave, finish and stop events: a handler that created a raid in the same world there would break that walk; no registered command does so (`/raid` exists only where GameTests are enabled).
 
 ## Consequences
 

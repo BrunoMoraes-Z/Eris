@@ -18,6 +18,8 @@ public enum EntityShape {
     AGEABLE_CREATURE,
     /** A Monster that is Ageable (the zombies, the piglins, the zoglin). */
     AGEABLE_MONSTER,
+    /** A Monster that is a raider of the game's kind (ADR-070 track R). */
+    RAIDER,
     ANIMALS,
     TAMEABLE,
     PROJECTILE,
