@@ -44,10 +44,10 @@ abstract class LootTableMixin {
             @Local LootContext context,
             @Local ObjectArrayList<ItemStack> items) {
         LootMixinSupport.Handler handler = LootMixinSupport.handler();
-        if (handler != null && !handler.filling(table, container, context, items)) {
-            items.clear();
-            return new ArrayList<>();
+        if (handler == null) {
+            return original.call(table, container, random);
         }
-        return original.call(table, container, random);
+        return handler.slots(
+                table, container, context, items, () -> original.call(table, container, random));
     }
 }

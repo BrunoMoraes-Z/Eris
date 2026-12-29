@@ -429,8 +429,8 @@ Follow-ups, found in review and not fixed:
 - **Holder.** The container's own block state or entity, so a double chest asks once per half with that half's `Chest`, as Paper. A container that is neither (a mod's own inventory) has no holder.
 - **A broken container.** An unopened chest rolls its table while it drops its contents, after the block is gone: a refusal leaves only the block. Paper hands out the chest state of the block entity as the holder; the binding has no typed state for a block that is gone and gives a plain `BlockInventoryHolder` (position and inventory). For a `Chest` there, `LootFill` would have to carry the block type (contract gap, for `eris-architect`).
 - **Destroyed inside the handler.** The loot goes into the removed container and is lost, as on Paper; nothing is copied.
-- **Guard (rule 6).** By container: a handler that puts the table back and reads a slot rolls it without being asked again; another container is asked.
-- **Lootr** (read in 1.11.38.128, not run): it fills each player's inventory through `LootTable#fill`, so it is asked per player and can be refused, and its filters run afterwards, on the edited list (after a refusal they have no slot to put anything in). No other mod of the test pack injects into `fill`.
+- **Guard (rule 6).** By container, held until the free slots are read: a handler that puts the table back, whether it reads a slot itself or the game does right after, rolls it once without being asked again; another container is asked.
+- **Lootr** (1.11.38.128, run in review): it fills each player's inventory through `LootTable#fill`; the event is asked per player, and a refusal and an edit work. Its filters run afterwards, on the edited list (after a refusal they have no slot to put anything in). No other mod of the test pack injects into `fill`.
 - **Not covered:** `LootTable#fillInventory` and `populateLoot` for plugins still throw, so `plugin` is always false.
 
 ## Consequences

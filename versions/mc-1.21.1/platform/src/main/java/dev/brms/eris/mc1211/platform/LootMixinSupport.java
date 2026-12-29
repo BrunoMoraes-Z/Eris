@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform;
 
 import java.util.List;
+import java.util.function.Supplier;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
@@ -18,10 +19,16 @@ public final class LootMixinSupport {
     public interface Handler {
         /**
          * {@code table} is about to put {@code items} into {@code container}; the loot modifiers of
-         * mods have run. The list may be changed. False: the container gets nothing.
+         * mods have run. The list may be changed. {@code slots} is the game's read of the free
+         * slots: answered for a fill that goes on, never called for a refused one, which gets no
+         * slot and no items.
          */
-        boolean filling(
-                LootTable table, Container container, LootContext context, List<ItemStack> items);
+        List<Integer> slots(
+                LootTable table,
+                Container container,
+                LootContext context,
+                List<ItemStack> items,
+                Supplier<List<Integer>> slots);
     }
 
     private static volatile Handler handler;

@@ -204,6 +204,32 @@ public final class LootGameTests {
         helper.succeed();
     }
 
+    /** The slots are read after the handlers, and reading one rolls the table put back. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void puttingTheTableBackWithoutCancellingAsksOnce(GameTestHelper helper) {
+        ChestBlockEntity chest = chest(helper, AT, BASIC);
+        int[] asked = {0};
+        try (Subscription loot =
+                listen(
+                        helper,
+                        fill -> {
+                            // Bounded, so that a failure is a count and not a stack overflow.
+                            if (++asked[0] < 20) {
+                                chest.setLootTable(BASIC, SEED);
+                            }
+                        })) {
+            chest.unpackLootTable(null);
+        }
+        require(helper, asked[0] == 1, "asked " + asked[0]);
+        require(helper, chest.getLootTable() == null, "the table is still pending");
+        // The roll of the table put back, then the one that was asked about.
+        require(
+                helper,
+                content(chest).equals(Map.of("diamond", 6, "emerald", 2)),
+                "content " + content(chest));
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void anEditedListIsWhatTheChestGets(GameTestHelper helper) {
         ChestBlockEntity chest = chest(helper, AT, BASIC);

@@ -13,6 +13,7 @@ import dev.brms.eris.mc1211.platform.LootMixinSupport;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -67,58 +68,80 @@ final class ErisLootHooks implements LootMixinSupport.Handler {
     }
 
     @Override
-    public boolean filling(
-            LootTable table, Container container, LootContext context, List<ItemStack> items) {
+    public List<Integer> slots(
+            LootTable table,
+            Container container,
+            LootContext context,
+            List<ItemStack> items,
+            Supplier<List<Integer>> slots) {
+        LootFill fill = null;
+        List<ItemStack> rolled = null;
+        List<ItemSnapshot> before = null;
         try {
-            ServerLevel level = context.getLevel();
-            if (!loot.hasSubscribers() || !level.getServer().isSameThread() || asked(container)) {
-                return true;
-            }
-            // A table a mod builds in code has no key to tell a plugin.
-            ResourceLocation key = table.getLootTableId();
-            McWorld world = bridge.worldOf(level);
-            Entity looted = context.getParamOrNull(LootContextParams.THIS_ENTITY);
-            Vec3 origin = context.getParamOrNull(LootContextParams.ORIGIN);
-            if (origin == null && looted != null) {
-                origin = looted.position();
-            }
-            if (key == null || world == null || origin == null) {
-                return true;
-            }
-            Entity attacker = context.getParamOrNull(LootContextParams.ATTACKING_ENTITY);
-            List<ItemStack> rolled = new ArrayList<>(items);
-            List<ItemSnapshot> before = new ArrayList<>(rolled.size());
-            for (ItemStack stack : rolled) {
-                before.add(bridge.itemCodec().snapshot(stack));
-            }
-            LootFill fill =
-                    new LootFill(
-                            world,
-                            key.toString(),
-                            view(level, world, container),
-                            Optional.ofNullable(looted).map(bridge::entity),
-                            // Only a player, as Paper: NeoForge names a chest minecart itself.
-                            attacker instanceof Player
-                                    ? Optional.<EntityBridge>of(bridge.entity(attacker))
-                                    : Optional.empty(),
-                            new LocationRecord(world.key(), origin.x, origin.y, origin.z, 0, 0),
-                            context.getLuck(),
-                            before,
-                            false);
-            asking.add(container);
-            try {
-                loot.fire(fill);
-            } finally {
-                asking.remove(asking.size() - 1);
-            }
-            if (fill.cancelled()) {
-                return false;
-            }
-            write(items, rolled, before, fill.items(), container.getContainerSize());
+            fill = payload(table, container, context, items);
         } catch (Throwable t) {
             failed(t);
         }
-        return true;
+        if (fill == null) {
+            return slots.get();
+        }
+        // Held until the slots are read: reading one rolls a table a handler put back.
+        asking.add(container);
+        try {
+            try {
+                rolled = new ArrayList<>(items);
+                before = new ArrayList<>(fill.items());
+                loot.fire(fill);
+                if (fill.cancelled()) {
+                    items.clear();
+                    return new ArrayList<>();
+                }
+                write(items, rolled, before, fill.items(), container.getContainerSize());
+            } catch (Throwable t) {
+                failed(t);
+            }
+            return slots.get();
+        } finally {
+            asking.remove(asking.size() - 1);
+        }
+    }
+
+    /** What the handlers are asked, or null when this fill is not asked about. */
+    private LootFill payload(
+            LootTable table, Container container, LootContext context, List<ItemStack> items) {
+        ServerLevel level = context.getLevel();
+        if (!loot.hasSubscribers() || !level.getServer().isSameThread() || asked(container)) {
+            return null;
+        }
+        // A table a mod builds in code has no key to tell a plugin.
+        ResourceLocation key = table.getLootTableId();
+        McWorld world = bridge.worldOf(level);
+        Entity looted = context.getParamOrNull(LootContextParams.THIS_ENTITY);
+        Vec3 origin = context.getParamOrNull(LootContextParams.ORIGIN);
+        if (origin == null && looted != null) {
+            origin = looted.position();
+        }
+        if (key == null || world == null || origin == null) {
+            return null;
+        }
+        Entity attacker = context.getParamOrNull(LootContextParams.ATTACKING_ENTITY);
+        List<ItemSnapshot> snapshots = new ArrayList<>(items.size());
+        for (ItemStack stack : items) {
+            snapshots.add(bridge.itemCodec().snapshot(stack));
+        }
+        return new LootFill(
+                world,
+                key.toString(),
+                view(level, world, container),
+                Optional.ofNullable(looted).map(bridge::entity),
+                // Only a player, as Paper: NeoForge names a chest minecart itself.
+                attacker instanceof Player
+                        ? Optional.<EntityBridge>of(bridge.entity(attacker))
+                        : Optional.empty(),
+                new LocationRecord(world.key(), origin.x, origin.y, origin.z, 0, 0),
+                context.getLuck(),
+                snapshots,
+                false);
     }
 
     private boolean asked(Container container) {
