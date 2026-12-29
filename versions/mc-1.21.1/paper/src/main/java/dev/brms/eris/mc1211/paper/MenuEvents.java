@@ -10,6 +10,7 @@ import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.MenuResult;
 import dev.brms.eris.bridge.OpenView;
+import dev.brms.eris.bridge.TradeSelect;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,15 +24,17 @@ import org.bukkit.event.enchantment.PrepareItemEnchantEvent;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.event.inventory.PrepareGrindstoneEvent;
 import org.bukkit.event.inventory.PrepareSmithingEvent;
+import org.bukkit.event.inventory.TradeSelectEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.view.AnvilView;
 import org.bukkit.inventory.view.EnchantmentView;
+import org.bukkit.inventory.view.MerchantView;
 
 /**
  * The Bukkit events behind the station result hook (ADR-070, track A): {@code PrepareAnvilEvent},
  * {@code PrepareSmithingEvent}, {@code PrepareGrindstoneEvent} and, for the stonecutter, loom and
  * cartography table, {@code PrepareResultEvent}. Also the two events of the enchanting table (track
- * E).
+ * E) and {@code TradeSelectEvent} (track T).
  */
 final class MenuEvents {
 
@@ -170,6 +173,18 @@ final class MenuEvents {
                     .forEach((enchantment, level) ->
                             hook.enchantments().put(enchantment.getKey().toString(), level));
         }
+    }
+
+    void onTradeSelect(TradeSelect hook) {
+        if (!manager.hasListeners(TradeSelectEvent.class)) {
+            return;
+        }
+        Player player = server.objects().player(hook.player());
+        TradeSelectEvent event =
+                new TradeSelectEvent((MerchantView) view(player, hook.view()), hook.index());
+        event.setCancelled(hook.cancelled());
+        manager.callEvent(event);
+        hook.cancelled(event.isCancelled());
     }
 
     private ErisInventoryView view(Player player, OpenView view) {

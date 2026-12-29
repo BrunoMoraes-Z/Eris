@@ -437,6 +437,16 @@ class FiredEventsTest {
                             Optional.empty(),
                             0));
 
+            // ADR-070: a trade selection.
+            var trading = new FakeItems.FakeInventory(bridge, 3, "minecraft:merchant");
+            trading.merchant = new FakeEventContracts.FakeMerchant();
+            var tradingView =
+                    new dev.brms.eris.bridge.OpenView(
+                            Optional.of(trading), "Trade", "minecraft:merchant");
+            player.view = tradingView;
+            bridge.inventoryHooks.menus.tradeSelect.fire(
+                    new dev.brms.eris.bridge.TradeSelect(player, tradingView, 0));
+
             // ADR-070: the station results, and the click that makes a SmithItemEvent.
             for (var kind :
                     new dev.brms.eris.bridge.MenuResult.Kind[] {

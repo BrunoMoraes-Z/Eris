@@ -669,6 +669,10 @@ public final class DifferentialRun {
             return MinimalClient.Walk.button(
                     Integer.parseInt(button.group(1)), Integer.parseInt(button.group(2)));
         }
+        Matcher trade = FixtureScript.TRADE_CUE.matcher(text);
+        if (trade.find()) {
+            return MinimalClient.Walk.trade(Integer.parseInt(trade.group(1)));
+        }
         Matcher attack = FixtureScript.ATTACK_CUE.matcher(text);
         if (attack.find()) {
             return MinimalClient.Walk.attack(

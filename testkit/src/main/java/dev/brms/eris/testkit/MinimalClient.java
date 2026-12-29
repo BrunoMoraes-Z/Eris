@@ -69,6 +69,8 @@ public final class MinimalClient implements AutoCloseable {
     private static final int PLAY_MOVE_VEHICLE = 0x1E;
     // Serverbound container_button_click, one before it in the same 1.21.1 table.
     private static final int PLAY_CONTAINER_BUTTON_CLICK = 0x0D;
+    // Serverbound select_trade in the same 1.21.1 table.
+    private static final int PLAY_SELECT_TRADE = 0x2D;
     // Serverbound interact (an entity) in the same 1.21.1 GameProtocols table.
     private static final int PLAY_INTERACT = 0x16;
     // Serverbound use_item_on (right click on a block): 0x38 in the same 1.21.1 GameProtocols
@@ -623,6 +625,14 @@ public final class MinimalClient implements AutoCloseable {
             return attack(window, -1 - button);
         }
 
+        /**
+         * A client that picks the trade {@code index} of the open merchant window. Kept in the
+         * {@code attack} field with a count no button or click has.
+         */
+        public static Walk trade(int index) {
+            return attack(index, Integer.MIN_VALUE);
+        }
+
         /** A client that sends the four front lines of the sign at {@code (x, y, z)}. */
         public static Walk sign(int x, int y, int z, String[] lines) {
             return new Walk(
@@ -970,6 +980,10 @@ public final class MinimalClient implements AutoCloseable {
             click(walk.click()[0], walk.click()[1], walk.click()[2], chat);
             return;
         }
+        if (walk.attack() != null && walk.attack()[1] == Integer.MIN_VALUE) {
+            selectTrade(walk.attack()[0], chat);
+            return;
+        }
         if (walk.attack() != null && walk.attack()[1] < 0) {
             button(walk.attack()[0], -1 - walk.attack()[1], chat);
             return;
@@ -1106,6 +1120,16 @@ public final class MinimalClient implements AutoCloseable {
         writeVarInt(data, window);
         writeVarInt(data, button);
         send(PLAY_CONTAINER_BUTTON_CLICK, bytes.toByteArray());
+        drain(chat);
+    }
+
+    /** Play packet {@code select_trade}, protocol 767: the index of the trade. */
+    private void selectTrade(int index, List<String> chat)
+            throws IOException, DataFormatException, InterruptedException {
+        drain(chat);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        writeVarInt(new DataOutputStream(bytes), index);
+        send(PLAY_SELECT_TRADE, bytes.toByteArray());
         drain(chat);
     }
 

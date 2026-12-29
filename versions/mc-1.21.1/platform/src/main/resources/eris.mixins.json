@@ -247,6 +247,7 @@
     "ServerGamePacketListenerImplMoveMixin",
     "ServerGamePacketListenerImplRidingMixin",
     "ServerGamePacketListenerImplSignMixin",
+    "ServerGamePacketListenerImplTradeMixin",
     "ServerLoginPacketListenerImplMixin",
     "FinalVetoCommonHooksMixin",
     "FinalVetoEntitySectionMixin",

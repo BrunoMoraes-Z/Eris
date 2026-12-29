@@ -109,6 +109,8 @@ public final class FiredEvents {
                     // ADR-070: the enchanting table
                     org.bukkit.event.enchantment.PrepareItemEnchantEvent.class,
                     org.bukkit.event.enchantment.EnchantItemEvent.class,
+                    // ADR-070: a trade selection
+                    org.bukkit.event.inventory.TradeSelectEvent.class,
                     // ADR-070: furnaces and brewing stands
                     org.bukkit.event.inventory.FurnaceBurnEvent.class,
                     org.bukkit.event.inventory.FurnaceStartSmeltEvent.class,

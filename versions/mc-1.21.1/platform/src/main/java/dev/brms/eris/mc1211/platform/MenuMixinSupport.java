@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform;
 
 import java.util.List;
 import javax.annotation.Nullable;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AnvilMenu;
@@ -11,6 +12,7 @@ import net.minecraft.world.inventory.CartographyTableMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.LoomMenu;
+import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
@@ -18,8 +20,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
 
 /**
- * Entry of the station menu Mixins into the bridge (ADR-070, tracks A and E). Each handler field is
- * null unless a plugin listens to its event, so a server without such plugins pays one volatile
+ * Entry of the station menu Mixins into the bridge (ADR-070, tracks A, E and T). Each handler field
+ * is null unless a plugin listens to its event, so a server without such plugins pays one volatile
  * read per station change and click. The offers of the enchanting table are deferred like the
  * station results, and have a handler of their own: listening to them changes nothing else.
  *
@@ -66,6 +68,15 @@ public final class MenuMixinSupport {
                 List<EnchantmentInstance> list);
     }
 
+    /** A player picking a trade in a merchant window; never throws. */
+    public interface TradeHandler {
+        /**
+         * Whether the game may select trade {@code index} and move the payment for it. Asked before
+         * anything moves; a refusal has already resent the player's window.
+         */
+        boolean allows(ServerPlayer player, MerchantMenu menu, int index);
+    }
+
     /** Implemented on the enchanting menu by its Mixin. */
     public interface Bookshelves {
         /** The power of the bookshelves of the last computed offers. */
@@ -78,6 +89,7 @@ public final class MenuMixinSupport {
     private static volatile Handler handler;
     private static volatile OffersHandler offers;
     private static volatile EnchantHandler enchant;
+    private static volatile TradeHandler trade;
 
     private static AbstractContainerMenu clicking;
     private static boolean pending;
@@ -107,6 +119,14 @@ public final class MenuMixinSupport {
 
     public static void enchant(EnchantHandler value) {
         enchant = value;
+    }
+
+    public static TradeHandler trade() {
+        return trade;
+    }
+
+    public static void trade(TradeHandler value) {
+        trade = value;
     }
 
     /** Whether clicks have to be followed, for a station result or the offers of a table. */
