@@ -61,6 +61,13 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
 
     private static final int Y = 200;
 
+    /**
+     * Wheat grows by chance: at randomTickSpeed 1000 a block is picked about every 4.6 ticks and a
+     * lone crop on wet farmland grows on one pick in seven. This many ticks leave less than 2 in a
+     * million that a server sees no growth attempt, which would compare nothing.
+     */
+    private static final int WHEAT_TICKS = 400;
+
     private final Set<String> events = new TreeSet<>();
     private final List<Runnable> queue = new ArrayList<>();
     private String scenario = "events";
@@ -468,8 +475,8 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
         step("coral kept", "fade", 140, () -> coral(0), () -> "block=" + block(0, 1, 0).getType());
         step("leaf decays", "", 100, () -> leaf(0), () -> "block=" + block(0, 4, 0).getType());
         step("leaf kept", "decay", 100, () -> leaf(0), () -> "block=" + block(0, 4, 0).getType());
-        step("wheat grows", "", 100, () -> wheat(0), () -> "grown=" + grown(0));
-        step("wheat kept", "grow", 100, () -> wheat(0), () -> "grown=" + grown(0));
+        step("wheat grows", "", WHEAT_TICKS, () -> wheat(0), () -> "grown=" + grown(0));
+        step("wheat kept", "grow", WHEAT_TICKS, () -> wheat(0), () -> "grown=" + grown(0));
         String[][] trees = {
             {"tree grows", ""}, {"tree refused", "structure"}, {"tree unfertilized", "fertilize"}
         };
@@ -698,7 +705,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
                     100,
                     () -> leaf(x),
                     () -> "block=" + block(x, 4, 0).getType());
-            step("wheat " + side[0], "", 100, () -> wheat(x), () -> "grown=" + grown(x));
+            step("wheat " + side[0], "", WHEAT_TICKS, () -> wheat(x), () -> "grown=" + grown(x));
             splashStep("splash " + side[0], "", x);
             lingeringStep("lingering " + side[0], "", x);
         }

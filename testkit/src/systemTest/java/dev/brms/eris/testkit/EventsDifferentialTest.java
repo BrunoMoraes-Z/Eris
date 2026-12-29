@@ -64,7 +64,7 @@ class EventsDifferentialTest {
                 "leaf decays: block=AIR",
                 "leaf kept: block=OAK_LEAVES",
                 "wheat grows: grown=true",
-                "wheat kept: grown=false",
+                "wheat kept: grown=false events=\\[grow WHEAT]",
                 "tree grows: root=SPRUCE_LOG .*structure REDWOOD",
                 "tree refused: root=SPRUCE_SAPLING",
                 "tree unfertilized: root=SPRUCE_SAPLING",
