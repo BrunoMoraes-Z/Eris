@@ -725,6 +725,11 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> worldHooks.border().finish().subscribe(worldState::onBorderFinish),
                 io.papermc.paper.event.world.border.WorldBorderBoundsChangeFinishEvent.class);
+        // ADR-070 track L: the loot of a container.
+        var lootEvents = new LootEvents(server, manager);
+        lazy(
+                () -> worldHooks.loot().subscribe(lootEvents::onLoot),
+                org.bukkit.event.world.LootGenerateEvent.class);
         // ADR-070 track R: raid events.
         var raidEvents = new RaidEvents(server, manager);
         lazy(

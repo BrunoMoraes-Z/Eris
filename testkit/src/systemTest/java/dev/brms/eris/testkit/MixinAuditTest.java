@@ -42,6 +42,8 @@ class MixinAuditTest {
                 .contains("ServerScoreboardViewersMixin -> net.minecraft.server.ServerScoreboard")
                 .contains("ScoreboardCriteriaMixin -> net.minecraft.world.scores.Scoreboard")
                 .contains("CommandsMixin -> net.minecraft.commands.Commands")
+                // ADR-070 track L: the loot of a container.
+                .contains("LootTableMixin -> net.minecraft.world.level.storage.loot.LootTable")
                 .contains(
                         "AbstractMinecartMixin ->"
                                 + " net.minecraft.world.entity.vehicle.AbstractMinecart")

@@ -182,6 +182,7 @@ public final class FiredEvents {
                     org.bukkit.event.world.TimeSkipEvent.class,
                     org.bukkit.event.world.SpawnChangeEvent.class,
                     io.papermc.paper.event.world.WorldGameRuleChangeEvent.class,
+                    org.bukkit.event.world.LootGenerateEvent.class,
                     io.papermc.paper.event.world.border.WorldBorderCenterChangeEvent.class,
                     io.papermc.paper.event.world.border.WorldBorderBoundsChangeEvent.class,
                     io.papermc.paper.event.world.border.WorldBorderBoundsChangeFinishEvent.class,

@@ -241,6 +241,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.raiddrive");
     }
 
+    /** The {@code lootdrive} fixture plugin: rolls container loot (ADR-070). */
+    public static Path lootDrivePlugin() {
+        return required("eris.test.fixture.lootdrive");
+    }
+
     /** The {@code statedrive} fixture plugin: stages entity state changes (ADR-050). */
     public static Path stateDrivePlugin() {
         return required("eris.test.fixture.statedrive");

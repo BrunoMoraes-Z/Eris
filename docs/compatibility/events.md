@@ -6,7 +6,8 @@
 
 **Current stage:**
 
-- 167 of 403 fire.
+- 168 of 403 fire.
+- Container loot (ADR-070 track L, `LootGenerateEvent`) is compared with Paper build 133 by `LootDifferentialTest`: a player opening a chest, console commands, a hopper, a double chest and a chest minecart, with refused and edited lists. Block and mob drops do not raise it; a plugin's added stack over 99 is split; `LootTable#fillInventory` for plugins is not implemented. Lootr was not run with it.
 - Client language and completion (`PlayerLocaleChangeEvent`, `AsyncTabCompleteEvent` for players, ADR-041 Amendment A) are compared with Paper build 133, with `Server#selectEntities`, by `ClientEventsDifferentialTest`; the console's completion events, `AsyncPlayerSendSuggestionsEvent` and `AsyncPlayerSendCommandsEvent` do not fire. `CommandRegisteredEvent` never fires on Paper 1.21.1 either.
 - Unknown commands and offered suggestions (ADR-070 track U: `UnknownCommandEvent`, `AsyncPlayerSendSuggestionsEvent`) are compared with Paper build 133 by `CommandEventDifferentialTest`. An unknown-command message nobody changed is still the game's two messages (Paper sends one); an empty list left cancelled still sends the game's empty packet; a fake player's command asks nobody; a plugin's own tooltip reaches the client as plain text; `UnknownCommandEvent#getMessage()` answers translation keys, not Paper's English; with no listener, `Bukkit.dispatchCommand` of an unknown label tells the sender nothing (Paper always sends the message).
 - Picking up (ADR-067, `PlayerAttemptPickupItemEvent`, `PlayerPickupItemEvent`, `PlayerPickupArrowEvent`): items and arrows are compared with Paper build 133, WorldGuard's `item-pickup` flag included, by `PickupDifferentialTest`. `EntityPickupItemEvent` now fires only when something fits and never during the pickup delay.
