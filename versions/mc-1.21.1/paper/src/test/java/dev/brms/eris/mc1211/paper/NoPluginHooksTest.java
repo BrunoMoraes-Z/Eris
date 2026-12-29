@@ -88,6 +88,9 @@ class NoPluginHooksTest {
                                     bridge.profilesHooks.lookup,
                                     bridge.profilesHooks.fill))
                     .noneMatch(FakeBridge.FakeHook::hasSubscribers);
+            assertThat(bridge.blocks.adr071.all(bridge.inventoryHooks.menus))
+                    .hasSize(146)
+                    .noneMatch(FakeBridge.FakeHook::hasSubscribers);
         }
     }
 }

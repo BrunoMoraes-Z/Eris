@@ -136,4 +136,136 @@ public interface PlayerHooks {
     default HookPoint<Suggestions> suggestions() {
         return HookPoint.none();
     }
+
+    /** A player has respawned (ADR-071). */
+    @AnyThread
+    default HookPoint<PlayerRespawned> respawned() {
+        return HookPoint.none();
+    }
+
+    /** An entity is about to be shown (ADR-071). Hot. */
+    @AnyThread
+    default HookPoint<PlayerTrack> track() {
+        return HookPoint.none();
+    }
+
+    /** An entity is no longer shown (ADR-071). */
+    @AnyThread
+    default HookPoint<PlayerUntrack> untrack() {
+        return HookPoint.none();
+    }
+
+    /** A respawn point is about to change (ADR-071). */
+    @AnyThread
+    default HookPoint<SpawnPointSet> spawnPoint() {
+        return HookPoint.none();
+    }
+
+    /** A player is about to attack (ADR-071). */
+    @AnyThread
+    default HookPoint<PlayerAttack> attack() {
+        return HookPoint.none();
+    }
+
+    /** A player stopped using an item (ADR-071). */
+    @AnyThread
+    default HookPoint<StopUsing> stopUsing() {
+        return HookPoint.none();
+    }
+
+    /** Sleeping failed (ADR-071). */
+    @AnyThread
+    default HookPoint<BedFail> bedFail() {
+        return HookPoint.none();
+    }
+
+    /** A sleeper is about to count (ADR-071). Every tick. */
+    @AnyThread
+    default HookPoint<DeepSleep> deepSleep() {
+        return HookPoint.none();
+    }
+
+    /** The watched entity changes (ADR-071). */
+    @AnyThread
+    default HookPoint<Spectate> spectate() {
+        return HookPoint.none();
+    }
+
+    /** The attack cooldown is about to reset (ADR-071). */
+    @AnyThread
+    default HookPoint<AttackCooldownReset> attackCooldown() {
+        return HookPoint.none();
+    }
+
+    /** A connection closed (ADR-071). */
+    @AnyThread
+    default HookPoint<ConnectionClosed> disconnected() {
+        return HookPoint.none();
+    }
+
+    /** A recipe is about to be unlocked (ADR-071). */
+    @AnyThread
+    default HookPoint<RecipeDiscover> recipeDiscover() {
+        return HookPoint.none();
+    }
+
+    /** An inventory slot changed (ADR-071). */
+    @AnyThread
+    default HookPoint<SlotChange> slotChange() {
+        return HookPoint.none();
+    }
+
+    /** A player tires (ADR-071). Every tick. */
+    @AnyThread
+    default HookPoint<Exhaustion> exhaustion() {
+        return HookPoint.none();
+    }
+
+    /** A statistic goes up (ADR-071). Every tick. */
+    @AnyThread
+    default HookPoint<StatisticIncrement> statistic() {
+        return HookPoint.none();
+    }
+
+    /** A chat message is decorated (ADR-071). */
+    @AnyThread
+    default HookPoint<ChatDecorate> chatDecorate() {
+        return HookPoint.none();
+    }
+
+    /** A client is about to be told its commands (ADR-069). */
+    @AnyThread
+    default HookPoint<PlayerCommandList> commandList() {
+        return HookPoint.none();
+    }
+
+    /** A recipe book click (ADR-069). */
+    @AnyThread
+    default HookPoint<RecipeBookClick> recipeClick() {
+        return HookPoint.none();
+    }
+
+    /** A criterion or advancement (ADR-069). */
+    @AnyThread
+    default HookPoint<AdvancementGrant> advancement() {
+        return HookPoint.none();
+    }
+
+    /** What a client does (ADR-071). Default: hooks that never fire. */
+    @AnyThread
+    default PlayerInputHooks input() {
+        return PlayerInputHooks.none();
+    }
+
+    /** What a player does with items (ADR-071). Default: hooks that never fire. */
+    @AnyThread
+    default ItemUseHooks items() {
+        return ItemUseHooks.none();
+    }
+
+    /** Experience (ADR-071). Default: hooks that never fire. */
+    @AnyThread
+    default ExperienceHooks experience() {
+        return ExperienceHooks.none();
+    }
 }

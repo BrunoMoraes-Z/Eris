@@ -1,6 +1,6 @@
 # ADR-069: Offline statistics, recipe listing, command list, server ping and game events
 
-- Status: Accepted as a design by `eris-architect`; of the Java below only the recipe types of section 2 exist in `bridge-api` (ADR-070 track C); `recipes()` answers an empty directory until track 3, and nothing else is implemented
+- Status: Accepted as a design by `eris-architect`; of the Java below only the recipe types of section 2 exist in `bridge-api` (ADR-070 track C); `recipes()` answers an empty directory until track 3, the hooks and payloads of sections 3, 5 and 6 and `BlockBridge#gameEvents()` exist too (ADR-071 track C); nothing fires or serves them yet
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment G below), ADR-014 (command nodes), ADR-016 (fake players), ADR-022 (workstation menus), ADR-029 (mod materials), ADR-031 (final cancel), ADR-036 (Paper identity), ADR-041 (completion), ADR-067 (server commands)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133 and its API jar, the NeoForge 21.1.268 sources, the decompiled plugin jars of `test-plugins/service-plugins.properties`, or this repository. **[run]** seen on a server. **[scan]** the class files of the 76-mod test pack, nested jars included. **[to verify]** for the implementer

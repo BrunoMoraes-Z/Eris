@@ -88,4 +88,130 @@ public interface BlockHooks {
     default GrowthHooks growth() {
         return GrowthHooks.none();
     }
+
+    /** A player stopped mining (ADR-071). */
+    @AnyThread
+    default HookPoint<BlockDamageAbort> damageAbort() {
+        return HookPoint.none();
+    }
+
+    /** A sign editor is about to open (ADR-071). */
+    @AnyThread
+    default HookPoint<SignOpen> signOpen() {
+        return HookPoint.none();
+    }
+
+    /** A cauldron is about to change (ADR-071). */
+    @AnyThread
+    default HookPoint<CauldronChange> cauldron() {
+        return HookPoint.none();
+    }
+
+    /** Farmland moisture is about to change (ADR-071). */
+    @AnyThread
+    default HookPoint<MoistureChange> moisture() {
+        return HookPoint.none();
+    }
+
+    /** A fluid level is about to change (ADR-071). Hot. */
+    @AnyThread
+    default HookPoint<FluidLevelChange> fluidLevel() {
+        return HookPoint.none();
+    }
+
+    /** A sponge is about to take water (ADR-071). */
+    @AnyThread
+    default HookPoint<SpongeAbsorb> sponge() {
+        return HookPoint.none();
+    }
+
+    /** Sculk is about to receive charge (ADR-071). */
+    @AnyThread
+    default HookPoint<SculkBloom> sculkBloom() {
+        return HookPoint.none();
+    }
+
+    /** TNT is about to be primed (ADR-071). */
+    @AnyThread
+    default HookPoint<TntPrime> tntPrime() {
+        return HookPoint.none();
+    }
+
+    /** A bell rings, resonates or reveals a raider (ADR-071). */
+    @AnyThread
+    default HookPoint<BellAction> bell() {
+        return HookPoint.none();
+    }
+
+    /** A note block is about to play (ADR-071). */
+    @AnyThread
+    default HookPoint<NotePlay> note() {
+        return HookPoint.none();
+    }
+
+    /** A placement was checked (ADR-071). */
+    @AnyThread
+    default HookPoint<BlockCanBuild> canBuild() {
+        return HookPoint.none();
+    }
+
+    /** Mining progress is about to be shown (ADR-071). */
+    @AnyThread
+    default HookPoint<BreakProgress> breakProgress() {
+        return HookPoint.none();
+    }
+
+    /** A block is about to react to a neighbour update (ADR-071). Very hot. */
+    @AnyThread
+    default HookPoint<BlockPhysics> physics() {
+        return HookPoint.none();
+    }
+
+    /** A redstone current changes (ADR-071). Hot. */
+    @AnyThread
+    default HookPoint<BlockRedstone> redstone() {
+        return HookPoint.none();
+    }
+
+    /** A block is about to drop experience (ADR-071). */
+    @AnyThread
+    default HookPoint<BlockExperience> experience() {
+        return HookPoint.none();
+    }
+
+    /** A block broke another (ADR-071). */
+    @AnyThread
+    default HookPoint<BlockBreakBlock> breakByBlock() {
+        return HookPoint.none();
+    }
+
+    /** A beacon switched on or off (ADR-071). */
+    @AnyThread
+    default HookPoint<BeaconToggle> beacon() {
+        return HookPoint.none();
+    }
+
+    /** A beacon is about to give an effect (ADR-071). */
+    @AnyThread
+    default HookPoint<BeaconEffect> beaconEffect() {
+        return HookPoint.none();
+    }
+
+    /** A lock is about to be tested (ADR-071). */
+    @AnyThread
+    default HookPoint<LockCheck> lockCheck() {
+        return HookPoint.none();
+    }
+
+    /** A block is about to hear a game event (ADR-069). */
+    @AnyThread
+    default HookPoint<BlockGameEvent> receiveGameEvent() {
+        return HookPoint.none();
+    }
+
+    /** Blocks that work on items (ADR-071). Default: hooks that never fire. */
+    @AnyThread
+    default MachineBlockHooks machines() {
+        return MachineBlockHooks.none();
+    }
 }

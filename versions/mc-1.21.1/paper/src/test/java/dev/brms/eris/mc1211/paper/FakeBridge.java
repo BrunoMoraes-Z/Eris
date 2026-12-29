@@ -1135,7 +1135,7 @@ final class FakeBridge implements GameBridge {
 
     @Override
     public PlayerHooks hooks() {
-        return new PlayerHooks() {
+        return blocks.adr071.new PlayerBase() {
             @Override
             public HookPoint<dev.brms.eris.bridge.Suggestions> suggestions() {
                 return suggestions;
@@ -1328,7 +1328,7 @@ final class FakeBridge implements GameBridge {
 
             @Override
             public dev.brms.eris.bridge.PortalHooks portals() {
-                return new dev.brms.eris.bridge.PortalHooks() {
+                return blocks.adr071.new PortalBase() {
                     @Override
                     public HookPoint<dev.brms.eris.bridge.PortalTravel> travel() {
                         return portalTravel;
@@ -1345,7 +1345,7 @@ final class FakeBridge implements GameBridge {
 
     @Override
     public EntityHooks entityHooks() {
-        return new EntityHooks() {
+        return blocks.adr071.new EntityBase() {
             @Override
             public HookPoint<EntitySpawn> spawn() {
                 return entitySpawn;
@@ -1353,7 +1353,7 @@ final class FakeBridge implements GameBridge {
 
             @Override
             public dev.brms.eris.bridge.ProjectileHooks projectiles() {
-                return new dev.brms.eris.bridge.ProjectileHooks() {
+                return blocks.adr071.new ProjectileBase() {
                     @Override
                     public HookPoint<dev.brms.eris.bridge.ProjectileHit> hit() {
                         return projectileHit;

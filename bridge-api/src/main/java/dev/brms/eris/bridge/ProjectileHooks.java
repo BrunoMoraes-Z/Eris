@@ -34,6 +34,24 @@ public interface ProjectileHooks {
         return HookPoint.none();
     }
 
+    /** A target block was hit (ADR-071). */
+    @AnyThread
+    default HookPoint<TargetHit> targetHit() {
+        return HookPoint.none();
+    }
+
+    /** A bottle of experience broke (ADR-071). */
+    @AnyThread
+    default HookPoint<ExpBottle> expBottle() {
+        return HookPoint.none();
+    }
+
+    /** A water bottle splashes (ADR-071). */
+    @AnyThread
+    default HookPoint<WaterSplash> waterSplash() {
+        return HookPoint.none();
+    }
+
     /** The instance without any event. */
     @AnyThread
     static ProjectileHooks none() {

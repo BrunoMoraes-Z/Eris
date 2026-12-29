@@ -25,7 +25,7 @@ final class FakeEventContracts {
 
     private FakeEventContracts() {}
 
-    static final class FakeMenuHooks implements dev.brms.eris.bridge.MenuHooks {
+    static final class FakeMenuHooks extends FakeAdr071Contracts.Menus {
         final FakeBridge.FakeHook<dev.brms.eris.bridge.MenuResult> prepare =
                 new FakeBridge.FakeHook<>();
         final FakeBridge.FakeHook<dev.brms.eris.bridge.EnchantOffers> enchantOffers =

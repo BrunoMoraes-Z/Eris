@@ -23,6 +23,7 @@ public final class EntityTeleport implements Vetoable {
     private final TeleportReason reason;
     private LocationRecord to;
     private final boolean vetoed;
+    private final BlockRef gateway;
     private boolean cancelled;
 
     /**
@@ -35,6 +36,18 @@ public final class EntityTeleport implements Vetoable {
             LocationRecord to,
             TeleportReason reason,
             boolean vetoed) {
+        this(entity, from, to, reason, vetoed, null);
+    }
+
+    /** As above; {@code gateway} is the End gateway that moves the entity, else {@code null}. */
+    public EntityTeleport(
+            EntityBridge entity,
+            LocationRecord from,
+            LocationRecord to,
+            TeleportReason reason,
+            boolean vetoed,
+            BlockRef gateway) {
+        this.gateway = gateway;
         this.entity = entity;
         this.from = from;
         this.to = java.util.Objects.requireNonNull(to, "to must not be null");
@@ -69,6 +82,11 @@ public final class EntityTeleport implements Vetoable {
 
     public TeleportReason reason() {
         return reason;
+    }
+
+    /** The End gateway block that moves the entity (ADR-071). */
+    public java.util.Optional<BlockRef> gateway() {
+        return java.util.Optional.ofNullable(gateway);
     }
 
     /**

@@ -21,6 +21,24 @@ public interface PortalHooks {
         return HookPoint.none();
     }
 
+    /** An entity is in a portal (ADR-071). Every tick there. */
+    @AnyThread
+    default HookPoint<PortalEnter> enter() {
+        return HookPoint.none();
+    }
+
+    /** A travel is about to start (ADR-071). */
+    @AnyThread
+    default HookPoint<PortalReady> ready() {
+        return HookPoint.none();
+    }
+
+    /** An entity leaves a portal (ADR-071). */
+    @AnyThread
+    default HookPoint<PortalExit> exit() {
+        return HookPoint.none();
+    }
+
     /** The instance without any event. */
     @AnyThread
     static PortalHooks none() {

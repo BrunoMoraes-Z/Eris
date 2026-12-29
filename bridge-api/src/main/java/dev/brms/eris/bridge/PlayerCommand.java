@@ -3,6 +3,7 @@
 package dev.brms.eris.bridge;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * A player typed a command, fired on the main thread before the command runs and before NeoForge's
@@ -21,12 +22,26 @@ public final class PlayerCommand {
     private final PlayerBridge player;
     private final String original;
     private String message;
+    private final BlockRef sign;
+    private final boolean signFront;
     private boolean cancelled;
 
     /**
      * @param message the command with its leading slash
      */
     public PlayerCommand(PlayerBridge player, String message) {
+        this(player, message, null, false);
+    }
+
+    /**
+     * A command of a clicked sign (ADR-071; Bukkit {@code PlayerSignCommandPreprocessEvent}).
+     *
+     * @param sign the sign, {@code null} for a typed command
+     * @param signFront whether the front was clicked
+     */
+    public PlayerCommand(PlayerBridge player, String message, BlockRef sign, boolean signFront) {
+        this.sign = sign;
+        this.signFront = signFront;
         this.player = player;
         this.original = Objects.requireNonNull(message, "message");
         this.message = message;
@@ -34,6 +49,16 @@ public final class PlayerCommand {
 
     public PlayerBridge player() {
         return player;
+    }
+
+    /** The sign the command comes from, empty for a typed command. */
+    public Optional<BlockRef> sign() {
+        return Optional.ofNullable(sign);
+    }
+
+    /** The side of {@link #sign()} that was clicked. */
+    public boolean signFront() {
+        return signFront;
     }
 
     /** The command to run, with its leading slash. */
