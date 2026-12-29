@@ -820,9 +820,16 @@ final class PaperMetaFormat {
         }
 
         private void profile(Object value) {
+            // An owner the game cannot hold is left off; the rest of the item still loads.
             if (!(value instanceof ErisPlayerProfile profile)) {
                 // A file of before profiles held the name only.
-                components.put(ErisSkullMeta.PROFILE, compound("name", SavedTypes.text(value)));
+                String name = SavedTypes.text(value);
+                if (ErisPlayerProfile.isValidName(name)) {
+                    components.put(ErisSkullMeta.PROFILE, compound("name", name));
+                }
+                return;
+            }
+            if (profile.getProperties().size() > ErisPlayerProfile.MAX_PROPERTIES) {
                 return;
             }
             ErisSkullMeta skull =

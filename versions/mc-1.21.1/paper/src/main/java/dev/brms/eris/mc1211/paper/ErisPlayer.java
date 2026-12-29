@@ -479,6 +479,10 @@ public class ErisPlayer extends UnsupportedPlayer {
         }
         java.util.List<dev.brms.eris.bridge.ProfileProperty> copy =
                 java.util.List.copyOf(properties);
+        // A profile read from a head may hold more than the player list packet can carry.
+        com.google.common.base.Preconditions.checkArgument(
+                copy.size() <= ErisPlayerProfile.MAX_PROPERTIES,
+                ErisPlayerProfile.TOO_MANY_PROPERTIES);
         // The caller is read now: a call queued to the next tick still names its plugin.
         String origin = CallerPlugin.name();
         AsyncGuard.run(

@@ -75,7 +75,7 @@ final class ProfileEvents {
     private ErisPlayerProfile mirror(ProfileData data) {
         ErisPlayerProfile profile = server.objects().profile(data.uuid(), data.name());
         for (dev.brms.eris.bridge.ProfileProperty property : data.properties()) {
-            profile.setProperty(
+            profile.load(
                     new ProfileProperty(
                             property.name(), property.value(), property.signature().orElse(null)));
         }

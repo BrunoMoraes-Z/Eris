@@ -86,6 +86,16 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
         return name;
     }
 
+    /** The most properties of a profile the game can send ({@code GAME_PROFILE_PROPERTIES}). */
+    static final int MAX_PROPERTIES = 16;
+
+    static final String TOO_MANY_PROPERTIES = "Cannot add more than 16 properties to a profile";
+
+    /** The game's player name rule ({@code StringUtil#isValidPlayerName}), "" included. */
+    static boolean isValidName(String name) {
+        return name.length() <= 16 && name.chars().allMatch(c -> c > 32 && c < 127);
+    }
+
     /**
      * As Paper's {@code CraftPlayerProfile#createAuthLibProfile} (build 133, {@code javap -c}): the
      * game cannot encode other names. Only what a plugin gives is checked, not game data.
@@ -94,7 +104,7 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
         Preconditions.checkArgument(
                 name == null || name.length() <= 16, "Name cannot be longer than 16 characters");
         Preconditions.checkArgument(
-                name == null || name.chars().allMatch(c -> c > 32 && c < 127),
+                name == null || isValidName(name),
                 "The name of the profile contains invalid characters: %s",
                 name);
         return name;
@@ -156,7 +166,9 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
         @Override
         public boolean add(ProfileProperty property) {
             synchronized (ErisPlayerProfile.this) {
-                return !property.equals(properties.put(property.getName(), property));
+                boolean changed = !property.equals(properties.get(property.getName()));
+                setProperty(property);
+                return changed;
             }
         }
 
@@ -210,8 +222,20 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
         return properties.containsKey(property);
     }
 
+    /** As Paper (build 133): a seventeenth name is refused, replacing one is not. */
     @Override
     public synchronized void setProperty(ProfileProperty property) {
+        Preconditions.checkArgument(
+                properties.containsKey(property.getName()) || properties.size() < MAX_PROPERTIES,
+                TOO_MANY_PROPERTIES);
+        load(property);
+    }
+
+    /**
+     * A property of data that already exists (a head, a saved profile): kept without the limit, so
+     * that reading never fails. Writing it back is checked.
+     */
+    synchronized void load(ProfileProperty property) {
         properties.put(property.getName(), property);
     }
 
@@ -398,7 +422,7 @@ public final class ErisPlayerProfile extends UnsupportedPlayerProfile {
         if (map.get("properties") instanceof List<?> list) {
             for (Object raw : list) {
                 Map<?, ?> entry = (Map<?, ?>) raw;
-                profile.setProperty(
+                profile.load(
                         new ProfileProperty(
                                 SavedTypes.text(entry.get("name")),
                                 SavedTypes.text(entry.get("value")),

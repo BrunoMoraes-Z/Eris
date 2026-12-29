@@ -73,7 +73,7 @@ public final class ErisSkull extends UnsupportedSkull {
 
     @Override
     public boolean setOwner(String name) {
-        if (name == null || name.length() > 16) {
+        if (name == null || !ErisPlayerProfile.isValidName(name)) {
             return false;
         }
         Player online = stateServer().getPlayerExact(name);
@@ -97,10 +97,13 @@ public final class ErisSkull extends UnsupportedSkull {
             throw new NullPointerException("player");
         }
         if (player instanceof Player online) {
-            write(online.getPlayerProfile());
+            PlayerProfile profile = online.getPlayerProfile();
+            write(
+                    profile.getId(),
+                    ErisSkullMeta.ownerName(profile.getName()),
+                    profile.getProperties());
         } else {
-            String name = player.getName();
-            write(player.getUniqueId(), name == null ? "" : name, List.of());
+            write(player.getUniqueId(), ErisSkullMeta.ownerName(player.getName()), List.of());
         }
     }
 
@@ -126,7 +129,10 @@ public final class ErisSkull extends UnsupportedSkull {
     public void setOwnerProfile(org.bukkit.profile.PlayerProfile profile) {
         if (profile == null) {
             putProfile(null);
-        } else if (profile instanceof PlayerProfile paper) {
+            return;
+        }
+        ErisSkullMeta.checkOwnerProfile(profile);
+        if (profile instanceof PlayerProfile paper) {
             write(paper);
         } else {
             write(profile.getUniqueId(), profile.getName(), List.of());
