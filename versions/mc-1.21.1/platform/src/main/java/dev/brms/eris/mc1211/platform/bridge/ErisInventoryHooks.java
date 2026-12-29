@@ -19,6 +19,7 @@ import dev.brms.eris.bridge.InventoryPickup;
 import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.mc1211.platform.DropSupport;
 import dev.brms.eris.mc1211.platform.InventoryMixinSupport;
 import dev.brms.eris.mc1211.platform.PickupMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.HorseInventoryMenuAccess;
@@ -135,6 +136,7 @@ final class ErisInventoryHooks
         InventoryMixinSupport.closing(close.hasSubscribers() ? closing : null);
         // ADR-028: ItemTossEvent is cancellable, so a mod's cancel reaches cancel-aware plugins.
         tossOn = toggle(tossOn, drop.hasSubscribers(), ItemTossEvent.class, tossListener, true);
+        DropSupport.active(tossOn);
         pickupOn =
                 toggle(
                         pickupOn,
@@ -189,6 +191,7 @@ final class ErisInventoryHooks
             NeoForge.EVENT_BUS.unregister(pickupListener);
         }
         openOn = tossOn = pickupOn = false;
+        DropSupport.active(false);
     }
 
     @Override
