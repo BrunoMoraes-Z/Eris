@@ -65,6 +65,7 @@ def helddriveFixtureJar = project(':test-plugins').tasks.named('helddriveJar').f
 def hopperdriveFixtureJar = project(':test-plugins').tasks.named('hopperdriveJar').flatMap { it.archiveFile }
 def weatherdriveFixtureJar = project(':test-plugins').tasks.named('weatherdriveJar').flatMap { it.archiveFile }
 def worlddriveFixtureJar = project(':test-plugins').tasks.named('worlddriveJar').flatMap { it.archiveFile }
+def cmdevdriveFixtureJar = project(':test-plugins').tasks.named('cmdevdriveJar').flatMap { it.archiveFile }
 def raiddriveFixtureJar = project(':test-plugins').tasks.named('raiddriveJar').flatMap { it.archiveFile }
 def cartdriveFixtureJar = project(':test-plugins').tasks.named('cartdriveJar').flatMap { it.archiveFile }
 def statedriveFixtureJar = project(':test-plugins').tasks.named('statedriveJar').flatMap { it.archiveFile }
@@ -246,6 +247,8 @@ tasks.named('test') {
         systemProperty 'eris.test.fixture.login', loginFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:vehiclelifedriveJar'
         systemProperty 'eris.test.fixture.vehiclelifedrive', vehiclelifedriveFixtureJar.get().asFile.absolutePath
+        dependsOn ':test-plugins:cmdevdriveJar'
+        systemProperty 'eris.test.fixture.cmdevdrive', cmdevdriveFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:serverdriveJar'
         systemProperty 'eris.test.fixture.serverdrive', serverdriveFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:reflectJar', ':test-plugins:configprobeJar', ':test-plugins:joinmsgJar', ':test-plugins:msgprobeJar', ':test-plugins:skindriveJar', ':test-plugins:dispatchdriveJar', ':test-plugins:dropsdriveJar', ':test-plugins:lpdriveJar'

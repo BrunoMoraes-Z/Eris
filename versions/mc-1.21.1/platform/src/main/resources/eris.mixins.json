@@ -72,6 +72,7 @@
     "BlockEntityInfoMixin",
     "BlockEntityPluginDataMixin",
     "ChunkMapTrackedEntityMixin",
+    "CommandSourceStackAccess",
     "CommandsMixin",
     "CompoundContainerAccess",
     "ConfigCurrentTaskAccess",

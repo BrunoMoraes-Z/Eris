@@ -1,0 +1,12 @@
+name: CmdEvDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.cmdevdrive.CmdEvDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-070) for unknown commands and offered suggestions.
+commands:
+  evdispatch:
+    description: Dispatches lines through Bukkit
+  evanswer:
+    description: Completed by AsyncTabCompleteEvent
+  evcmd:
+    description: Completed by its own completer

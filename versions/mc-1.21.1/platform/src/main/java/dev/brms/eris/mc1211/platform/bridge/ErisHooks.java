@@ -18,6 +18,7 @@ import dev.brms.eris.bridge.PlayerRespawn;
 import dev.brms.eris.bridge.PlayerSpawnLocation;
 import dev.brms.eris.bridge.RespawnCause;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.bridge.Suggestions;
 import dev.brms.eris.mc1211.platform.CommandMixinSupport;
 import dev.brms.eris.mc1211.platform.ErisJoinState;
 import dev.brms.eris.mc1211.platform.LifeNotes;
@@ -309,6 +310,11 @@ final class ErisHooks implements PlayerHooks {
     @Override
     public HookPoint<dev.brms.eris.bridge.PlayerTabComplete> tabComplete() {
         return clientPackets.tabComplete();
+    }
+
+    @Override
+    public HookPoint<Suggestions> suggestions() {
+        return clientPackets.suggestions();
     }
 
     ErisClientPacketHooks clientPackets() {

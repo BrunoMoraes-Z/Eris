@@ -771,6 +771,12 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.PlayerChunk(player, chunk, false));
             // ADR-070: the server and the whitelist.
             var serverHooks = bridge.serverHooks;
+            // ADR-070: unknown commands and offered suggestions.
+            bridge.unknownCommand.fire(
+                    new dev.brms.eris.bridge.UnknownCommand(player, "nothing", "{\"text\":\"x\"}"));
+            bridge.suggestions.fire(
+                    new dev.brms.eris.bridge.Suggestions(
+                            player, "/nothing", 0, 0, java.util.List.of()));
             serverHooks.tickStart.fire(new dev.brms.eris.bridge.TickStart(1));
             serverHooks.tickEnd.fire(new dev.brms.eris.bridge.TickEnd(1, 2.0, 3));
             serverHooks.reloaded.fire(new dev.brms.eris.bridge.Reloaded(true));

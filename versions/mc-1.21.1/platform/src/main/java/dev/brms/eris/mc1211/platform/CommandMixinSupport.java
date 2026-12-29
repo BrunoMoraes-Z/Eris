@@ -2,8 +2,10 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.FutureChain;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -40,8 +42,28 @@ public final class CommandMixinSupport {
                 Commands commands, CommandSourceStack source, String command, boolean commandBlock);
     }
 
+    /** A command line that did not parse, just before the game says so (ADR-070). */
+    public interface Unknown {
+        /**
+         * Whether the game should send its own two messages. False when a plugin changed or removed
+         * them: the handler has then sent the replacement itself.
+         *
+         * @param line the command as the game parsed it, without a slash
+         * @param error the game's first message
+         */
+        boolean keepsGameMessage(
+                CommandSourceStack source,
+                String line,
+                Component error,
+                CommandSyntaxException failure);
+    }
+
     private static volatile Typed typed;
     private static volatile Server server;
+    private static volatile Unknown unknown;
+    // Server thread: the failure whose context line must not follow the replaced message. Compared
+    // by identity between the two sends of one finishParsing call, so nothing is allocated for it.
+    private static CommandSyntaxException silenced;
 
     private CommandMixinSupport() {}
 
@@ -74,6 +96,36 @@ public final class CommandMixinSupport {
         if (server == handler) {
             server = null;
         }
+    }
+
+    /** Null unless a plugin listens. */
+    public static Unknown unknown() {
+        return unknown;
+    }
+
+    public static void setUnknown(Unknown handler) {
+        unknown = handler;
+    }
+
+    /** Switches off what {@code handler} still holds; a newer handler's switch stays. */
+    public static void clearUnknown(Unknown handler) {
+        if (unknown == handler) {
+            unknown = null;
+        }
+    }
+
+    /** The game's second message, the context line, of {@code failure} is not to be sent. */
+    public static void silence(CommandSyntaxException failure) {
+        silenced = failure;
+    }
+
+    /** Whether the context line of {@code failure} still goes out. */
+    public static boolean keepsContext(CommandSyntaxException failure) {
+        if (silenced != failure) {
+            return true;
+        }
+        silenced = null;
+        return false;
     }
 
     /**

@@ -231,6 +231,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.worlddrive");
     }
 
+    /** The {@code cmdevdrive} fixture plugin: unknown commands and suggestions (ADR-070). */
+    public static Path cmdevdrivePlugin() {
+        return required("eris.test.fixture.cmdevdrive");
+    }
+
     /** The {@code raiddrive} fixture plugin: drives the raid events (ADR-070). */
     public static Path raidDrivePlugin() {
         return required("eris.test.fixture.raiddrive");

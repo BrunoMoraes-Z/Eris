@@ -2,13 +2,18 @@
 
 package dev.brms.eris.mc1211.platform.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import dev.brms.eris.mc1211.platform.CommandMixinSupport;
 import dev.brms.eris.mc1211.platform.command.ErisCommandDispatcher;
 import net.minecraft.commands.CommandBuildContext;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -27,9 +32,45 @@ import org.spongepowered.asm.mixin.injection.At;
  * is exact is right before any mod can add one; a listener cannot give that, since another mod may
  * listen earlier. It only records the label names (a copy of about ninety strings, once per {@code
  * Commands}) and then calls the original unchanged.
+ *
+ * <p>Third target: the two {@code CommandSourceStack#sendFailure} calls of {@code finishParsing}.
+ * Reason: {@code UnknownCommandEvent} (ADR-070). One decision at the first call, carried to the
+ * second. With no subscriber both calls go out untouched; no NeoForge event covers a failed parse.
  */
 @Mixin(value = Commands.class, priority = 1000)
 abstract class CommandsMixin {
+
+    @WrapWithCondition(
+            method = "finishParsing",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/commands/CommandSourceStack;sendFailure(Lnet/minecraft/network/chat/Component;)V",
+                            ordinal = 0),
+            require = 1)
+    private static boolean eris$unknownCommand(
+            CommandSourceStack source,
+            Component message,
+            @Local(argsOnly = true) String command,
+            @Local CommandSyntaxException failure) {
+        CommandMixinSupport.Unknown handler = CommandMixinSupport.unknown();
+        return handler == null || handler.keepsGameMessage(source, command, message, failure);
+    }
+
+    @WrapWithCondition(
+            method = "finishParsing",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/commands/CommandSourceStack;sendFailure(Lnet/minecraft/network/chat/Component;)V",
+                            ordinal = 1),
+            require = 1)
+    private static boolean eris$unknownContext(
+            CommandSourceStack source, Component message, @Local CommandSyntaxException failure) {
+        return CommandMixinSupport.keepsContext(failure);
+    }
 
     @WrapOperation(
             method = "<init>",

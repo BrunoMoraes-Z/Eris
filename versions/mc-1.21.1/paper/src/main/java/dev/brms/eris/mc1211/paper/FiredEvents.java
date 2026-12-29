@@ -52,6 +52,9 @@ public final class FiredEvents {
                     // Fired by the API's own services manager, which Eris uses unchanged.
                     ServiceRegisterEvent.class,
                     ServiceUnregisterEvent.class,
+                    // ADR-070: unknown commands and suggestions
+                    org.bukkit.event.command.UnknownCommandEvent.class,
+                    com.destroystokyo.paper.event.brigadier.AsyncPlayerSendSuggestionsEvent.class,
                     // ADR-070: the server and the whitelist
                     com.destroystokyo.paper.event.server.ServerTickStartEvent.class,
                     com.destroystokyo.paper.event.server.ServerTickEndEvent.class,
