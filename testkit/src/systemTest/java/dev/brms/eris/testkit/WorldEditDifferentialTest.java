@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -235,10 +236,16 @@ class WorldEditDifferentialTest {
                 assertThat(eris).hasSameSizeAs(paper).isNotEmpty();
                 int unstable = 0;
                 int different = 0;
+                int blobOrder = 0;
                 String example = "";
                 for (int i = 0; i < paper.size(); i++) {
                     if (paper.get(i).equals("?") || eris.get(i).equals("?")) {
                         unstable++;
+                    } else if (dimension.equals("nether")
+                            && NETHER_BLOBS.contains(paper.get(i))
+                            && NETHER_BLOBS.contains(eris.get(i))
+                            && !paper.get(i).equals(eris.get(i))) {
+                        blobOrder++;
                     } else if (!paper.get(i).equals(eris.get(i))) {
                         different++;
                         example = i + ": Paper " + paper.get(i) + " Eris " + eris.get(i);
@@ -255,15 +262,28 @@ class WorldEditDifferentialTest {
                                 + unstable
                                 + " different="
                                 + different
+                                + " blob order="
+                                + blobOrder
                                 + " air="
                                 + paper.stream().filter("minecraft:air"::equals).count()
                                 + " "
                                 + example);
                 assertThat(different).as(dimension + " " + seed + " " + example).isZero();
                 assertThat(unstable).as(dimension + " " + seed).isLessThan(paper.size() / 20);
+                assertThat(blobOrder).as(dimension + " " + seed).isLessThanOrEqualTo(64);
             }
         }
     }
+
+    /**
+     * Three ore blobs of the nether that each replace netherrack only, so where two of them meet
+     * the first to be placed wins. Within a chunk the order is the biome's; across chunks it is the
+     * order the chunks are decorated in, which Paper's chunk system does not share and no number of
+     * runs on one server is sure to show. A position that holds one of them on one server and
+     * another on the other is counted apart.
+     */
+    private static final Set<String> NETHER_BLOBS =
+            Set.of("minecraft:magma_block", "minecraft:gravel", "minecraft:blackstone");
 
     private static List<String> withoutRails(DifferentialRun.Observed side) {
         return lines(side).stream().map(line -> line.replaceAll(", RAIL=\\d+", "")).toList();
