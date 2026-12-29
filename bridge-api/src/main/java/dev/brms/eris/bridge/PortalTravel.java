@@ -15,6 +15,9 @@ import java.util.Objects;
  * place of arrival, and its rotation is not used. For {@link TeleportReason#END_PORTAL} it is the
  * place of arrival, and the radii are 0 and not used. The End platform has been built by then.
  *
+ * <p>{@link TeleportReason#END_GATEWAY} is an End gateway: {@link #to()} is the place of arrival,
+ * {@link #gateway()} the block, the radii are 0 and {@link #canCreatePortal()} is false.
+ *
  * <p>{@link TeleportReason#UNKNOWN} is a mod's portal that leads to another dimension. {@link
  * #to()} is the place of arrival the mod computed, and whatever the mod built there exists already.
  * The radii are 0, {@link #canCreatePortal()} is false, and edits of the three do nothing.
@@ -31,6 +34,7 @@ public final class PortalTravel {
     private int searchRadius;
     private int creationRadius;
     private boolean canCreatePortal = true;
+    private BlockRef gateway;
     private boolean cancelled;
 
     /**
@@ -58,11 +62,12 @@ public final class PortalTravel {
         creationRadius(creationRadius);
     }
 
-    private PortalTravel(EntityBridge entity, LocationRecord from, LocationRecord to) {
+    private PortalTravel(
+            EntityBridge entity, LocationRecord from, LocationRecord to, TeleportReason reason) {
         this.entity = Objects.requireNonNull(entity, "entity");
         this.from = Objects.requireNonNull(from, "from");
         this.to = Objects.requireNonNull(to, "to");
-        this.reason = TeleportReason.UNKNOWN;
+        this.reason = reason;
         this.canCreatePortal = false;
     }
 
@@ -73,7 +78,23 @@ public final class PortalTravel {
      */
     public static PortalTravel throughModPortal(
             EntityBridge entity, LocationRecord from, LocationRecord to) {
-        return new PortalTravel(entity, from, to);
+        return new PortalTravel(entity, from, to, TeleportReason.UNKNOWN);
+    }
+
+    /**
+     * Creates the payload of a travel through an End gateway (ADR-071), with {@link
+     * TeleportReason#END_GATEWAY}. No portal is searched or built, as for a mod's portal.
+     */
+    public static PortalTravel throughEndGateway(
+            EntityBridge entity, LocationRecord from, LocationRecord to, BlockRef gateway) {
+        PortalTravel travel = new PortalTravel(entity, from, to, TeleportReason.END_GATEWAY);
+        travel.gateway = Objects.requireNonNull(gateway, "gateway");
+        return travel;
+    }
+
+    /** The End gateway block, for {@link TeleportReason#END_GATEWAY} only. */
+    public java.util.Optional<BlockRef> gateway() {
+        return java.util.Optional.ofNullable(gateway);
     }
 
     public EntityBridge entity() {
@@ -93,7 +114,7 @@ public final class PortalTravel {
         this.to = Objects.requireNonNull(to, "to must not be null; cancel the travel instead");
     }
 
-    /** Nether portal, End portal, or {@link TeleportReason#UNKNOWN} for a mod's portal. */
+    /** Nether portal, End portal, End gateway, or {@link TeleportReason#UNKNOWN} for a mod's. */
     public TeleportReason reason() {
         return reason;
     }

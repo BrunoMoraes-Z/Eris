@@ -63,7 +63,7 @@ class EventFamilyPayloadsTest {
                 }
             }
         }
-        assertThat(hooks).isEqualTo(30);
+        assertThat(hooks).isEqualTo(34);
         assertThat(RecipeDirectory.none().all()).isEmpty();
         assertThat(RecipeDirectory.none().byKey("a:b")).isEmpty();
     }

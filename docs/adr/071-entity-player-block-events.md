@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Nothing here is implemented; the contracts (track C) are approved as one batch when this ADR is accepted
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed"; no hook is fired yet. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -252,3 +252,35 @@ Generated from the constructor scan of the Paper 1.21.1 build 133 jar, factory m
 | H4 | `EntityType#spawn`, `NaturalSpawner#isValidSpawnPostitionForType`, `SpawnUtil#trySpawnMob`: PreCreatureSpawn · `BaseSpawner#serverTick`: PreSpawnerSpawn · `PhantomSpawner#tick`: PhantomPreSpawn · `PathNavigation#createPath`: EntityPathfind |
 | CH | `ChatProcessor#processModern+`: AsyncChat · `ChatProcessor$2#evaluate+`: Chat · `ChatProcessor#process+`: PlayerChat · `ImprovedChatDecorator#decorate (lambda)+`: AsyncChatDecorate, AsyncChatCommandDecorate |
 | R2 | `VibrationSystem$Listener#handleGameEvent`: BlockReceiveGame · `ServerGamePacketListenerImpl#handlePlaceRecipe`: PlayerRecipeBookClick (Paper), PlayerRecipeBookClick (Bukkit) · `PlayerAdvancements#award`: PlayerAdvancementDone, PlayerAdvancementCriterionGrant |
+
+## Contracts as landed (track C)
+
+146 hooks, all defaulting to `HookPoint.none()`: input 8, items 22, experience 6, machines 9, combat 8, animals 8, mobs 30, and on the older interfaces player 19, block 20, entity 6, menus 4, projectiles 3, portals 3. `BlockBridge#gameEvents()` answers an empty list. `ping` of ADR-069 is not here. Nothing in the platform or the binding uses any of it yet.
+
+Conventions, as ADR-070: setters clamp a changed value and leave the current one, constructors never clamp, lists are copied and replaced through a setter. Where an event cannot always be refused, the payload has `cancellable()` and `cancelled(true)` changes nothing otherwise (compost, unleash, advancement, attack). Three payloads can start cancelled: `PlayerAttack` (the game would not attack; it stays so, as on Paper), `Resurrect` (no totem) and `EndermanStare`.
+
+Ranges chosen where the table gives none: note 0 to 24, signal 0 to 15, turtle eggs 1 to 4, pick-item target 0 to 8 and source 0 to 35, cooking times 1 or more, amounts, ticks and counts 0 or more.
+
+For `eris-architect` to review, where the table was incomplete:
+
+- **More fields, because a Bukkit event needs them** (read in the API jar 1.21.1): `TntPrime` has two optional causes, Bukkit's and Paper's, because the two events have different sites and constants. `CauldronChange` carries the new state instead of a new level, which the state holds. `MoistureChange`'s state is writable, as a plugin's edit of the event's state is on Paper (confirmed). `EntityNaming`'s entity is writable (`setEntity`). `CookStart` has `recipeTotal` beside `total`, the two times of `BrewingStartEvent`. `BlockBreakBlock` has writable `experience`, inherited from `BlockExpEvent` (confirmed on Paper). `ItemMend` has a read-only `consumedExperience` and no `ratio`: the event's operator methods throw since 1.21. `WaterSplash` carries the affected entities with their intensity.
+- **Types chosen:** `SpongeAbsorb` uses `BlockChanges` (positions and states; a plugin can remove and replace, not add). `EntitySpawn#origin()` answers `SpawnSource`, because `EntityOrigin` is ADR-051's. `AdvancementView` (with `Display`) covers Bukkit's `Advancement`; advancement progress is not carried. `LockSound`, `ClientOptions` and `GameEventInfo` are records. Keys and names are strings, see the rulings.
+- **Recipes:** `CampfireCook` and `CookStart` (empty for brewing) carry `RecipeInfo.Cooking`, as the furnace payloads, because `CampfireStartEvent` reads its recipe when built; `CrafterCraft` carries the key.
+- **Optionals the table did not name:** the player of `canBuild`, `dispenseLoot` and `chatDecorate`.
+- **Older payloads:** `PlayerChat`'s component and recipients are empty unless the platform passes them, and its renderer is empty until a plugin sets one. `PortalTravel.throughEndGateway` is a factory with reason `END_GATEWAY`: the binding must not fire `PlayerPortalEvent` for it.
+- **Open:** `PlayerInventorySlotChange` gets the raw slot and derives the other. Which other events Paper creates already cancelled was not checked on the server jar.
+
+### Rulings of the architect review
+
+Track C is approved with these changes, which are in `bridge-api`:
+
+- **`Knockback`** has two optional entities instead of `source`: `direct` (the direct entity) and `attacker` (the responsible one). In `LivingEntity#knockback` both are the same; for an explosion they are the exploding entity and the entity of the damage source. There is no `raw`. `vector` is the change of velocity; Bukkit's final knockback is the current velocity plus it, so the binding converts both ways.
+- **`BlockBreakBlock#experience` and the writable state of `MoistureChange`** are confirmed on Paper.
+- **String values.** Instrument and dye colour are serialized names (`NoteBlockInstrument`, `DyeColor`); pose and spell are enum names of the game (`Pose`, `IllagerSpell`), which have no serialized name; the dragon phase is the enum name of Bukkit's `EnderDragon.Phase`, matched to the game's phase by id; the profession is its registry key. A value with no Bukkit constant means the event is not fired. A written value the platform does not know leaves the game's value.
+- **`EndermanStare` and `Resurrect`:** the platform does not ask at all when a mod already refused (`shouldSuppressEnderManAnger`, `onLivingUseTotem`).
+- **`HorseJump#power`** is read only: Paper reads only the cancel.
+- **`SpawnSource#reason`:** the binding maps a name it does not know to `DEFAULT`.
+- **`TntPrime`** requires at least one of its two causes.
+
+**Later amendment, which opens wave 4:** `PlayerChat`'s renderer and its console viewer, and advancement progress.
+

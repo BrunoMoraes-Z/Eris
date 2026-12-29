@@ -426,7 +426,29 @@ class ThreadContractTest {
                         "spawnLocation",
                         "localeChange",
                         "tabComplete",
-                        "suggestions");
+                        "suggestions",
+                        "respawned",
+                        "track",
+                        "untrack",
+                        "spawnPoint",
+                        "attack",
+                        "stopUsing",
+                        "bedFail",
+                        "deepSleep",
+                        "spectate",
+                        "attackCooldown",
+                        "disconnected",
+                        "recipeDiscover",
+                        "slotChange",
+                        "exhaustion",
+                        "statistic",
+                        "chatDecorate",
+                        "commandList",
+                        "recipeClick",
+                        "advancement",
+                        "input",
+                        "items",
+                        "experience");
         assertThat(names).containsAll(OFF_MAIN_THREAD_HOOKS);
         assertThat(OFF_MAIN_THREAD_HOOKS).containsExactlyInAnyOrder("preLogin", "tabComplete");
     }
@@ -492,6 +514,37 @@ class ThreadContractTest {
                     .as(name)
                     .isTrue();
         }
+    }
+
+    /** ADR-071: the hooks are subscribed from any thread; none of them fires off the server one. */
+    @Test
+    void theHookAccessorsOfAdr071AreAnyThreadAndTheAdvancementViewMainThread() throws Exception {
+        for (Class<?> hooks :
+                List.of(
+                        PlayerInputHooks.class,
+                        ItemUseHooks.class,
+                        ExperienceHooks.class,
+                        MachineBlockHooks.class,
+                        CombatHooks.class,
+                        AnimalHooks.class,
+                        MobHooks.class,
+                        BlockHooks.class,
+                        EntityHooks.class,
+                        MenuHooks.class,
+                        ProjectileHooks.class,
+                        PortalHooks.class)) {
+            assertThat(TYPES).contains(hooks);
+            for (Method method : hooks.getDeclaredMethods()) {
+                if (!method.isSynthetic()) {
+                    assertThat(method.isAnnotationPresent(AnyThread.class))
+                            .as(hooks.getSimpleName() + "." + method.getName())
+                            .isTrue();
+                }
+            }
+        }
+        assertThat(AdvancementView.class.isAnnotationPresent(MainThread.class)).isTrue();
+        assertThat(BlockBridge.class.getMethod("gameEvents").isAnnotationPresent(AnyThread.class))
+                .isTrue();
     }
 
     /** ADR-070 Amendment A: the raid a raider hands out is a main thread view. */

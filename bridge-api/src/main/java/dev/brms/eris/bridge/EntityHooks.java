@@ -86,4 +86,58 @@ public interface EntityHooks {
     default ProjectileHooks projectiles() {
         return ProjectileHooks.none();
     }
+
+    /** An entity was added (ADR-071). Hot. */
+    @AnyThread
+    default HookPoint<EntityAdded> added() {
+        return HookPoint.none();
+    }
+
+    /** An entity left a world (ADR-071). Hot. */
+    @AnyThread
+    default HookPoint<EntityRemovedFromWorld> removed() {
+        return HookPoint.none();
+    }
+
+    /** An entity is removed (ADR-071). Hot. */
+    @AnyThread
+    default HookPoint<EntityDiscard> discarded() {
+        return HookPoint.none();
+    }
+
+    /** An entity is about to be leashed (ADR-071). */
+    @AnyThread
+    default HookPoint<EntityLeash> leash() {
+        return HookPoint.none();
+    }
+
+    /** A lead is about to come off (ADR-071). */
+    @AnyThread
+    default HookPoint<EntityUnleash> unleash() {
+        return HookPoint.none();
+    }
+
+    /** An entity drops an item (ADR-071). */
+    @AnyThread
+    default HookPoint<EntityDropItem> dropItem() {
+        return HookPoint.none();
+    }
+
+    /** Effects, blasts and pushes (ADR-071). Default: hooks that never fire. */
+    @AnyThread
+    default CombatHooks combat() {
+        return CombatHooks.none();
+    }
+
+    /** Animals (ADR-071). Default: hooks that never fire. */
+    @AnyThread
+    default AnimalHooks animals() {
+        return AnimalHooks.none();
+    }
+
+    /** Mob behaviour (ADR-071). Default: hooks that never fire. */
+    @AnyThread
+    default MobHooks mobs() {
+        return MobHooks.none();
+    }
 }

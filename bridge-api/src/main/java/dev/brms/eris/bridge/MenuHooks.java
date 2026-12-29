@@ -33,6 +33,30 @@ public interface MenuHooks {
         return HookPoint.none();
     }
 
+    /** A trade is about to be made (ADR-071). */
+    @AnyThread
+    default HookPoint<MerchantPurchase> trade() {
+        return HookPoint.none();
+    }
+
+    /** An anvil is about to be damaged (ADR-071). */
+    @AnyThread
+    default HookPoint<AnvilDamage> anvilDamage() {
+        return HookPoint.none();
+    }
+
+    /** A recipe or pattern is picked (ADR-071). */
+    @AnyThread
+    default HookPoint<RecipePick> pickRecipe() {
+        return HookPoint.none();
+    }
+
+    /** Beacon effects are chosen (ADR-071). */
+    @AnyThread
+    default HookPoint<BeaconChoice> beaconChoice() {
+        return HookPoint.none();
+    }
+
     /** The instance without any event. */
     @AnyThread
     static MenuHooks none() {

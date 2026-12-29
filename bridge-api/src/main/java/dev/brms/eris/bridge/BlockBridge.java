@@ -2,6 +2,7 @@
 
 package dev.brms.eris.bridge;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -47,4 +48,10 @@ public interface BlockBridge {
      */
     @AnyThread
     Optional<PistonReaction> pistonReaction(String state);
+
+    /** Every game event of the frozen registry, mod events included (ADR-069). */
+    @AnyThread
+    default List<GameEventInfo> gameEvents() {
+        return List.of();
+    }
 }

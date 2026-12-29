@@ -21,6 +21,10 @@ import java.util.TreeMap;
 
 /** A handful of block types and the state text rules of the game, without a game. */
 final class FakeBlocks implements BlockBridge {
+
+    /** The hooks of ADR-071, of every interface. */
+    final FakeAdr071Contracts adr071 = new FakeAdr071Contracts();
+
     final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockDestroy> destroyHook =
             new FakeBridge.FakeHook<>();
     final FakeBridge.FakeHook<dev.brms.eris.bridge.BlockDamage> miningHook =
@@ -296,7 +300,7 @@ final class FakeBlocks implements BlockBridge {
 
     @Override
     public BlockHooks hooks() {
-        return new BlockHooks() {
+        return adr071.new BlockBase() {
             @Override
             public HookPoint<BlockBreak> breakBlock() {
                 return breakHook;

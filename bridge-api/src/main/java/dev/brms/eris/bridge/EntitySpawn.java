@@ -16,6 +16,7 @@ public final class EntitySpawn implements Vetoable {
     private final boolean loadedFromDisk;
     private final boolean vetoed;
     private final boolean item;
+    private final SpawnSource origin;
     private boolean cancelled;
 
     /**
@@ -28,6 +29,17 @@ public final class EntitySpawn implements Vetoable {
 
     /** As above; {@code item} says that the entity is a dropped item (ADR-044). */
     public EntitySpawn(EntityBridge entity, boolean loadedFromDisk, boolean vetoed, boolean item) {
+        this(entity, loadedFromDisk, vetoed, item, null);
+    }
+
+    /** As above; {@code origin} says why the entity spawns, {@code null} when unknown (ADR-071). */
+    public EntitySpawn(
+            EntityBridge entity,
+            boolean loadedFromDisk,
+            boolean vetoed,
+            boolean item,
+            SpawnSource origin) {
+        this.origin = origin;
         this.entity = entity;
         this.loadedFromDisk = loadedFromDisk;
         this.vetoed = vetoed;
@@ -46,6 +58,11 @@ public final class EntitySpawn implements Vetoable {
 
     public boolean loadedFromDisk() {
         return loadedFromDisk;
+    }
+
+    /** Why the entity spawns, empty when the platform does not know. */
+    public java.util.Optional<SpawnSource> origin() {
+        return java.util.Optional.ofNullable(origin);
     }
 
     /**
