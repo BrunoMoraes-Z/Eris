@@ -1285,10 +1285,41 @@ final class ErisObjects {
             org.bukkit.entity.HumanEntity player, dev.brms.eris.bridge.OpenView open) {
         ErisInventory bottom = (ErisInventory) ((Player) player).getInventory();
         if (open.top().isEmpty()) {
+            // No key and no container: the player's own screen (OpenView). A menu of a mod without
+            // a
+            // container has a key and keeps its own slot numbers.
+            if (open.menuTypeKey() == null
+                    && player instanceof ErisPlayer own
+                    && own.bridge().craftingGrid().isPresent()) {
+                return ownView(player, own.bridge());
+            }
             return new ErisInventoryView(server, player, bottom, bottom, true, open.legacyTitle());
         }
         ErisInventory top = inventory(open.top().get());
         return ErisInventoryView.of(server, player, top, bottom, false, open.legacyTitle());
+    }
+
+    /** The view of a player's own screen: the crafting grid above, the inventory below. */
+    ErisInventoryView ownView(org.bukkit.entity.HumanEntity player, PlayerBridge of) {
+        ErisInventory bottom = (ErisInventory) ((Player) player).getInventory();
+        return of.craftingGrid()
+                .<ErisInventoryView>map(
+                        grid -> new ErisOwnView(server, player, gridOf(player, grid), bottom))
+                .orElseGet(() ->
+                        new ErisInventoryView(server, player, bottom, bottom, true, "Crafting"));
+    }
+
+    /**
+     * The wrapper of a player's own crafting inventory. The bridge equality outlives a session, so
+     * a wrapper a plugin kept of an earlier one, held by that session's player, is dropped.
+     */
+    private ErisInventory gridOf(
+            org.bukkit.entity.HumanEntity player, dev.brms.eris.bridge.InventoryBridge grid) {
+        ErisInventory cached = known.get(grid);
+        if (cached != null && cached.getHolder() != player) {
+            known.remove(grid, cached);
+        }
+        return inventory(grid);
     }
 
     /** A wrapper that is not cached: its holder belongs to the caller. */

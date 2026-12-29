@@ -29,6 +29,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -745,6 +746,167 @@ class ItemsTest {
                 .isEqualTo(org.bukkit.event.inventory.InventoryAction.PICKUP_ALL);
         assertThat(click.cancelled()).isTrue();
         player.closeInventory();
+    }
+
+    private InventoryClickEvent ownClick(String name, int raw) {
+        seen.clear();
+        var none = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
+        bridge.inventoryHooks.click.fire(
+                new InventoryClick(
+                        fake(name),
+                        fake(name).inventory(),
+                        raw,
+                        dev.brms.eris.bridge.ClickKind.LEFT,
+                        -1,
+                        none,
+                        none));
+        return last(InventoryClickEvent.class);
+    }
+
+    @Test
+    void theOwnScreenHasTheCraftingInventoryOnTopAsOnPaper() {
+        Player player = player("olga");
+        player.getInventory().setHelmet(new ItemStack(Material.DIAMOND));
+        player.getInventory().setItemInOffHand(new ItemStack(Material.STICK));
+        player.getInventory().setItem(0, new ItemStack(Material.STONE));
+
+        var view = player.getOpenInventory();
+        assertThat(view.getType()).isEqualTo(InventoryType.CRAFTING);
+        assertThat(view.getTopInventory().getType()).isEqualTo(InventoryType.CRAFTING);
+        assertThat(view.getTopInventory()).isInstanceOf(CraftingInventory.class);
+        assertThat(view.getTopInventory().getSize()).isEqualTo(5);
+        assertThat(view.getTopInventory().getHolder()).isEqualTo(player);
+        assertThat(view.countSlots()).isEqualTo(46);
+
+        int[][] slots = {
+            {0, 0}, {4, 4}, {5, 39}, {8, 36}, {9, 9}, {35, 35}, {36, 0}, {44, 8}, {45, 40}
+        };
+        for (int[] pair : slots) {
+            assertThat(view.convertSlot(pair[0])).as("raw " + pair[0]).isEqualTo(pair[1]);
+        }
+        assertThat(view.getItem(5).getType()).isEqualTo(Material.DIAMOND);
+        assertThat(view.getItem(36).getType()).isEqualTo(Material.STONE);
+        assertThat(view.getItem(45).getType()).isEqualTo(Material.STICK);
+
+        var result = ownClick("olga", 0);
+        assertThat(result.getSlotType()).isEqualTo(InventoryType.SlotType.RESULT);
+        assertThat(result.getClickedInventory()).isEqualTo(result.getView().getTopInventory());
+        var grid = ownClick("olga", 1);
+        assertThat(grid.getSlotType()).isEqualTo(InventoryType.SlotType.CRAFTING);
+        assertThat(grid.getCurrentItem().getType()).isEqualTo(Material.AIR);
+        grid.setCurrentItem(new ItemStack(Material.STICK, 3));
+        assertThat(view.getTopInventory().getItem(1).getAmount()).isEqualTo(3);
+        var armor = ownClick("olga", 8);
+        assertThat(armor.getSlotType()).isEqualTo(InventoryType.SlotType.ARMOR);
+        assertThat(armor.getClickedInventory()).isEqualTo(player.getInventory());
+        assertThat(armor.getSlot()).isEqualTo(36);
+        armor.setCurrentItem(new ItemStack(Material.STONE));
+        assertThat(player.getInventory().getBoots().getType()).isEqualTo(Material.STONE);
+        assertThat(ownClick("olga", 20).getSlotType()).isEqualTo(InventoryType.SlotType.CONTAINER);
+        assertThat(ownClick("olga", 45).getSlotType()).isEqualTo(InventoryType.SlotType.QUICKBAR);
+
+        // A slot a mod appended to the menu is no slot of the player's inventory.
+        var appended = ownClick("olga", 46);
+        assertThat(appended.getClickedInventory()).isNull();
+        assertThatThrownBy(() -> appended.getView().setItem(46, new ItemStack(Material.STICK)))
+                .isInstanceOf(IndexOutOfBoundsException.class);
+        assertThat(player.getInventory().getItem(19)).isNull();
+
+        // Opening the own screen again opens nothing.
+        player.openInventory(view);
+        assertThat(player.getOpenInventory().getType()).isEqualTo(InventoryType.CRAFTING);
+        assertThat(player.openInventory(view.getTopInventory())).isNull();
+
+        seen.clear();
+        player.closeInventory();
+        var closed = last(org.bukkit.event.inventory.InventoryCloseEvent.class);
+        assertThat(closed.getInventory().getType()).isEqualTo(InventoryType.CRAFTING);
+    }
+
+    @Test
+    void aKeptGridOfAnEarlierSessionIsNotHandedOutAgain() {
+        Player before = player("rosa");
+        Inventory kept = before.getOpenInventory().getTopInventory();
+        bridge.quit.fire(new dev.brms.eris.bridge.PlayerQuit(fake("rosa")));
+        fakes.remove("rosa");
+
+        Player after = player("rosa");
+        Inventory grid = after.getOpenInventory().getTopInventory();
+
+        assertThat(grid).isNotSameAs(kept);
+        assertThat(grid.getHolder()).isSameAs(after);
+        grid.setItem(1, new ItemStack(Material.STONE, 2));
+        assertThat(fake("rosa").craftingGrid().orElseThrow().get(1).count()).isEqualTo(2);
+    }
+
+    @Test
+    void aDragInTheOwnScreenUsesItsSlotsAndCanBeCancelled() {
+        player("sam");
+        seen.clear();
+        var none = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
+        var drag =
+                new dev.brms.eris.bridge.InventoryDrag(
+                        fake("sam"),
+                        fake("sam").inventory(),
+                        List.of(1, 2, 36, 45),
+                        List.of(none, none, none, none),
+                        ItemSnapshot.of("minecraft:diamond", 8),
+                        0);
+        cancelDrags = true;
+        try {
+            bridge.inventoryHooks.drag.fire(drag);
+        } finally {
+            cancelDrags = false;
+        }
+
+        var event = last(org.bukkit.event.inventory.InventoryDragEvent.class);
+        assertThat(event.getView().getType()).isEqualTo(InventoryType.CRAFTING);
+        assertThat(event.getRawSlots()).containsExactlyInAnyOrder(1, 2, 36, 45);
+        assertThat(event.getInventorySlots()).containsExactlyInAnyOrder(1, 2, 0, 40);
+        assertThat(event.getNewItems().get(45).getAmount()).isEqualTo(2);
+        assertThat(drag.cancelled()).isTrue();
+    }
+
+    @Test
+    void aMenuWithoutAContainerKeepsItsOwnSlots() {
+        Player player = player("pia");
+        fake("pia").view =
+                new dev.brms.eris.bridge.OpenView(
+                        java.util.Optional.empty(), "Mod", "eris:unnamed");
+        try {
+            var event = ownClick("pia", 1);
+            assertThat(event.getView().getTopInventory()).isEqualTo(player.getInventory());
+            assertThat(event.getClickedInventory()).isEqualTo(player.getInventory());
+            assertThat(player.getOpenInventory().getTopInventory())
+                    .isEqualTo(player.getInventory());
+        } finally {
+            fake("pia").view =
+                    new dev.brms.eris.bridge.OpenView(java.util.Optional.empty(), "Crafting", null);
+        }
+    }
+
+    @Test
+    void theCreativeEventSeesTheOwnScreenAsPaperSendsIt() {
+        Player player = player("quin");
+        player.setGameMode(org.bukkit.GameMode.CREATIVE);
+        Object[][] cases = {
+            {-1, -999, InventoryType.SlotType.OUTSIDE},
+            {1, 1, InventoryType.SlotType.CONTAINER},
+            {5, 5, InventoryType.SlotType.ARMOR},
+            {36, 36, InventoryType.SlotType.QUICKBAR}
+        };
+        for (Object[] one : cases) {
+            seen.clear();
+            bridge.inventoryHooks.creative.fire(
+                    new dev.brms.eris.bridge.InventoryCreative(
+                            fake("quin"),
+                            (Integer) one[0],
+                            ItemSnapshot.of("minecraft:diamond", 1)));
+            var event = last(org.bukkit.event.inventory.InventoryCreativeEvent.class);
+            assertThat(event.getRawSlot()).isEqualTo((int) (Integer) one[1]);
+            assertThat(event.getSlotType()).isEqualTo(one[2]);
+            assertThat(event.getView().getType()).isEqualTo(InventoryType.CREATIVE);
+        }
     }
 
     @Test

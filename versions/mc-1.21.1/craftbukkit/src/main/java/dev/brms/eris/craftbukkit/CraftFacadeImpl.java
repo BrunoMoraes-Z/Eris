@@ -421,7 +421,7 @@ public final class CraftFacadeImpl implements CraftFacade {
         }
         // By name: an enum switch would initialise InventoryType, which needs the server.
         return switch (declared.name()) {
-            case "WORKBENCH" ->
+            case "WORKBENCH", "CRAFTING" ->
                     new org.bukkit.craftbukkit.inventory.CraftInventoryCrafting(
                             server, inventory, holder);
             case "ANVIL" ->

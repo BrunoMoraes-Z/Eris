@@ -533,6 +533,12 @@ public class ErisInventory extends UnsupportedInventory {
         if (menu.isEmpty()) {
             return null;
         }
+        // The player's own crafting inventory (ADR-070, P2), held by the player as on Paper.
+        if (holder instanceof org.bukkit.entity.HumanEntity
+                && menu.get().equals("minecraft:crafting")
+                && bridge.size() == 5) {
+            return InventoryType.CRAFTING;
+        }
         InventoryType station = stationType(menu.get(), bridge);
         return station != null ? station : containerType(menu.get());
     }
@@ -607,7 +613,7 @@ public class ErisInventory extends UnsupportedInventory {
         }
         // By name: an enum switch would initialise InventoryType, which needs the server.
         return switch (declared.name()) {
-            case "WORKBENCH" -> new ErisCraftingInventory(server, bridge, holder);
+            case "WORKBENCH", "CRAFTING" -> new ErisCraftingInventory(server, bridge, holder);
             case "ANVIL" -> new ErisAnvilInventory(server, bridge, holder);
             case "SMITHING" -> new ErisSmithingInventory(server, bridge, holder);
             case "GRINDSTONE" -> new ErisGrindstoneInventory(server, bridge, holder);
@@ -628,7 +634,10 @@ public class ErisInventory extends UnsupportedInventory {
 
     private InventoryType stationClassType() {
         if (this instanceof CraftingSlots) {
-            return InventoryType.WORKBENCH;
+            // Only the player's own crafting inventory has a player as its given holder.
+            return holder instanceof org.bukkit.entity.HumanEntity
+                    ? InventoryType.CRAFTING
+                    : InventoryType.WORKBENCH;
         }
         if (this instanceof AnvilSlots) {
             return InventoryType.ANVIL;
@@ -752,6 +761,10 @@ public class ErisInventory extends UnsupportedInventory {
         if (holder instanceof org.bukkit.entity.Minecart
                 || holder instanceof org.bukkit.entity.ChestBoat) {
             return ((org.bukkit.entity.Entity) holder).getLocation();
+        }
+        // As Paper: the own crafting inventory stands where its player does.
+        if (this instanceof CraftingSlots && holder instanceof org.bukkit.entity.HumanEntity own) {
+            return own.getLocation();
         }
         if (this instanceof MerchantSlots) {
             // As Paper: a trading window stands where the trading entity does.

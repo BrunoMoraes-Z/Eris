@@ -46,6 +46,8 @@ final class McInventory implements InventoryBridge {
         ENDER_CHEST,
         HORSE,
         ENTITY,
+        /** A player's own crafting inventory, keyed by the player's UUID. */
+        OWN_GRID,
         CUSTOM
     }
 
@@ -89,6 +91,23 @@ final class McInventory implements InventoryBridge {
                 },
                 null,
                 null);
+    }
+
+    /**
+     * The player's own crafting inventory (ADR-070, P2): the result and the 2x2 grid of the own
+     * menu, which is a new object after respawn and so is looked up on every operation.
+     */
+    static McInventory ofOwnGrid(ErisGameBridge bridge, McPlayer player) {
+        return new McInventory(
+                bridge,
+                Kind.OWN_GRID,
+                player.uuid(),
+                () -> {
+                    ServerPlayer live = player.livePlayer();
+                    return live == null ? null : MenuTopContainer.ofOwnGrid(live.inventoryMenu);
+                },
+                null,
+                "minecraft:crafting");
     }
 
     static McInventory ofEnderChest(ErisGameBridge bridge, McPlayer player) {
@@ -441,6 +460,12 @@ final class McInventory implements InventoryBridge {
     @Override
     public List<PlayerBridge> viewers() {
         requireAccess("inventory viewers");
+        if (kind == Kind.OWN_GRID) {
+            // As Paper, where the player always views his own crafting inventory.
+            List<PlayerBridge> own = new ArrayList<>();
+            bridge.player(owner).ifPresent(own::add);
+            return own;
+        }
         Container container = gameContainer();
         if (container == null) {
             return new ArrayList<>();

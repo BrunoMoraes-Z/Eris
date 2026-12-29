@@ -820,6 +820,12 @@ public class ErisPlayer extends UnsupportedPlayer {
         if (erisInventory.bridge() instanceof ErisMachineSlots) {
             return null;
         }
+        // A player's own crafting inventory is part of the own menu: a second window over the
+        // same slots is never opened.
+        if (erisInventory instanceof CraftingSlots
+                && erisInventory.getType() == org.bukkit.event.inventory.InventoryType.CRAFTING) {
+            return null;
+        }
         // Paper titles an untitled player inventory with its type's default title.
         String untitled =
                 erisInventory instanceof org.bukkit.inventory.PlayerInventory ? "Player" : "Chest";

@@ -475,6 +475,7 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
 
     private McInventory inventory;
     private McInventory enderChest;
+    private McInventory ownGrid;
     private String openTitle = "Container";
     private net.minecraft.world.inventory.AbstractContainerMenu titledMenu;
     private String pendingTitle;
@@ -491,6 +492,16 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             view = inventory = McInventory.ofPlayer(bridge, this);
         }
         return view;
+    }
+
+    @Override
+    public Optional<InventoryBridge> craftingGrid() {
+        bridge.requireMainThread("player crafting grid");
+        McInventory view = ownGrid;
+        if (view == null) {
+            view = ownGrid = McInventory.ofOwnGrid(bridge, this);
+        }
+        return Optional.of(view);
     }
 
     @Override
@@ -574,7 +585,12 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
                 }
             }
         }
-        return new OpenView(Optional.ofNullable(view), openTitle, type);
+        // A null key means the player's own screen (OpenView): a menu of a mod that has neither a
+        // registered type nor a container must not read as that.
+        return new OpenView(
+                Optional.ofNullable(view),
+                openTitle,
+                view == null && type == null ? "eris:unnamed" : type);
     }
 
     @Override

@@ -33,6 +33,7 @@ import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerPickupArrowEvent;
 import org.bukkit.event.player.PlayerPickupItemEvent;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 
 /**
@@ -86,8 +87,18 @@ final class InventoryEvents {
             return;
         }
         Player player = server.objects().player(close.player());
+        // The close is heard while the menu is still the open one: without a container above, its
+        // key tells the player's own screen from a menu of a mod.
+        // A machine has no own screen: an acting one is answered by its owner's player object,
+        // whose grid is not the machine's (ADR-040), so it keeps the view without one.
+        String menuTypeKey =
+                !close.top().isEmpty()
+                        ? null
+                        : close.player().machine().isPresent()
+                                ? "eris:machine"
+                                : close.player().openView().menuTypeKey();
         dev.brms.eris.bridge.OpenView open =
-                new dev.brms.eris.bridge.OpenView(close.top(), "Container", null);
+                new dev.brms.eris.bridge.OpenView(close.top(), "Container", menuTypeKey);
         manager.callEvent(new InventoryCloseEvent(server.objects().view(player, open)));
     }
 
@@ -96,14 +107,16 @@ final class InventoryEvents {
             return;
         }
         Player player = server.objects().player(click.player());
-        ErisInventory bottom = (ErisInventory) player.getInventory();
-        boolean own = click.top().equals(click.player().inventory());
-        ErisInventory top = own ? bottom : server.objects().inventory(click.top());
-        ErisInventoryView view =
-                ErisInventoryView.of(server, player, top, bottom, own, "Container");
+        ErisInventoryView view = clickView(player, click.player(), click.top());
         int raw = click.rawSlot();
-        InventoryType.SlotType slotType = slotType(raw, view, own);
+        InventoryType.SlotType slotType =
+                view instanceof ErisOwnView
+                        ? view.getSlotType(raw)
+                        : slotType(raw, view, click.top().equals(click.player().inventory()));
         ClickType type = clickType(click.click());
+        if (view instanceof ErisOwnView) {
+            type = outsideAsPaper(type);
+        }
         InventoryAction action = action(click);
         InventoryClickEvent event = clickEvent(view, slotType, raw, type, action, click);
         manager.dispatch(event, click.vetoed());
@@ -111,6 +124,27 @@ final class InventoryEvents {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
         }
         click.cancelled(event.isCancelled());
+    }
+
+    /**
+     * The view a click or drag happened in. The platform sends the player's inventory as the top
+     * when the menu has no container: that is the player's own screen only if the open view has no
+     * menu type key either; a menu of a mod without a container keeps its own slot numbers.
+     */
+    private ErisInventoryView clickView(
+            Player player,
+            dev.brms.eris.bridge.PlayerBridge of,
+            dev.brms.eris.bridge.InventoryBridge above) {
+        ErisInventory bottom = (ErisInventory) player.getInventory();
+        boolean own = above.equals(of.inventory());
+        if (own) {
+            dev.brms.eris.bridge.OpenView open = of.openView();
+            if (open.top().isEmpty() && open.menuTypeKey() == null) {
+                return server.objects().ownView(player, of);
+            }
+        }
+        ErisInventory top = own ? bottom : server.objects().inventory(above);
+        return ErisInventoryView.of(server, player, top, bottom, own, "Container");
     }
 
     /**
@@ -173,6 +207,15 @@ final class InventoryEvents {
         };
     }
 
+    /** Paper names a click outside the own screen after its button, not after the window border. */
+    private static ClickType outsideAsPaper(ClickType type) {
+        return switch (type) {
+            case WINDOW_BORDER_LEFT -> ClickType.LEFT;
+            case WINDOW_BORDER_RIGHT -> ClickType.RIGHT;
+            default -> type;
+        };
+    }
+
     private static InventoryAction action(InventoryClick click) {
         ItemSnapshot cursor = click.cursor();
         ItemSnapshot clicked = click.clicked();
@@ -216,11 +259,7 @@ final class InventoryEvents {
             return;
         }
         Player player = server.objects().player(drag.player());
-        ErisInventory bottom = (ErisInventory) player.getInventory();
-        boolean own = drag.top().equals(drag.player().inventory());
-        ErisInventory top = own ? bottom : server.objects().inventory(drag.top());
-        ErisInventoryView view =
-                ErisInventoryView.of(server, player, top, bottom, own, "Container");
+        ErisInventoryView view = clickView(player, drag.player(), drag.top());
         ItemSnapshot cursor = drag.cursor();
         int size = drag.rawSlots().size();
         int itemMax =
@@ -269,12 +308,10 @@ final class InventoryEvents {
             return;
         }
         Player player = server.objects().player(creative.player());
-        ErisInventory bottom = (ErisInventory) player.getInventory();
-        ErisInventoryView view =
-                new ErisInventoryView(server, player, bottom, bottom, true, "Crafting");
-        int raw = creative.slot();
-        InventoryType.SlotType type =
-                raw < 0 ? InventoryType.SlotType.OUTSIDE : InventoryType.SlotType.QUICKBAR;
+        // As Paper: the creative packet always edits the player's own menu, whatever is open.
+        ErisInventoryView view = server.objects().ownView(player, creative.player());
+        int raw = creative.slot() < 0 ? InventoryView.OUTSIDE : creative.slot();
+        InventoryType.SlotType type = creativeSlotType(raw);
         var event =
                 new org.bukkit.event.inventory.InventoryCreativeEvent(
                         view, type, raw, server.items().stack(creative.item()));
@@ -283,6 +320,19 @@ final class InventoryEvents {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
         }
         creative.cancelled(event.isCancelled());
+    }
+
+    /** The slot type Paper gives a creative packet, which differs from the view's. */
+    private static InventoryType.SlotType creativeSlotType(int raw) {
+        if (raw < 0) {
+            return InventoryType.SlotType.OUTSIDE;
+        }
+        if (raw >= 36) {
+            return InventoryType.SlotType.QUICKBAR;
+        }
+        return raw >= 5 && raw < 9
+                ? InventoryType.SlotType.ARMOR
+                : InventoryType.SlotType.CONTAINER;
     }
 
     void onDrop(ItemDrop drop) {

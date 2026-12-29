@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.paper;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.bridge.CommandOwner;
+import dev.brms.eris.bridge.InventoryClose;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.MachineIdentity;
 import dev.brms.eris.bridge.Tri;
@@ -26,6 +27,10 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.permissions.Permission;
@@ -382,6 +387,33 @@ class MachinePlayerTest {
         assertThat(objects().player(spell.bridge)).isSameAs(owner);
         assertThat(objects().entity(spell.bridge)).isSameAs(owner);
         assertThat(objects().sender(spell.bridge)).isSameAs(owner);
+    }
+
+    @Test
+    void theCloseOfAnActingMachineDoesNotShowItsOwnersGrid() {
+        var connected = bridge.connect("Wizard");
+        FakeMachine spell =
+                new FakeMachine(
+                        bridge, MachineIdentity.acting("ars_nouveau", connected.uuid(), "Wizard"));
+        List<InventoryCloseEvent> closes = new ArrayList<>();
+        Listener listener = new Listener() {};
+        Bukkit.getPluginManager()
+                .registerEvent(
+                        InventoryCloseEvent.class,
+                        listener,
+                        EventPriority.NORMAL,
+                        (l, event) -> closes.add((InventoryCloseEvent) event),
+                        Bukkit.getPluginManager().getPlugin("Hello"));
+        try {
+            bridge.inventoryHooks.close.fire(
+                    new InventoryClose(spell.bridge, java.util.Optional.empty()));
+        } finally {
+            HandlerList.unregisterAll(listener);
+        }
+
+        assertThat(closes).hasSize(1);
+        assertThat(closes.get(0).getInventory())
+                .isEqualTo(Bukkit.getPlayer(connected.uuid()).getInventory());
     }
 
     @Test

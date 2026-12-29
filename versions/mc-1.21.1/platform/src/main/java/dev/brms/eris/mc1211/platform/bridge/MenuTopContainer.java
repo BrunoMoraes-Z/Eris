@@ -13,6 +13,7 @@ import net.minecraft.world.inventory.CartographyTableMenu;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.inventory.Slot;
@@ -66,6 +67,15 @@ final class MenuTopContainer implements Container {
             top.add(slot);
         }
         return new MenuTopContainer(menu, List.copyOf(top));
+    }
+
+    /**
+     * The result and the 2x2 grid of a player's own menu (ADR-070, P2). Not part of {@link #of}:
+     * the own screen is no open container, and no station event belongs to it.
+     */
+    static MenuTopContainer ofOwnGrid(InventoryMenu menu) {
+        return new MenuTopContainer(
+                menu, List.copyOf(menu.slots.subList(0, InventoryMenu.ARMOR_SLOT_START)));
     }
 
     /** The container that identifies this menu's top: the one of its first slot. */
