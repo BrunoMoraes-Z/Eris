@@ -246,6 +246,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.ticketdrive");
     }
 
+    /** The {@code profiledrive} fixture plugin: answers and records profile events (ADR-070). */
+    public static Path profileDrivePlugin() {
+        return required("eris.test.fixture.profiledrive");
+    }
+
     /** The {@code statedrive} fixture plugin: stages entity state changes (ADR-050). */
     public static Path stateDrivePlugin() {
         return required("eris.test.fixture.statedrive");
@@ -693,9 +698,17 @@ public final class TestEnvironment {
      */
     public static void warmUp(Path directory, LaunchMode mode, Duration timeout)
             throws IOException, InterruptedException {
+        warmUp(directory, mode, timeout, List.of());
+    }
+
+    /** {@link #warmUp(Path, LaunchMode, Duration)} with JVM arguments added to the server's. */
+    public static void warmUp(
+            Path directory, LaunchMode mode, Duration timeout, List<String> extraJvmArgs)
+            throws IOException, InterruptedException {
+        List<String> jvmArgs = new java.util.ArrayList<>(baseJvmArgs());
+        jvmArgs.addAll(extraJvmArgs);
         ServerLaunch launch =
-                new ServerLaunch(
-                        directory, mode, java(), erisJar(), baseJvmArgs(), List.of(), "warmup");
+                new ServerLaunch(directory, mode, java(), erisJar(), jvmArgs, List.of(), "warmup");
         try (ServerProcess server = ServerProcess.start(launch)) {
             server.awaitDone(timeout);
             int exit = server.stop(Duration.ofMinutes(2));

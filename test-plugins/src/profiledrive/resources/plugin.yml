@@ -1,0 +1,5 @@
+name: ProfileDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.profiledrive.ProfileDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-070) that answers and records the profile events.

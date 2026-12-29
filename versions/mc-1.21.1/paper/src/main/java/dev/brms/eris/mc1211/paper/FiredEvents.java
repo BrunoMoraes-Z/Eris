@@ -172,6 +172,11 @@ public final class FiredEvents {
                     org.bukkit.event.weather.WeatherChangeEvent.class,
                     org.bukkit.event.weather.ThunderChangeEvent.class,
                     org.bukkit.event.weather.LightningStrikeEvent.class,
+                    // ADR-070: profile lookups and fills
+                    com.destroystokyo.paper.event.profile.PreLookupProfileEvent.class,
+                    com.destroystokyo.paper.event.profile.LookupProfileEvent.class,
+                    com.destroystokyo.paper.event.profile.PreFillProfileEvent.class,
+                    com.destroystokyo.paper.event.profile.FillProfileEvent.class,
                     // ADR-070: raids
                     org.bukkit.event.raid.RaidTriggerEvent.class,
                     org.bukkit.event.raid.RaidSpawnWaveEvent.class,

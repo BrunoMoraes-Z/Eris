@@ -683,6 +683,17 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> serverHooks.whitelistCheck().subscribe(serverEvents::onWhitelistCheck),
                 com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent.class);
+        // ADR-070 track N: profile lookups, on the thread that makes them.
+        var profileHooks = server.bridge().profiles().hooks();
+        var profileEvents = new ProfileEvents(server, manager);
+        lazy(
+                () -> profileHooks.lookup().subscribe(profileEvents::onLookup),
+                com.destroystokyo.paper.event.profile.PreLookupProfileEvent.class,
+                com.destroystokyo.paper.event.profile.LookupProfileEvent.class);
+        lazy(
+                () -> profileHooks.fill().subscribe(profileEvents::onFill),
+                com.destroystokyo.paper.event.profile.PreFillProfileEvent.class,
+                com.destroystokyo.paper.event.profile.FillProfileEvent.class);
         furnaceEvents = new FurnaceEvents(server, manager);
         menuEvents = new MenuEvents(server, manager);
         // ADR-050: one hook for both weather events, the handler picks by kind.
