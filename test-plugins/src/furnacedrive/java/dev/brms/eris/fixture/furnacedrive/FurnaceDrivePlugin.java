@@ -23,7 +23,12 @@ import org.bukkit.event.inventory.BrewEvent;
 import org.bukkit.event.inventory.BrewingStandFuelEvent;
 import org.bukkit.event.inventory.FurnaceBurnEvent;
 import org.bukkit.event.inventory.FurnaceExtractEvent;
+import org.bukkit.event.inventory.FurnaceSmeltEvent;
+import org.bukkit.event.inventory.FurnaceStartSmeltEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.BlastingRecipe;
+import org.bukkit.inventory.CookingRecipe;
+import org.bukkit.inventory.FurnaceRecipe;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.PotionMeta;
@@ -31,7 +36,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionType;
 
 /**
- * Fixture (ADR-070 track B): the four furnace and brewing stand events. Every case is one block
+ * Fixture (ADR-070 tracks B and M): the furnace and brewing stand events. Every case is one block
  * whose position picks what the handler does, one {@code furnace: ...} line each. The client that
  * joins keeps the blocks ticking and takes from the furnaces, and leaves on "wg: furnaces done".
  */
@@ -42,6 +47,9 @@ public final class FurnaceDrivePlugin extends JavaPlugin implements Listener {
     private static final List<String> FUELS =
             List.of("untouched", "cancel", "zero", "five", "keep");
     private static final List<String> BREWS = List.of("untouched", "cancel", "edit", "clear");
+
+    private static final List<String> SMELTS =
+            List.of("untouched", "cancel", "edit", "no-stack", "quick", "blast");
 
     /** The click modes of the takes: pick up, shift, number key, drop. */
     private static final int[] TAKES = {0, 1, 2, 4};
@@ -109,6 +117,17 @@ public final class FurnaceDrivePlugin extends JavaPlugin implements Listener {
             inventory.setItem(3, new ItemStack(Material.NETHER_WART, 2));
             inventory.setItem(4, new ItemStack(Material.BLAZE_POWDER, 1));
         }
+        z = -3;
+        for (String name : SMELTS) {
+            Material type = name.equals("blast") ? Material.BLAST_FURNACE : Material.FURNACE;
+            Block block = place(feet, -7, z++, type, "smelt " + name);
+            Inventory inventory = ((Furnace) block.getState()).getInventory();
+            inventory.setItem(0, new ItemStack(Material.RAW_IRON, 2));
+            inventory.setItem(1, new ItemStack(Material.COAL, 1));
+            if (name.equals("no-stack")) {
+                inventory.setItem(2, new ItemStack(Material.IRON_INGOT, 1));
+            }
+        }
         z = -2;
         for (int mode : TAKES) {
             Block block = place(feet, 2, z++, Material.FURNACE, "take " + mode);
@@ -120,6 +139,7 @@ public final class FurnaceDrivePlugin extends JavaPlugin implements Listener {
         later(20, this::reportBurns);
         later(30, this::reportFuels);
         later(440, this::reportBrews);
+        later(450, this::reportSmelts);
         later(460, () -> take(player, 0));
     }
 
@@ -184,6 +204,37 @@ public final class FurnaceDrivePlugin extends JavaPlugin implements Listener {
                             + " first="
                             + (events.isEmpty() ? "-" : events.get(0)));
         }
+    }
+
+    private void reportSmelts() {
+        for (String name : SMELTS) {
+            Block block = block("smelt " + name);
+            Inventory inventory = ((Furnace) block.getState()).getInventory();
+            List<String> events = seen.get("smelt " + name);
+            say(
+                    "smelt "
+                            + name
+                            + " input="
+                            + item(inventory.getItem(0))
+                            + " output="
+                            + item(inventory.getItem(2))
+                            + " starts="
+                            + count(events, "start ")
+                            + " smelts="
+                            + count(events, "smelt ")
+                            + " first="
+                            + first(events, "start ")
+                            + " then="
+                            + first(events, "smelt "));
+        }
+    }
+
+    private static long count(List<String> events, String kind) {
+        return events.stream().filter(e -> e.startsWith(kind)).count();
+    }
+
+    private static String first(List<String> events, String kind) {
+        return events.stream().filter(e -> e.startsWith(kind)).findFirst().orElse("-");
     }
 
     private Block block(String name) {
@@ -252,6 +303,67 @@ public final class FurnaceDrivePlugin extends JavaPlugin implements Listener {
             case "short" -> event.setBurnTime(5);
             default -> {}
         }
+    }
+
+    @EventHandler
+    public void onStart(FurnaceStartSmeltEvent event) {
+        String name = cases.get(event.getBlock());
+        if (name == null || !name.startsWith("smelt ")) {
+            return;
+        }
+        seen.get(name)
+                .add(
+                        "start "
+                                + item(event.getSource())
+                                + " "
+                                + recipe(event.getRecipe())
+                                + " total="
+                                + event.getTotalCookTime());
+        if (name.endsWith(" quick")) {
+            event.setTotalCookTime(20);
+        }
+    }
+
+    @EventHandler
+    public void onSmelt(FurnaceSmeltEvent event) {
+        String name = cases.get(event.getBlock());
+        if (name == null || !name.startsWith("smelt ")) {
+            return;
+        }
+        seen.get(name)
+                .add(
+                        "smelt "
+                                + item(event.getSource())
+                                + " result="
+                                + item(event.getResult())
+                                + " "
+                                + recipe(event.getRecipe()));
+        switch (name.substring(6)) {
+            case "cancel" -> event.setCancelled(true);
+            case "edit", "no-stack" -> event.setResult(new ItemStack(Material.DIAMOND, 2));
+            default -> {}
+        }
+    }
+
+    private String recipe(CookingRecipe<?> recipe) {
+        // Paper hands out its own subclasses: the API type is what both sides promise.
+        return (recipe instanceof BlastingRecipe
+                        ? "BlastingRecipe"
+                        : recipe instanceof FurnaceRecipe ? "FurnaceRecipe" : "other")
+                + " "
+                + recipe.getKey()
+                + " makes="
+                + item(recipe.getResult())
+                + " takes="
+                + recipe.getInputChoice().test(new ItemStack(Material.RAW_IRON))
+                + " time="
+                + recipe.getCookingTime()
+                + " experience="
+                + recipe.getExperience()
+                + " group="
+                + recipe.getGroup()
+                + " category="
+                + recipe.getCategory();
     }
 
     @EventHandler

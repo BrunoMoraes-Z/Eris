@@ -345,6 +345,25 @@ class FiredEventsTest {
             var fuel = new FakeLiveStack(bridge, null, 0, new FakeStack(dropped.stack));
             bridge.inventoryHooks.furnaces.burn.fire(
                     new dev.brms.eris.bridge.FurnaceBurn(furnaceRef, fuel, 1600, true, true));
+            var cooking =
+                    new dev.brms.eris.bridge.RecipeInfo.Cooking(
+                            "minecraft:stone_from_cobblestone",
+                            "",
+                            "BLOCKS",
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:stone", 1),
+                            dev.brms.eris.bridge.CookingKind.FURNACE,
+                            new dev.brms.eris.bridge.RecipeInfo.Ingredient(
+                                    java.util.List.of(
+                                            dev.brms.eris.bridge.ItemSnapshot.of(
+                                                    "minecraft:cobblestone", 1)),
+                                    false),
+                            0.1f,
+                            200);
+            bridge.inventoryHooks.furnaces.startSmelt.fire(
+                    new dev.brms.eris.bridge.FurnaceStart(furnaceRef, fuel, cooking, 200));
+            bridge.inventoryHooks.furnaces.smelt.fire(
+                    new dev.brms.eris.bridge.FurnaceSmelt(
+                            furnaceRef, fuel, cooking, cooking.result()));
             bridge.inventoryHooks.furnaces.extract.fire(
                     new dev.brms.eris.bridge.FurnaceExtract(
                             furnaceRef, player, dropped.stack, 1, 1));

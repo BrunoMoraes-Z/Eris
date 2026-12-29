@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -48,6 +49,22 @@ public final class FurnaceMixinSupport {
         BrewAnswer brew(Level level, BlockPos pos, NonNullList<ItemStack> items);
     }
 
+    /**
+     * A finishing item: refused, or the stack the plugins put in place of the recipe's ({@code
+     * null} where the game makes its own).
+     */
+    public record SmeltAnswer(boolean refused, ItemStack result) {}
+
+    public interface Start {
+        /** The cooking time of the item about to start, or a negative number to refuse. */
+        int start(AbstractFurnaceBlockEntity furnace, RecipeHolder<?> recipe, int totalTicks);
+    }
+
+    public interface Smelt {
+        @Nullable
+        SmeltAnswer smelt(AbstractFurnaceBlockEntity furnace, RecipeHolder<?> recipe);
+    }
+
     public interface Extract {
         /** The experience to award for one recipe. */
         int experience(Taking taking, int experience);
@@ -61,6 +78,8 @@ public final class FurnaceMixinSupport {
     private static volatile Fuel fuel;
     private static volatile Brew brew;
     private static volatile Extract extract;
+    private static volatile Start start;
+    private static volatile Smelt smelt;
 
     // Server thread only, see the class comment.
     private static boolean keepFurnaceFuel;
@@ -69,6 +88,7 @@ public final class FurnaceMixinSupport {
     private static boolean consumeFuel = true;
     private static ItemStack[] brewEdits;
     private static Taking taking;
+    private static ItemStack smeltResult;
     // A block that was gone when a plugin's handler returned.
     private static BlockEntity removedByPlugin;
 
@@ -79,6 +99,11 @@ public final class FurnaceMixinSupport {
         fuel = fuelHandler;
         brew = brewHandler;
         extract = xp;
+    }
+
+    public static void smelting(Start startHandler, Smelt smeltHandler) {
+        start = startHandler;
+        smelt = smeltHandler;
     }
 
     /** Switches off what {@code handler} still holds; a newer handler's switches stay. */
@@ -94,6 +119,12 @@ public final class FurnaceMixinSupport {
         }
         if (extract == handler) {
             extract = null;
+        }
+        if (start == handler) {
+            start = null;
+        }
+        if (smelt == handler) {
+            smelt = null;
         }
     }
 
@@ -135,6 +166,50 @@ public final class FurnaceMixinSupport {
 
     private static void noteRemoved(BlockEntity block) {
         removedByPlugin = block != null && block.isRemoved() ? block : null;
+    }
+
+    // --- smelting -------------------------------------------------------------------------
+
+    public static boolean listensStart() {
+        return start != null;
+    }
+
+    /** The cooking time of the item about to start, or a negative number to refuse the tick. */
+    public static int startSmelt(
+            AbstractFurnaceBlockEntity furnace, RecipeHolder<?> recipe, int totalTicks) {
+        Start handler = start;
+        if (handler == null) {
+            return totalTicks;
+        }
+        int decided = handler.start(furnace, recipe, totalTicks);
+        noteRemoved(furnace);
+        return decided;
+    }
+
+    /** The plugins' answer for the item about to finish, or null to leave it to the game. */
+    @Nullable
+    public static SmeltAnswer smelt(AbstractFurnaceBlockEntity furnace, RecipeHolder<?> recipe) {
+        smeltResult = null;
+        Smelt handler = smelt;
+        if (handler == null) {
+            return null;
+        }
+        SmeltAnswer answer = handler.smelt(furnace, recipe);
+        noteRemoved(furnace);
+        if (answer != null) {
+            smeltResult = answer.result();
+        }
+        return answer;
+    }
+
+    /** The stack the running smelt places, given the recipe's. */
+    public static ItemStack smelted(ItemStack result) {
+        ItemStack edited = smeltResult;
+        if (edited == null) {
+            return result;
+        }
+        smeltResult = null;
+        return edited;
     }
 
     // --- brewing fuel ---------------------------------------------------------------------

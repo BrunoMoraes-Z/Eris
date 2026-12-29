@@ -4,9 +4,12 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.Brew;
 import dev.brms.eris.bridge.BrewFuel;
+import dev.brms.eris.bridge.CookingKind;
 import dev.brms.eris.bridge.FurnaceBurn;
 import dev.brms.eris.bridge.FurnaceExtract;
 import dev.brms.eris.bridge.FurnaceHooks;
+import dev.brms.eris.bridge.FurnaceSmelt;
+import dev.brms.eris.bridge.FurnaceStart;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
@@ -34,6 +37,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.item.crafting.CookingBookCategory;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.SmeltingRecipe;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HopperBlock;
@@ -371,6 +378,343 @@ public final class FurnaceGameTests {
         require(helper, furnace.countItem(Items.RAW_IRON) == 0, "it never cooked");
         require(helper, asked[0] > 3, "refused " + asked[0]);
         helper.succeed();
+    }
+
+    // --- smelting ------------------------------------------------------------------------
+
+    /** A lit furnace with eight raw iron and three coal, one of them burning after a tick. */
+    private static AbstractFurnaceBlockEntity cooking(ServerLevel level, BlockPos pos) {
+        return loaded(level, pos, new ItemStack(Items.COAL, 3));
+    }
+
+    private static void ticks(ServerLevel level, AbstractFurnaceBlockEntity furnace, int times) {
+        for (int i = 0; i < times && !furnace.isRemoved(); i++) {
+            tick(level, furnace);
+        }
+    }
+
+    private static void slots(
+            GameTestHelper helper,
+            AbstractFurnaceBlockEntity furnace,
+            String what,
+            ItemStack input,
+            ItemStack output) {
+        require(
+                helper,
+                ItemStack.matches(furnace.getItem(0), input),
+                what + ": input " + furnace.getItem(0));
+        require(
+                helper,
+                ItemStack.matches(furnace.getItem(2), output),
+                what + ": output " + furnace.getItem(2));
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theStartSetsTheCookingTime(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        for (int total : new int[] {10, 0}) {
+            AbstractFurnaceBlockEntity furnace = cooking(level, base);
+            List<FurnaceStart> seen = new ArrayList<>();
+            try (Subscription ignored =
+                    hooks(helper)
+                            .startSmelt()
+                            .subscribe(start -> {
+                                seen.add(start);
+                                start.totalTicks(total);
+                            })) {
+                ticks(level, furnace, total == 0 ? 2 : 20);
+            }
+            int made = 2;
+            require(helper, seen.size() == made, "asked " + seen.size());
+            require(helper, seen.get(0).totalTicks() == Math.max(1, total), "clamp");
+            require(helper, seen.get(0).recipe().ticks() == 200, "the recipe's time");
+            slots(
+                    helper,
+                    furnace,
+                    "total " + total,
+                    new ItemStack(Items.RAW_IRON, 8 - made),
+                    new ItemStack(Items.IRON_INGOT, made));
+            furnace.clearContent();
+            level.setBlock(base, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anInputReplacedAtTheStartIsNotCooked(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        AbstractFurnaceBlockEntity furnace = cooking(level, base);
+        try (Subscription ignored =
+                hooks(helper)
+                        .startSmelt()
+                        .subscribe(start -> {
+                            start.totalTicks(1);
+                            furnace.setItem(0, new ItemStack(Items.DIAMOND, 2));
+                        })) {
+            tick(level, furnace);
+        }
+        slots(helper, furnace, "replaced", new ItemStack(Items.DIAMOND, 2), ItemStack.EMPTY);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theSmeltFollowsTheEvent(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        ItemStack iron = new ItemStack(Items.RAW_IRON, 8);
+        ItemStack spent = new ItemStack(Items.RAW_IRON, 7);
+        ItemStack none = ItemStack.EMPTY;
+        record Case(
+                String name,
+                ItemStack before,
+                Consumer<FurnaceSmelt> edit,
+                ItemStack input,
+                ItemStack output) {}
+        for (Case one :
+                List.of(
+                        new Case("untouched", none, s -> {}, spent, ingots(1)),
+                        new Case("cancel", none, s -> s.cancelled(true), iron, none),
+                        new Case(
+                                "diamonds",
+                                none,
+                                s -> s.result(ItemSnapshot.of("minecraft:diamond", 3)),
+                                spent,
+                                new ItemStack(Items.DIAMOND, 3)),
+                        new Case(
+                                "nothing",
+                                none,
+                                s -> s.result(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0)),
+                                spent,
+                                none),
+                        new Case(
+                                "does not stack",
+                                ingots(1),
+                                s -> s.result(ItemSnapshot.of("minecraft:diamond", 1)),
+                                iron,
+                                ingots(1)),
+                        new Case(
+                                "does not fit",
+                                ingots(63),
+                                s -> s.result(ItemSnapshot.of("minecraft:iron_ingot", 2)),
+                                iron,
+                                ingots(63)),
+                        new Case(
+                                "over the limit",
+                                none,
+                                s -> s.result(ItemSnapshot.of("minecraft:iron_ingot", 65)),
+                                iron,
+                                none))) {
+            AbstractFurnaceBlockEntity furnace = cooking(level, base);
+            furnace.setItem(2, one.before().copy());
+            List<FurnaceSmelt> seen = new ArrayList<>();
+            try (Subscription ignored =
+                    hooks(helper)
+                            .smelt()
+                            .subscribe(smelt -> {
+                                seen.add(smelt);
+                                one.edit().accept(smelt);
+                            })) {
+                ticks(level, furnace, 200);
+            }
+            require(helper, seen.size() == 1, one.name() + " asked " + seen.size());
+            slots(helper, furnace, one.name(), one.input(), one.output());
+            // The input stays in every refused case, and then no experience may be owed.
+            require(
+                    helper,
+                    recipesUsed(level, furnace) == (one.input() == spent ? 1 : 0),
+                    one.name() + ": recipes " + recipesUsed(level, furnace));
+            furnace.clearContent();
+            level.setBlock(base, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        helper.succeed();
+    }
+
+    private static int recipesUsed(ServerLevel level, AbstractFurnaceBlockEntity furnace) {
+        return furnace.saveWithoutMetadata(level.registryAccess())
+                .getCompound("RecipesUsed")
+                .size();
+    }
+
+    private static ItemStack ingots(int count) {
+        return new ItemStack(Items.IRON_INGOT, count);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void slotsChangedByTheSmeltHandlerLoseNothing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        record Case(
+                String name,
+                Consumer<AbstractFurnaceBlockEntity> change,
+                ItemStack input,
+                ItemStack output) {}
+        ItemStack iron = new ItemStack(Items.RAW_IRON, 8);
+        for (Case one :
+                List.of(
+                        new Case(
+                                "output filled",
+                                f -> f.setItem(2, new ItemStack(Items.DIRT, 4)),
+                                iron,
+                                new ItemStack(Items.DIRT, 4)),
+                        new Case(
+                                "input replaced",
+                                f -> f.setItem(0, new ItemStack(Items.DIAMOND, 5)),
+                                new ItemStack(Items.DIAMOND, 5),
+                                ItemStack.EMPTY),
+                        new Case(
+                                "input removed",
+                                f -> f.setItem(0, ItemStack.EMPTY),
+                                ItemStack.EMPTY,
+                                ItemStack.EMPTY),
+                        new Case(
+                                "reloaded",
+                                f ->
+                                        f.loadWithComponents(
+                                                f.saveWithoutMetadata(level.registryAccess()),
+                                                level.registryAccess()),
+                                iron,
+                                ItemStack.EMPTY),
+                        new Case(
+                                "reloaded with a result",
+                                f ->
+                                        f.loadWithComponents(
+                                                f.saveWithoutMetadata(level.registryAccess()),
+                                                level.registryAccess()),
+                                iron,
+                                ItemStack.EMPTY))) {
+            AbstractFurnaceBlockEntity furnace = cooking(level, base);
+            try (Subscription ignored =
+                    hooks(helper)
+                            .smelt()
+                            .subscribe(s -> {
+                                one.change().accept(furnace);
+                                if (one.name().endsWith("with a result")) {
+                                    s.result(ItemSnapshot.of("minecraft:diamond", 1));
+                                }
+                            })) {
+                ticks(level, furnace, 200);
+            }
+            slots(helper, furnace, one.name(), one.input(), one.output());
+            require(helper, recipesUsed(level, furnace) == 0, one.name() + ": experience owed");
+            require(helper, ItemStack.EMPTY.getCount() == 0, "the empty stack was shrunk");
+            furnace.clearContent();
+            level.setBlock(base, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aFurnaceBrokenWhileSmeltingStaysBroken(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        for (boolean atStart : new boolean[] {true, false}) {
+            AbstractFurnaceBlockEntity furnace = cooking(level, base);
+            Subscription[] held = new Subscription[1];
+            Runnable destroy =
+                    () -> {
+                        held[0].close();
+                        level.destroyBlock(base, false);
+                    };
+            held[0] =
+                    atStart
+                            ? hooks(helper).startSmelt().subscribe(start -> destroy.run())
+                            : hooks(helper).smelt().subscribe(smelt -> destroy.run());
+            ticks(level, furnace, 200);
+            require(helper, level.getBlockState(base).isAir(), "the furnace is back " + atStart);
+            require(helper, lying(level, base, Items.RAW_IRON) == 8, "iron " + atStart);
+            require(helper, lying(level, base, Items.COAL) == 2, "coal " + atStart);
+            require(helper, lying(level, base, Items.IRON_INGOT) == 0, "ingot " + atStart);
+            clearEntities(level, base);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModsCookingRecipeIsDescribed(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        SmeltingRecipe mods =
+                new SmeltingRecipe(
+                        "mods",
+                        CookingBookCategory.MISC,
+                        Ingredient.of(Items.DIRT),
+                        new ItemStack(Items.DIAMOND, 2),
+                        1.5f,
+                        5) {};
+        var id = ResourceLocation.fromNamespaceAndPath("erismod", "dirt");
+        var info =
+                McCookingRecipes.info(
+                        PluginService.bridge(),
+                        level,
+                        new RecipeHolder<>(id, mods),
+                        new ItemStack(Items.DIRT));
+        require(helper, info != null && info.key().equals("erismod:dirt"), "key");
+        require(helper, info.kind() == CookingKind.FURNACE, "kind " + info.kind());
+        require(helper, info.result().count() == 2 && info.ticks() == 5, "result and time");
+        require(helper, info.input().choices().size() == 1 && !info.input().exact(), "input");
+        helper.succeed();
+    }
+
+    /** A result the game refuses to build: its codec takes no level above 255. */
+    private static ItemSnapshot unbuildable() {
+        return new ItemSnapshot(
+                "minecraft:diamond_sword",
+                1,
+                java.util.Map.of(
+                        "minecraft:enchantments", "{levels:{\"minecraft:sharpness\":1000}}"),
+                java.util.Set.of(),
+                null);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aResultThatCannotBeBuiltRefusesTheSmelt(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = origin(helper);
+        for (String change : List.of("output filled", "reloaded")) {
+            AbstractFurnaceBlockEntity furnace = cooking(level, base);
+            try (Subscription ignored =
+                    hooks(helper)
+                            .smelt()
+                            .subscribe(s -> {
+                                s.result(unbuildable());
+                                if (change.equals("output filled")) {
+                                    furnace.setItem(2, new ItemStack(Items.DIRT, 4));
+                                } else {
+                                    furnace.loadWithComponents(
+                                            furnace.saveWithoutMetadata(level.registryAccess()),
+                                            level.registryAccess());
+                                }
+                            })) {
+                ticks(level, furnace, 200);
+            }
+            slots(
+                    helper,
+                    furnace,
+                    change,
+                    new ItemStack(Items.RAW_IRON, 8),
+                    change.equals("reloaded") ? ItemStack.EMPTY : new ItemStack(Items.DIRT, 4));
+            require(helper, recipesUsed(level, furnace) == 0, change + ": experience owed");
+            furnace.clearContent();
+            level.setBlock(base, Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aResultThatCannotBeBuiltRefusesTheBrew(GameTestHelper helper) {
+        brewWith(
+                helper,
+                brew -> brew.results().set(0, unbuildable()),
+                stand -> {
+                    for (int i = 0; i < 3; i++) {
+                        require(
+                                helper,
+                                isPotion(stand.getItem(i), Potions.WATER),
+                                "bottle " + stand.getItem(i));
+                    }
+                    require(helper, stand.getItem(3).getCount() == 4, "wart " + stand.getItem(3));
+                });
     }
 
     // --- extract -------------------------------------------------------------------------
