@@ -277,6 +277,14 @@ Chosen here:
 
 Not covered or open: `StonecutterView` has no contract; the pickup and collision flags of `VehicleEntityCollisionEvent` are not carried (track V found that the server never reads them, see "Track V as implemented"); `recipeKey` may name a recipe that `RecipeDirectory#byKey` does not know.
 
+## Station types and views as landed (P1)
+
+- The type comes from the menu type key **and** the number of slots: a mod's subclass of a station menu keeps the vanilla menu type while `MenuTopContainer` (exact classes) leaves its containers apart, and stays `CHEST`.
+- As Paper's `CraftResultInventory` (read in the build 133 jar), the contents, searches and `addItem` of the anvil, smithing table, grindstone, stonecutter, loom and cartography table cover the inputs only; the crafting inventory includes its result, as `CraftInventoryCrafting` does.
+- A station's `holderBlock` is the block it stands on, or where the player stood when a plugin opened it. The fields behind the three state views are access transformer entries, no Mixin.
+- As on Paper (differential), empty slots of a crafting inventory's `getContents` are air stacks, so `firstEmpty` is -1 and `addItem` only tops up stacks; the holder of a crafting window is its player, and of the other block stations a `BlockInventoryHolder` of the block (the player's position for a plugin-opened one), an enchanting table included; a trading window stands where the trading entity does.
+- `MaximumRepairCost` is read as 40 and not written; `StonecutterView` and `LoomView` members and `getRecipe()` with a matching recipe throw.
+
 ## Track S as implemented
 
 The eight events are fired. Verified against the Paper 1.21.1 build 133 jar and the NeoForge 21.1.268 sources:

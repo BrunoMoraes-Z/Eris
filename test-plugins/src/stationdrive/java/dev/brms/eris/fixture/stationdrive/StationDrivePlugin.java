@@ -2,31 +2,55 @@
 
 package dev.brms.eris.fixture.stationdrive;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockState;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.enchantments.EnchantmentOffer;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.AnvilInventory;
+import org.bukkit.inventory.CartographyInventory;
+import org.bukkit.inventory.CraftingInventory;
+import org.bukkit.inventory.EnchantingInventory;
+import org.bukkit.inventory.GrindstoneInventory;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.LoomInventory;
+import org.bukkit.inventory.MerchantInventory;
+import org.bukkit.inventory.SmithingInventory;
+import org.bukkit.inventory.StonecutterInventory;
+import org.bukkit.inventory.view.AnvilView;
+import org.bukkit.inventory.view.EnchantmentView;
+import org.bukkit.inventory.view.LoomView;
+import org.bukkit.inventory.view.MerchantView;
+import org.bukkit.inventory.view.StonecutterView;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * Fixture (ADR-069 track 0): the workstation windows a plugin opens without a block. Every case
  * fills the window through the slots of its top inventory and prints what the player and the ground
- * hold afterwards, one {@code station: ...} line each.
+ * hold afterwards, one {@code station: ...} line each. ADR-070 adds what each window says of
+ * itself, for a window a plugin opened and, when {@code Walker} joins, for the placed blocks and a
+ * trader it right clicks.
  */
 public final class StationDrivePlugin extends JavaPlugin implements Listener {
 
@@ -138,6 +162,8 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
                 say("crafts armed");
             }
             case "result" -> result(player, station(args[1]), args[1]);
+            case "probe" -> probe(player, station(args[1]), args[1]);
+            case "essentials" -> run(player, station("workbench"), what, args[0]);
             case "count" -> later(40, () -> say("count " + args[1] + " " + holdings(player)));
             default -> say("unknown " + what);
         }
@@ -180,6 +206,10 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
      */
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
+        if (event.getPlayer().getName().equals("Walker")) {
+            startPlaced(event.getPlayer());
+            return;
+        }
         if (!crafts) {
             return;
         }
@@ -296,8 +326,256 @@ public final class StationDrivePlugin extends JavaPlugin implements Listener {
                 }
             }
         }
-        if (!mode.equals("keep")) {
+        if (mode.equals("essentials")) {
+            // The close listener of EssentialsX for /recipe: only a workbench window is emptied.
+            if (event.getView().getTopInventory().getType() == InventoryType.WORKBENCH) {
+                top.clear();
+            }
+        } else if (!mode.equals("keep")) {
             top.clear();
+        }
+    }
+
+    /** What the window is, then what addItem makes of it, then what is left after closing it. */
+    private void probe(Player player, Station station, String name) {
+        InventoryView view = fill(player, station, name);
+        later(
+                2,
+                () -> {
+                    describe(name + " probe", player, view);
+                    Inventory top = view.getTopInventory();
+                    Map<Integer, ItemStack> left = top.addItem(stack(Material.DIRT, 700));
+                    say(name + " probe added left=" + left.size() + " " + contents(top));
+                    say(
+                            name
+                                    + " probe first="
+                                    + top.first(Material.DIRT)
+                                    + " empty="
+                                    + top.firstEmpty()
+                                    + " isEmpty="
+                                    + top.isEmpty());
+                    open = "none";
+                    player.closeInventory();
+                    later(
+                            2,
+                            () -> {
+                                say(name + " probe closed " + holdings(player));
+                                clean(player);
+                                say(name + " done");
+                            });
+                });
+    }
+
+    private void describe(String what, Player player, InventoryView view) {
+        Inventory top = view.getTopInventory();
+        List<String> api = new ArrayList<>();
+        for (Class<?> type : API) {
+            if (type.isInstance(top)) {
+                api.add(type.getSimpleName());
+            }
+            if (type.isInstance(view)) {
+                api.add(type.getSimpleName());
+            }
+        }
+        say(what + " type=" + top.getType() + " viewType=" + view.getType() + " api=" + api);
+        say(
+                what
+                        + " size="
+                        + top.getSize()
+                        + " contents="
+                        + top.getContents().length
+                        + " storage="
+                        + top.getStorageContents().length
+                        + " holder="
+                        + holder(top)
+                        + " at="
+                        + place(top.getLocation(), player));
+    }
+
+    private static final List<Class<?>> API =
+            List.of(
+                    CraftingInventory.class,
+                    AnvilInventory.class,
+                    SmithingInventory.class,
+                    GrindstoneInventory.class,
+                    StonecutterInventory.class,
+                    LoomInventory.class,
+                    CartographyInventory.class,
+                    EnchantingInventory.class,
+                    MerchantInventory.class,
+                    AnvilView.class,
+                    EnchantmentView.class,
+                    MerchantView.class,
+                    StonecutterView.class,
+                    LoomView.class);
+
+    private static String holder(Inventory top) {
+        if (top instanceof MerchantInventory) {
+            return "unchecked"; // a known difference: no villager wrapper is an InventoryHolder
+        }
+        InventoryHolder holder = top.getHolder();
+        if (holder == null) {
+            return "null";
+        }
+        if (holder instanceof Entity entity) {
+            return entity.getType().name();
+        }
+        return holder instanceof BlockState state ? state.getType().name() : "other";
+    }
+
+    /** A location relative to the block the player stands in. */
+    private static String place(Location at, Player player) {
+        if (at == null) {
+            return "null";
+        }
+        Location from = player.getLocation();
+        return (at.getBlockX() - from.getBlockX())
+                + ","
+                + (at.getBlockY() - from.getBlockY())
+                + ","
+                + (at.getBlockZ() - from.getBlockZ());
+    }
+
+    // --- the placed stations -------------------------------------------------------------------
+
+    private static final List<Material> PLACED =
+            List.of(
+                    Material.CRAFTING_TABLE,
+                    Material.ANVIL,
+                    Material.GRINDSTONE,
+                    Material.SMITHING_TABLE,
+                    Material.STONECUTTER,
+                    Material.LOOM,
+                    Material.CARTOGRAPHY_TABLE,
+                    Material.ENCHANTING_TABLE);
+
+    private String placed = "none";
+
+    private int next;
+
+    private Player walker;
+
+    private void startPlaced(Player joined) {
+        walker = joined;
+        walker.setGameMode(GameMode.CREATIVE);
+        walker.teleport(new Location(walker.getWorld(), 100.5, 100, 100.5));
+        walker.getWorld().getBlockAt(100, 99, 100).setType(Material.STONE);
+        // Under the stations too: an anvil falls.
+        walker.getWorld().getBlockAt(101, 99, 100).setType(Material.STONE);
+        walker.setFlying(false);
+        walker.sendMessage("wg: welcome");
+        next = 0;
+        later(40, this::nextStation);
+    }
+
+    private void nextStation() {
+        Block block = walker.getWorld().getBlockAt(101, 100, 100);
+        walker.getInventory().clear();
+        if (next < PLACED.size()) {
+            Material type = PLACED.get(next++);
+            placed = type.name();
+            block.setType(type);
+            later(5, () -> walker.sendMessage("wg: use 101 100 100 4"));
+        } else if (next == PLACED.size()) {
+            next++;
+            placed = "TRADER";
+            block.setType(Material.AIR);
+            Bukkit.dispatchCommand(
+                    Bukkit.getConsoleSender(),
+                    "summon minecraft:wandering_trader 101.5 100 100.5 {NoAI:1b,NoGravity:1b,"
+                            + "Offers:{Recipes:[{buy:{id:\"minecraft:emerald\",count:1},"
+                            + "sell:{id:\"minecraft:bread\",count:4},maxUses:8}]}}");
+            later(
+                    10,
+                    () -> {
+                        Entity trader =
+                                walker.getNearbyEntities(4, 4, 4).stream()
+                                        .filter(e -> e.getType() == EntityType.WANDERING_TRADER)
+                                        .findFirst()
+                                        .orElseThrow();
+                        walker.sendMessage("wg: click " + trader.getEntityId());
+                    });
+        } else {
+            placed = "none";
+            walker.sendMessage("wg: scenario done");
+        }
+    }
+
+    @EventHandler
+    public void onOpen(InventoryOpenEvent event) {
+        if (placed.equals("none")) {
+            return;
+        }
+        String name = placed;
+        describe(name + " placed event", walker, event.getView());
+        later(
+                3,
+                () -> {
+                    InventoryView view = walker.getOpenInventory();
+                    describe(name + " placed", walker, view);
+                    inside(name, view);
+                    walker.closeInventory();
+                    later(3, this::nextStation);
+                });
+    }
+
+    /** The members of the typed inventory and view of a placed station. */
+    @SuppressWarnings({"deprecation", "removal"})
+    private void inside(String name, InventoryView view) {
+        Inventory top = view.getTopInventory();
+        if (top instanceof CraftingInventory crafting) {
+            crafting.setMatrix(new ItemStack[] {stack(Material.OAK_LOG, 2)});
+            say(
+                    name
+                            + " placed matrix="
+                            + crafting.getMatrix().length
+                            + " result="
+                            + text(crafting.getResult()));
+            crafting.setMatrix(new ItemStack[9]);
+        }
+        if (view instanceof AnvilView anvil) {
+            anvil.getTopInventory().setItem(0, stack(Material.IRON_SWORD, 1));
+            anvil.getTopInventory().setItem(1, stack(Material.IRON_SWORD, 1));
+            say(
+                    name
+                            + " placed cost="
+                            + anvil.getRepairCost()
+                            + " items="
+                            + anvil.getRepairItemCountCost()
+                            + " max="
+                            + anvil.getMaximumRepairCost()
+                            + " rename="
+                            + anvil.getRenameText());
+            anvil.setRepairCost(7);
+            say(name + " placed cost set=" + anvil.getRepairCost());
+            anvil.getTopInventory().setItem(0, null);
+            anvil.getTopInventory().setItem(1, null);
+        }
+        if (view instanceof EnchantmentView table) {
+            table.setEnchantmentSeed(12345);
+            table.getTopInventory().setItem(stack(Material.IRON_SWORD, 1));
+            EnchantmentOffer[] offers = table.getOffers();
+            StringBuilder out = new StringBuilder();
+            for (EnchantmentOffer offer : offers) {
+                out.append(' ').append(offer == null ? "-" : offer.getCost());
+            }
+            say(name + " placed seed=" + table.getEnchantmentSeed() + " offers=" + out);
+            table.getTopInventory().setItem((ItemStack) null);
+        }
+        if (view instanceof MerchantView trading) {
+            MerchantInventory merchant = trading.getTopInventory();
+            merchant.setItem(0, stack(Material.EMERALD, 3));
+            say(
+                    name
+                            + " placed index="
+                            + merchant.getSelectedRecipeIndex()
+                            + " recipe="
+                            + (merchant.getSelectedRecipe() == null
+                                    ? "null"
+                                    : text(merchant.getSelectedRecipe().getResult()))
+                            + " "
+                            + contents(merchant));
+            merchant.setItem(0, null);
         }
     }
 

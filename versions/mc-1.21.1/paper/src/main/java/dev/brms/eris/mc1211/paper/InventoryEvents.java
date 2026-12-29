@@ -65,7 +65,7 @@ final class InventoryEvents {
         Player player = server.objects().player(open.player());
         ErisInventory top = server.objects().inventory(open.top());
         ErisInventoryView view =
-                new ErisInventoryView(
+                ErisInventoryView.of(
                         server,
                         player,
                         top,
@@ -99,7 +99,7 @@ final class InventoryEvents {
         boolean own = click.top().equals(click.player().inventory());
         ErisInventory top = own ? bottom : server.objects().inventory(click.top());
         ErisInventoryView view =
-                new ErisInventoryView(server, player, top, bottom, own, "Container");
+                ErisInventoryView.of(server, player, top, bottom, own, "Container");
         int raw = click.rawSlot();
         InventoryType.SlotType slotType = slotType(raw, view, own);
         ClickType type = clickType(click.click());
@@ -193,7 +193,7 @@ final class InventoryEvents {
         boolean own = drag.top().equals(drag.player().inventory());
         ErisInventory top = own ? bottom : server.objects().inventory(drag.top());
         ErisInventoryView view =
-                new ErisInventoryView(server, player, top, bottom, own, "Container");
+                ErisInventoryView.of(server, player, top, bottom, own, "Container");
         ItemSnapshot cursor = drag.cursor();
         int size = drag.rawSlots().size();
         int itemMax =

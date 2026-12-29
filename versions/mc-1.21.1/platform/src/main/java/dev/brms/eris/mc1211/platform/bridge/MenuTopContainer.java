@@ -11,8 +11,10 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.CartographyTableMenu;
 import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.inventory.LoomMenu;
+import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
@@ -20,16 +22,23 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * The slots of a vanilla station menu above the player's own, in menu order, as the one inventory
- * Bukkit shows for it (workbench: result, then the grid). The station menus keep their inputs and
+ * Bukkit shows for it (workbench: result, then the grid). Most station menus keep their inputs and
  * their result in separate containers, so no single one of them is the window's top. Every access
  * goes to the slot's own container, so that the menu recomputes its result as after a click.
  */
 final class MenuTopContainer implements Container {
 
+    private final AbstractContainerMenu menu;
     private final List<Slot> slots;
 
-    private MenuTopContainer(List<Slot> slots) {
+    private MenuTopContainer(AbstractContainerMenu menu, List<Slot> slots) {
+        this.menu = menu;
         this.slots = slots;
+    }
+
+    /** The menu these slots belong to. */
+    AbstractContainerMenu menu() {
+        return menu;
     }
 
     /**
@@ -44,7 +53,9 @@ final class MenuTopContainer implements Container {
                 && type != SmithingMenu.class
                 && type != StonecutterMenu.class
                 && type != LoomMenu.class
-                && type != CartographyTableMenu.class) {
+                && type != CartographyTableMenu.class
+                && type != EnchantmentMenu.class
+                && type != MerchantMenu.class) {
             return null;
         }
         List<Slot> top = new ArrayList<>();
@@ -54,7 +65,7 @@ final class MenuTopContainer implements Container {
             }
             top.add(slot);
         }
-        return new MenuTopContainer(List.copyOf(top));
+        return new MenuTopContainer(menu, List.copyOf(top));
     }
 
     /** The container that identifies this menu's top: the one of its first slot. */

@@ -1266,7 +1266,7 @@ final class ErisObjects {
             return new ErisInventoryView(server, player, bottom, bottom, true, open.legacyTitle());
         }
         ErisInventory top = inventory(open.top().get());
-        return new ErisInventoryView(server, player, top, bottom, false, open.legacyTitle());
+        return ErisInventoryView.of(server, player, top, bottom, false, open.legacyTitle());
     }
 
     /** A wrapper that is not cached: its holder belongs to the caller. */
