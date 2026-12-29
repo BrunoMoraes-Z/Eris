@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.WorldCreation;
 import dev.brms.eris.bridge.WorldEnvironment;
 import dev.brms.eris.bridge.WorldRequest;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
+import dev.brms.eris.mc1211.platform.LogCapture;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -17,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.stream.Stream;
@@ -44,11 +46,7 @@ import net.minecraft.world.level.levelgen.presets.WorldPreset;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.core.LogEvent;
-import org.apache.logging.log4j.core.Logger;
-import org.apache.logging.log4j.core.appender.AbstractAppender;
-import org.apache.logging.log4j.core.config.Property;
+import org.apache.logging.log4j.core.Appender;
 
 /**
  * ADR-068, track T1: the folder of a plugin world. Each case writes to disk, closes, opens again
@@ -667,17 +665,10 @@ public final class WorldStorageGameTests {
     /** A creation that never finished leaves options that a second request does not replace. */
     @GameTest(template = "empty")
     public static void anUnfinishedWorldReportsThatItsStoredOptionsWin(GameTestHelper helper) {
-        List<String> warnings = new ArrayList<>();
-        Logger root = (Logger) LogManager.getLogger("eris");
-        AbstractAppender appender =
-                new AbstractAppender("eris-test", null, null, true, Property.EMPTY_ARRAY) {
-                    @Override
-                    public void append(LogEvent event) {
-                        warnings.add(event.getMessage().getFormattedMessage());
-                    }
-                };
-        appender.start();
-        root.addAppender(appender);
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        Appender appender =
+                LogCapture.named(
+                        "eris", event -> warnings.add(event.getMessage().getFormattedMessage()));
         try {
             withContainer(container -> {
                 Server server = new Server(helper, WorldPresets.NORMAL);
@@ -705,8 +696,9 @@ public final class WorldStorageGameTests {
                         "reported once: " + warnings);
             });
         } finally {
-            root.removeAppender(appender);
+            LogCapture.release(appender);
         }
+        check(LogCapture.followsRoot("eris"), "the eris logger writes to the server log");
         helper.succeed();
     }
 

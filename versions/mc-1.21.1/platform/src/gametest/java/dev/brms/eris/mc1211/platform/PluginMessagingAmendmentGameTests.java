@@ -45,10 +45,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.payload.MinecraftRegisterPayload;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import org.apache.logging.log4j.Level;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.core.LogEvent;
-import org.apache.logging.log4j.core.appender.AbstractAppender;
-import org.apache.logging.log4j.core.config.Property;
 
 /**
  * In-game tests of ADR-037 amendment B (table B.7): a mod wins a channel however it registers, a
@@ -263,26 +259,20 @@ public final class PluginMessagingAmendmentGameTests {
 
     private static int noRegistrationWarns(Runnable lookups) {
         List<String> seen = new CopyOnWriteArrayList<>();
-        var logger =
-                (org.apache.logging.log4j.core.Logger) LogManager.getLogger(NetworkRegistry.class);
-        AbstractAppender appender =
-                new AbstractAppender("eris-test", null, null, true, Property.EMPTY_ARRAY) {
-                    @Override
-                    public void append(LogEvent event) {
-                        String message = event.getMessage().getFormattedMessage();
-                        if (event.getLevel() == Level.WARN
-                                && message.startsWith("No registration for payload")) {
-                            seen.add(message);
-                        }
-                    }
-                };
-        appender.start();
-        logger.addAppender(appender);
+        var appender =
+                LogCapture.named(
+                        NetworkRegistry.class.getName(),
+                        event -> {
+                            String message = event.getMessage().getFormattedMessage();
+                            if (event.getLevel() == Level.WARN
+                                    && message.startsWith("No registration for payload")) {
+                                seen.add(message);
+                            }
+                        });
         try {
             lookups.run();
         } finally {
-            logger.removeAppender(appender);
-            appender.stop();
+            LogCapture.release(appender);
         }
         return seen.size();
     }
