@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -30,7 +31,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerSynchronizer;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -110,9 +113,12 @@ public final class TradeGameTests {
         ServerPlayer player = join(helper);
         MerchantMenu menu = open(helper, player);
         select(player, 0);
+        int[] resent = resends(menu);
         try (Subscription listening = listen(helper, player, t -> t.cancelled(true))) {
             select(player, 1);
         }
+        // The client moved the payment on its side: it needs the window again.
+        require(helper, resent[0] == 1, "resent " + resent[0]);
         moved(helper, menu, Items.EMERALD, EMERALDS);
         require(helper, menu.tradeContainer.selectionHint == 0, "the selection changed");
         counts(helper, player, "after");
@@ -431,6 +437,34 @@ public final class TradeGameTests {
 
     private static void select(ServerPlayer player, int index) {
         player.connection.handleSelectTrade(new ServerboundSelectTradePacket(index));
+    }
+
+    /** How often the whole window is sent to the client from here on. */
+    private static int[] resends(MerchantMenu menu) {
+        int[] sent = {0};
+        menu.setSynchronizer(
+                new ContainerSynchronizer() {
+                    @Override
+                    public void sendInitialData(
+                            AbstractContainerMenu menu,
+                            NonNullList<ItemStack> items,
+                            ItemStack carried,
+                            int[] data) {
+                        sent[0]++;
+                    }
+
+                    @Override
+                    public void sendSlotChange(
+                            AbstractContainerMenu menu, int slot, ItemStack stack) {}
+
+                    @Override
+                    public void sendCarriedChange(AbstractContainerMenu menu, ItemStack stack) {}
+
+                    @Override
+                    public void sendDataChange(AbstractContainerMenu menu, int slot, int value) {}
+                });
+        sent[0] = 0; // setting it sends the window once
+        return sent;
     }
 
     private static void moved(GameTestHelper helper, MerchantMenu menu, Item item, int amount) {
