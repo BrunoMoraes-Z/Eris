@@ -295,6 +295,46 @@ public final class LootGameTests {
         helper.succeed();
     }
 
+    private static Map<String, Integer> drops(ServerLevel level, BlockPos pos) {
+        Map<String, Integer> dropped = new LinkedHashMap<>();
+        for (ItemEntity item :
+                level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(3))) {
+            add(dropped, item.getItem());
+            item.discard();
+        }
+        return dropped;
+    }
+
+    /** The roll of a broken chest comes after the block is gone, while it drops its contents. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void breakingAnUnopenedChestAsksOnce(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos pos = helper.absolutePos(AT);
+        chest(helper, AT, BASIC);
+        List<LootFill> seen = new ArrayList<>();
+        try (Subscription loot = listen(helper, seen::add)) {
+            level.destroyBlock(pos, true);
+        }
+        require(helper, seen.size() == 1, "asked " + seen.size());
+        require(
+                helper,
+                seen.get(0).container().orElseThrow().holderBlock().isPresent(),
+                "no position for the broken chest");
+        Map<String, Integer> dropped = drops(level, pos);
+        require(
+                helper,
+                dropped.equals(Map.of("diamond", 3, "emerald", 1, "chest", 1)),
+                "dropped " + dropped);
+
+        chest(helper, AT, BASIC);
+        try (Subscription loot = listen(helper, fill -> fill.cancelled(true))) {
+            level.destroyBlock(pos, true);
+        }
+        dropped = drops(level, pos);
+        require(helper, dropped.equals(Map.of("chest", 1)), "after a refusal " + dropped);
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void aHopperPullingRollsOnce(GameTestHelper helper) {
         ChestBlockEntity chest = chest(helper, AT.above(), BASIC);

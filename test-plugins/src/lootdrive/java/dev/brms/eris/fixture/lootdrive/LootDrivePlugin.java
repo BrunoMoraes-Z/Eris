@@ -23,6 +23,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.world.LootGenerateEvent;
+import org.bukkit.inventory.BlockInventoryHolder;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -45,6 +46,7 @@ public final class LootDrivePlugin extends JavaPlugin implements Listener {
     private Player bot;
     private World world;
     private Consumer<LootGenerateEvent> onLoot = event -> {};
+    private boolean destroying;
 
     @Override
     public void onEnable() {
@@ -92,7 +94,11 @@ public final class LootDrivePlugin extends JavaPlugin implements Listener {
         return entity == null ? "null" : entity.getType().name();
     }
 
-    private static String holder(InventoryHolder holder) {
+    private String holder(InventoryHolder holder) {
+        // A broken container's holder is Paper's chest state and Eris's plain block holder.
+        if (destroying && holder instanceof BlockInventoryHolder block) {
+            return "Block@" + block.getBlock().getX() + "," + block.getBlock().getZ();
+        }
         if (holder instanceof DoubleChest) {
             return "DoubleChest";
         }
@@ -180,6 +186,7 @@ public final class LootDrivePlugin extends JavaPlugin implements Listener {
         hopper();
         doubleChest();
         minecart();
+        destroyed();
         then(1, () -> bot.sendMessage("wg: scenario done"));
         later(40, this::run);
     }
@@ -339,6 +346,41 @@ public final class LootDrivePlugin extends JavaPlugin implements Listener {
                     }
                     return found;
                 });
+    }
+
+    /** Drops as totals: item entities merge. */
+    private String totals() {
+        java.util.Map<String, Integer> found = new java.util.TreeMap<>();
+        for (Item item : world.getEntitiesByClass(Item.class)) {
+            ItemStack stack = item.getItemStack();
+            found.merge(stack.getType().name(), stack.getAmount(), Integer::sum);
+            item.remove();
+        }
+        return found.toString();
+    }
+
+    private void destroyed() {
+        then(1, () -> destroying = true);
+        destroy("destroy unopened", 312, 221, 21);
+        then(1, () -> onLoot = event -> event.setCancelled(true));
+        destroy("destroy refused", 324, 221, 22);
+        then(1, () -> onLoot = event -> {});
+        console(
+                "summon chest_minecart 312.5 "
+                        + (Y + 1)
+                        + " 220.5 "
+                        + TABLE
+                        + "23L,Tags:[\"lootkill\"]}");
+        then(1, this::totals);
+        console("kill @e[type=chest_minecart,tag=lootkill]");
+        report("kill minecart", () -> "dropped=" + totals());
+    }
+
+    private void destroy(String label, int x, int z, long seed) {
+        place(x, z, seed);
+        then(1, this::totals);
+        console("setblock " + x + " " + (Y + 1) + " " + z + " air destroy");
+        report(label, () -> "dropped=" + totals());
     }
 
     /** The walking client reports that its step ended. */

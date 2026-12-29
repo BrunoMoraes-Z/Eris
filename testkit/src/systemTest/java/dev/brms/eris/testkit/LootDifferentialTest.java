@@ -31,6 +31,9 @@ class LootDifferentialTest {
         "double left",
         "double right",
         "minecart",
+        "destroy unopened",
+        "destroy refused",
+        "kill minecart",
     };
 
     static FixtureScript loot() {
@@ -73,6 +76,7 @@ class LootDifferentialTest {
                     "refused: [26:STICKx1] events=[loot",
                     "handler breaks: AIR dropped=[CHESTx1]",
                     "holder=CHEST_MINECART",
+                    "destroy refused: dropped={CHEST=1}",
                 }) {
             assertThat(rows(result.eris())).as(text).anyMatch(row -> row.contains(text));
         }

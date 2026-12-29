@@ -131,6 +131,8 @@ final class ErisLootHooks implements LootMixinSupport.Handler {
     }
 
     private Optional<InventoryBridge> view(ServerLevel level, McWorld world, Container container) {
+        // A broken chest rolls its table while dropping its contents, after the block is gone and
+        // before the block entity is: still a block's inventory.
         if (container instanceof BlockEntity block
                 && block.getLevel() == level
                 && !block.isRemoved()) {

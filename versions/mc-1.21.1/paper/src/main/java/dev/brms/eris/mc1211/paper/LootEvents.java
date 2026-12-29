@@ -11,9 +11,12 @@ import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.event.world.LootGenerateEvent;
+import org.bukkit.inventory.BlockInventoryHolder;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.loot.LootContext;
@@ -86,11 +89,33 @@ final class LootEvents {
             if (state instanceof InventoryHolder holder) {
                 return holder;
             }
+            if (block.getType().isAir() || block.isLiquid()) {
+                return removed(block, container);
+            }
             return (InventoryHolder) server.objects().containerState((ErisBlockState) state);
         }
         return entity(container.holderEntity().orElse(null)) instanceof InventoryHolder holder
                 ? holder
                 : null;
+    }
+
+    /**
+     * A container broken before its loot rolled. Paper still hands out the state of its block
+     * entity; the binding has no typed state for a block that is gone, so it gives the position and
+     * the inventory only.
+     */
+    private InventoryHolder removed(ErisBlock block, InventoryBridge container) {
+        return new BlockInventoryHolder() {
+            @Override
+            public Block getBlock() {
+                return block;
+            }
+
+            @Override
+            public Inventory getInventory() {
+                return server.objects().newInventory(container, this);
+            }
+        };
     }
 
     /**
