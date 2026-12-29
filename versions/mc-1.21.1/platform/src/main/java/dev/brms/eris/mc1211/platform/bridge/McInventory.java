@@ -385,8 +385,10 @@ final class McInventory implements InventoryBridge {
         // The game cannot save a count above 99, a player with one such stack is not saved at all,
         // and a player's inventory, unlike other containers, takes any count in setItem. The limit
         // is a view's (ADR-049), so that a mod's larger stacks are not cut.
-        // The same for a horse's armour slot, whose setter takes any count.
+        // The same for a horse's armour slot, whose setter takes any count, and for a station,
+        // whose result a number key moves into the player's inventory as it is.
         if (container instanceof Inventory
+                || container instanceof MenuTopContainer
                 || container instanceof HorseContainer && slot == HorseContainer.ARMOR_SLOT) {
             made.limitSize(McLiveStack.limit(container, stored(container, slot).getCount()));
         }

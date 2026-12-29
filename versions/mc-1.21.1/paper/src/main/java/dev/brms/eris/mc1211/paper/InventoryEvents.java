@@ -26,6 +26,7 @@ import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryPickupItemEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.inventory.SmithItemEvent;
 import org.bukkit.event.player.PlayerAttemptPickupItemEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerItemHeldEvent;
@@ -104,11 +105,7 @@ final class InventoryEvents {
         InventoryType.SlotType slotType = slotType(raw, view, own);
         ClickType type = clickType(click.click());
         InventoryAction action = action(click);
-        InventoryClickEvent event =
-                click.click() == ClickKind.NUMBER_KEY
-                        ? new InventoryClickEvent(
-                                view, slotType, raw, type, action, click.hotbarButton())
-                        : new InventoryClickEvent(view, slotType, raw, type, action);
+        InventoryClickEvent event = clickEvent(view, slotType, raw, type, action, click);
         manager.dispatch(event, click.vetoed());
         if (click.vetoed()) {
             return; // ADR-028: nothing a plugin writes is applied to a mod-vetoed event
@@ -116,11 +113,41 @@ final class InventoryEvents {
         click.cancelled(event.isCancelled());
     }
 
+    /**
+     * A click on the result of a smithing table is a {@code SmithItemEvent}, as on Paper (ADR-070);
+     * it has the handler list of the plain click.
+     */
+    private static InventoryClickEvent clickEvent(
+            ErisInventoryView view,
+            InventoryType.SlotType slotType,
+            int raw,
+            ClickType type,
+            InventoryAction action,
+            InventoryClick click) {
+        boolean key = click.click() == ClickKind.NUMBER_KEY;
+        if (raw == 3
+                && view.getTopInventory() instanceof org.bukkit.inventory.SmithingInventory table
+                && table.getResult() != null) {
+            return key
+                    ? new SmithItemEvent(view, slotType, raw, type, action, click.hotbarButton())
+                    : new SmithItemEvent(view, slotType, raw, type, action);
+        }
+        return key
+                ? new InventoryClickEvent(view, slotType, raw, type, action, click.hotbarButton())
+                : new InventoryClickEvent(view, slotType, raw, type, action);
+    }
+
     private static InventoryType.SlotType slotType(int raw, ErisInventoryView view, boolean own) {
         if (raw == -999 || raw < 0) {
             return InventoryType.SlotType.OUTSIDE;
         }
         if (!own && raw < view.getTopInventory().getSize()) {
+            // As Paper: a station with a result of its own has result and crafting slots.
+            if (view.getTopInventory() instanceof ResultStation station) {
+                return raw == station.getSize() - 1
+                        ? InventoryType.SlotType.RESULT
+                        : InventoryType.SlotType.CRAFTING;
+            }
             return InventoryType.SlotType.CONTAINER;
         }
         int slot = view.convertSlot(raw);

@@ -69,6 +69,7 @@ final class ErisInventoryHooks
     private final SimpleHookPoint<ArrowPickup> arrowPickup;
     private final ErisHopperHooks hoppers;
     private final ErisFurnaceHooks furnaces;
+    private final ErisMenuHooks menus;
     private final ActivatingHookPoint<InventoryOpen> openHook;
     private final ActivatingHookPoint<InventoryClose> closeHook;
     private final ActivatingHookPoint<InventoryClick> clickHook;
@@ -104,6 +105,7 @@ final class ErisInventoryHooks
         this.arrowPickup = new SimpleHookPoint<>("item.arrowPickup", logger);
         this.hoppers = new ErisHopperHooks(bridge, logger);
         this.furnaces = new ErisFurnaceHooks(bridge, logger);
+        this.menus = new ErisMenuHooks(bridge, logger);
         this.openHook = new ActivatingHookPoint<>(open, this::sync);
         this.closeHook = new ActivatingHookPoint<>(close, this::sync);
         this.clickHook = new ActivatingHookPoint<>(click, this::sync);
@@ -172,6 +174,7 @@ final class ErisInventoryHooks
         closed = true;
         hoppers.close();
         furnaces.close();
+        menus.close();
         InventoryMixinSupport.handler(null);
         PickupMixinSupport.items(false);
         PickupMixinSupport.arrows(null);
@@ -186,6 +189,11 @@ final class ErisInventoryHooks
             NeoForge.EVENT_BUS.unregister(pickupListener);
         }
         openOn = tossOn = pickupOn = false;
+    }
+
+    @Override
+    public dev.brms.eris.bridge.MenuHooks menus() {
+        return menus;
     }
 
     @Override

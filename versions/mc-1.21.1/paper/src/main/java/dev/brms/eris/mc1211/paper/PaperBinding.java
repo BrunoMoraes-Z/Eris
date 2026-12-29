@@ -672,6 +672,7 @@ public final class PaperBinding implements AutoCloseable {
                 () -> serverHooks.whitelistCheck().subscribe(serverEvents::onWhitelistCheck),
                 com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent.class);
         furnaceEvents = new FurnaceEvents(server, manager);
+        menuEvents = new MenuEvents(server, manager);
         // ADR-050: one hook for both weather events, the handler picks by kind.
         WeatherEvents weatherEvents = new WeatherEvents(server, manager);
         lazy(
@@ -1011,6 +1012,7 @@ public final class PaperBinding implements AutoCloseable {
     private VehicleEvents vehicleEvents;
     private LecternEvents lecternEvents;
     private FurnaceEvents furnaceEvents;
+    private MenuEvents menuEvents;
     private EntityWorldEvents entityWorldEvents;
     private EggEvents eggEvents;
     private ItemEvents itemEvents;
@@ -1291,6 +1293,12 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.player.PlayerTakeLecternBookEvent.class,
                 () -> server.bridge().hooks().lecternTake().subscribe(lecternEvents::onTake));
+        // ADR-070: station results. The prepare events share the handler list of
+        // PrepareInventoryResultEvent; SmithItemEvent comes with the click hook.
+        followAny(
+                dev.brms.eris.bridge.MenuResult.class,
+                () -> hooks.menus().prepare().subscribe(menuEvents::onPrepare),
+                com.destroystokyo.paper.event.inventory.PrepareResultEvent.class);
         // ADR-070: furnaces and brewing stands. FurnaceExtractEvent has the handler list of
         // BlockExpEvent, which BlockBreakEvent listeners share.
         var furnaces = hooks.furnaces();
@@ -1391,6 +1399,10 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.inventory.InventoryClickEvent.class,
                     org.bukkit.event.inventory.InventoryDragEvent.class,
                     org.bukkit.event.inventory.InventoryCreativeEvent.class,
+                    // ADR-070: the handler list of the prepare events is their superclass's.
+                    com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
+                    com.destroystokyo.paper.event.inventory.PrepareResultEvent.class
+                            .getSuperclass(),
                     org.bukkit.event.player.PlayerDropItemEvent.class,
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     org.bukkit.event.inventory.InventoryMoveItemEvent.class,
