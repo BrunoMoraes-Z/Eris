@@ -278,8 +278,8 @@ class WorldEditDifferentialTest {
     /**
      * Three ore blobs of the nether that each replace netherrack only, so where two of them meet
      * the first to be placed wins. Within a chunk the order is the biome's; across chunks it is the
-     * order the chunks are decorated in, which Paper's chunk system does not share and no number of
-     * runs on one server is sure to show. A position that holds one of them on one server and
+     * order the chunks are decorated in, which can differ between the two servers, and repeated runs
+     * on one server do not always show it. A position that holds one of them on one server and
      * another on the other is counted apart.
      */
     private static final Set<String> NETHER_BLOBS =
