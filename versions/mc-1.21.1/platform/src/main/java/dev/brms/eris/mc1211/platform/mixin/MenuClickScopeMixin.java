@@ -63,7 +63,12 @@ abstract class MenuClickScopeMixin {
             return true;
         }
         AbstractContainerMenu open = player.containerMenu;
-        return !MenuMixinSupport.flush(menu) || player.containerMenu == open;
+        if (!MenuMixinSupport.flush(menu) || player.containerMenu == open) {
+            return true;
+        }
+        // The client may have predicted the click into the window it no longer has.
+        player.containerMenu.sendAllDataToRemote();
+        return false;
     }
 
     /**
