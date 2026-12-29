@@ -6,8 +6,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * A living entity is about to be saved from death. It starts cancelled when it has no totem. Main
- * thread; a handler must not retain the instance.
+ * A living entity is about to be saved from death. It starts cancelled when it has no totem. The
+ * platform does not ask at all when a mod already refused ({@code CommonHooks#onLivingUseTotem}
+ * answered false). Main thread; a handler must not retain the instance.
  */
 public final class Resurrect {
 

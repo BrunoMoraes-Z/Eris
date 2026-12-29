@@ -8,7 +8,7 @@ import java.util.Objects;
 public final class HorseJump {
 
     private final EntityBridge horse;
-    private float power;
+    private final float power;
     private boolean cancelled;
 
     public HorseJump(EntityBridge horse, float power) {
@@ -22,13 +22,6 @@ public final class HorseJump {
 
     public float power() {
         return power;
-    }
-
-    /** Setting the current value changes nothing. Kept within 0 and 1. */
-    public void power(float power) {
-        if (power != this.power) {
-            this.power = Math.min(1f, Math.max(0f, power));
-        }
     }
 
     public boolean cancelled() {

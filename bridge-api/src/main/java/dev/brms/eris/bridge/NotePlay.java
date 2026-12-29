@@ -22,7 +22,11 @@ public final class NotePlay {
         return block;
     }
 
-    /** The game's name of the instrument. */
+    /**
+     * The serialized name of the game's {@code NoteBlockInstrument}, such as {@code harp}. A value
+     * with no Bukkit constant means the event is not fired; a written value the platform does not
+     * know leaves the game's value.
+     */
     public String instrument() {
         return instrument;
     }

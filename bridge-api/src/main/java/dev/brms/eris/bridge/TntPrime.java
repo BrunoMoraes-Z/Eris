@@ -7,8 +7,8 @@ import java.util.Optional;
 
 /**
  * TNT is about to be primed. Each of the two Bukkit events has its own cause; an absent one means
- * that the game site does not raise that event. Main thread; a handler must not retain the
- * instance.
+ * that the game site does not raise that event. At least one is present. Main thread; a handler
+ * must not retain the instance.
  */
 public final class TntPrime {
 
@@ -48,6 +48,9 @@ public final class TntPrime {
         this.block = Objects.requireNonNull(block, "block");
         this.cause = Objects.requireNonNull(cause, "cause");
         this.reason = Objects.requireNonNull(reason, "reason");
+        if (cause.isEmpty() && reason.isEmpty()) {
+            throw new IllegalArgumentException("a cause or a reason is needed");
+        }
         this.entity = Objects.requireNonNull(entity, "entity");
         this.sourceBlock = Objects.requireNonNull(sourceBlock, "sourceBlock");
     }

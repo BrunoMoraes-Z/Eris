@@ -20,7 +20,10 @@ public final class SpellCast {
         return caster;
     }
 
-    /** The game's name of the spell, in lower case. */
+    /**
+     * The enum name of the game's {@code IllagerSpell}, such as {@code SUMMON_VEX}; the game gives
+     * spells no serialized name. A value with no Bukkit constant means the event is not fired.
+     */
     public String spell() {
         return spell;
     }

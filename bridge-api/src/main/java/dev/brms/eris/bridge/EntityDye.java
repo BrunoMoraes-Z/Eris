@@ -23,7 +23,11 @@ public final class EntityDye {
         return entity;
     }
 
-    /** The game's name of the dye colour. */
+    /**
+     * The serialized name of the game's {@code DyeColor}, such as {@code light_gray}. A value with
+     * no Bukkit constant means the event is not fired; a written value the platform does not know
+     * leaves the game's value.
+     */
     public String color() {
         return color;
     }

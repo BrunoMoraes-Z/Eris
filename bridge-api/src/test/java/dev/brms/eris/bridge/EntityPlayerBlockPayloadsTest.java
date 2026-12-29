@@ -3,6 +3,7 @@
 package dev.brms.eris.bridge;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -228,6 +229,18 @@ class EntityPlayerBlockPayloadsTest {
                         new EndermanStare(fake(EntityBridge.class), fake(PlayerBridge.class), true)
                                 .cancelled())
                 .isTrue();
+    }
+
+    @Test
+    void aPrimedTntNamesACauseOfAtLeastOneEvent() {
+        assertThatThrownBy(() ->
+                        new TntPrime(
+                                BLOCK,
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty(),
+                                Optional.empty()))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

@@ -26,11 +26,17 @@ public final class DragonPhase {
         return dragon;
     }
 
+    /** Named as {@link #newPhase()}. */
     public Optional<String> oldPhase() {
         return oldPhase;
     }
 
-    /** Bukkit's name of the phase. */
+    /**
+     * The enum name of Bukkit's {@code EnderDragon.Phase}, such as {@code CIRCLING}, which the
+     * platform matches to the game's phase by id; the game's phases are not an enum. A value with
+     * no Bukkit constant means the event is not fired; a written value the platform does not know
+     * leaves the game's value.
+     */
     public String newPhase() {
         return newPhase;
     }

@@ -259,14 +259,28 @@ Generated from the constructor scan of the Paper 1.21.1 build 133 jar, factory m
 
 Conventions, as ADR-070: setters clamp a changed value and leave the current one, constructors never clamp, lists are copied and replaced through a setter. Where an event cannot always be refused, the payload has `cancellable()` and `cancelled(true)` changes nothing otherwise (compost, unleash, advancement, attack). Three payloads can start cancelled: `PlayerAttack` (the game would not attack; it stays so, as on Paper), `Resurrect` (no totem) and `EndermanStare`.
 
-Ranges chosen where the table gives none: note 0 to 24, signal 0 to 15, turtle eggs 1 to 4, horse power 0 to 1, pick-item target 0 to 8 and source 0 to 35, cooking times 1 or more, amounts, ticks and counts 0 or more.
+Ranges chosen where the table gives none: note 0 to 24, signal 0 to 15, turtle eggs 1 to 4, pick-item target 0 to 8 and source 0 to 35, cooking times 1 or more, amounts, ticks and counts 0 or more.
 
 For `eris-architect` to review, where the table was incomplete:
 
-- **More fields, because a Bukkit event needs them** (read in the API jar 1.21.1): `TntPrime` has two optional causes, Bukkit's and Paper's, because the two events have different sites and constants. `Knockback` also carries the game's own vector (Paper's events take both). `CauldronChange` carries the new state instead of a new level, which the state holds. `MoistureChange`'s state is writable, as a plugin's edit of the event's state is on Paper [to verify]. `EntityNaming`'s entity is writable (`setEntity`). `CookStart` has `recipeTotal` beside `total`, the two times of `BrewingStartEvent`. `BlockBreakBlock` has writable `experience`, inherited from `BlockExpEvent` (whether Paper drops it is [to verify]). `ItemMend` has a read-only `consumedExperience` and no `ratio`: the event's operator methods throw since 1.21. `WaterSplash` carries the affected entities with their intensity.
-- **Types chosen:** `SpongeAbsorb` uses `BlockChanges` (positions and states; a plugin can remove and replace, not add). `EntitySpawn#origin()` answers `SpawnSource`, because `EntityOrigin` is ADR-051's. `AdvancementView` (with `Display`) covers Bukkit's `Advancement`; advancement progress is not carried. `LockSound`, `ClientOptions` and `GameEventInfo` are records. Keys and names of the game are strings (instrument, pose, spell, dye colour, dragon phase, profession).
+- **More fields, because a Bukkit event needs them** (read in the API jar 1.21.1): `TntPrime` has two optional causes, Bukkit's and Paper's, because the two events have different sites and constants. `CauldronChange` carries the new state instead of a new level, which the state holds. `MoistureChange`'s state is writable, as a plugin's edit of the event's state is on Paper (confirmed). `EntityNaming`'s entity is writable (`setEntity`). `CookStart` has `recipeTotal` beside `total`, the two times of `BrewingStartEvent`. `BlockBreakBlock` has writable `experience`, inherited from `BlockExpEvent` (confirmed on Paper). `ItemMend` has a read-only `consumedExperience` and no `ratio`: the event's operator methods throw since 1.21. `WaterSplash` carries the affected entities with their intensity.
+- **Types chosen:** `SpongeAbsorb` uses `BlockChanges` (positions and states; a plugin can remove and replace, not add). `EntitySpawn#origin()` answers `SpawnSource`, because `EntityOrigin` is ADR-051's. `AdvancementView` (with `Display`) covers Bukkit's `Advancement`; advancement progress is not carried. `LockSound`, `ClientOptions` and `GameEventInfo` are records. Keys and names are strings, see the rulings.
 - **Recipes:** `CampfireCook` and `CookStart` (empty for brewing) carry `RecipeInfo.Cooking`, as the furnace payloads, because `CampfireStartEvent` reads its recipe when built; `CrafterCraft` carries the key.
-- **Optionals the table did not name:** the player of `canBuild`, `dispenseLoot` and `chatDecorate`; the damage source of `knockback`.
+- **Optionals the table did not name:** the player of `canBuild`, `dispenseLoot` and `chatDecorate`.
 - **Older payloads:** `PlayerChat`'s component and recipients are empty unless the platform passes them, and its renderer is empty until a plugin sets one. `PortalTravel.throughEndGateway` is a factory with reason `END_GATEWAY`: the binding must not fire `PlayerPortalEvent` for it.
 - **Open:** `PlayerInventorySlotChange` gets the raw slot and derives the other. Which other events Paper creates already cancelled was not checked on the server jar.
+
+### Rulings of the architect review
+
+Track C is approved with these changes, which are in `bridge-api`:
+
+- **`Knockback`** has two optional entities instead of `source`: `direct` (the direct entity) and `attacker` (the responsible one). In `LivingEntity#knockback` both are the same; for an explosion they are the exploding entity and the entity of the damage source. There is no `raw`. `vector` is the change of velocity; Bukkit's final knockback is the current velocity plus it, so the binding converts both ways.
+- **`BlockBreakBlock#experience` and the writable state of `MoistureChange`** are confirmed on Paper.
+- **String values.** Instrument and dye colour are serialized names (`NoteBlockInstrument`, `DyeColor`); pose and spell are enum names of the game (`Pose`, `IllagerSpell`), which have no serialized name; the dragon phase is the enum name of Bukkit's `EnderDragon.Phase`, matched to the game's phase by id; the profession is its registry key. A value with no Bukkit constant means the event is not fired. A written value the platform does not know leaves the game's value.
+- **`EndermanStare` and `Resurrect`:** the platform does not ask at all when a mod already refused (`shouldSuppressEnderManAnger`, `onLivingUseTotem`).
+- **`HorseJump#power`** is read only: Paper reads only the cancel.
+- **`SpawnSource#reason`:** the binding maps a name it does not know to `DEFAULT`.
+- **`TntPrime`** requires at least one of its two causes.
+
+**Later amendment, which opens wave 4:** `PlayerChat`'s renderer and its console viewer, and advancement progress.
 

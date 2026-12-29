@@ -31,6 +31,11 @@ public final class ProfessionChange {
         return villager;
     }
 
+    /**
+     * The registry key of the profession, such as {@code minecraft:farmer}: neither an enum name
+     * nor a serialized name. A value with no Bukkit constant means the event is not fired; a
+     * written value the platform does not know leaves the game's value.
+     */
     public String professionKey() {
         return professionKey;
     }

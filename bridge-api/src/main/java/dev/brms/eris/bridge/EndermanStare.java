@@ -6,7 +6,9 @@ import java.util.Objects;
 
 /**
  * An enderman is about to take a look as a challenge. It starts cancelled when the game would not.
- * Main thread; a handler must not retain the instance.
+ * The platform does not ask at all when a mod already refused ({@code
+ * CommonHooks#shouldSuppressEnderManAnger} answered true). Main thread; a handler must not retain
+ * the instance.
  */
 public final class EndermanStare {
 
