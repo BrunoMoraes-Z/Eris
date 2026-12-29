@@ -572,6 +572,100 @@ public final class StationResultGameTests {
         };
     }
 
+    /** Well above what a shift-click that ends by itself asks; the handler gives up there. */
+    private static final int ENDLESS = 20;
+
+    /**
+     * A handler that takes the shifted item out of the station and gives it back to the player, who
+     * has it again where it came from: the shift-click must not move it again.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aShiftClickOfAnInputGivenBackEnds(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        for (Station station : Station.values()) {
+            List<ItemStack> inputs = inputsOf(helper, station);
+            // The loom asks only with banner and dye: the banner stays, the dye is shifted.
+            int shifted = station == Station.LOOM ? 1 : 0;
+            ItemStack item = inputs.get(shifted);
+            int count = item.getCount();
+            net.minecraft.world.item.Item type = item.getItem();
+            int[] asked = {0};
+            int[] given = {0};
+            try (Subscription listening =
+                    listen(
+                            helper,
+                            player,
+                            r -> {
+                                if (++asked[0] >= ENDLESS) {
+                                    return;
+                                }
+                                for (int i = 0; i < r.resultSlot(); i++) {
+                                    var held = player.containerMenu.getSlot(i);
+                                    if (held.getItem().is(type)) {
+                                        ItemStack back = held.getItem().copy();
+                                        r.station().set(i, NONE);
+                                        player.getInventory().add(back);
+                                        given[0]++;
+                                    }
+                                }
+                            })) {
+                open(helper, player, station);
+                if (station == Station.LOOM) {
+                    player.containerMenu.getSlot(0).set(inputs.get(0));
+                }
+                asked[0] = 0;
+                player.getInventory().setItem(0, item.copy());
+                click(player, hotbarSlot(player, 0), 0, ClickType.QUICK_MOVE);
+                require(helper, given[0] > 0, station + " gave nothing back");
+                require(
+                        helper,
+                        asked[0] > 0 && asked[0] < 4,
+                        station + " asked " + asked[0] + " times");
+                int left = player.getInventory().countItem(type);
+                require(helper, left == count, station + " has " + left + " of " + count);
+            }
+            player.closeContainer();
+            clear(helper, player);
+        }
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** The take of a result repeats, unless the handler refills what it used up. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aShiftClickOfAResultWithRefilledInputsEnds(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        int[] asked = {0};
+        boolean[] refill = {false};
+        try (Subscription listening =
+                listen(
+                        helper,
+                        player,
+                        r -> {
+                            if (++asked[0] < ENDLESS && refill[0]) {
+                                r.station().set(0, ItemSnapshot.of("minecraft:stone", 3));
+                                player.containerMenu.clickMenuButton(player, 0);
+                            }
+                        })) {
+            fill(helper, player, Station.STONECUTTER);
+            click(player, Station.STONECUTTER.result, 0, ClickType.QUICK_MOVE);
+            require(
+                    helper,
+                    player.containerMenu.getSlot(0).getItem().isEmpty(),
+                    "inputs left " + player.containerMenu.getSlot(0).getItem());
+            player.closeContainer();
+            clear(helper, player);
+            fill(helper, player, Station.STONECUTTER);
+            refill[0] = true;
+            asked[0] = 0;
+            click(player, Station.STONECUTTER.result, 0, ClickType.QUICK_MOVE);
+            require(helper, asked[0] > 0 && asked[0] < 4, "asked " + asked[0] + " times");
+        }
+        player.closeContainer();
+        leave(helper, player);
+        helper.succeed();
+    }
+
     private static Subscription listen(
             GameTestHelper helper, ServerPlayer player, Consumer<MenuResult> handler) {
         return bridge(helper)

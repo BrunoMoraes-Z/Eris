@@ -104,6 +104,26 @@ public final class MenuMixinSupport {
         return type == StonecutterMenu.class ? 1 : -1;
     }
 
+    /**
+     * What a shift-click on {@code slot} has left to use up: the inputs for the result slot, else
+     * the stack of the slot; -1 where nobody is asked. A shift-click that repeats must lower it
+     * each time the plugins were asked, or a handler that puts things back keeps it going forever.
+     */
+    public static int unspent(AbstractContainerMenu menu, int slot) {
+        int result = resultSlot(menu);
+        if (handler == null || result < 0) {
+            return -1;
+        }
+        if (slot != result) {
+            return menu.getSlot(slot).getItem().getCount();
+        }
+        int inputs = 0;
+        for (int i = 0; i < result; i++) {
+            inputs += menu.getSlot(i).getItem().getCount();
+        }
+        return inputs;
+    }
+
     /** Asks about a noted change of {@code menu}; true when it asked. */
     public static boolean flush(AbstractContainerMenu menu) {
         Handler current = handler;
