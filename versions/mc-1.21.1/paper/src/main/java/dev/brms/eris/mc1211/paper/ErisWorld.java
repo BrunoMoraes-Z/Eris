@@ -19,7 +19,10 @@ import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedWorld;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -1852,6 +1855,69 @@ public class ErisWorld extends UnsupportedWorld {
 
     private List<ChunkCoord> forcedChunks() {
         return server.readOnMainThread("forced chunk read", bridge::forcedChunks);
+    }
+
+    // --- Chunk tickets of plugins (ADR-066 Amendment A) -----------------------------------------
+
+    @Override
+    public boolean addPluginChunkTicket(int x, int z, Plugin plugin) {
+        Preconditions.checkArgument(plugin != null, "null plugin");
+        Preconditions.checkArgument(server.mayHoldTickets(plugin), "plugin is not enabled");
+        String owner = plugin.getName();
+        // Checked again where it runs: a queued call may come after the plugin's release.
+        return server.readOnMainThread(
+                "plugin chunk ticket",
+                () -> server.mayHoldTickets(plugin) && bridge.addPluginTicket(x, z, owner));
+    }
+
+    @Override
+    public boolean removePluginChunkTicket(int x, int z, Plugin plugin) {
+        Preconditions.checkNotNull(plugin, "null plugin");
+        String owner = plugin.getName();
+        return server.readOnMainThread(
+                "plugin chunk ticket", () -> bridge.removePluginTicket(x, z, owner));
+    }
+
+    @Override
+    public void removePluginChunkTickets(Plugin plugin) {
+        Preconditions.checkNotNull(plugin, "null plugin");
+        String owner = plugin.getName();
+        AsyncGuard.run(
+                server, "World#removePluginChunkTickets", () -> bridge.removePluginTickets(owner));
+    }
+
+    @Override
+    public Collection<Plugin> getPluginChunkTickets(int x, int z) {
+        List<Plugin> plugins = new ArrayList<>();
+        for (String owner : bridge.pluginTicketOwners(x, z)) {
+            Plugin plugin = server.ticketOwner(owner);
+            if (plugin != null) {
+                plugins.add(plugin);
+            }
+        }
+        return List.copyOf(plugins);
+    }
+
+    @Override
+    public Map<Plugin, Collection<Chunk>> getPluginChunkTickets() {
+        // A server thread call, as getChunkAt: a chunk of the list may have to be loaded.
+        return server.readOnMainThread(
+                "plugin chunk ticket list",
+                () -> {
+                    Map<Plugin, Collection<Chunk>> tickets = new LinkedHashMap<>();
+                    bridge.pluginTickets()
+                            .forEach((owner, chunks) -> {
+                                Plugin plugin = server.ticketOwner(owner);
+                                if (plugin != null) {
+                                    tickets.put(
+                                            plugin,
+                                            chunks.stream()
+                                                    .map(c -> getChunkAt(c.x(), c.z()))
+                                                    .toList());
+                                }
+                            });
+                    return Collections.unmodifiableMap(tickets);
+                });
     }
 
     // --- Dimension and spawning (ADR-066) -------------------------------------------------------

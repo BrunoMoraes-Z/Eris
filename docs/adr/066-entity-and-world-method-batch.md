@@ -157,7 +157,7 @@ Every new `@MainThread` method throws off the server thread.
 
 ## Amendment A: plugin chunk tickets (2026-12-29, accepted by `eris-architect` with changes)
 
-Status: contract in `bridge-api`; platform and binding not implemented. Paper facts were read in the decompiled 1.21.1 build 133, game facts in the NeoForge 21.1.268 sources. Nothing was run.
+Status: implemented (platform and binding); the failed unload of ADR-068 (T3) comes with that track. Paper facts were read in the decompiled 1.21.1 build 133, game facts in the NeoForge 21.1.268 sources. Nothing was run.
 
 ### Facts
 
@@ -187,7 +187,7 @@ Status: contract in `bridge-api`; platform and binding not implemented. Paper fa
 ### Rules for the binding
 
 1. `addPluginChunkTicket` checks for null and `isEnabled` as Paper does. A call from another thread checks `isEnabled` again when it runs on the server thread, or a ticket could appear after its plugin's release.
-2. The release calls the bridge directly for every world, never through `AsyncGuard`, the main queue or `server.execute`. It runs after `onDisable` even when that threw, and also when a plugin fails while it is being enabled (`PluginInstance#discard`), because `onEnable` may have taken tickets already. One world that fails does not keep the others from being released.
+2. The release calls the bridge directly for every world, never through `AsyncGuard`, the main queue or `server.execute`. It runs after `onDisable` even when that threw, and also when a plugin fails while it is being enabled (`PluginInstance#discard`), because `onEnable` may have taken tickets already. One world that fails does not keep the others from being released. One exception: a plugin disabled from another thread of a running server has its release queued, because the call is refused there and the tickets would stay.
 3. `getPluginChunkTickets()` may load a chunk to answer, as on Paper, and is then a server thread call like `getChunkAt`; the bridge call under it is not.
 
 ### Acceptance

@@ -109,6 +109,34 @@ public final class EntityWrapperGameTests {
         helper.succeed();
     }
 
+    /** A mod's raider behind the facade is a {@code CraftRaider} (ADR-070 Amendment A). */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModsRaiderIsARaiderBehindTheFacade(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        add(helper, TestModEntities.MARAUDER, id);
+        Object wrapper = lookUp(id).get();
+        helper.assertTrue(
+                wrapper.getClass().getName().equals("org.bukkit.craftbukkit.entity.CraftRaider"),
+                "not a raider: " + wrapper.getClass().getName());
+        net.minecraft.world.entity.raid.Raider marauder =
+                (net.minecraft.world.entity.raid.Raider) helper.getLevel().getEntity(id);
+        try {
+            wrapper.getClass().getMethod("setWave", int.class).invoke(wrapper, 4);
+            Class<?> bukkit = Class.forName("org.bukkit.Bukkit", true, PluginService.layerLoader());
+            Object world = ((java.util.List<?>) bukkit.getMethod("getWorlds").invoke(null)).get(0);
+            Class<?> api = Class.forName("org.bukkit.World", true, PluginService.layerLoader());
+            helper.assertTrue(
+                    ((java.util.List<?>) api.getMethod("getEntities").invoke(world))
+                            .stream().anyMatch(entity -> entity == wrapper),
+                    "another wrapper from getEntities");
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        helper.assertTrue(marauder.getWave() == 4, "wave " + marauder.getWave());
+        marauder.discard();
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH + "_travel", timeoutTicks = 1200)
     public static void theWrapperFollowsAPortal(GameTestHelper helper) {
         followsADimensionChange(helper, new Vec3(72.5, 100, 72.5), true);

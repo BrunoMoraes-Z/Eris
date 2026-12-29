@@ -1,0 +1,6 @@
+name: TicketDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.ticketdrive.TicketDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-066) that records the plugin chunk ticket calls.
+depend: [Hello]

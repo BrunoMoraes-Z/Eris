@@ -358,14 +358,14 @@ The four raid events are fired. Verified against the Paper 1.21.1 build 133 jar 
 - **Wave.** Wraps the call of `spawnGroup` in `Raid#tick`. The list is the raiders of the wave, in the order they were made; the leader is the raid's own.
 - **Finish.** The defeat right after the status write, since that path can leave `tick` early; the victory at the `setDirty` that ends the running branch, after the heroes were rewarded and not inside the loop over them. Winners are the heroes who are players in the raid's world and not spectators.
 - **Stop.** Wraps every `stop` call of `tick`. The reason is read from the state, in this order: celebration over (`FINISHED`, also in peaceful), peaceful, 48000 ticks, no village before the first wave, otherwise no place to spawn. `Raids#tick` stopping a raid for `disableRaids` raises nothing, as on Paper.
-- **Raiders in the binding.** `EntityShape.RAIDER` (`ErisRaider`, `CraftRaider`), so a pillager or ravager is a `Raider` in every event. A mod's raider has no API type and the contract of this track carried no raider flag: the raid events and `Raid#getRaiders` wrap it as a `Raider` of its own, and elsewhere it stays a `Monster`. Amendment A decides otherwise; it holds once its tracks are implemented.
+- **Raiders in the binding.** `EntityShape.RAIDER` (`ErisRaider`, `CraftRaider`), so a pillager or ravager is a `Raider` in every event. A mod's raider has no API type and the contract of this track carried no raider flag: the raid events and `Raid#getRaiders` wrap it as a `Raider` of its own, and elsewhere it stays a `Monster`. Amendment A decided otherwise and is implemented: a mod's raider is a `Raider` everywhere.
 
 Where Eris differs from Paper:
 
 - For a ravager with a rider Paper's list holds the ravager twice and never the rider; Eris lists each raider once.
 - A wave without a leader has a null `getPatrolLeader` (Paper throws while building the event).
 
-Not covered: `Raider`'s own members (wave, raid, patrol, celebration; contract in Amendment A), `Raid#getBossBar` and its persistent data, and `World#getRaids`, `getRaid` and `locateNearestRaid` (`WorldBridge` has no access to raids) throw `UnsupportedOperationException`. As on Paper, `Raids#tick` walks the map while raids raise wave, finish and stop events: a handler that created a raid in the same world there would break that walk; no registered command does so (`/raid` exists only where GameTests are enabled).
+`Raider`'s own members (wave, raid, patrol, celebration) are implemented by Amendment A. Not covered: `Raid#getBossBar` and its persistent data, and `World#getRaids`, `getRaid` and `locateNearestRaid` (`WorldBridge` has no access to raids) throw `UnsupportedOperationException`. As on Paper, `Raids#tick` walks the map while raids raise wave, finish and stop events: a handler that created a raid in the same world there would break that walk; no registered command does so (`/raid` exists only where GameTests are enabled).
 
 ## Track A as implemented
 
@@ -409,7 +409,7 @@ Work can start with the defaults.
 
 ## Amendment A: the members of `Raider` (2026-12-29, accepted by `eris-architect` with changes)
 
-Status: contract in `bridge-api`; platform and binding not implemented. Read in `CraftRaider` of Paper 1.21.1 build 133 and in `Raider`, `PatrollingMonster` and `Raid` of NeoForge 21.1.268. Nothing was run.
+Status: implemented (platform and binding). Read in `CraftRaider` of Paper 1.21.1 build 133 and in `Raider`, `PatrollingMonster` and `Raid` of NeoForge 21.1.268. Nothing was run.
 
 **Contract.** `EntityBridge#raider()` answers a `RaiderBridge` with all fifteen members of Bukkit's `Raider`. `CraftRaider` calls one public method of the game for each, NeoForge has the same methods, so no Mixin and no access transformer is needed.
 

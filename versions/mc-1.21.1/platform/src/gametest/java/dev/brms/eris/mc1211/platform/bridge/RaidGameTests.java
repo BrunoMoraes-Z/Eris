@@ -98,7 +98,7 @@ public final class RaidGameTests {
     }
 
     /** A bed with a taken ticket makes the section a village. */
-    private static void village(GameTestHelper helper, ServerLevel level, BlockPos foot) {
+    static void village(GameTestHelper helper, ServerLevel level, BlockPos foot) {
         BlockPos head = foot.relative(Direction.EAST);
         level.setBlock(foot.below(), Blocks.STONE.defaultBlockState(), 2 | 16);
         level.setBlock(head.below(), Blocks.STONE.defaultBlockState(), 2 | 16);
@@ -117,13 +117,13 @@ public final class RaidGameTests {
                 .setValue(BedBlock.PART, part);
     }
 
-    private static void removeVillage(ServerLevel level, BlockPos foot) {
+    static void removeVillage(ServerLevel level, BlockPos foot) {
         level.setBlock(foot, Blocks.AIR.defaultBlockState(), 2 | 16);
         level.setBlock(foot.relative(Direction.EAST), Blocks.AIR.defaultBlockState(), 2 | 16);
     }
 
     /** The saved form of a running raid of five waves at {@code center}. */
-    private static CompoundTag state(BlockPos center) {
+    static CompoundTag state(BlockPos center) {
         CompoundTag tag = new CompoundTag();
         tag.putInt("Id", 9000);
         tag.putBoolean("Started", false);

@@ -61,6 +61,7 @@ public final class RuntimeLevel extends ServerLevel {
     private int spawnTicketRadius;
     private boolean creating = true;
     private boolean closing;
+    private boolean unloading;
     private volatile boolean released;
 
     // The server's executor, as the game passes it for its own levels (ADR-059 access transformer).
@@ -125,6 +126,15 @@ public final class RuntimeLevel extends ServerLevel {
     }
 
     /** Whether {@link RuntimeLevels#create} has not finished with it. */
+    /** Whether the level is being taken out of the server: nothing may hold its chunks any more. */
+    public boolean unloading() {
+        return unloading;
+    }
+
+    void startUnloading() {
+        unloading = true;
+    }
+
     public boolean creating() {
         return creating;
     }

@@ -253,6 +253,72 @@ final class McWorld implements WorldBridge {
         return current.setChunkForced(chunkX, chunkZ, forced);
     }
 
+    // --- ADR-066 Amendment A: chunk tickets of plugins ---------------------------------------
+
+    @Override
+    public boolean addPluginTicket(int chunkX, int chunkZ, String owner) {
+        bridge.requireMainThread("plugin chunk ticket");
+        ServerLevel current = level;
+        if (current == null || current instanceof RuntimeLevel made && made.unloading()) {
+            return false;
+        }
+        McPluginTickets tickets = pluginTickets;
+        if (tickets == null) {
+            tickets = new McPluginTickets(current);
+            pluginTickets = tickets;
+        }
+        // Recorded first: a handler of the load below may add or remove tickets itself. A second
+        // owner adds no game ticket, but the chunk is loaded when this returns for it too.
+        boolean added = tickets.add(chunkX, chunkZ, owner);
+        if (added) {
+            chunk(chunkX, chunkZ, true);
+        }
+        return added;
+    }
+
+    @Override
+    public boolean removePluginTicket(int chunkX, int chunkZ, String owner) {
+        bridge.requireMainThread("plugin chunk ticket");
+        McPluginTickets tickets = pluginTickets;
+        return tickets != null && tickets.remove(chunkX, chunkZ, owner);
+    }
+
+    @Override
+    public void removePluginTickets(String owner) {
+        McPluginTickets tickets = pluginTickets;
+        // Without a ticket nothing is touched, whatever thread releases a plugin that never held
+        // one.
+        if (tickets != null) {
+            bridge.requireMainThread("plugin chunk ticket release");
+            tickets.removeAll(owner);
+        }
+    }
+
+    @Override
+    public List<String> pluginTicketOwners(int chunkX, int chunkZ) {
+        McPluginTickets tickets = pluginTickets;
+        return tickets == null ? List.of() : tickets.owners(chunkX, chunkZ);
+    }
+
+    @Override
+    public Map<String, List<ChunkCoord>> pluginTickets() {
+        McPluginTickets tickets = pluginTickets;
+        return tickets == null ? Map.of() : tickets.byOwner();
+    }
+
+    /** The record of the level, or {@code null} when no plugin ever held a chunk of it. */
+    McPluginTickets pluginTicketRecord() {
+        return pluginTickets;
+    }
+
+    void dropPluginTickets() {
+        McPluginTickets tickets = pluginTickets;
+        if (tickets != null) {
+            pluginTickets = null;
+            tickets.drop();
+        }
+    }
+
     @Override
     public DimensionTraits dimensionTraits() {
         return traits;
@@ -352,6 +418,7 @@ final class McWorld implements WorldBridge {
     private final java.nio.file.Path folder;
     private volatile ServerLevel level;
     private volatile DimensionTraits traits;
+    private volatile McPluginTickets pluginTickets;
     private volatile List<PlayerBridge> playerSnapshot = List.of();
     private volatile Entity[] entityMirror = new Entity[0];
     private volatile long mirrorDemand = Long.MIN_VALUE;
@@ -389,11 +456,17 @@ final class McWorld implements WorldBridge {
     }
 
     void attach(ServerLevel loaded) {
+        // The record belongs to the level: a world being created is attached twice with one level.
+        McPluginTickets tickets = pluginTickets;
+        if (tickets != null && tickets.level() != loaded) {
+            dropPluginTickets();
+        }
         this.traits = traitsOf(loaded);
         this.level = loaded;
     }
 
     void detach() {
+        dropPluginTickets();
         this.level = null;
         this.playerSnapshot = List.of();
         this.entityMirror = new Entity[0];

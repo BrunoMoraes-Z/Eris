@@ -173,6 +173,7 @@ public final class RuntimeLevels {
      */
     public static void discard(MinecraftServer server, RuntimeLevel level, boolean loadPosted) {
         String name = level.dimension().location().toString();
+        level.startUnloading();
         try {
             drain(server, level);
         } catch (Throwable t) {
