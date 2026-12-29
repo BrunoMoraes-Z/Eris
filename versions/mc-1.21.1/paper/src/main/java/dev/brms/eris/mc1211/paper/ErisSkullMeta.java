@@ -57,11 +57,10 @@ final class ErisSkullMeta extends ErisItemMeta implements SkullMeta {
         return new int[] {(int) (most >> 32), (int) most, (int) (least >> 32), (int) least};
     }
 
-    /** The saved form of a profile, of an item and of a head block alike. */
     /**
-     * The compound of a profile, for every write of an item or a block. It refuses what the game
-     * cannot save or send, before anything changes: a name outside the player name rule and more
-     * than 16 properties.
+     * The saved form of a profile, for every write of an item or a head block. It refuses what the
+     * game cannot save or send, before anything changes: a name outside the player name rule and
+     * more than 16 properties.
      */
     static Map<String, Object> profileTag(
             UUID id, String name, Iterable<ProfileProperty> properties) {

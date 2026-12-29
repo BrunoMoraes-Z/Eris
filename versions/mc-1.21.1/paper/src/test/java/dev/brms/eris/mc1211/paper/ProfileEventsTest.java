@@ -111,6 +111,25 @@ class ProfileEventsTest {
     }
 
     @Test
+    void aPreLookupAnswerKeepsSixteenPropertiesAtMost() {
+        on(
+                PreLookupProfileEvent.class,
+                event -> {
+                    Set<ProfileProperty> many = new java.util.LinkedHashSet<>();
+                    for (int i = 0; i < 17; i++) {
+                        many.add(new ProfileProperty("p" + i, "v"));
+                    }
+                    event.setUUID(ID);
+                    event.setProfileProperties(many);
+                });
+        ProfileLookup lookup = new ProfileLookup(Phase.BEFORE, "Alice", Optional.empty());
+
+        bridge.profilesHooks.lookup.fire(lookup);
+
+        assertThat(lookup.answer().orElseThrow().properties()).hasSize(16);
+    }
+
+    @Test
     void aPreLoginProfileTheGameCannotSendIsNotTaken() throws InterruptedException {
         List<Object> saved = new ArrayList<>();
         for (int i = 0; i < 17; i++) {

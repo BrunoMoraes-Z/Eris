@@ -162,28 +162,94 @@ class SkullProfileTest {
         assertThat(meta.hasOwner()).isFalse();
     }
 
-    @Test
-    void aLegacySavedOwnerTheGameCannotEncodeIsLeftOffAndTheItemStays() throws Exception {
+    /** A Paper file of a head, with {@code owner} as the text after {@code skull-owner:}. */
+    private static String paperHead(String owner) {
         ItemStack head = head();
         SkullMeta meta = (SkullMeta) head.getItemMeta();
         meta.setDisplayName("kept");
         head.setItemMeta(meta);
         YamlConfiguration saved = new YamlConfiguration();
         saved.set("item", head);
-        // Paper wrote the owner of a head as a plain name before profiles.
-        String legacy =
+        String text =
                 saved.saveToString()
                         .replace(
                                 "meta-type: UNSPECIFIC\n",
-                                "meta-type: SKULL\n    skull-owner: Two Words\n");
-        assertThat(legacy).contains("skull-owner: Two Words");
-        YamlConfiguration loaded = new YamlConfiguration();
-        loaded.loadFromString(legacy);
+                                "meta-type: SKULL\n    skull-owner:" + owner + "\n");
+        assertThat(text).contains("skull-owner:");
+        return text;
+    }
 
-        ItemStack read = loaded.getItemStack("item");
-        assertThat(read).isNotNull();
-        SkullMeta result = (SkullMeta) read.getItemMeta();
-        assertThat(result.getDisplayName()).isEqualTo("kept");
-        assertThat(result.hasOwner()).isFalse();
+    /** The YAML of a profile, indented to stand as the value of {@code skull-owner}. */
+    private static String nested(PlayerProfile profile) {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("p", profile);
+        String text = yaml.saveToString().stripTrailing();
+        return text.substring("p:".length()).replace("\n", "\n    ");
+    }
+
+    private static ItemStack load(String text) throws Exception {
+        YamlConfiguration loaded = new YamlConfiguration();
+        loaded.loadFromString(text);
+        return loaded.getItemStack("item");
+    }
+
+    private static String save(ItemStack item) {
+        YamlConfiguration saved = new YamlConfiguration();
+        saved.set("item", item);
+        return saved.saveToString();
+    }
+
+    /** Loads, saves, loads and saves: the head has no owner, the saved data is still there. */
+    private static String roundTrip(String text) throws Exception {
+        ItemStack first = load(text);
+        SkullMeta meta = (SkullMeta) first.getItemMeta();
+        assertThat(meta.getDisplayName()).isEqualTo("kept");
+        assertThat(meta.hasOwner()).isFalse();
+        // A plugin's own change, as before it saves.
+        meta.setLore(java.util.List.of("touched"));
+        first.setItemMeta(meta);
+        ItemStack second = load(save(first));
+        assertThat(second.getItemMeta().getDisplayName()).isEqualTo("kept");
+        assertThat(((SkullMeta) second.getItemMeta()).hasOwner()).isFalse();
+        return save(second);
+    }
+
+    @Test
+    void aSavedOwnerNameTheGameCannotEncodeIsKept() throws Exception {
+        assertThat(roundTrip(paperHead(" Two Words"))).contains("skull-owner: Two Words");
+    }
+
+    @Test
+    void aSavedOwnerWithSeventeenPropertiesIsKept() throws Exception {
+        java.util.List<Object> properties = new java.util.ArrayList<>();
+        for (int i = 0; i < 17; i++) {
+            properties.add(java.util.Map.of("name", "p" + i, "value", "v" + i));
+        }
+        PlayerProfile crowded =
+                ErisPlayerProfile.deserialize(
+                        java.util.Map.of("name", "Crowd", "properties", properties));
+        String again = roundTrip(paperHead(nested(crowded)));
+        assertThat(again).contains("skull-owner:").contains("Crowd");
+        for (int i = 0; i < 17; i++) {
+            assertThat(again).contains("v" + i);
+        }
+    }
+
+    @Test
+    void aSavedProfileWithoutNameIdOrTexturesIsStillTheOwner() throws Exception {
+        PlayerProfile bare =
+                ErisPlayerProfile.deserialize(
+                        java.util.Map.of(
+                                "properties",
+                                java.util.List.of(java.util.Map.of("name", "o", "value", "v"))));
+        SkullMeta meta = (SkullMeta) load(paperHead(nested(bare))).getItemMeta();
+        assertThat(meta.hasOwner()).isTrue();
+    }
+
+    @Test
+    void anEmptySavedOwnerIsNoOwnerNamedNull() throws Exception {
+        SkullMeta meta = (SkullMeta) load(paperHead("")).getItemMeta();
+        assertThat(meta.getDisplayName()).isEqualTo("kept");
+        assertThat(meta.hasOwner()).isFalse();
     }
 }

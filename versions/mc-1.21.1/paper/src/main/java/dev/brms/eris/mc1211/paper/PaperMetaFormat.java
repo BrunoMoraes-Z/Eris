@@ -819,27 +819,22 @@ final class PaperMetaFormat {
             return out;
         }
 
+        /** An owner the game cannot hold throws, so {@link #key} keeps the saved value. */
         private void profile(Object value) {
-            // An owner the game cannot hold is left off; the rest of the item still loads.
+            if (value == null) {
+                return;
+            }
             if (!(value instanceof ErisPlayerProfile profile)) {
                 // A file of before profiles held the name only.
                 String name = SavedTypes.text(value);
-                if (ErisPlayerProfile.isValidName(name)) {
-                    components.put(ErisSkullMeta.PROFILE, compound("name", name));
-                }
-                return;
-            }
-            if (profile.getProperties().size() > ErisPlayerProfile.MAX_PROPERTIES) {
+                components.put(
+                        ErisSkullMeta.PROFILE, compound("name", ErisPlayerProfile.checkName(name)));
                 return;
             }
             ErisSkullMeta skull =
                     new ErisSkullMeta(server, ItemSnapshot.of("minecraft:player_head", 1));
-            skull.setOwnerProfile(profile);
-            Object tree = skull.tree(ErisSkullMeta.PROFILE);
-            if (tree == null) {
-                throw new IllegalArgumentException("Empty profile");
-            }
-            components.put(ErisSkullMeta.PROFILE, tree);
+            skull.setPlayerProfile(profile);
+            components.put(ErisSkullMeta.PROFILE, skull.tree(ErisSkullMeta.PROFILE));
         }
 
         private void pages(Object value, String type) {
