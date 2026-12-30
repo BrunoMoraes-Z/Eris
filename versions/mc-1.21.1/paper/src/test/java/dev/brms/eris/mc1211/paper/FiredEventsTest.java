@@ -200,6 +200,32 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.CloudApply(player, java.util.List.of(player)));
             bridge.blocks.adr071.playerCommandList.fire(
                     new dev.brms.eris.bridge.PlayerCommandList(player, java.util.List.of("help")));
+            // ADR-071 track A3: spawn, tracking and respawn.
+            var seenAt = new LocationRecord(overworld.key(), 1, 65, 1, 0, 0);
+            var shown = new FakeWorlds.FakeLiving(bridge, "minecraft:pig", seenAt);
+            bridge.blocks.adr071.entityAdded.fire(
+                    new dev.brms.eris.bridge.EntityAdded(shown, overworld));
+            bridge.blocks.adr071.entityRemoved.fire(
+                    new dev.brms.eris.bridge.EntityRemovedFromWorld(shown, overworld));
+            bridge.blocks.adr071.entityDiscarded.fire(
+                    new dev.brms.eris.bridge.EntityDiscard(
+                            shown, dev.brms.eris.bridge.EntityDiscard.Cause.DEATH));
+            bridge.blocks.adr071.playerTrack.fire(
+                    new dev.brms.eris.bridge.PlayerTrack(player, shown));
+            bridge.blocks.adr071.playerUntrack.fire(
+                    new dev.brms.eris.bridge.PlayerUntrack(player, shown));
+            bridge.blocks.adr071.playerRespawned.fire(
+                    new dev.brms.eris.bridge.PlayerRespawned(player, seenAt, false));
+            for (String reason : new String[] {"spawner", "trial_spawner"}) {
+                var origin =
+                        new dev.brms.eris.bridge.SpawnSource(
+                                reason,
+                                Optional.of(
+                                        new dev.brms.eris.bridge.BlockRef(
+                                                overworld.key(),
+                                                new dev.brms.eris.bridge.BlockCoord(1, 64, 1))));
+                bridge.entitySpawn.fire(new EntitySpawn(shown, false, false, false, origin));
+            }
             // ADR-070: raids.
             var raid = new FakeEventContracts.FakeRaid();
             bridge.raidsHooks.trigger.fire(new dev.brms.eris.bridge.RaidTrigger(raid, player));

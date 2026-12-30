@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented"; of the hooks of track C only those of B4 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and A3, see "Track A3 as implemented"; of the hooks of track C only those of B4 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -360,4 +360,23 @@ The eight events fire; no change to `bridge-api`. Firing sites checked in the de
 - **Respawn copies** (`ServerPlayer#restoreFrom`) ask nobody. Fake players are not asked about.
 - **Clouds.** While a plugin listens the game's filters run before the question, on the result of the box search; the game then works on the answer, filtering it again. An entity a plugin adds is therefore not reached, and one that `radiusOnUse` shrank away from is skipped.
 - **Command list.** As section 2 of ADR-069: the send is queued once per player with `tell`, labels leave the built copy right before the packet, a resend asked for from inside the event is dropped.
+
+## Track A3 as implemented
+
+The eight events fire and `CreatureSpawnEvent` has a reason; no change to `bridge-api`. Sites checked in the Paper 1.21.1 build 133 jar (`javap`) and the NeoForge 21.1.268 sources.
+
+| Event | Site in Eris |
+|---|---|
+| `SpawnerSpawnEvent`, `TrialSpawnerSpawnEvent` | A note around `tryAddFreshEntityWithPassengers` in `BaseSpawner` and `TrialSpawner`, read by the spawn hook (`EntitySpawn#origin`); the binding calls them before the event of the entity's kind, for the root only |
+| `EntityAddToWorldEvent` | The tail of `EntityCallbacks#onTrackingStart`, after the origin is set |
+| `EntityRemoveFromWorldEvent` | NeoForge `EntityLeaveLevelEvent` |
+| `EntityRemoveEvent` | The head of `Entity#setRemoved`, for an entity that is in a world; causes from notes at the discards |
+| `PlayerTrackEntityEvent` | Around `ServerEntity#addPairing` in `updatePlayer`; a refused viewer stays in `seenBy`, as on Paper |
+| `PlayerUntrackEntityEvent` | NeoForge `PlayerEvent.StopTracking` |
+| `PlayerPostRespawnEvent` | NeoForge `PlayerEvent.PlayerRespawnEvent` |
+
+- **Reports are delivered outside the game's walks** (the "[to verify]" of the track table). Plugin writes are not queued; the reports are. `ChunkMap#tick`, `move`, `addEntity`, `removeEntity`, the entity manager's add and its callback count a region, and what happens inside is delivered, in order, when the outermost one ends. Status changes, chunk entity loads, unloads and saves deliver at the next entity manager tick (the head of a save too). A tracking question is queued the same way and the pairing happens after the answer. Deliveries nest 8 deep at most.
+- **Causes:** `KILLED` is `DEATH`, `UNLOADED_TO_CHUNK` `UNLOAD`, `UNLOADED_WITH_PLAYER` `PLAYER_QUIT`; a change of dimension raises nothing; players never. A discard is `PICKUP` (item, orb, arrow, mob), `MERGE` (item, orb), `DESPAWN` (item, orb, arrow, mob), `DEATH` (a destroyed item or orb), `EXPLODE` (creeper), `HIT` (projectile), `TRANSFORMATION` (`convertTo`), `ENTER_BLOCK` (hive), `OUT_OF_WORLD`, `PLUGIN`, else `DISCARD`.
+- **Spawn reason:** natural, chunk generation, spawner, trial spawner, breeding, jockey, reinforcement, spawn egg, dispenser, command and patrol map to Paper's; every other spawn type, and an entity the game gives none, is `DEFAULT`.
+- **Differences from Paper:** causes Eris does not note are `DISCARD` (TNT, fireworks, falling blocks, pig and villager lightning among them); Paper raises `EntityRemoveEvent` again for a second removal, Eris once; on a chunk unload `EntityRemoveFromWorldEvent` comes before the `UNLOAD` one, and the reports of chunk walks come up to a tick later, with the entity already removed; nothing is reported while the server stops; a cancelled `SpawnerSpawnEvent` still ends the spawner's attempt with its effects and delay (Paper tries the next mob at once); a trial spawner does not count a mob any spawn event refused (Paper counts one that only `CreatureSpawnEvent` refused); a refused root of a spawner refuses its riders too; `/summon` with entity data has reason `DEFAULT` (NeoForge does not finalize it).
 

@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
 import dev.brms.eris.mc1211.platform.SpawnerSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -35,6 +36,10 @@ abstract class TrialSpawnerSpawnMixin {
             Entity entity,
             Operation<Boolean> original,
             @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) BlockPos pos) {
+        // Without a plugin listening for spawns nothing is noted.
+        if (!PluginSpawnRefusal.armed()) {
+            return original.call(level, entity);
+        }
         SpawnerSupport.Note outer = SpawnerSupport.begin(entity, level, pos, true);
         try {
             boolean added = original.call(level, entity);
