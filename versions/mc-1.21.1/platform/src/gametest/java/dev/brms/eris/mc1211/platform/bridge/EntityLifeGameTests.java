@@ -542,6 +542,116 @@ public final class EntityLifeGameTests {
         helper.succeed();
     }
 
+    /**
+     * A mod that adds an entity while a chunk is being promoted: the add is reported later. A
+     * handler asked inside the promotion that loads another chunk would hang the server, which the
+     * watchdog turns into a failed run.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_life_promotion")
+    public static void anAddInsideAChunkPromotionIsReportedLater(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ChunkPos promoted = farChunk();
+        ChunkPos other = farChunk();
+        Vec3 here = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
+        boolean[] inside = new boolean[1];
+        List<Boolean> reported = new ArrayList<>();
+        Entity stand = EntityType.ARMOR_STAND.create(level);
+        stand.setPos(here);
+        Subscription added =
+                bridge(helper)
+                        .entityHooks()
+                        .added()
+                        .subscribe(report -> {
+                            if (handle(report.entity()) == stand) {
+                                reported.add(inside[0]);
+                                level.getChunk(other.x, other.z);
+                            }
+                        });
+        java.util.function.Consumer<net.neoforged.neoforge.event.level.ChunkEvent.Load> mod =
+                event -> {
+                    if (event.getLevel() == level && event.getChunk().getPos().equals(promoted)) {
+                        inside[0] = true;
+                        level.addFreshEntity(stand);
+                        inside[0] = false;
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.event.level.ChunkEvent.Load.class, mod);
+        Thread watchdog = watchdog();
+        try {
+            level.getChunk(promoted.x, promoted.z);
+        } finally {
+            watchdog.interrupt();
+            NeoForge.EVENT_BUS.unregister(mod);
+        }
+        helper.succeedWhen(() -> {
+            require(helper, !reported.isEmpty(), "not reported yet");
+            added.close();
+            stand.discard();
+            require(helper, reported.equals(List.of(false)), "inside the load: " + reported);
+        });
+    }
+
+    /** Halts the run, with the stack of the server thread, unless interrupted within 30 s. */
+    private static Thread watchdog() {
+        Thread server = Thread.currentThread();
+        Thread watchdog =
+                new Thread(() -> {
+                    try {
+                        Thread.sleep(30_000);
+                    } catch (InterruptedException done) {
+                        return;
+                    }
+                    var log = System.getLogger("eris-test");
+                    log.log(System.Logger.Level.ERROR, "The server thread hangs in a promotion");
+                    for (StackTraceElement frame : server.getStackTrace()) {
+                        log.log(System.Logger.Level.ERROR, "  at {0}", frame);
+                    }
+                    Runtime.getRuntime().halt(77);
+                });
+        watchdog.setDaemon(true);
+        watchdog.start();
+        return watchdog;
+    }
+
+    /** A kick from the add of a respawning player waits until the game has listed it. */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_life_kick")
+    public static void aKickDuringARespawnWaits(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = viewer(helper);
+        bridge(helper).entity(player);
+        List<Boolean> openAfterKick = new ArrayList<>();
+        Subscription added =
+                bridge(helper)
+                        .entityHooks()
+                        .added()
+                        .subscribe(report -> {
+                            if (handle(report.entity()) instanceof ServerPlayer now
+                                    && now != player
+                                    && now.getUUID().equals(player.getUUID())) {
+                                ((dev.brms.eris.bridge.PlayerBridge) report.entity()).kick("out");
+                                openAfterKick.add(now.connection.getConnection().isConnected());
+                            }
+                        });
+        player.setRespawnPosition(
+                level.dimension(), helper.absolutePos(new BlockPos(1, 2, 1)), 0, true, false);
+        player.setHealth(0);
+        ServerPlayer now =
+                level.getServer()
+                        .getPlayerList()
+                        .respawn(player, false, Entity.RemovalReason.KILLED);
+        // As the packet listener does with what respawn answers.
+        now.connection.player = now;
+        added.close();
+        require(helper, openAfterKick.equals(List.of(true)), "kicked at once " + openAfterKick);
+        helper.succeedWhen(() -> {
+            require(helper, !now.connection.getConnection().isConnected(), "not kicked yet");
+            if (level.getServer().getPlayerList().getPlayers().contains(now)) {
+                leave(helper, now);
+            }
+        });
+    }
+
     private static Entity spawnTagged(GameTestHelper helper, String tag) {
         Entity stand = EntityType.ARMOR_STAND.create(helper.getLevel());
         stand.addTag(tag);

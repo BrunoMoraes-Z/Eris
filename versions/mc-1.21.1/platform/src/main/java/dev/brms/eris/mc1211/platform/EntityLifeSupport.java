@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform;
 
 import dev.brms.eris.bridge.EntityDiscard;
 import java.util.ArrayDeque;
+import java.util.HashSet;
 import java.util.Set;
 import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerLevel;
@@ -19,8 +20,9 @@ import net.minecraft.world.entity.Entity;
  * walks; what happens inside one is queued and delivered when the outermost region ends, in the
  * order it happened. Regions of the chunk system (status changes, entity loads and unloads, saves)
  * do not deliver at their end: the next entity manager tick does, since a handler that loads a
- * chunk there could wait for itself. A tracking question is queued the same way, and the pairing
- * with the client happens after the answer.
+ * chunk there could wait for itself. A chunk being promoted to full (block entity loads, mods'
+ * chunk load listeners, the chunk's entities) delivers nothing at all. A tracking question is
+ * queued the same way, and the pairing with the client happens after the answer.
  *
  * <p>Without plugins the handler is null: the region is an integer, nothing is allocated, noted or
  * queued. Server thread only.
@@ -65,10 +67,28 @@ public final class EntityLifeSupport {
             Set<ServerPlayerConnection> seenBy,
             Object trackedEntry) {}
 
+    /** A queued tracking question, by identity: an entity equals any other with its id. */
+    private record Asked(ServerEntity tracker, ServerPlayer viewer) {
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Asked asked
+                    && asked.tracker == tracker
+                    && asked.viewer == viewer;
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * System.identityHashCode(tracker) + System.identityHashCode(viewer);
+        }
+    }
+
     private static final ArrayDeque<Report> QUEUE = new ArrayDeque<>();
+    private static final Set<Asked> ASKED = new HashSet<>();
     private static volatile Handler handler;
     // Server thread only.
     private static int depth;
+    // Chunk promotions running; a safe point does not reset it.
+    private static int loading;
     private static int delivering;
     private static Entity discarding;
     private static Entity noted;
@@ -85,6 +105,7 @@ public final class EntityLifeSupport {
         if (next == null) {
             pairPending();
             QUEUE.clear();
+            ASKED.clear();
             noted = null;
         }
         handler = next;
@@ -98,11 +119,35 @@ public final class EntityLifeSupport {
 
     /** Before a walk over the game's entity collections. */
     public static void enter() {
-        depth++;
+        if (RidingMixinSupport.onServerThread()) {
+            depth++;
+        }
+    }
+
+    /**
+     * Before a chunk is promoted to full: nothing is delivered until {@link #exitLoading}, since a
+     * handler that loads a chunk there waits for itself.
+     *
+     * @return whether it counted, which {@link #exitLoading} must then undo
+     */
+    public static boolean enterLoading() {
+        if (!RidingMixinSupport.onServerThread()) {
+            return false;
+        }
+        loading++;
+        return true;
+    }
+
+    /** After the promotion; what it queued waits for the next entity manager tick. */
+    public static void exitLoading() {
+        loading--;
     }
 
     /** After a walk that may deliver what it queued. */
     public static void exit() {
+        if (!RidingMixinSupport.onServerThread()) {
+            return;
+        }
         if (depth > 0) {
             depth--;
         }
@@ -113,7 +158,7 @@ public final class EntityLifeSupport {
 
     /** After a walk of the chunk system: nothing is delivered here. */
     public static void exitQuietly() {
-        if (depth > 0) {
+        if (RidingMixinSupport.onServerThread() && depth > 0) {
             depth--;
         }
     }
@@ -123,6 +168,9 @@ public final class EntityLifeSupport {
      * count starts over, so a walk left by an exception does not stop delivery for good.
      */
     public static void safePoint() {
+        if (!RidingMixinSupport.onServerThread()) {
+            return;
+        }
         depth = 0;
         if (!QUEUE.isEmpty()) {
             flush();
@@ -132,6 +180,7 @@ public final class EntityLifeSupport {
     /** Delivers what waits, unless a walk runs, a chunk is loading or deliveries nest too deep. */
     public static void flush() {
         if (depth != 0
+                || loading != 0
                 || delivering >= MAX_NESTING
                 || RidingMixinSupport.chunkLoading()
                 || !RidingMixinSupport.onServerThread()) {
@@ -149,6 +198,9 @@ public final class EntityLifeSupport {
     }
 
     private static void deliver(Report report) {
+        if (report.kind() == Kind.TRACK) {
+            ASKED.remove(new Asked(report.tracker(), report.viewer()));
+        }
         Handler current = handler;
         if (current == null) {
             return;
@@ -204,6 +256,7 @@ public final class EntityLifeSupport {
         for (Report report : QUEUE.toArray(Report[]::new)) {
             if (report.kind() == Kind.TRACK && stillWaiting(report)) {
                 QUEUE.remove(report);
+                ASKED.remove(new Asked(report.tracker(), report.viewer()));
                 report.tracker().addPairing(report.viewer());
             }
         }
@@ -279,7 +332,10 @@ public final class EntityLifeSupport {
         if (current == null || !current.wantsTrack() || !RidingMixinSupport.onServerThread()) {
             return true;
         }
-        if (depth == 0 && !RidingMixinSupport.chunkLoading() && delivering < MAX_NESTING) {
+        if (depth == 0
+                && loading == 0
+                && !RidingMixinSupport.chunkLoading()
+                && delivering < MAX_NESTING) {
             delivering++;
             try {
                 return current.mayTrack(viewer, entity)
@@ -291,10 +347,8 @@ public final class EntityLifeSupport {
                 delivering--;
             }
         }
-        for (Report waiting : QUEUE) {
-            if (waiting.tracker() == tracker && waiting.viewer() == viewer) {
-                return false;
-            }
+        if (!ASKED.add(new Asked(tracker, viewer))) {
+            return false;
         }
         QUEUE.add(
                 new Report(Kind.TRACK, entity, null, null, viewer, tracker, seenBy, trackedEntry));
