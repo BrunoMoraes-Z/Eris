@@ -24,6 +24,7 @@ import dev.brms.eris.mc1211.platform.ErisJoinState;
 import dev.brms.eris.mc1211.platform.LifeNotes;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import dev.brms.eris.mc1211.platform.SignMixinSupport;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -112,6 +113,7 @@ final class ErisHooks implements PlayerHooks {
     private final SimpleHookPoint<PlayerCommand> command;
     private final ActivatingHookPoint<PlayerCommand> commandActive;
     private final TypedCommands typedCommands;
+    private final SignCommands signCommands;
     private final ErisLoginPlace loginPlace;
     private final ErisClientPacketHooks clientPackets;
     // Server thread only: the player a plugin's respawn is replacing right now.
@@ -137,6 +139,7 @@ final class ErisHooks implements PlayerHooks {
         this.command = new SimpleHookPoint<>("player.command", logger);
         this.commandActive = new ActivatingHookPoint<>(command, this::syncCommand);
         this.typedCommands = new TypedCommands(bridge, command, logger);
+        this.signCommands = new SignCommands(bridge, command, logger);
         this.loginPlace = new ErisLoginPlace(bridge, logger);
         this.clientPackets = new ErisClientPacketHooks(bridge, logger);
         NeoForge.EVENT_BUS.addListener(joinListener);
@@ -328,8 +331,10 @@ final class ErisHooks implements PlayerHooks {
     private synchronized void syncCommand() {
         if (command.hasSubscribers()) {
             CommandMixinSupport.set(typedCommands);
+            SignMixinSupport.setClick(signCommands);
         } else {
             CommandMixinSupport.clear(typedCommands);
+            SignMixinSupport.clearClick(signCommands);
         }
     }
 
@@ -408,6 +413,7 @@ final class ErisHooks implements PlayerHooks {
         clientPackets.close();
         LoginFlow.uninstall(this);
         CommandMixinSupport.clear(typedCommands);
+        SignMixinSupport.clearClick(signCommands);
         synchronized (loginPoolLock) {
             if (loginPool != null) {
                 // Logins still queued are not dropped silently: each is disconnected and logged.

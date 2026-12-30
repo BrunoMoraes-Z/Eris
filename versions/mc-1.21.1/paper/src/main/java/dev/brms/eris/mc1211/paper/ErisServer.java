@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.paper;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import dev.brms.eris.bridge.BanEntry;
+import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.GameBridge;
 import dev.brms.eris.bridge.OfflinePlayerBridge;
 import dev.brms.eris.bridge.PlayerBridge;
@@ -31,6 +32,8 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.UnsafeValues;
 import org.bukkit.World;
+import org.bukkit.block.Sign;
+import org.bukkit.block.sign.Side;
 import org.bukkit.command.CommandException;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
@@ -664,6 +667,27 @@ public class ErisServer extends UnsupportedServer {
     PlayerCommandPreprocessEvent preprocessCommand(Player player, String message) {
         PlayerCommandPreprocessEvent event =
                 new PlayerCommandPreprocessEvent(player, message, new HashSet<>(online()));
+        pluginManager.callEvent(event);
+        return event;
+    }
+
+    /**
+     * The same for a command of a clicked sign, as {@code PlayerSignCommandPreprocessEvent}
+     * (ADR-071). Null when the block is no longer a sign the server knows.
+     */
+    PlayerCommandPreprocessEvent preprocessSignCommand(
+            Player player, String message, BlockRef at, boolean front) {
+        Sign sign = SignLeashEvents.sign(this, at);
+        if (sign == null) {
+            return null;
+        }
+        PlayerCommandPreprocessEvent event =
+                new io.papermc.paper.event.player.PlayerSignCommandPreprocessEvent(
+                        player,
+                        message,
+                        new HashSet<>(online()),
+                        sign,
+                        front ? Side.FRONT : Side.BACK);
         pluginManager.callEvent(event);
         return event;
     }

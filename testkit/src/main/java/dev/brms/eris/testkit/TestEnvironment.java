@@ -241,6 +241,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.raiddrive");
     }
 
+    /** The {@code signleashdrive} fixture plugin: drives the sign and leash events (ADR-071). */
+    public static Path signLeashDrivePlugin() {
+        return required("eris.test.fixture.signleashdrive");
+    }
+
     /** The {@code lootdrive} fixture plugin: rolls container loot (ADR-070). */
     public static Path lootDrivePlugin() {
         return required("eris.test.fixture.lootdrive");

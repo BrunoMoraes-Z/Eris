@@ -1,0 +1,5 @@
+name: SignLeashDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.signleashdrive.SignLeashDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that drives the sign and leash events and records them.

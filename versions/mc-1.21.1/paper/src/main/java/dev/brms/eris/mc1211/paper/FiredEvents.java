@@ -32,7 +32,10 @@ import org.bukkit.event.world.WorldUnloadEvent;
  * coverage report (G9) marks exactly these events as "fired", so the metric cannot drift from the
  * code.
  */
-@SuppressWarnings("deprecation") // AsyncPlayerChatEvent is the legacy chat event implemented in F4a
+@SuppressWarnings({
+    "deprecation",
+    "removal"
+}) // AsyncPlayerChatEvent is the legacy chat event implemented in F4a
 public final class FiredEvents {
 
     private static final List<Class<? extends Event>> TYPES =
@@ -191,6 +194,13 @@ public final class FiredEvents {
                     com.destroystokyo.paper.event.profile.PreFillProfileEvent.class,
                     com.destroystokyo.paper.event.profile.FillProfileEvent.class,
                     // ADR-070: raids
+                    // ADR-071 track B1: signs and leashes.
+                    io.papermc.paper.event.player.PlayerOpenSignEvent.class,
+                    org.bukkit.event.player.PlayerSignOpenEvent.class,
+                    io.papermc.paper.event.player.PlayerSignCommandPreprocessEvent.class,
+                    org.bukkit.event.entity.PlayerLeashEntityEvent.class,
+                    org.bukkit.event.entity.EntityUnleashEvent.class,
+                    org.bukkit.event.player.PlayerUnleashEntityEvent.class,
                     org.bukkit.event.raid.RaidTriggerEvent.class,
                     org.bukkit.event.raid.RaidSpawnWaveEvent.class,
                     org.bukkit.event.raid.RaidFinishEvent.class,

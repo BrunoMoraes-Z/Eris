@@ -755,6 +755,21 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> worldHooks.raids().stop().subscribe(raidEvents::onStop),
                 org.bukkit.event.raid.RaidStopEvent.class);
+        // ADR-071 track B1: signs and leashes.
+        @SuppressWarnings("removal") // Paper still fires it
+        Class<?> signOpenEvent = org.bukkit.event.player.PlayerSignOpenEvent.class;
+        var signLeash = new SignLeashEvents(server, manager);
+        lazy(
+                () -> server.bridge().blocks().hooks().signOpen().subscribe(signLeash::onOpen),
+                io.papermc.paper.event.player.PlayerOpenSignEvent.class,
+                signOpenEvent);
+        lazy(
+                () -> entityHooks.leash().subscribe(signLeash::onLeash),
+                org.bukkit.event.entity.PlayerLeashEntityEvent.class);
+        lazy(
+                () -> entityHooks.unleash().subscribe(signLeash::onUnleash),
+                org.bukkit.event.entity.EntityUnleashEvent.class,
+                org.bukkit.event.player.PlayerUnleashEntityEvent.class);
         // ADR-050: entity state. One subscription per hook, whichever of its events is heard.
         var entityState = entityHooks.entityState();
         var stateEvents = new EntityStateEvents(server, manager);
@@ -1922,8 +1937,17 @@ public final class PaperBinding implements AutoCloseable {
             return;
         }
         PlayerCommandPreprocessEvent event =
-                server.preprocessCommand(
-                        server.objects().player(command.player()), command.message());
+                command.sign().isPresent()
+                        ? server.preprocessSignCommand(
+                                server.objects().player(command.player()),
+                                command.message(),
+                                command.sign().get(),
+                                command.signFront())
+                        : server.preprocessCommand(
+                                server.objects().player(command.player()), command.message());
+        if (event == null) {
+            return;
+        }
         if (event.isCancelled()) {
             command.cancelled(true);
         } else if (!event.getMessage().equals(command.message())) {

@@ -304,3 +304,15 @@ Binding and facade only; no change to `bridge-api` or the platform. Types checke
 - **Spawn by class** of the new entity types is still refused, so that `spawn(...).setExperience(...)` leaves no stray orb.
 - **Seen by plugins now:** villagers are `InventoryHolder`, `NPC` and `Merchant`; fish are `Fish` (GriefPrevention's bucket rule). `getInventory()` of a villager throws.
 - **Open, needs other modules:** a trade accessor on the entity (`bridge-api`), the value of an orb (`bridge-api`), the inventory of a villager (platform: `containerInventory` answers only for container entities). `MerchantInventory#getHolder()` stays null (Paper: the trader): a holder would offer a `getInventory()` that throws until then.
+
+## Track B1 as implemented
+
+The six events of signs and leashes; no change to `bridge-api`. Sites verified in the Paper 1.21.1 build 133 jar and the NeoForge 21.1.268 sources.
+
+- **Sign editor:** the head of `SignBlock#openTextEdit`, before the player becomes the editor. The cause is noted by `SignItem` (`PLACE`) and `useWithoutItem` (`INTERACT`), else `UNKNOWN`; `PLUGIN` has no source (`Player#openSign` is not implemented). NeoForge opens the editor of a placed sign while the placement is still captured, Paper after `BlockPlaceEvent`: while a plugin listens, the open is held until `CommonHooks#onPlaceItemIntoWorld` accepted the placement, so a handler's block changes are never part of it.
+- **Sign commands:** the `performPrefixedCommand` of `executeClickCommandsIfPresent`, with the sign's own command source; the question goes over `PlayerHooks#command` with the sign. `PlayerCommand`'s Javadoc still says "command packets only".
+- **Leash:** `Entity#interact`, `LeadItem#bindPlayerMobs`, `LeashFenceKnotEntity#interact`. A lead is taken only if the hand still holds the same lead after the handler.
+- **Unleash:** `Entity#interact` and the knot (with a player); `Leashable#tickLeash` (holder or entity gone, not cancellable), `Leashable#leashTooFarBehaviour` and `TamableAnimal#handleLeashAtDistance` (`DISTANCE`), `Mob#startRiding` (`UNKNOWN`). While a plugin listens, a click on a knot lets each entity go at once, as Paper does, instead of removing the knot first; a knot that still holds a refused entity stays.
+- **Not hooked:** `Entity#removeAfterChangingDimensions`. The game has copied the leash to the new entity by then, so a handler asking for the drop would double the lead, and Paper's path there is not reached by a change of dimension.
+- **For `eris-architect`:** `EntityUnleash#cancellable` is false for `UNKNOWN` without a player, but Paper honours a cancel in `Mob#startRiding`.
+
