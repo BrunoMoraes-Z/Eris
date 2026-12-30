@@ -136,6 +136,13 @@ public final class NoPluginAllocationGameTests {
 
     static final long STAND_TICK_BUDGET_BYTES = 0;
 
+    /** ADR-071 A3: the game's own figures, measured with the entity life Mixins left out. */
+    static final long ENTITY_SECTION_BUDGET_BYTES = 100_000;
+
+    static final long ENTITY_ADD_BUDGET_BYTES = 100_000;
+
+    static final long CHUNK_MAP_TICK_BUDGET_BYTES = 1_000_000;
+
     /** ADR-071 B2: the game's own figures, measured with the effect Mixins left out. */
     static final long EFFECT_TICK_BUDGET_BYTES = 15;
 
@@ -644,6 +651,72 @@ public final class NoPluginAllocationGameTests {
             helper.getLevel().getServer().getPlayerList().remove(other);
             helper.getLevel().getServer().getPlayerList().remove(viewer);
             restore.run();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-071 track A3: the injections on an entity's add, removal, section change and on {@code
+     * ChunkMap#tick} count an integer. The figures are printed for the comparison with the same run
+     * without the Mixins ({@code -Peris.gametest.skipMixins}); the budgets are the game's own.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void entityLifeAllocatesNothingExtraWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        if (dev.brms.eris.mc1211.platform.EntityLifeSupport.handler() != null) {
+            helper.fail("the allocation run must have no listener");
+            return;
+        }
+        var level = helper.getLevel();
+        net.minecraft.world.phys.Vec3 at =
+                helper.absoluteVec(new net.minecraft.world.phys.Vec3(1, 2, 1));
+        var stand = net.minecraft.world.entity.EntityType.ARMOR_STAND.create(level);
+        stand.setPos(at);
+        level.addFreshEntity(stand);
+        // Between two sections, so every call changes section.
+        Runnable section =
+                () -> {
+                    stand.setPos(stand.getX(), stand.getY() > at.y + 8 ? at.y : at.y + 16, at.z);
+                };
+        Runnable addRemove =
+                () -> {
+                    var marker = net.minecraft.world.entity.EntityType.MARKER.create(level);
+                    marker.setPos(at);
+                    level.addFreshEntity(marker);
+                    marker.discard();
+                };
+        java.lang.reflect.Method tick =
+                net.minecraft.server.level.ChunkMap.class.getDeclaredMethod("tick");
+        tick.setAccessible(true);
+        java.lang.invoke.MethodHandle handle =
+                java.lang.invoke.MethodHandles.lookup()
+                        .unreflect(tick)
+                        .bindTo(level.getChunkSource().chunkMap);
+        Runnable chunkMap =
+                () -> {
+                    try {
+                        handle.invoke();
+                    } catch (Throwable t) {
+                        throw new IllegalStateException(t);
+                    }
+                };
+        long[] figures = {perCall(section)[2], perCall(addRemove)[2], perCall(chunkMap)[2]};
+        stand.discard();
+        System.out.println(
+                "ERIS-ALLOC entity section="
+                        + figures[0]
+                        + " addRemove="
+                        + figures[1]
+                        + " chunkMapTick="
+                        + figures[2]);
+        long[] budgets = {
+            ENTITY_SECTION_BUDGET_BYTES, ENTITY_ADD_BUDGET_BYTES, CHUNK_MAP_TICK_BUDGET_BYTES
+        };
+        for (int i = 0; i < figures.length; i++) {
+            if (figures[i] > budgets[i]) {
+                helper.fail("case " + i + " allocates " + figures[i] + " B, budget " + budgets[i]);
+                return;
+            }
         }
         helper.succeed();
     }

@@ -47,7 +47,7 @@ abstract class ChunkMapTrackedEntityMixin {
             require = 1)
     private boolean eris$track(ServerEntity tracker, ServerPlayer viewer) {
         return EntityLifeSupport.handler() == null
-                || EntityLifeSupport.tracking(tracker, seenBy, viewer, entity);
+                || EntityLifeSupport.tracking(this, tracker, seenBy, viewer, entity);
     }
 
     @Inject(method = "updatePlayer", at = @At("HEAD"), cancellable = true, require = 1)

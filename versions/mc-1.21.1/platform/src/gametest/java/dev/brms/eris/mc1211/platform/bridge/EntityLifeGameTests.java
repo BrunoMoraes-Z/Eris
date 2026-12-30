@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.mc1211.platform.EntityLifeSupport;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
 import java.util.ArrayList;
@@ -270,15 +271,19 @@ public final class EntityLifeGameTests {
         });
     }
 
-    @GameTest(template = "empty", batch = "eris_life_travel")
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "eris_life_travel")
     public static void aChangeOfDimensionDiscardsNothing(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ServerLevel nether = level.getServer().getLevel(Level.NETHER);
         List<String> seen = new ArrayList<>();
         Entity stand = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(1, 2, 1));
         java.util.UUID id = stand.getUUID();
-        List<Subscription> subscriptions = record(helper, seen, e -> e.getUUID().equals(id));
-        try {
+        List<Subscription> subscriptions = new ArrayList<>();
+        nether.setChunkForced(0, 0, true);
+        nether.getChunk(0, 0);
+        helper.succeedWhen(() -> {
+            require(helper, nether.areEntitiesLoaded(ChunkPos.asLong(0, 0)), "not loaded yet");
+            subscriptions.addAll(record(helper, seen, e -> e.getUUID().equals(id)));
             Entity moved =
                     stand.changeDimension(
                             new DimensionTransition(
@@ -290,10 +295,10 @@ public final class EntityLifeGameTests {
                                     DimensionTransition.DO_NOTHING));
             require(helper, moved != null, "did not travel");
             require(helper, seen.equals(List.of("removed", "added")), "reports " + seen);
-        } finally {
             close(subscriptions);
-        }
-        helper.succeed();
+            moved.discard();
+            nether.setChunkForced(0, 0, false);
+        });
     }
 
     @SuppressWarnings("removal") // the only way to a mock player that is in the level
@@ -390,6 +395,103 @@ public final class EntityLifeGameTests {
                 state[0] = 3;
             }
         });
+    }
+
+    /**
+     * A tracker dropped while its question waits (a chunk that stops being accessible) is not
+     * paired through: the client would keep a ghost.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "eris_life_stale")
+    public static void aDroppedTrackerIsNotPaired(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = viewer(helper);
+        List<Entity> mine = new ArrayList<>();
+        List<Entity> dropped = new ArrayList<>();
+        List<Entity> paired = new ArrayList<>();
+        java.util.function.Consumer<PlayerEvent.StartTracking> pairing =
+                event -> {
+                    if (event.getEntity() == player && mine.contains(event.getTarget())) {
+                        paired.add(event.getTarget());
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(pairing);
+        Subscription[] track = new Subscription[1];
+        int[] ticks = new int[1];
+        helper.onEachTick(() -> {
+            ticks[0]++;
+            // Once the player's chunks are sent.
+            if (ticks[0] == 40) {
+                track[0] =
+                        bridge(helper)
+                                .hooks()
+                                .track()
+                                .subscribe(request -> {
+                                    Entity entity = handle(request.entity());
+                                    if (mine.contains(entity) && dropped.isEmpty()) {
+                                        Entity other = mine.get(entity == mine.get(0) ? 1 : 0);
+                                        dropped.add(other);
+                                        drop(level, other);
+                                    }
+                                });
+                // Both questions wait for the same delivery.
+                EntityLifeSupport.enter();
+                mine.add(spawnTagged(helper, "one"));
+                mine.add(spawnTagged(helper, "two"));
+                EntityLifeSupport.exit();
+                boolean asked = !dropped.isEmpty();
+                boolean ghost = asked && paired.contains(dropped.get(0));
+                int shown = paired.size();
+                track[0].close();
+                NeoForge.EVENT_BUS.unregister(pairing);
+                mine.forEach(Entity::discard);
+                leave(helper, player);
+                require(helper, asked, "nothing was asked");
+                require(helper, !ghost, "paired through a dropped tracker");
+                require(helper, shown == 1, "one entity shown, got " + shown);
+                helper.succeed();
+            }
+        });
+    }
+
+    /** What an inaccessible chunk does to the tracker, leaving the entity in the level. */
+    private static void drop(ServerLevel level, Entity entity) {
+        try {
+            var remove =
+                    net.minecraft.server.level.ChunkMap.class.getDeclaredMethod(
+                            "removeEntity", Entity.class);
+            remove.setAccessible(true);
+            remove.invoke(level.getChunkSource().chunkMap, entity);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A mob read back from data keeps its saved spawn type, which is not why it spawns now. */
+    @GameTest(template = "empty", batch = "eris_life_type")
+    public static void aMobFromDataHasNoSpawnReason(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> origins = new ArrayList<>();
+        Entity pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(1, 2, 1));
+        var data = new net.minecraft.nbt.CompoundTag();
+        pig.save(data);
+        data.putString("neoforge:spawn_type", "NATURAL");
+        pig.discard();
+        try (Subscription spawn =
+                bridge(helper)
+                        .entityHooks()
+                        .spawn()
+                        .subscribe((EntitySpawn request) ->
+                                origins.add(
+                                        request.origin()
+                                                .map(source -> source.reason())
+                                                .orElse("none")))) {
+            data.remove("UUID");
+            Entity copy = EntityType.loadEntityRecursive(data, level, loaded -> loaded);
+            level.addFreshEntity(copy);
+            copy.discard();
+        }
+        require(helper, origins.equals(List.of("none")), "origins " + origins);
+        helper.succeed();
     }
 
     private static Entity spawnTagged(GameTestHelper helper, String tag) {

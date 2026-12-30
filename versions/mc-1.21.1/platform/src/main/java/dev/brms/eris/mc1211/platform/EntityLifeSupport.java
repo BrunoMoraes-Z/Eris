@@ -62,7 +62,8 @@ public final class EntityLifeSupport {
             EntityDiscard.Cause cause,
             ServerPlayer viewer,
             ServerEntity tracker,
-            Set<ServerPlayerConnection> seenBy) {}
+            Set<ServerPlayerConnection> seenBy,
+            Object trackedEntry) {}
 
     private static final ArrayDeque<Report> QUEUE = new ArrayDeque<>();
     private static volatile Handler handler;
@@ -178,10 +179,21 @@ public final class EntityLifeSupport {
     }
 
     private static boolean stillWaiting(Report report) {
-        return !report.entity().isRemoved()
+        return current(report.entity(), report.trackedEntry())
+                && !report.entity().isRemoved()
                 && !report.viewer().isRemoved()
                 && report.viewer().level() == report.entity().level()
                 && report.seenBy().contains(report.viewer().connection);
+    }
+
+    /**
+     * Whether {@code tracked} is still the level's tracker of the entity. A chunk that stops being
+     * accessible drops the tracker and leaves the entity and its {@code seenBy} as they are;
+     * pairing through the dropped one would leave a ghost on the client.
+     */
+    private static boolean current(Entity entity, Object tracked) {
+        return entity.level() instanceof ServerLevel level
+                && level.getChunkSource().chunkMap.entityMap.get(entity.getId()) == tracked;
     }
 
     /** Nobody is left to ask: what waited for an answer is shown. */
@@ -209,21 +221,21 @@ public final class EntityLifeSupport {
         if (handler != null
                 && entity.level() instanceof ServerLevel level
                 && RidingMixinSupport.onServerThread()) {
-            report(new Report(Kind.ADDED, entity, level, null, null, null, null));
+            report(new Report(Kind.ADDED, entity, level, null, null, null, null, null));
         }
     }
 
     /** An entity left its level. */
     public static void removed(Entity entity, ServerLevel level) {
         if (handler != null && level.getServer().isSameThread()) {
-            report(new Report(Kind.REMOVED, entity, level, null, null, null, null));
+            report(new Report(Kind.REMOVED, entity, level, null, null, null, null, null));
         }
     }
 
     /** A viewer no longer sees an entity. */
     public static void untracked(ServerPlayer viewer, Entity entity) {
         if (handler != null && RidingMixinSupport.onServerThread()) {
-            report(new Report(Kind.UNTRACKED, entity, null, null, viewer, null, null));
+            report(new Report(Kind.UNTRACKED, entity, null, null, viewer, null, null, null));
         }
     }
 
@@ -249,7 +261,7 @@ public final class EntityLifeSupport {
                     case CHANGED_DIMENSION -> null;
                 };
         if (cause != null) {
-            report(new Report(Kind.DISCARDED, entity, level, cause, null, null, null));
+            report(new Report(Kind.DISCARDED, entity, level, cause, null, null, null, null));
         }
     }
 
@@ -258,6 +270,7 @@ public final class EntityLifeSupport {
      * when the question waits for the walk to end, which then pairs.
      */
     public static boolean tracking(
+            Object trackedEntry,
             ServerEntity tracker,
             Set<ServerPlayerConnection> seenBy,
             ServerPlayer viewer,
@@ -270,6 +283,7 @@ public final class EntityLifeSupport {
             delivering++;
             try {
                 return current.mayTrack(viewer, entity)
+                        && current(entity, trackedEntry)
                         && !entity.isRemoved()
                         && !viewer.isRemoved()
                         && seenBy.contains(viewer.connection);
@@ -282,7 +296,8 @@ public final class EntityLifeSupport {
                 return false;
             }
         }
-        QUEUE.add(new Report(Kind.TRACK, entity, null, null, viewer, tracker, seenBy));
+        QUEUE.add(
+                new Report(Kind.TRACK, entity, null, null, viewer, tracker, seenBy, trackedEntry));
         return false;
     }
 

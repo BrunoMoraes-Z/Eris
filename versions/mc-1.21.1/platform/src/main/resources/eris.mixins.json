@@ -369,6 +369,7 @@
     "ExperienceOrbRemoveCauseMixin",
     "AbstractArrowRemoveCauseMixin",
     "MobRemoveCauseMixin",
+    "MobSpawnTypeMixin",
     "CreeperRemoveCauseMixin",
     "BeehiveRemoveCauseMixin",
     "ProjectileHitRemoveCauseMixin",

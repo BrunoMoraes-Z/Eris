@@ -30,6 +30,7 @@ import dev.brms.eris.mc1211.platform.PlatformHooks;
 import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
 import dev.brms.eris.mc1211.platform.PortalMixinSupport;
 import dev.brms.eris.mc1211.platform.RidingMixinSupport;
+import dev.brms.eris.mc1211.platform.SpawnTypeCarrier;
 import dev.brms.eris.mc1211.platform.SpawnerSupport;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,7 +42,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LightningBolt;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.PortalProcessor;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -606,9 +606,10 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
                     ORIGINS[type.ordinal()].reason(),
                     java.util.Optional.of(ErisEntityLifeHooks.ref(spawner.level(), spawner.pos())));
         }
-        return entity instanceof Mob mob && mob.getSpawnType() != null
-                ? ORIGINS[mob.getSpawnType().ordinal()]
-                : null;
+        if (entity instanceof SpawnTypeCarrier carrier && carrier.eris$spawnedNow() != null) {
+            return ORIGINS[carrier.eris$spawnedNow().ordinal()];
+        }
+        return null;
     }
 
     private void onLightning(EntityJoinLevelEvent event, LightningBolt bolt) {
