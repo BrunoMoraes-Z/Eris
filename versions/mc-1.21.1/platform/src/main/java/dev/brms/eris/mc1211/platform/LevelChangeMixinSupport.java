@@ -205,20 +205,38 @@ public final class LevelChangeMixinSupport {
         int count = stack.getCount();
         boolean held = player.getItemInHand(hand) == stack;
         BlockState result = handler.change(server, pos, next, player, reason);
-        if (result != null
-                && player.isAlive()
+        if (result != null && unchanged(player, hand, stack, item, count, held)) {
+            return result;
+        }
+        resend(server, pos, player);
+        return null;
+    }
+
+    /**
+     * Whether what an interaction is about to consume is still there after a plugin's handler: the
+     * player, and the stack in the hand (the same object, item and count).
+     */
+    static boolean unchanged(
+            Player player,
+            InteractionHand hand,
+            ItemStack stack,
+            Item item,
+            int count,
+            boolean held) {
+        return player.isAlive()
                 && !(player instanceof ServerPlayer real && real.hasDisconnected())
                 && (!held || player.getItemInHand(hand) == stack)
                 && stack.getItem() == item
-                && stack.getCount() == count) {
-            return result;
-        }
+                && stack.getCount() == count;
+    }
+
+    /** Sends the block and the inventory again to a player whose client predicted the change. */
+    static void resend(ServerLevel level, BlockPos pos, Player player) {
         if (player instanceof ServerPlayer real && real.connection != null) {
             real.connection.send(
                     new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(
-                            server, pos));
+                            level, pos));
             real.containerMenu.sendAllDataToRemote();
         }
-        return null;
     }
 }

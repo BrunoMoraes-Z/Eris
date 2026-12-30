@@ -3,11 +3,12 @@
 package dev.brms.eris.bridge;
 
 /**
- * A real player is about to fill or empty a bucket in the world, fired on the main thread before
- * anything changes (ADR-039; Bukkit {@code PlayerBucketFillEvent} and {@code
+ * A real player is about to fill or empty a bucket in the world or at a cauldron, fired on the main
+ * thread before anything changes (ADR-039; Bukkit {@code PlayerBucketFillEvent} and {@code
  * PlayerBucketEmptyEvent}). Mod buckets that use the game's bucket item class are included. A
- * cancel leaves the block and the item alone and the platform resends both to the client.
- * Cauldrons, milking and dispensers do not come through here.
+ * cancel leaves the block and the item alone and the platform resends both to the client. At a
+ * cauldron only water and lava come through here, as in Paper 1.21.1. Powder snow in or out of a
+ * cauldron, milking and dispensers do not.
  *
  * <p>Not {@link Vetoable}: no NeoForge event exists. Main-thread confined: a handler must not
  * retain the instance.

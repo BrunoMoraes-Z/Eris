@@ -110,10 +110,27 @@ class FluidProtectionDifferentialTest {
                 worldLabels());
     }
 
+    private static final String[] CAULDRON_ACTIONS = {
+        "water on snow",
+        "lava on snow",
+        "water into cauldron",
+        "fill from water",
+        "fill from lava",
+        "snow into cauldron",
+        "fill from snow"
+    };
+
     static FixtureScript griefPrevention() {
+        List<String> labels = worldLabels();
+        for (String area : new String[] {"stranger", "member", "outside"}) {
+            for (String action : CAULDRON_ACTIONS) {
+                String label = area + " cauldron " + action;
+                labels.add(label);
+                labels.add("events " + label);
+            }
+        }
         return script(
-                drive("griefprevention").plugin(TestEnvironment.griefPreventionPlugin()),
-                worldLabels());
+                drive("griefprevention").plugin(TestEnvironment.griefPreventionPlugin()), labels);
     }
 
     static FixtureScript fields() {
@@ -313,6 +330,14 @@ class FluidProtectionDifferentialTest {
         requireSame(result);
         requireQuiet(result);
         requireOnBoth(result, BUCKETS_PROTECTED);
+        // The bucket events of a cauldron come before its level event, as far as Paper fires them.
+        requireOnBoth(
+                result,
+                "stranger cauldron water on snow: pit=powder_snow_cauldron[level=3]",
+                "stranger cauldron lava on snow: pit=powder_snow_cauldron[level=3]",
+                "member cauldron water on snow: pit=water_cauldron[level=3]",
+                "outside cauldron fill from water: pit=cauldron",
+                "afterBucket=true");
         requireOnBoth(
                 result,
                 "water into: w0 w1 . . .",

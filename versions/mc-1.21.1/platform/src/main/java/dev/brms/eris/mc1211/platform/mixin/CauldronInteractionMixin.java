@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import dev.brms.eris.mc1211.platform.FluidMixinSupport;
 import dev.brms.eris.mc1211.platform.LevelChangeMixinSupport;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
@@ -13,16 +14,20 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 
 /**
- * ADR-071: a bucket at a cauldron ({@code CauldronLevelChangeEvent}). The two static helpers are
- * what the game's interactions and those mods add call, and unlike the interaction lambdas their
- * names are the same in every build. Asked before the hand, the statistics or the block change. A
- * refusal answers success, so the bucket is not then used on the world beside the cauldron.
+ * ADR-071: a bucket at a cauldron. The two static helpers are what the game's interactions and
+ * those mods add call, and unlike the interaction lambdas their names are the same in every build.
+ * Asked before the hand, the statistics or the block change: first {@code PlayerBucketFillEvent} or
+ * {@code PlayerBucketEmptyEvent}, then {@code CauldronLevelChangeEvent}, in Paper's order. Paper
+ * 1.21.1 fires no bucket event when powder snow goes in or out, and neither does Eris. A refused
+ * level change answers success, so the bucket is not then used on the world beside the cauldron; a
+ * cancelled bucket event passes to the default interaction, as Paper.
  */
 @Mixin(value = CauldronInteraction.class, priority = ProtectionMixinPriority.VALUE)
 interface CauldronInteractionMixin {
@@ -40,6 +45,17 @@ interface CauldronInteractionMixin {
             Predicate<BlockState> canFill,
             SoundEvent sound,
             Operation<ItemInteractionResult> original) {
+        if (FluidMixinSupport.bucket() != null
+                && !level.isClientSide
+                && !state.is(Blocks.POWDER_SNOW_CAULDRON)
+                && canFill.test(state)) {
+            ItemInteractionResult refused =
+                    FluidMixinSupport.cauldronBucket(
+                            level, pos, player, hand, stack, filled.getItem(), true);
+            if (refused != null) {
+                return refused;
+            }
+        }
         LevelChangeMixinSupport.Cauldron handler = LevelChangeMixinSupport.cauldron();
         if (handler == null || level.isClientSide || !canFill.test(state)) {
             return original.call(state, level, pos, player, hand, stack, filled, canFill, sound);
@@ -79,6 +95,16 @@ interface CauldronInteractionMixin {
             BlockState filled,
             SoundEvent sound,
             Operation<ItemInteractionResult> original) {
+        if (FluidMixinSupport.bucket() != null
+                && !level.isClientSide
+                && !filled.is(Blocks.POWDER_SNOW_CAULDRON)) {
+            ItemInteractionResult refused =
+                    FluidMixinSupport.cauldronBucket(
+                            level, pos, player, hand, stack, Items.BUCKET, false);
+            if (refused != null) {
+                return refused;
+            }
+        }
         LevelChangeMixinSupport.Cauldron handler = LevelChangeMixinSupport.cauldron();
         if (handler == null || level.isClientSide) {
             return original.call(level, pos, player, hand, stack, filled, sound);

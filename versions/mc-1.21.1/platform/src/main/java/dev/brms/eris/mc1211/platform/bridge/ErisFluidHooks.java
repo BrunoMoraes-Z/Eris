@@ -263,6 +263,38 @@ final class ErisFluidHooks
         }
     }
 
+    @Override
+    public boolean cauldronRefused(
+            ServerPlayer player,
+            Level level,
+            InteractionHand hand,
+            BlockPos pos,
+            Direction face,
+            Item result,
+            boolean fill) {
+        try {
+            if (!bucketHook.hasSubscribers()) {
+                return false;
+            }
+            PlayerBucket payload =
+                    new PlayerBucket(
+                            bridge.wrap(player),
+                            fill ? PlayerBucket.Kind.FILL : PlayerBucket.Kind.EMPTY,
+                            worldKey(level),
+                            coord(pos),
+                            coord(pos),
+                            side(face),
+                            key(player.getItemInHand(hand).getItem()),
+                            key(result),
+                            hand == InteractionHand.OFF_HAND);
+            bucketHook.fire(payload);
+            return payload.cancelled();
+        } catch (Throwable t) {
+            failed("bucket", t);
+            return false;
+        }
+    }
+
     private static String key(Item item) {
         return BuiltInRegistries.ITEM.getKey(item).toString();
     }

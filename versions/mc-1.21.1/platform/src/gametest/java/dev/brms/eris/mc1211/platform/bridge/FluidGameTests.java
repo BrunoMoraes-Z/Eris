@@ -1051,18 +1051,19 @@ public final class FluidGameTests {
                 what + " inventory " + inventory(player));
     }
 
-    /** A cauldron takes and gives fluid by its own interaction, which this hook does not see. */
+    /** A cauldron takes and gives fluid by its own interaction, which asks the same events. */
     @GameTest(template = "empty", batch = BATCH)
-    public static void aCauldronIsNotABucketUse(GameTestHelper helper) {
+    public static void aCauldronAsksTheBucketEvents(GameTestHelper helper) {
         BlockPos centre = room(helper);
         Mock mock = mock(helper);
         List<PlayerBucket> seen = new ArrayList<>();
+        boolean[] refuse = {true};
         try (Subscription bucket =
                 players(helper)
                         .bucket()
                         .subscribe((PlayerBucket e) -> {
                             seen.add(e);
-                            e.cancelled(true);
+                            e.cancelled(refuse[0]);
                         })) {
             ServerPlayer player = mock.player();
             InteractionHand main = InteractionHand.MAIN_HAND;
@@ -1075,6 +1076,16 @@ public final class FluidGameTests {
                             Map.entry(Items.BUCKET, Blocks.CAULDRON))) {
                 player.getInventory().clearContent();
                 player.setItemInHand(main, new ItemStack(step.getKey()));
+                var before = helper.getLevel().getBlockState(centre);
+                refuse[0] = true;
+                player.gameMode.useItemOn(
+                        player, helper.getLevel(), player.getItemInHand(main), main, hit);
+                require(
+                        helper,
+                        helper.getLevel().getBlockState(centre) == before
+                                && player.getItemInHand(main).is(step.getKey()),
+                        "refused " + helper.getLevel().getBlockState(centre));
+                refuse[0] = false;
                 player.gameMode.useItemOn(
                         player, helper.getLevel(), player.getItemInHand(main), main, hit);
                 require(
@@ -1086,7 +1097,7 @@ public final class FluidGameTests {
                         !player.getItemInHand(main).is(step.getKey()),
                         "the hand kept " + player.getItemInHand(main));
             }
-            require(helper, seen.isEmpty(), "asked for a cauldron");
+            require(helper, seen.size() == 4, "asked " + seen.size());
         } finally {
             remove(helper, mock);
             clear(helper, centre);

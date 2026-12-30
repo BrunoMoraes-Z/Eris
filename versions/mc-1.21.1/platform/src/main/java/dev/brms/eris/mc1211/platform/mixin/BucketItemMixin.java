@@ -23,8 +23,8 @@ import org.spongepowered.asm.mixin.injection.At;
 /**
  * ADR-039: a player filling or emptying a bucket ({@code PlayerBucketFillEvent}, {@code
  * PlayerBucketEmptyEvent}). No NeoForge event exists. Mod buckets that extend the game's bucket
- * item and call its {@code use} are covered; cauldrons, milking and mod tanks do not come through
- * here.
+ * item and call its {@code use} are covered; cauldrons are asked in {@link
+ * CauldronInteractionMixin}, and milking and mod tanks do not come through here.
  */
 @Mixin(value = BucketItem.class, priority = ProtectionMixinPriority.VALUE)
 abstract class BucketItemMixin {

@@ -17,6 +17,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockFormEvent;
 import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.CauldronLevelChangeEvent;
 import org.bukkit.event.player.PlayerBucketEmptyEvent;
 import org.bukkit.event.player.PlayerBucketEvent;
 import org.bukkit.event.player.PlayerBucketFillEvent;
@@ -136,6 +137,31 @@ public final class FluidProbePlugin extends JavaPlugin implements Listener {
         }
     }
 
+    // ---- cauldrons ----------------------------------------------------------------------------
+
+    /** Whether a bucket event came since the last {@code clear}: the order of the two events. */
+    private boolean bucketSeen;
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void on(CauldronLevelChangeEvent event) {
+        Zone zone = zoneOf(event.getBlock());
+        if (zone == null) {
+            return;
+        }
+        record(
+                zone,
+                "cauldron",
+                zone.name
+                        + " cauldron to="
+                        + data(event.getNewState().getBlockData())
+                        + " reason="
+                        + event.getReason()
+                        + " afterBucket="
+                        + bucketSeen
+                        + " cancelled="
+                        + event.isCancelled());
+    }
+
     // ---- what the events carried --------------------------------------------------------------
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -196,6 +222,7 @@ public final class FluidProbePlugin extends JavaPlugin implements Listener {
     }
 
     private void bucket(String kind, PlayerBucketEvent event) {
+        bucketSeen = true;
         Zone zone = zoneOf(event.getBlock());
         if (zone == null) {
             return;
@@ -280,7 +307,10 @@ public final class FluidProbePlugin extends JavaPlugin implements Listener {
                                     Integer.parseInt(args[5])));
             case "cancel" -> cancels(args[1]).add(args[2]);
             case "replace" -> replacements.put(args[1], Material.valueOf(args[2]));
-            case "clear" -> seen.clear();
+            case "clear" -> {
+                seen.clear();
+                bucketSeen = false;
+            }
             case "dump" -> dump(args);
             default -> {
                 return false;
