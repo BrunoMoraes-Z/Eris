@@ -197,20 +197,54 @@ public final class TravelCopyGameTests {
         helper.succeed();
     }
 
-    /** An entity a mod teleports after removing it is not the handlers' doing: the game decides. */
     @GameTest(template = "empty", batch = BATCH)
-    public static void aTeleportOfAnAlreadyRemovedEntityIsTheGamesOwn(GameTestHelper helper) {
-        ServerLevel nether = level(helper, Level.NETHER);
-        boolean on = PlatformHooks.TRAVEL.active();
-        PlatformHooks.TRAVEL.setActive(true);
+    public static void aTpHandlerThatMovesTheBoatItselfMakesNoCopy(GameTestHelper helper) {
         try (Joined joined = new Joined(helper)) {
-            Entity pig = joined.add(EntityType.PIG);
-            pig.discard();
-            boolean moved = pig.teleportTo(nether, 8.5, 80, 8.5, Set.of(), 0, 0);
-            require(helper, moved, "refused");
-            joined.expect(EntityType.PIG, 1, nether);
-        } finally {
-            PlatformHooks.TRAVEL.setActive(on);
+            Entity boat = joined.chestBoat();
+            boolean[] asked = {false};
+            try (Subscription plugin =
+                    bridge(helper).entityHooks().teleport().subscribe(
+                            (dev.brms.eris.bridge.EntityTeleport event) -> {
+                                if (!asked[0]) {
+                                    asked[0] = true;
+                                    event.entity().teleport(away());
+                                }
+                            })) {
+                var server = helper.getLevel().getServer();
+                server.getCommands().performPrefixedCommand(
+                        server.createCommandSourceStack(),
+                        "execute in minecraft:the_nether run tp " + boat.getUUID() + " 8.5 80 8.5");
+            }
+            require(helper, asked[0], "not asked");
+            joined.expectDiamonds(DIAMONDS);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aTpCommandOfRiderAndMountKeepsOneOfEach(GameTestHelper helper) {
+        try (Joined joined = new Joined(helper)) {
+            Entity boat = joined.chestBoat();
+            Entity pig = joined.ride(boat);
+            boat.addTag("eris_tp_pair");
+            pig.addTag("eris_tp_pair");
+            boolean[] asked = {false};
+            try (Subscription plugin =
+                    dismounts(
+                            helper,
+                            event -> {
+                                if (!asked[0]) {
+                                    asked[0] = true;
+                                    event.mount().teleport(away());
+                                }
+                            })) {
+                var server = helper.getLevel().getServer();
+                server.getCommands().performPrefixedCommand(
+                        server.createCommandSourceStack(),
+                        "execute in minecraft:the_nether run tp @e[tag=eris_tp_pair] 8.5 80 8.5");
+            }
+            require(helper, asked[0], "not asked");
+            joined.expectDiamonds(DIAMONDS);
         }
         helper.succeed();
     }
