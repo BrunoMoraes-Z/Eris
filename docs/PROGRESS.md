@@ -11,8 +11,8 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
-| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **32.3%** | 1515 | 4696 | 3181 |
-| ⚡ Events | `████████░░░░░░░░░░░░` | **44.9%** | 181 | 403 | 222 |
+| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **32.5%** | 1526 | 4696 | 3170 |
+| ⚡ Events | `████████░░░░░░░░░░░░` | **46.2%** | 186 | 403 | 217 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **11.9%** | 86 | 721 | 635 |
 | 🔭 API types a plugin can reach today | `███████░░░░░░░░░░░░░` | **37.3%** | 269 | 721 | 452 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
@@ -26,7 +26,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 34.1% of the methods |
-| 📜 Paper API | 🟡 | 32.3% of the whole API, 44.9% of the events |
+| 📜 Paper API | 🟡 | 32.5% of the whole API, 46.2% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 95 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
@@ -44,7 +44,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | API layer | Methods | Events |
 |---|---|---|
-| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1471 / 4315 (34.1%) | 155 / 261 |
+| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1482 / 4315 (34.3%) | 160 / 261 |
 | 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 9 / 68 |
 | 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 16 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `████████████████████` 37 / 37 (100%) | 1 / 1 |
@@ -103,7 +103,7 @@ The rows add up to 1345, not 1515: methods implemented only through a subtype ar
 |---|---|---:|---:|
 | 🐾 Entity | `██████░░░░░░░░░░░░░░` | 30.6% | 38 / 124 |
 | 🧑 Player | `██████░░░░░░░░░░░░░░` | 31.4% | 37 / 118 |
-| 🧊 Block | `███████░░░░░░░░░░░░░` | 37.7% | 23 / 61 |
+| 🧊 Block | `█████████░░░░░░░░░░░` | 45.9% | 28 / 61 |
 | 🎒 Inventory | `███████████████░░░░░` | 76.0% | 19 / 25 |
 | 🌍 World and border | `████████████████░░░░` | 81.8% | 18 / 22 |
 | 🖥️ Server | `████████████████░░░░` | 80.0% | 16 / 20 |
