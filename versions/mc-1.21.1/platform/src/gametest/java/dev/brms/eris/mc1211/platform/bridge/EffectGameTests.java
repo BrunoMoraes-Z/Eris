@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.CloudApply;
 import dev.brms.eris.bridge.EffectInfo;
 import dev.brms.eris.bridge.LivingEntityBridge;
@@ -11,17 +12,24 @@ import dev.brms.eris.mc1211.platform.EffectMixinSupport;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.AreaEffectCloud;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Cow;
@@ -548,6 +556,65 @@ public final class EffectGameTests {
         try (Subscription s = hook.subscribe((CloudApply e) -> removed.discard())) {
             removed.tick();
             require(helper, !second.hasEffect(MobEffects.GLOWING), "a removed cloud acted");
+        }
+        helper.succeed();
+    }
+
+    // --- the wrapper of a player who left ----------------------------------------------------
+
+    private static ServerPlayer join(GameTestHelper helper, UUID id) {
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(
+                        new GameProfile(id, "eris-e-" + id.toString().substring(0, 8)), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        helper.getLevel().getServer(),
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        return player;
+    }
+
+    /** As the game's connection does it: disconnected first, then taken off the player list. */
+    private static void quit(GameTestHelper helper, ServerPlayer player) {
+        player.disconnect();
+        helper.getLevel().getServer().getPlayerList().remove(player);
+    }
+
+    /** An effect changed on the object of a player who left stores nothing for them. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anEffectOnADepartedPlayerStoresNoWrapper(GameTestHelper helper) {
+        ErisGameBridge bridge = bridge(helper);
+        UUID id = UUID.randomUUID();
+        ServerPlayer first = join(helper, id);
+        // Respawned, so that an object older than the one that quits is held as well.
+        ServerPlayer second =
+                helper.getLevel()
+                        .getServer()
+                        .getPlayerList()
+                        .respawn(first, false, Entity.RemovalReason.KILLED);
+        second.connection.player = second;
+        List<PotionEffectChange> seen = new ArrayList<>();
+        try (Subscription s = listen(helper, seen::add)) {
+            quit(helper, second);
+            require(helper, !bridge.hasPlayerWrapper(id), "stored at quit");
+            second.addEffect(of(MobEffects.MOVEMENT_SPEED, 100));
+            require(helper, !seen.isEmpty(), "the effect was not asked about");
+            require(helper, !bridge.hasPlayerWrapper(id), "stored by the object that quit");
+            first.addEffect(of(MobEffects.JUMP, 100));
+            require(helper, !bridge.hasPlayerWrapper(id), "stored by the object before respawn");
+            ServerPlayer again = join(helper, id);
+            try {
+                LivingEntityBridge wrapper = bridge.living(again);
+                require(helper, bridge.hasPlayerWrapper(id), "not stored online");
+                again.setHealth(7);
+                require(helper, wrapper.health() == 7, "wraps another object " + wrapper.health());
+            } finally {
+                quit(helper, again);
+            }
         }
         helper.succeed();
     }
