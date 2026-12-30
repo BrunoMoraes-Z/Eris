@@ -1218,7 +1218,7 @@ public final class NoPluginAllocationGameTests {
                             + commandHeard
                             + " handleAnimate="
                             + swingHeard);
-            if (inputIdle != 0 || commandIdle != 0) {
+            if (inputIdle != 0 || commandIdle != 0 || swingIdle != 0) {
                 helper.fail("An input packet allocated without plugins");
             }
         } finally {

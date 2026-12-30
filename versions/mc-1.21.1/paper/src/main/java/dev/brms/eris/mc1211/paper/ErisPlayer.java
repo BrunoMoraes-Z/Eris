@@ -2052,15 +2052,17 @@ public class ErisPlayer extends UnsupportedPlayer {
     @Override
     @SuppressWarnings("rawtypes") // the stub it overrides is erased
     public Object getClientOption(com.destroystokyo.paper.ClientOption option) {
-        if (option == com.destroystokyo.paper.ClientOption.LOCALE) {
-            return bridge.locale();
-        }
         var options = optionsBefore;
         if (options == null) {
-            return super.getClientOption(option);
+            return option == com.destroystokyo.paper.ClientOption.LOCALE
+                    ? bridge.locale()
+                    : super.getClientOption(option);
         }
         Object value;
-        if (option == com.destroystokyo.paper.ClientOption.VIEW_DISTANCE) {
+        // At a login the game applied the new settings already, the locale included.
+        if (option == com.destroystokyo.paper.ClientOption.LOCALE) {
+            value = options.locale();
+        } else if (option == com.destroystokyo.paper.ClientOption.VIEW_DISTANCE) {
             value = options.viewDistance();
         } else if (option == com.destroystokyo.paper.ClientOption.CHAT_VISIBILITY) {
             value = PlayerInputEvents.chat(options.chat());

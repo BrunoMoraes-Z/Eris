@@ -70,6 +70,16 @@ public final class InputMixinSupport {
 
     private InputMixinSupport() {}
 
+    /** Removes {@code owner} wherever it is installed, and leaves a newer bridge's handlers. */
+    public static synchronized void release(Object owner) {
+        toggles = toggles == owner ? null : toggles;
+        swings = swings == owner ? null : swings;
+        options = options == owner ? null : options;
+        packStatuses = packStatuses == owner ? null : packStatuses;
+        recipeBooks = recipeBooks == owner ? null : recipeBooks;
+        unknownEntities = unknownEntities == owner ? null : unknownEntities;
+    }
+
     public static Toggles toggles() {
         return toggles;
     }

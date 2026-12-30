@@ -379,5 +379,5 @@ The eleven events of player input fire; no change to `bridge-api`. Sites verifie
 
 - A new accessor Mixin reads the entity id of `ServerboundInteractPacket`, which the game does not expose.
 - A player's client options are not in `bridge-api`: `getClientOption` (beyond the locale) and `getMainHand` answer from the hook's old settings while the two events run, and stay unsupported outside them. A later amendment can add them.
-- Open: `Player#getResourcePackStatus` (it would need the answer kept while nobody listens); answers during the configuration phase, which Paper reports.
+- Open: `PlayerLocaleChangeEvent` at a login, which Paper's `updateOptions` raises there too (not one of these events); `Player#isSprinting` (no bridge accessor); `Player#getResourcePackStatus` (it would need the answer kept while nobody listens); answers during the configuration phase, which Paper reports.
 

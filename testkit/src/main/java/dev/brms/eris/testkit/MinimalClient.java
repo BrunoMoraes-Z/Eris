@@ -212,6 +212,15 @@ public final class MinimalClient implements AutoCloseable {
     }
 
     private Behaviour behaviour = Behaviour.VANILLA;
+    private byte[] configurationSettings;
+
+    /**
+     * Before {@link #join}: sends these client settings in the configuration phase, as a vanilla
+     * client does. The body is that of the play packet {@code client_information}.
+     */
+    public void settingsOnJoin(byte[] clientInformation) {
+        configurationSettings = clientInformation.clone();
+    }
 
     /** Logs in as {@code name} and follows the configuration phase until the first play packet. */
     public JoinResult join(String host, int port, String name)
@@ -252,6 +261,9 @@ public final class MinimalClient implements AutoCloseable {
                 }
                 case 0x02 -> {
                     send(0x03, new byte[0]); // Login Acknowledged
+                    if (configurationSettings != null) {
+                        send(0x00, configurationSettings); // Client Information (configuration)
+                    }
                     if (behaviour.commonNegotiation()) {
                         // Before the server's ping is answered, as NeoForge's client does: the
                         // server decides which tasks to run from what the client listed here.

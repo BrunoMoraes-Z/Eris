@@ -149,6 +149,17 @@ class PlayerInputEventsTest {
             assertThat(seen)
                     .containsExactly("options 6 LEFT was 6 changed=falsefalsefalsefalse cape=true");
 
+            // The old locale answers during the change, also when the player has the new one.
+            seen.clear();
+            var portuguese =
+                    new ClientOptions(
+                            "pt_br", 6, ClientOptions.ChatMode.FULL, true, 1, true, true, false);
+            listen(
+                    PlayerClientOptionsChangeEvent.class,
+                    event -> seen.add("locale changed=" + event.hasLocaleChanged()));
+            hooks.inputOptions.fire(new ClientOptionsChange(player, portuguese, after));
+            assertThat(seen).contains("locale changed=true");
+
             seen.clear();
             listen(
                     PlayerResourcePackStatusEvent.class,

@@ -84,21 +84,25 @@ class InputDifferentialTest {
     private static void settings(
             MinimalClient client, String locale, int distance, int chat, int skin, int hand)
             throws Exception {
-        send(
-                client,
-                CLIENT_INFORMATION,
-                data -> {
-                    byte[] code = locale.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                    varInt(data, code.length);
-                    data.write(code);
-                    data.writeByte(distance);
-                    varInt(data, chat);
-                    data.writeBoolean(true);
-                    data.writeByte(skin);
-                    varInt(data, hand);
-                    data.writeBoolean(false);
-                    data.writeBoolean(true);
-                });
+        client.sendPlayPacket(CLIENT_INFORMATION, information(locale, distance, chat, skin, hand));
+        client.collectPackets(STEP);
+    }
+
+    private static byte[] information(String locale, int distance, int chat, int skin, int hand)
+            throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream data = new DataOutputStream(bytes);
+        byte[] code = locale.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        varInt(data, code.length);
+        data.write(code);
+        data.writeByte(distance);
+        varInt(data, chat);
+        data.writeBoolean(true);
+        data.writeByte(skin);
+        varInt(data, hand);
+        data.writeBoolean(false);
+        data.writeBoolean(true);
+        return bytes.toByteArray();
     }
 
     private static void interact(MinimalClient client, int type, int hand) throws Exception {
@@ -136,7 +140,7 @@ class InputDifferentialTest {
 
     private static List<String> drive(int port) throws Exception {
         List<String> observed = new ArrayList<>();
-        try (MinimalClient client = join(port)) {
+        try (MinimalClient client = join(port, BOT, null)) {
             client.collectPackets(Duration.ofSeconds(5));
             chat(client, "setup");
             client.collectPackets(Duration.ofSeconds(2));
@@ -233,6 +237,10 @@ class InputDifferentialTest {
             client.collectPackets(Duration.ofSeconds(1));
             chat(client, "state dismounted");
         }
+        // A login with settings of its own, sent in the configuration phase as a client does.
+        try (MinimalClient client = join(port, "PtBot", information("pt_br", 5, 1, 0x03, 0))) {
+            client.collectPackets(Duration.ofSeconds(3));
+        }
         return observed;
     }
 
@@ -244,13 +252,16 @@ class InputDifferentialTest {
         varInt(data, action + 1);
     }
 
-    private static MinimalClient join(int port) throws Exception {
+    private static MinimalClient join(int port, String name, byte[] settings) throws Exception {
         Exception last = null;
         for (int attempt = 0; attempt < 20; attempt++) {
             MinimalClient client = null;
             try {
                 client = MinimalClient.connect("127.0.0.1", port, Duration.ofSeconds(20));
-                MinimalClient.JoinResult result = client.join("127.0.0.1", port, BOT);
+                if (settings != null) {
+                    client.settingsOnJoin(settings);
+                }
+                MinimalClient.JoinResult result = client.join("127.0.0.1", port, name);
                 if (!result.joined()) {
                     throw new IllegalStateException("refused: " + result.disconnectReason());
                 }
@@ -281,6 +292,8 @@ class InputDifferentialTest {
         return side.observations().stream()
                 .map(DifferentialRun.Observation::text)
                 .filter(text -> !text.startsWith("command forceload"))
+                // Known difference: Paper raises PlayerLocaleChangeEvent at a login, Eris does not.
+                .filter(text -> !text.endsWith(" at login"))
                 .toList();
     }
 
@@ -299,6 +312,10 @@ class InputDifferentialTest {
                     .anyMatch(row -> row.contains("sprint true"))
                     // The login: Paper raises the settings event before the join.
                     .anyMatch(row -> row.contains("distance=2 chat=FULL"))
+                    .anyMatch(row ->
+                            row.contains("options locale=pt_br distance=5")
+                                    && row.contains("changed=truetrue")
+                                    && row.endsWith("before=2/RIGHT"))
                     .anyMatch(row -> row.contains("state refused sneak=false"))
                     .anyMatch(row -> row.contains("animation OFF_ARM_SWING PlayerArmSwingEvent"))
                     .anyMatch(row -> row.contains("flight true was=false"))

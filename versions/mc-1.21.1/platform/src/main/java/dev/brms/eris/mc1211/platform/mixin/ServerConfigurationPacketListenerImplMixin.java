@@ -38,6 +38,8 @@ import org.spongepowered.asm.mixin.injection.At;
  *       the one that joins and no second player is built;
  *   <li>{@code placeNewPlayer} (wrapped call): lets the platform forget the wrapper when placing
  *       fails, so a stale permissible never survives into the next login.
+ *   <li>{@code getPlayerForLogin} (the same wrap): the client settings events of a login, which
+ *       Paper raises there (ADR-071 track A1);
  * </ul>
  *
  * With no plugins {@link PlatformHooks#LOGIN} is off and every handler calls the original.

@@ -113,7 +113,7 @@ public final class InputDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onLocale(PlayerLocaleChangeEvent event) {
-        log("locale " + event.getLocale());
+        log("locale " + event.getLocale() + (event.getPlayer().isOnline() ? "" : " at login"));
     }
 
     @EventHandler

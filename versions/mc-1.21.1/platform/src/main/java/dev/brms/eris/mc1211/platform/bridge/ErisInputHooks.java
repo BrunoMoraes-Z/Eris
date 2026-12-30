@@ -106,22 +106,31 @@ final class ErisInputHooks
         if (closed) {
             return;
         }
-        InputMixinSupport.toggles(toggleHook.hasSubscribers() ? this : null);
-        InputMixinSupport.swings(swingHook.hasSubscribers() ? this : null);
-        InputMixinSupport.options(optionsHook.hasSubscribers() ? this : null);
-        InputMixinSupport.packStatuses(packHook.hasSubscribers() ? this : null);
-        InputMixinSupport.recipeBooks(recipeHook.hasSubscribers() ? this : null);
-        InputMixinSupport.unknownEntities(unknownHook.hasSubscribers() ? this : null);
+        // Server thread and plugin loading only: a handler is never read in between.
+        InputMixinSupport.release(this);
+        if (toggleHook.hasSubscribers()) {
+            InputMixinSupport.toggles(this);
+        }
+        if (swingHook.hasSubscribers()) {
+            InputMixinSupport.swings(this);
+        }
+        if (optionsHook.hasSubscribers()) {
+            InputMixinSupport.options(this);
+        }
+        if (packHook.hasSubscribers()) {
+            InputMixinSupport.packStatuses(this);
+        }
+        if (recipeHook.hasSubscribers()) {
+            InputMixinSupport.recipeBooks(this);
+        }
+        if (unknownHook.hasSubscribers()) {
+            InputMixinSupport.unknownEntities(this);
+        }
     }
 
     synchronized void close() {
         closed = true;
-        InputMixinSupport.toggles(null);
-        InputMixinSupport.swings(null);
-        InputMixinSupport.options(null);
-        InputMixinSupport.packStatuses(null);
-        InputMixinSupport.recipeBooks(null);
-        InputMixinSupport.unknownEntities(null);
+        InputMixinSupport.release(this);
     }
 
     private void failed(String what, Throwable t) {
