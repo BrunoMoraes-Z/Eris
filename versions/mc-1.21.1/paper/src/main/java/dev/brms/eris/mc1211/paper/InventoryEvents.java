@@ -284,7 +284,9 @@ final class InventoryEvents {
                     case 1 -> 1;
                     default -> itemMax;
                 };
-        java.util.Map<Integer, ItemStack> placed = new java.util.LinkedHashMap<>();
+        // A HashMap as on Paper: the game hands the slots over in no stable order, and plugins
+        // see getRawSlots() ascending.
+        java.util.Map<Integer, ItemStack> placed = new java.util.HashMap<>();
         int left = cursor.count();
         for (int i = 0; i < size; i++) {
             ItemSnapshot now = drag.current().get(i);
