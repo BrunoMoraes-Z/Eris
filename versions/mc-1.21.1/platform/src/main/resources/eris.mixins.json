@@ -112,6 +112,7 @@
     "EndPortalBlockMixin",
     "EndGatewayBlockMixin",
     "EntityTransitMixin",
+    "EntityTravelCopyMixin",
     "TargetBlockMixin",
     "ThrownExperienceBottleMixin",
     "PortalFireEventMixin",

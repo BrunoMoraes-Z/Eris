@@ -76,6 +76,7 @@ public final class LoginFlow {
         dev.brms.eris.mc1211.platform.PlatformHooks.LOGIN.setActive(true);
         dev.brms.eris.mc1211.platform.PlatformHooks.KICK.setActive(true);
         dev.brms.eris.mc1211.platform.PlatformHooks.RESPAWN.setActive(true);
+        dev.brms.eris.mc1211.platform.PlatformHooks.TRAVEL.setActive(true);
     }
 
     static synchronized void uninstall(ErisHooks hooks) {
@@ -85,6 +86,7 @@ public final class LoginFlow {
         dev.brms.eris.mc1211.platform.PlatformHooks.LOGIN.setActive(open);
         dev.brms.eris.mc1211.platform.PlatformHooks.KICK.setActive(open);
         dev.brms.eris.mc1211.platform.PlatformHooks.RESPAWN.setActive(open);
+        dev.brms.eris.mc1211.platform.PlatformHooks.TRAVEL.setActive(open);
         syncLines();
     }
 
