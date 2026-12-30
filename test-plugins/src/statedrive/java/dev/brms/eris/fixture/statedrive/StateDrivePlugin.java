@@ -403,6 +403,7 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
 
     private boolean refuseCloud;
     private boolean glowOnExpiry;
+    private boolean keepExpired;
 
     private final class Effects implements Listener {
 
@@ -429,7 +430,11 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
                         new org.bukkit.potion.PotionEffect(
                                 org.bukkit.potion.PotionEffectType.GLOWING, 600, 0));
             }
-            if (refuse) {
+            if (refuse
+                    || keepExpired
+                            && event.getCause()
+                                    == org.bukkit.event.entity.EntityPotionEffectEvent.Cause
+                                            .EXPIRATION) {
                 event.setCancelled(true);
             }
         }
@@ -477,10 +482,11 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
         botRow("give refused", true, 5, "effect give ErisBot minecraft:speed 60");
         botRow("expiry", false, 60, "effect give ErisBot minecraft:haste 2");
         begin(false);
+        then(1, () -> keepExpired = true);
         console("effect give ErisBot minecraft:resistance 2");
-        then(5, () -> refuse = true);
         then(60, () -> {});
         report("expiry refused", () -> effects(bot));
+        then(1, () -> keepExpired = false);
         botRow("clear all", false, 5, "effect clear ErisBot");
         then(1, () -> glowOnExpiry = true);
         botRow("expiry reentry", false, 60, "effect give ErisBot minecraft:haste 2");

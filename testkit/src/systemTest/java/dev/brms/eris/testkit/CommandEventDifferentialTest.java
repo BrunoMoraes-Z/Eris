@@ -192,15 +192,8 @@ class CommandEventDifferentialTest {
             List<String> observed = new ArrayList<>();
             for (String label :
                     List.of(
-                            "help",
-                            "me",
-                            "msg",
-                            "fly",
-                            "efly",
-                            "gamemode",
-                            "heal",
-                            "ban",
-                            "home")) {
+                            "help", "me", "msg", "fly", "gamemode", "heal", "home", "trigger",
+                            "teammsg")) {
                 observed.add(label + " listed=" + roots.contains(label));
             }
             return observed;

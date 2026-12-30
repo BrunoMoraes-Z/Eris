@@ -157,15 +157,20 @@ abstract class LivingEntityEffectMixin {
         LivingEntity self = (LivingEntity) (Object) this;
         EffectMixinSupport.Handler handler = EffectMixinSupport.handler();
         for (MobEffectInstance instance : list) {
-            if (activeEffects.get(instance.getEffect()) == instance
-                    && instance.getDuration() == 0
+            if (eris$ran(instance)
                     && (handler == null || handler.remove(self, instance, Cause.EXPIRATION, false))
-                    && activeEffects.get(instance.getEffect()) == instance
-                    && instance.getDuration() == 0) {
+                    && eris$ran(instance)) {
                 activeEffects.remove(instance.getEffect());
                 onEffectRemoved(instance);
             }
         }
+    }
+
+    /** Still the entity's effect, and with no time left, by the game's own test. */
+    private boolean eris$ran(MobEffectInstance instance) {
+        return activeEffects.get(instance.getEffect()) == instance
+                && !instance.isInfiniteDuration()
+                && instance.getDuration() <= 0;
     }
 
     // --- Clearing and cures ---------------------------------------------------------------------

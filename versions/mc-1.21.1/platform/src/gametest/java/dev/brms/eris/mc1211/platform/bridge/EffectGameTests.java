@@ -84,14 +84,78 @@ public final class EffectGameTests {
 
     @GameTest(template = "empty", batch = BATCH)
     public static void theEffectMixinsAreApplied(GameTestHelper helper) {
+        // The targets of the cause notes are loaded here, so that their Mixins are applied.
+        for (String target :
+                List.of(
+                        "entity.animal.Bee",
+                        "entity.animal.Dolphin$DolphinSwimWithPlayerGoal",
+                        "entity.animal.Parrot",
+                        "entity.animal.Pufferfish",
+                        "entity.animal.axolotl.Axolotl",
+                        "entity.monster.CaveSpider",
+                        "entity.monster.ElderGuardian",
+                        "entity.monster.Husk",
+                        "entity.monster.Illusioner$IllusionerBlindnessSpellGoal",
+                        "entity.monster.Illusioner$IllusionerMirrorSpellGoal",
+                        "entity.monster.Spider",
+                        "entity.monster.Witch",
+                        "entity.monster.WitherSkeleton",
+                        "entity.monster.ZombieVillager",
+                        "entity.monster.warden.Warden",
+                        "entity.npc.Villager",
+                        "entity.projectile.Arrow",
+                        "entity.projectile.ShulkerBullet",
+                        "entity.projectile.SpectralArrow",
+                        "entity.projectile.ThrownPotion",
+                        "entity.projectile.WitherSkull",
+                        "item.OminousBottleItem",
+                        "item.PotionItem",
+                        "item.SuspiciousStewItem",
+                        "item.enchantment.effects.ApplyMobEffect",
+                        "level.block.WitherRoseBlock",
+                        "level.block.entity.BeaconBlockEntity",
+                        "level.block.entity.ConduitBlockEntity")) {
+            try {
+                Class.forName("net.minecraft.world." + target);
+            } catch (ClassNotFoundException e) {
+                helper.fail("No class " + target);
+            }
+        }
+        try {
+            Class.forName("net.minecraft.server.commands.EffectCommands");
+        } catch (ClassNotFoundException e) {
+            helper.fail("No class EffectCommands");
+        }
         for (String mixin :
                 List.of(
                         "LivingEntityEffectMixin",
                         "ServerPlayerEffectCopyMixin",
                         "AreaEffectCloudApplyMixin",
-                        "MeleeEffectCauseMixin",
+                        "ApplyMobEffectCauseMixin",
+                        "ArrowEffectCauseMixin",
+                        "AxolotlEffectCauseMixin",
+                        "BeaconEffectCauseMixin",
+                        "ConduitEffectCauseMixin",
+                        "DolphinEffectCauseMixin",
                         "EffectCommandsCauseMixin",
-                        "PotionItemEffectCauseMixin")) {
+                        "ElderGuardianEffectCauseMixin",
+                        "IllusionerBlindnessEffectCauseMixin",
+                        "IllusionerMirrorEffectCauseMixin",
+                        "MeleeEffectCauseMixin",
+                        "OminousBottleEffectCauseMixin",
+                        "ParrotEffectCauseMixin",
+                        "PotionItemEffectCauseMixin",
+                        "ProjectileHitEffectCauseMixin",
+                        "PufferfishEffectCauseMixin",
+                        "SpiderEffectCauseMixin",
+                        "SuspiciousStewEffectCauseMixin",
+                        "ThrownPotionEffectCauseMixin",
+                        "TurtleHelmetEffectCauseMixin",
+                        "VillagerEffectCauseMixin",
+                        "WardenEffectCauseMixin",
+                        "WitchEffectCauseMixin",
+                        "WitherRoseEffectCauseMixin",
+                        "ZombieVillagerEffectCauseMixin")) {
             require(helper, MixinAudit.isApplied(mixin), mixin + " was not applied");
         }
         require(helper, EffectMixinSupport.handler() == null, "on without listeners");
@@ -375,6 +439,64 @@ public final class EffectGameTests {
             require(helper, cow.removeAllEffects(), "throwing clear");
             require(helper, cow.getActiveEffects().isEmpty(), "throwing handler keeps the game");
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anEffectBelowZeroStillExpires(GameTestHelper helper) {
+        Cow cow = cow(helper);
+        List<String> seen = new ArrayList<>();
+        try (Subscription s = listen(helper, c -> seen.add(line(c)))) {
+            cow.addEffect(of(MobEffects.MOVEMENT_SPEED, -5));
+            seen.clear();
+            cow.baseTick();
+            require(helper, seen.equals(List.of("REMOVED EXPIRATION speed")), "asked " + seen);
+            require(helper, !cow.hasEffect(MobEffects.MOVEMENT_SPEED), "stayed");
+        }
+        // A listener of the clouds alone installs the same handler.
+        var clouds = bridge(helper).entityHooks().combat().cloudApply();
+        try (Subscription s = clouds.subscribe((CloudApply e) -> {})) {
+            cow.addEffect(of(MobEffects.MOVEMENT_SPEED, -5));
+            cow.baseTick();
+            require(helper, !cow.hasEffect(MobEffects.MOVEMENT_SPEED), "stayed, clouds only");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModsEffectKeepsItsKey(GameTestHelper helper) {
+        Cow cow = cow(helper);
+        var mod =
+                net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT
+                        .getHolder(dev.brms.eris.mc1211.platform.TestModPotions.EFFECT_ID)
+                        .orElseThrow();
+        List<String> seen = new ArrayList<>();
+        boolean[] refuse = {true};
+        try (Subscription s =
+                listen(
+                        helper,
+                        c -> {
+                            seen.add(line(c));
+                            c.cancelled(refuse[0]);
+                        })) {
+            require(helper, !cow.addEffect(of(mod, 100)), "refused add");
+            refuse[0] = false;
+            require(helper, cow.addEffect(of(mod, 1)), "add");
+            cow.baseTick();
+            require(helper, !cow.hasEffect(mod), "expiry");
+            cow.addEffect(of(mod, 100));
+            cow.removeAllEffects();
+        }
+        require(
+                helper,
+                seen.equals(
+                        List.of(
+                                "ADDED UNKNOWN erismod:tingle",
+                                "ADDED UNKNOWN erismod:tingle",
+                                "REMOVED EXPIRATION erismod:tingle",
+                                "ADDED UNKNOWN erismod:tingle",
+                                "CLEARED UNKNOWN erismod:tingle")),
+                "a mod's effect " + seen);
         helper.succeed();
     }
 
