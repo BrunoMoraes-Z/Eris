@@ -203,17 +203,22 @@ public final class TravelCopyGameTests {
             Entity boat = joined.chestBoat();
             boolean[] asked = {false};
             try (Subscription plugin =
-                    bridge(helper).entityHooks().teleport().subscribe(
-                            (dev.brms.eris.bridge.EntityTeleport event) -> {
+                    bridge(helper)
+                            .entityHooks()
+                            .teleport()
+                            .subscribe((dev.brms.eris.bridge.EntityTeleport event) -> {
                                 if (!asked[0]) {
                                     asked[0] = true;
                                     event.entity().teleport(away());
                                 }
                             })) {
                 var server = helper.getLevel().getServer();
-                server.getCommands().performPrefixedCommand(
-                        server.createCommandSourceStack(),
-                        "execute in minecraft:the_nether run tp " + boat.getUUID() + " 8.5 80 8.5");
+                server.getCommands()
+                        .performPrefixedCommand(
+                                server.createCommandSourceStack(),
+                                "execute in minecraft:the_nether run tp "
+                                        + boat.getUUID()
+                                        + " 8.5 80 8.5");
             }
             require(helper, asked[0], "not asked");
             joined.expectDiamonds(DIAMONDS);
@@ -239,9 +244,10 @@ public final class TravelCopyGameTests {
                                 }
                             })) {
                 var server = helper.getLevel().getServer();
-                server.getCommands().performPrefixedCommand(
-                        server.createCommandSourceStack(),
-                        "execute in minecraft:the_nether run tp @e[tag=eris_tp_pair] 8.5 80 8.5");
+                server.getCommands()
+                        .performPrefixedCommand(
+                                server.createCommandSourceStack(),
+                                "execute in minecraft:the_nether run tp @e[tag=eris_tp_pair] 8.5 80 8.5");
             }
             require(helper, asked[0], "not asked");
             joined.expectDiamonds(DIAMONDS);
