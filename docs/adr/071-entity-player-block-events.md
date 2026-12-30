@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", and W1, see "Track W1 as implemented"; no hook of track C is fired yet. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", and W1, see "Track W1 as implemented", and A2, see "Track A2 as implemented"; of the hooks of track C only those of A2 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -304,3 +304,22 @@ Binding and facade only; no change to `bridge-api` or the platform. Types checke
 - **Spawn by class** of the new entity types is still refused, so that `spawn(...).setExperience(...)` leaves no stray orb.
 - **Seen by plugins now:** villagers are `InventoryHolder`, `NPC` and `Merchant`; fish are `Fish` (GriefPrevention's bucket rule). `getInventory()` of a villager throws.
 - **Open, needs other modules:** a trade accessor on the entity (`bridge-api`), the value of an orb (`bridge-api`), the inventory of a villager (platform: `containerInventory` answers only for container entities). `MerchantInventory#getHolder()` stays null (Paper: the trader): a holder would offer a `getInventory()` that throws until then.
+
+## Track A2 as implemented
+
+The eight events fire; no change to `bridge-api`. Firing sites checked in the decompiled Paper 1.21.1 build 133 and the NeoForge 21.1.268 sources.
+
+| Event | Site in Eris |
+|---|---|
+| `TargetHitEvent` | The signal strength in `TargetBlock#updateRedstoneOutput`; the refusal is carried to the stat and the criterion |
+| `ExpBottleEvent` | `ThrownExperienceBottle#onHit`: the effect, which the game shows before it rolls the amount, is held back until the experience is awarded |
+| `WaterBottleSplashEvent` | Around `applyWater()`; an edited splash answers the values the game's own loops read |
+| `EntityPortalEnterEvent` | `entityInside` of the three portal blocks: before the gateway looks at its cooldown, after the shape test of the End portal |
+| `EntityPortalReadyEvent` | The `MinecraftServer#getLevel` of `NetherPortalBlock#getPortalDestination` |
+| `EntityTeleportEndGatewayEvent`, `EntityPortalExitEvent` | One injector in `Entity#changeDimension`, after `EntityTravelToDimensionEvent` of the mods and before a passenger is taken off |
+| `PlayerTeleportEndGatewayEvent` | The existing move gate (ADR-030): `EntityTeleport` now carries the gateway block |
+
+- A redirect to a dimension nobody agreed to is checked again (`isLevelEnabled`, `canChangeDimensions`, `EntityTravelToDimensionEvent`); refused means the entity stays.
+- `PortalTravel.throughEndGateway` stays unused: Paper raises no portal event for a gateway.
+- `ExpBottle#cancelled` is honoured by the platform (no experience, no effect), but the binding never sets it: Paper ignores a cancel of the event.
+- Open: the plain `EntityTeleportEvent` Paper raises for an entity changing dimension outside a gateway; `WaterBottleSplashEvent#setIntensity` above zero only decides whether the entity is hurt.

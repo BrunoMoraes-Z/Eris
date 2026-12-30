@@ -3,10 +3,12 @@
 package dev.brms.eris.mc1211.platform;
 
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ThrownExperienceBottle;
 import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.HitResult;
@@ -76,6 +78,32 @@ public final class ProjectileMixinSupport {
         Cloud cloud(ThrownPotion potion, HitResult ray, AreaEffectCloud cloud, boolean hadEffects);
     }
 
+    /** What a plugin decided about a bottle of experience that broke (ADR-071). */
+    public record Bottle(boolean cancelled, int amount, boolean effect) {}
+
+    public interface ExpBottles {
+        /** {@code bottle} is about to leave {@code amount} of experience. */
+        Bottle broke(ThrownExperienceBottle bottle, HitResult ray, int amount);
+    }
+
+    /**
+     * What plugins decided about a water bottle (ADR-071).
+     *
+     * @param edited who is hurt, rehydrated and put out instead of the game's own, else null
+     */
+    public record Watered(boolean cancelled, Water edited) {
+        public static final Watered UNTOUCHED = new Watered(false, null);
+    }
+
+    public record Water(
+            Set<LivingEntity> damage, Set<LivingEntity> rehydrate, Set<LivingEntity> extinguish) {}
+
+    public interface WaterSplashes {
+        Watered water(ThrownPotion potion, HitResult ray);
+    }
+
+    private static volatile ExpBottles expBottles;
+    private static volatile WaterSplashes waterSplashes;
     private static volatile Hit hit;
     private static volatile Bow bow;
     private static volatile Splash splash;
@@ -99,6 +127,19 @@ public final class ProjectileMixinSupport {
         return lingering;
     }
 
+    public static ExpBottles expBottles() {
+        return expBottles;
+    }
+
+    public static WaterSplashes waterSplashes() {
+        return waterSplashes;
+    }
+
+    public static void setBottles(ExpBottles experience, WaterSplashes water) {
+        expBottles = experience;
+        waterSplashes = water;
+    }
+
     public static void set(
             Hit hitHandler, Bow bowHandler, Splash splashHandler, Lingering lingeringHandler) {
         hit = hitHandler;
@@ -120,6 +161,12 @@ public final class ProjectileMixinSupport {
         }
         if (lingering == handler) {
             lingering = null;
+        }
+        if (expBottles == handler) {
+            expBottles = null;
+        }
+        if (waterSplashes == handler) {
+            waterSplashes = null;
         }
     }
 }

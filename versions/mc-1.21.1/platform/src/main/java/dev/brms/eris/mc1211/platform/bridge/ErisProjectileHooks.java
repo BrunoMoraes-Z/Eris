@@ -7,21 +7,27 @@ import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.BlockSide;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityShootBow;
+import dev.brms.eris.bridge.ExpBottle;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.LingeringSplash;
 import dev.brms.eris.bridge.LiveStack;
+import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.PotionSplash;
 import dev.brms.eris.bridge.ProjectileHit;
 import dev.brms.eris.bridge.ProjectileHooks;
 import dev.brms.eris.bridge.ProjectileImpact;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.bridge.TargetHit;
+import dev.brms.eris.bridge.WaterSplash;
 import dev.brms.eris.mc1211.platform.PiercingIgnore;
 import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
 import dev.brms.eris.mc1211.platform.ProjectileMixinSupport;
 import dev.brms.eris.mc1211.platform.ProjectileNote;
+import dev.brms.eris.mc1211.platform.TargetBlockSupport;
 import dev.brms.eris.mc1211.platform.mixin.AreaEffectCloudAccess;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,10 +41,13 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.axolotl.Axolotl;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ThrownExperienceBottle;
 import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -54,7 +63,10 @@ final class ErisProjectileHooks
                 ProjectileMixinSupport.Hit,
                 ProjectileMixinSupport.Bow,
                 ProjectileMixinSupport.Splash,
-                ProjectileMixinSupport.Lingering {
+                ProjectileMixinSupport.Lingering,
+                ProjectileMixinSupport.ExpBottles,
+                ProjectileMixinSupport.WaterSplashes,
+                TargetBlockSupport.Handler {
 
     private final ErisGameBridge bridge;
     private final MinecraftServer server;
@@ -67,6 +79,12 @@ final class ErisProjectileHooks
     private final SimpleHookPoint<LingeringSplash> lingering;
     private final ActivatingHookPoint<PotionSplash> splashActive;
     private final ActivatingHookPoint<LingeringSplash> lingeringActive;
+    private final SimpleHookPoint<TargetHit> targetHit;
+    private final SimpleHookPoint<ExpBottle> expBottle;
+    private final SimpleHookPoint<WaterSplash> waterSplash;
+    private final ActivatingHookPoint<TargetHit> targetHitActive;
+    private final ActivatingHookPoint<ExpBottle> expBottleActive;
+    private final ActivatingHookPoint<WaterSplash> waterSplashActive;
     private final Set<String> failed = ConcurrentHashMap.newKeySet();
     // Guarded by this.
     private boolean closed;
@@ -83,6 +101,27 @@ final class ErisProjectileHooks
         this.lingering = new SimpleHookPoint<>("entity.lingeringSplash", logger);
         this.splashActive = new ActivatingHookPoint<>(splash, this::sync);
         this.lingeringActive = new ActivatingHookPoint<>(lingering, this::sync);
+        this.targetHit = new SimpleHookPoint<>("entity.targetHit", logger);
+        this.expBottle = new SimpleHookPoint<>("entity.expBottle", logger);
+        this.waterSplash = new SimpleHookPoint<>("entity.waterSplash", logger);
+        this.targetHitActive = new ActivatingHookPoint<>(targetHit, this::sync);
+        this.expBottleActive = new ActivatingHookPoint<>(expBottle, this::sync);
+        this.waterSplashActive = new ActivatingHookPoint<>(waterSplash, this::sync);
+    }
+
+    @Override
+    public HookPoint<TargetHit> targetHit() {
+        return targetHitActive;
+    }
+
+    @Override
+    public HookPoint<ExpBottle> expBottle() {
+        return expBottleActive;
+    }
+
+    @Override
+    public HookPoint<WaterSplash> waterSplash() {
+        return waterSplashActive;
     }
 
     @Override
@@ -114,6 +153,10 @@ final class ErisProjectileHooks
                 shootBow.hasSubscribers() ? this : null,
                 splash.hasSubscribers() ? this : null,
                 lingering.hasSubscribers() ? this : null);
+        ProjectileMixinSupport.setBottles(
+                expBottle.hasSubscribers() ? this : null,
+                waterSplash.hasSubscribers() ? this : null);
+        TargetBlockSupport.set(targetHit.hasSubscribers() ? this : null);
         // A refused shot gets its ammunition back through the same record as a refused launch.
         PluginSpawnRefusal.armedForShots(shootBow.hasSubscribers());
     }
@@ -121,6 +164,7 @@ final class ErisProjectileHooks
     synchronized void close() {
         closed = true;
         ProjectileMixinSupport.clear(this);
+        TargetBlockSupport.clear(this);
         PluginSpawnRefusal.armedForShots(false);
     }
 
@@ -329,6 +373,137 @@ final class ErisProjectileHooks
                 wrapper.release();
             }
         }
+    }
+
+    @Override
+    public TargetBlockSupport.Verdict hit(
+            Level level, BlockHitResult ray, Entity projectile, int strength) {
+        try {
+            if (!targetHit.hasSubscribers()) {
+                return new TargetBlockSupport.Verdict(false, strength);
+            }
+            BlockPos at = ray.getBlockPos();
+            TargetHit payload =
+                    new TargetHit(
+                            bridge.entity(projectile),
+                            ProjectileImpact.onBlock(
+                                    new BlockRef(
+                                            level.dimension().location().toString(),
+                                            new BlockCoord(at.getX(), at.getY(), at.getZ())),
+                                    side(ray.getDirection())),
+                            strength);
+            targetHit.fire(payload);
+            return new TargetBlockSupport.Verdict(
+                    payload.cancelled(), payload.cancelled() ? strength : payload.strength());
+        } catch (Throwable t) {
+            failed("target hit", t);
+            return new TargetBlockSupport.Verdict(false, strength);
+        }
+    }
+
+    @Override
+    public ProjectileMixinSupport.Bottle broke(
+            ThrownExperienceBottle bottle, HitResult ray, int amount) {
+        ProjectileMixinSupport.Bottle unasked =
+                new ProjectileMixinSupport.Bottle(false, amount, true);
+        try {
+            ProjectileImpact impact = impactOf(bottle, ray);
+            if (!server.isSameThread() || impact == null) {
+                return unasked;
+            }
+            ExpBottle payload = new ExpBottle(bridge.entity(bottle), impact, amount, true);
+            expBottle.fire(payload);
+            return new ProjectileMixinSupport.Bottle(
+                    payload.cancelled(), payload.amount(), payload.effect());
+        } catch (Throwable t) {
+            failed("experience bottle", t);
+            return unasked;
+        }
+    }
+
+    @Override
+    public ProjectileMixinSupport.Watered water(ThrownPotion potion, HitResult ray) {
+        try {
+            ProjectileImpact impact = impactOf(potion, ray);
+            if (!server.isSameThread() || impact == null) {
+                return ProjectileMixinSupport.Watered.UNTOUCHED;
+            }
+            // What ThrownPotion#applyWater is about to do, without doing it.
+            AABB reach = potion.getBoundingBox().inflate(4.0, 2.0, 4.0);
+            Set<LivingEntity> damage = new LinkedHashSet<>();
+            Set<LivingEntity> extinguish = new LinkedHashSet<>();
+            Set<LivingEntity> rehydrate = new LinkedHashSet<>();
+            for (LivingEntity living :
+                    potion.level().getEntitiesOfClass(LivingEntity.class, reach)) {
+                if (living instanceof Axolotl) {
+                    rehydrate.add(living);
+                }
+                if (potion.distanceToSqr(living) < 16.0) {
+                    if (living.isSensitiveToWater()) {
+                        damage.add(living);
+                    }
+                    if (living.isOnFire() && living.isAlive()) {
+                        extinguish.add(living);
+                    }
+                }
+            }
+            List<PotionSplash.Affected> affected = new ArrayList<>();
+            for (LivingEntity living : damage) {
+                if (!(living instanceof FakePlayer)) {
+                    affected.add(new PotionSplash.Affected(bridge.living(living), 1.0));
+                }
+            }
+            WaterSplash payload =
+                    new WaterSplash(
+                            bridge.entity(potion),
+                            impact,
+                            affected,
+                            seen(damage),
+                            seen(rehydrate),
+                            seen(extinguish));
+            waterSplash.fire(payload);
+            if (payload.cancelled()) {
+                return new ProjectileMixinSupport.Watered(true, null);
+            }
+            Set<LivingEntity> hurt = wanted(payload.damage(), damage);
+            Set<LivingEntity> wet = wanted(payload.rehydrate(), rehydrate);
+            Set<LivingEntity> out = wanted(payload.extinguish(), extinguish);
+            if (hurt.equals(damage) && wet.equals(rehydrate) && out.equals(extinguish)) {
+                return ProjectileMixinSupport.Watered.UNTOUCHED;
+            }
+            return new ProjectileMixinSupport.Watered(
+                    false, new ProjectileMixinSupport.Water(hurt, wet, out));
+        } catch (Throwable t) {
+            failed("water splash", t);
+            return ProjectileMixinSupport.Watered.UNTOUCHED;
+        }
+    }
+
+    // ADR-016: plugins do not see a fake player, which keeps what the game gives it.
+    private List<LivingEntityBridge> seen(Set<LivingEntity> living) {
+        List<LivingEntityBridge> seen = new ArrayList<>();
+        for (LivingEntity one : living) {
+            if (!(one instanceof FakePlayer)) {
+                seen.add(bridge.living(one));
+            }
+        }
+        return seen;
+    }
+
+    private static Set<LivingEntity> wanted(
+            List<LivingEntityBridge> named, Set<LivingEntity> game) {
+        Set<LivingEntity> wanted = new LinkedHashSet<>();
+        for (LivingEntityBridge one : named) {
+            if (((McEntity) one).live() instanceof LivingEntity living) {
+                wanted.add(living);
+            }
+        }
+        for (LivingEntity living : game) {
+            if (living instanceof FakePlayer) {
+                wanted.add(living);
+            }
+        }
+        return wanted;
     }
 
     private void failed(String what, Throwable t) {

@@ -253,6 +253,16 @@ public final class FiredEvents {
                     org.bukkit.event.player.PlayerPortalEvent.class,
                     org.bukkit.event.entity.EntityPortalEvent.class,
                     org.bukkit.event.world.PortalCreateEvent.class,
+                    // ADR-071 track A2: hits and portals. The gateway and water events share the
+                    // handler list of their parent.
+                    io.papermc.paper.event.block.TargetHitEvent.class,
+                    org.bukkit.event.entity.ExpBottleEvent.class,
+                    io.papermc.paper.event.entity.WaterBottleSplashEvent.class,
+                    org.bukkit.event.entity.EntityPortalEnterEvent.class,
+                    io.papermc.paper.event.entity.EntityPortalReadyEvent.class,
+                    org.bukkit.event.entity.EntityPortalExitEvent.class,
+                    com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerTeleportEndGatewayEvent.class,
                     // ADR-070: chunks, the entities of chunks and the chunks of a player
                     org.bukkit.event.world.ChunkLoadEvent.class,
                     org.bukkit.event.world.ChunkPopulateEvent.class,

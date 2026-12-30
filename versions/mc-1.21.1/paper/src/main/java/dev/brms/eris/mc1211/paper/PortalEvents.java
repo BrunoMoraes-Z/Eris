@@ -4,21 +4,32 @@ package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.BlockChanges;
 import dev.brms.eris.bridge.BlockCoord;
+import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.PortalCreate;
+import dev.brms.eris.bridge.PortalEnter;
+import dev.brms.eris.bridge.PortalExit;
+import dev.brms.eris.bridge.PortalReady;
 import dev.brms.eris.bridge.PortalTravel;
 import dev.brms.eris.bridge.TeleportReason;
+import dev.brms.eris.bridge.Vec3d;
+import io.papermc.paper.event.entity.EntityPortalReadyEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.bukkit.Location;
 import org.bukkit.PortalType;
+import org.bukkit.World;
 import org.bukkit.block.BlockState;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityPortalEnterEvent;
 import org.bukkit.event.entity.EntityPortalEvent;
+import org.bukkit.event.entity.EntityPortalExitEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
 import org.bukkit.event.world.PortalCreateEvent;
+import org.bukkit.util.Vector;
 
 /**
  * {@code PlayerPortalEvent}, {@code EntityPortalEvent} and {@code PortalCreateEvent} (ADR-064). A
@@ -87,6 +98,83 @@ final class PortalEvents {
         LocationRecord changed = server.objects().record(result);
         if (!changed.equals(hook.to())) {
             hook.to(changed);
+        }
+    }
+
+    void onEnter(PortalEnter hook) {
+        if (!manager.hasListeners(EntityPortalEnterEvent.class)) {
+            return;
+        }
+        BlockRef block = hook.block();
+        ErisWorld world = server.objects().worldByKey(block.worldKey());
+        if (world == null) {
+            return;
+        }
+        EntityPortalEnterEvent event =
+                new EntityPortalEnterEvent(
+                        server.objects().entity(hook.entity()),
+                        new Location(world, block.pos().x(), block.pos().y(), block.pos().z()),
+                        PortalType.valueOf(hook.type().name()));
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+        }
+    }
+
+    void onReady(PortalReady hook) {
+        if (!manager.hasListeners(EntityPortalReadyEvent.class)) {
+            return;
+        }
+        World target =
+                hook.target().map(world -> server.objects().worldByKey(world.key())).orElse(null);
+        EntityPortalReadyEvent event =
+                new EntityPortalReadyEvent(
+                        server.objects().entity(hook.entity()),
+                        target,
+                        PortalType.valueOf(hook.type().name()));
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+            return;
+        }
+        World wanted = event.getTargetWorld();
+        if (wanted == target) {
+            return;
+        }
+        hook.target(
+                wanted instanceof ErisWorld own
+                        ? server.bridge().worlds().byKey(own.bridge().key())
+                        : Optional.empty());
+    }
+
+    /** A cancel drops the edits and the travel goes on, as on Paper. */
+    void onExit(PortalExit hook) {
+        if (!manager.hasListeners(EntityPortalExitEvent.class)) {
+            return;
+        }
+        Location to = server.objects().location(hook.to());
+        Vec3d after = hook.velocityAfter();
+        Vec3d before = hook.velocityBefore();
+        EntityPortalExitEvent event =
+                new EntityPortalExitEvent(
+                        server.objects().entity(hook.entity()),
+                        server.objects().location(hook.from()),
+                        to.clone(),
+                        new Vector(before.x(), before.y(), before.z()),
+                        new Vector(after.x(), after.y(), after.z()));
+        manager.callEvent(event);
+        Location result = event.getTo();
+        if (event.isCancelled() || result == null || result.getWorld() == null) {
+            hook.cancelled(true);
+            return;
+        }
+        if (!result.equals(to)) {
+            hook.to(server.objects().record(result));
+        }
+        Vector velocity = event.getAfter();
+        Vec3d wanted = new Vec3d(velocity.getX(), velocity.getY(), velocity.getZ());
+        if (!wanted.equals(after)) {
+            hook.velocityAfter(wanted);
         }
     }
 

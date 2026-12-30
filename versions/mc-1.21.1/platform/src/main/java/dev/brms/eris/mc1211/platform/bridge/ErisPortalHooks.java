@@ -4,14 +4,20 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.BlockChanges;
 import dev.brms.eris.bridge.BlockCoord;
+import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PortalCreate;
+import dev.brms.eris.bridge.PortalEnter;
+import dev.brms.eris.bridge.PortalExit;
 import dev.brms.eris.bridge.PortalHooks;
+import dev.brms.eris.bridge.PortalReady;
 import dev.brms.eris.bridge.PortalTravel;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.TeleportReason;
+import dev.brms.eris.bridge.Vec3d;
+import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.platform.PortalMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.PortalShapeAccess;
 import java.util.ArrayList;
@@ -30,6 +36,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.NetherPortalBlock;
+import net.minecraft.world.level.block.Portal;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.portal.DimensionTransition;
@@ -41,7 +48,12 @@ import net.neoforged.neoforge.common.util.FakePlayer;
  * The portal hooks of ADR-064. The switch of {@link PortalMixinSupport} is on while either hook has
  * a listener: protection plugins listen to the creation alone and decide by its traveller.
  */
-final class ErisPortalHooks implements PortalHooks, PortalMixinSupport.Portals {
+final class ErisPortalHooks
+        implements PortalHooks,
+                PortalMixinSupport.Portals,
+                PortalMixinSupport.Entering,
+                PortalMixinSupport.Ready,
+                PortalMixinSupport.Transit {
 
     // The radii of the game, as PortalForcer has them.
     private static final int SEARCH_NETHER = 16;
@@ -54,6 +66,13 @@ final class ErisPortalHooks implements PortalHooks, PortalMixinSupport.Portals {
     private final SimpleHookPoint<PortalCreate> create;
     private final ActivatingHookPoint<PortalTravel> travelActive;
     private final ActivatingHookPoint<PortalCreate> createActive;
+    // ADR-071: switches of their own, so that the listener of one wakes no other site.
+    private final SimpleHookPoint<PortalEnter> enter;
+    private final SimpleHookPoint<PortalReady> ready;
+    private final SimpleHookPoint<PortalExit> exit;
+    private final ActivatingHookPoint<PortalEnter> enterActive;
+    private final ActivatingHookPoint<PortalReady> readyActive;
+    private final ActivatingHookPoint<PortalExit> exitActive;
     private final Set<String> failed = ConcurrentHashMap.newKeySet();
     // Guarded by this.
     private boolean closed;
@@ -65,6 +84,27 @@ final class ErisPortalHooks implements PortalHooks, PortalMixinSupport.Portals {
         this.create = new SimpleHookPoint<>("world.portalCreate", logger);
         this.travelActive = new ActivatingHookPoint<>(travel, this::sync);
         this.createActive = new ActivatingHookPoint<>(create, this::sync);
+        this.enter = new SimpleHookPoint<>("world.portalEnter", logger);
+        this.ready = new SimpleHookPoint<>("world.portalReady", logger);
+        this.exit = new SimpleHookPoint<>("world.portalExit", logger);
+        this.enterActive = new ActivatingHookPoint<>(enter, this::sync);
+        this.readyActive = new ActivatingHookPoint<>(ready, this::sync);
+        this.exitActive = new ActivatingHookPoint<>(exit, this::sync);
+    }
+
+    @Override
+    public HookPoint<PortalEnter> enter() {
+        return enterActive;
+    }
+
+    @Override
+    public HookPoint<PortalReady> ready() {
+        return readyActive;
+    }
+
+    @Override
+    public HookPoint<PortalExit> exit() {
+        return exitActive;
     }
 
     @Override
@@ -82,6 +122,9 @@ final class ErisPortalHooks implements PortalHooks, PortalMixinSupport.Portals {
             return;
         }
         PortalMixinSupport.set(travel.hasSubscribers() || create.hasSubscribers() ? this : null);
+        PortalMixinSupport.setEntering(enter.hasSubscribers() ? this : null);
+        PortalMixinSupport.setReady(ready.hasSubscribers() ? this : null);
+        PortalMixinSupport.setExit(exit.hasSubscribers() ? this : null);
     }
 
     synchronized void close() {
@@ -260,6 +303,120 @@ final class ErisPortalHooks implements PortalHooks, PortalMixinSupport.Portals {
         } catch (Throwable t) {
             failed("mod portal travel", t);
             return null;
+        }
+    }
+
+    @Override
+    public boolean enter(Entity entity, Level level, BlockPos pos, PortalEnter.Type type) {
+        try {
+            // ADR-016: a fake player never travels for plugins.
+            if (!(level instanceof ServerLevel server)
+                    || entity instanceof FakePlayer
+                    || !enter.hasSubscribers()
+                    || !server.getServer().isSameThread()) {
+                return true;
+            }
+            PortalEnter payload =
+                    new PortalEnter(
+                            bridge.entity(entity),
+                            new BlockRef(
+                                    key(level), new BlockCoord(pos.getX(), pos.getY(), pos.getZ())),
+                            type);
+            enter.fire(payload);
+            return !payload.cancelled();
+        } catch (Throwable t) {
+            failed("portal enter", t);
+            return true;
+        }
+    }
+
+    @Override
+    public ServerLevel ready(Entity entity, ServerLevel target) {
+        try {
+            if (entity instanceof FakePlayer
+                    || !ready.hasSubscribers()
+                    || !(entity.level() instanceof ServerLevel from)
+                    || !from.getServer().isSameThread()) {
+                return target;
+            }
+            Optional<WorldBridge> wanted =
+                    target == null ? Optional.empty() : bridge.worlds().byKey(key(target));
+            PortalReady payload =
+                    new PortalReady(bridge.entity(entity), wanted, PortalEnter.Type.NETHER);
+            ready.fire(payload);
+            if (payload.cancelled()) {
+                // As Paper: the wait starts again.
+                entity.portalProcess = null;
+                return null;
+            }
+            // No world named: nowhere to go. One that is gone changes nothing.
+            return payload.target()
+                    .map(world -> bridge.levelOf(world.key()).orElse(target))
+                    .orElse(null);
+        } catch (Throwable t) {
+            failed("portal ready", t);
+            return target;
+        }
+    }
+
+    /** {@code EntityPortalExitEvent}: a cancel only drops the edits, the travel goes on. */
+    @Override
+    public DimensionTransition transit(Entity entity, DimensionTransition transition) {
+        try {
+            // A plugin's own teleport is no exit, also from inside this event.
+            if (!exit.hasSubscribers()
+                    || entity.portalProcess == null
+                    || bridge.entityHooksSuppressed()) {
+                return transition;
+            }
+            Vec3 pos = transition.pos();
+            Vec3 speed = transition.speed();
+            Vec3 before = entity.getDeltaMovement();
+            LocationRecord to =
+                    new LocationRecord(
+                            key(transition.newLevel()),
+                            pos.x,
+                            pos.y,
+                            pos.z,
+                            transition.yRot(),
+                            entity.getXRot());
+            Vec3d after = new Vec3d(speed.x, speed.y, speed.z);
+            PortalExit payload =
+                    new PortalExit(
+                            bridge.entity(entity),
+                            location(entity),
+                            to,
+                            new Vec3d(before.x, before.y, before.z),
+                            after);
+            exit.fire(payload);
+            LocationRecord wanted = payload.to();
+            Vec3d moved = payload.velocityAfter();
+            ServerLevel level = bridge.levelOf(wanted.worldKey()).orElse(null);
+            if (payload.cancelled() || level == null) {
+                return transition;
+            }
+            boolean elsewhere = !wanted.equals(to);
+            if (!elsewhere && moved.equals(after)) {
+                return transition;
+            }
+            // The callback of a mod's portal was written for another place.
+            boolean modPortal =
+                    !entity.portalProcess.isSamePortal((Portal) Blocks.NETHER_PORTAL)
+                            && !entity.portalProcess.isSamePortal((Portal) Blocks.END_PORTAL)
+                            && !entity.portalProcess.isSamePortal((Portal) Blocks.END_GATEWAY);
+            return new DimensionTransition(
+                    level,
+                    elsewhere ? new Vec3(wanted.x(), wanted.y(), wanted.z()) : pos,
+                    new Vec3(moved.x(), moved.y(), moved.z()),
+                    elsewhere ? wanted.yaw() : transition.yRot(),
+                    elsewhere ? wanted.pitch() : transition.xRot(),
+                    transition.missingRespawnBlock(),
+                    elsewhere && modPortal
+                            ? DimensionTransition.PLACE_PORTAL_TICKET
+                            : transition.postDimensionTransition());
+        } catch (Throwable t) {
+            failed("portal exit", t);
+            return transition;
         }
     }
 

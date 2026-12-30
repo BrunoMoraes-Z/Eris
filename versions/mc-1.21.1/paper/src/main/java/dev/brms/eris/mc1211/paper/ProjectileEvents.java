@@ -8,17 +8,24 @@ import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.CloudPotion;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityShootBow;
+import dev.brms.eris.bridge.ExpBottle;
 import dev.brms.eris.bridge.LingeringSplash;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.PotionSplash;
 import dev.brms.eris.bridge.ProjectileHit;
 import dev.brms.eris.bridge.ProjectileImpact;
+import dev.brms.eris.bridge.TargetHit;
+import dev.brms.eris.bridge.WaterSplash;
 import dev.brms.eris.bridge.WorldBridge;
+import io.papermc.paper.event.block.TargetHitEvent;
+import io.papermc.paper.event.entity.WaterBottleSplashEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.AreaEffectCloud;
@@ -26,16 +33,19 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
+import org.bukkit.entity.ThrownExpBottle;
 import org.bukkit.entity.ThrownPotion;
 import org.bukkit.event.entity.EntityShootBowEvent;
+import org.bukkit.event.entity.ExpBottleEvent;
 import org.bukkit.event.entity.LingeringPotionSplashEvent;
 import org.bukkit.event.entity.PotionSplashEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
 /**
- * {@code ProjectileHitEvent}, {@code EntityShootBowEvent} and the two potion events (ADR-065).
- * Water bottles fire no {@code PotionSplashEvent}: the bridge has no payload for them.
+ * {@code ProjectileHitEvent}, {@code EntityShootBowEvent} and the two potion events (ADR-065), and
+ * {@code TargetHitEvent}, {@code ExpBottleEvent} and {@code WaterBottleSplashEvent} (ADR-071). The
+ * last one is a {@code PotionSplashEvent} too, as on Paper, so its listeners receive it.
  */
 @SuppressWarnings("deprecation") // ProjectileCollideEvent, which Paper still fires
 final class ProjectileEvents {
@@ -181,6 +191,113 @@ final class ProjectileEvents {
             }
         });
         hook.affected(edited);
+    }
+
+    void onTargetHit(TargetHit hook) {
+        if (!manager.hasListeners(TargetHitEvent.class)
+                || !(server.objects().entity(hook.projectile()) instanceof Projectile projectile)) {
+            return;
+        }
+        Hit hit = hit(hook.impact());
+        if (hit.block() == null) {
+            return;
+        }
+        TargetHitEvent event =
+                new TargetHitEvent(projectile, hit.block(), hit.face(), hook.strength());
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+            return;
+        }
+        hook.strength(event.getSignalStrength());
+    }
+
+    /** As Paper, which reads the experience and the effect and ignores a cancel. */
+    void onExpBottle(ExpBottle hook) {
+        if (!manager.hasListeners(ExpBottleEvent.class)
+                || !(server.objects().entity(hook.projectile())
+                        instanceof ThrownExpBottle bottle)) {
+            return;
+        }
+        Hit hit = hit(hook.impact());
+        ExpBottleEvent event =
+                new ExpBottleEvent(bottle, hit.entity(), hit.block(), hit.face(), hook.amount());
+        event.setShowEffect(hook.effect());
+        manager.callEvent(event);
+        hook.amount(event.getExperience());
+        hook.effect(event.getShowEffect());
+    }
+
+    void onWaterSplash(WaterSplash hook) {
+        if (!manager.hasListeners(PotionSplashEvent.class)) {
+            return;
+        }
+        ThrownPotion potion = server.objects().thrownPotion(hook.potion());
+        Map<LivingEntity, LivingEntityBridge> bridges = new HashMap<>();
+        Map<LivingEntity, Double> affected = new HashMap<>();
+        for (PotionSplash.Affected each : hook.affected()) {
+            if (server.objects().entity(each.entity()) instanceof LivingEntity living) {
+                affected.put(living, each.intensity());
+                bridges.put(living, each.entity());
+            }
+        }
+        Set<LivingEntity> rehydrate = living(hook.rehydrate(), bridges);
+        Set<LivingEntity> extinguish = living(hook.extinguish(), bridges);
+        Set<LivingEntity> damage = new HashSet<>(affected.keySet());
+        Set<LivingEntity> wet = Set.copyOf(rehydrate);
+        Set<LivingEntity> out = Set.copyOf(extinguish);
+        Hit hit = hit(hook.impact());
+        WaterBottleSplashEvent event =
+                new WaterBottleSplashEvent(
+                        potion,
+                        hit.entity(),
+                        hit.block(),
+                        hit.face(),
+                        affected,
+                        rehydrate,
+                        extinguish);
+        manager.callEvent(event);
+        if (event.isCancelled()) {
+            hook.cancelled(true);
+            return;
+        }
+        // Only a change is written: the game's own code applies an unedited splash.
+        if (!damage.equals(new HashSet<>(event.getToDamage()))) {
+            hook.damage(bridgesOf(event.getToDamage(), bridges));
+        }
+        if (!wet.equals(new HashSet<>(event.getToRehydrate()))) {
+            hook.rehydrate(bridgesOf(event.getToRehydrate(), bridges));
+        }
+        if (!out.equals(new HashSet<>(event.getToExtinguish()))) {
+            hook.extinguish(bridgesOf(event.getToExtinguish(), bridges));
+        }
+    }
+
+    private Set<LivingEntity> living(
+            List<LivingEntityBridge> from, Map<LivingEntity, LivingEntityBridge> bridges) {
+        Set<LivingEntity> found = new HashSet<>();
+        for (LivingEntityBridge each : from) {
+            if (server.objects().entity(each) instanceof LivingEntity living) {
+                found.add(living);
+                bridges.put(living, each);
+            }
+        }
+        return found;
+    }
+
+    private List<LivingEntityBridge> bridgesOf(
+            Iterable<LivingEntity> living, Map<LivingEntity, LivingEntityBridge> known) {
+        List<LivingEntityBridge> found = new ArrayList<>();
+        for (LivingEntity each : living) {
+            LivingEntityBridge bridge = known.get(each);
+            if (bridge == null) {
+                bridge = bridgeOf(each);
+            }
+            if (bridge != null) {
+                found.add(bridge);
+            }
+        }
+        return found;
     }
 
     /** An entity a plugin added to the list: found in the worlds, or null. */
