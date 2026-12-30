@@ -185,4 +185,49 @@ class CommandEventDifferentialTest {
                 .anyMatch(o -> o.contains("evmadeup listed=false"))
                 .anyMatch(o -> o.contains("cmdev-commandlist tree help=true"));
     }
+
+    private static List<String> essentialsList(int port) throws Exception {
+        try (PermissionBot bot = PermissionBot.join(port, BOT)) {
+            var roots = bot.roots();
+            List<String> observed = new ArrayList<>();
+            for (String label :
+                    List.of(
+                            "help",
+                            "me",
+                            "msg",
+                            "fly",
+                            "efly",
+                            "gamemode",
+                            "heal",
+                            "ban",
+                            "home")) {
+                observed.add(label + " listed=" + roots.contains(label));
+            }
+            return observed;
+        }
+    }
+
+    /** ADR-069: EssentialsX hides what a player who is no operator may not use. */
+    @Test
+    void essentialsHidesTheSameCommandsFromAPlayerAsOnPaper() throws Exception {
+        Result result =
+                DifferentialRun.both(
+                        FixtureScript.named("command-list-essentials")
+                                .plugin(TestEnvironment.essentialsPlugin())
+                                .client("list", CommandEventDifferentialTest::essentialsList)
+                                .stop()
+                                .build());
+
+        System.out.println(result.markdown());
+        result.requireMatch();
+        List<String> paper =
+                result.reference().observations().stream()
+                        .map(DifferentialRun.Observation::text)
+                        .toList();
+        // EssentialsX takes these names over and the player has no permission for them; a game
+        // command it leaves alone stays.
+        assertThat(paper)
+                .anyMatch(o -> o.contains("trigger listed=true"))
+                .anyMatch(o -> o.contains("heal listed=false"));
+    }
 }

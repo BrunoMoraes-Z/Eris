@@ -33,6 +33,8 @@ final class ErisCommandListHooks implements CommandListSupport.Handler {
     private final Set<UUID> queued = ConcurrentHashMap.newKeySet();
     // Server thread: the player whose queued tree is being built and sent right now.
     private UUID sending;
+    // Server thread: the queued send has passed the gate; a further one comes from inside it.
+    private boolean started;
     private boolean failed;
     // Guarded by this.
     private boolean closed;
@@ -68,9 +70,11 @@ final class ErisCommandListHooks implements CommandListSupport.Handler {
             }
             UUID id = player.getUUID();
             if (server.isSameThread() && id.equals(sending)) {
-                // The queued send itself goes through; one asked for from inside the event is
-                // dropped, or a handler that calls updateCommands would loop for ever.
-                return false;
+                // The queued send itself goes through; one asked for from inside it (from the
+                // event) is dropped, or a handler that calls updateCommands would loop for ever.
+                boolean nested = started;
+                started = true;
+                return nested;
             }
             if (queued.add(id)) {
                 // Always queued: execute() would run at once on the server thread.
@@ -90,6 +94,7 @@ final class ErisCommandListHooks implements CommandListSupport.Handler {
             return;
         }
         sending = id;
+        started = false;
         try {
             server.getCommands().sendCommands(player);
         } catch (Throwable t) {

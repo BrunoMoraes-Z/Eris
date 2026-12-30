@@ -132,11 +132,11 @@ public final class NoPluginAllocationGameTests {
     static final long STAND_TICK_BUDGET_BYTES = 0;
 
     /** ADR-071 B2: the game's own figures, measured with the effect Mixins left out. */
-    static final long EFFECT_TICK_BUDGET_BYTES = 100_000;
+    static final long EFFECT_TICK_BUDGET_BYTES = 15;
 
-    static final long EFFECT_REFRESH_BUDGET_BYTES = 100_000;
+    static final long EFFECT_REFRESH_BUDGET_BYTES = 80;
 
-    static final long CLOUD_TICK_BUDGET_BYTES = 100_000;
+    static final long CLOUD_TICK_BUDGET_BYTES = 728;
 
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;

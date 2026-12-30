@@ -165,6 +165,7 @@ class EntityStateDifferentialTest {
                 "CHANGED COMMAND speed override=false",
                 "CLEARED COMMAND speed",
                 "REMOVED EXPIRATION haste",
+                "expiry refused: [resistance:0]",
                 "ADDED PLUGIN speed",
                 "AreaEffectCloudApplyEvent [COW]",
                 "ADDED AREA_EFFECT_CLOUD speed",

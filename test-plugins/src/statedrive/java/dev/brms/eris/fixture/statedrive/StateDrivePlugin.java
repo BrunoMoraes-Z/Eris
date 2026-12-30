@@ -476,7 +476,11 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
         botRow("clear", false, 5, "effect clear ErisBot");
         botRow("give refused", true, 5, "effect give ErisBot minecraft:speed 60");
         botRow("expiry", false, 60, "effect give ErisBot minecraft:haste 2");
-        botRow("expiry refused", true, 60, "effect give ErisBot minecraft:resistance 2");
+        begin(false);
+        console("effect give ErisBot minecraft:resistance 2");
+        then(5, () -> refuse = true);
+        then(60, () -> {});
+        report("expiry refused", () -> effects(bot));
         botRow("clear all", false, 5, "effect clear ErisBot");
         then(1, () -> glowOnExpiry = true);
         botRow("expiry reentry", false, 60, "effect give ErisBot minecraft:haste 2");

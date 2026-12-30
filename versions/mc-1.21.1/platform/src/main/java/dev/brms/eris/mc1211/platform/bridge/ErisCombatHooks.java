@@ -155,7 +155,8 @@ final class ErisCombatHooks implements CombatHooks, EffectMixinSupport.Handler {
                             cleared
                                     ? PotionEffectChange.Action.CLEARED
                                     : PotionEffectChange.Action.REMOVED,
-                            false);
+                            // As Paper, which marks every removal as overriding.
+                            true);
             fire(entity, type, change);
             return !change.cancelled();
         } catch (Throwable t) {
