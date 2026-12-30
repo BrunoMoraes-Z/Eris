@@ -4,8 +4,12 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.CloudApply;
 import dev.brms.eris.bridge.CombatHooks;
+import dev.brms.eris.bridge.ExplosionPrime;
+import dev.brms.eris.bridge.FireworkExplode;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.Knockback;
 import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.bridge.PlayerVelocity;
 import dev.brms.eris.bridge.PotionEffectChange;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.EffectMixinSupport;
@@ -22,13 +26,16 @@ import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
- * The effect and cloud hooks (ADR-071 track B2), fired by the effect Mixins. All on the server
- * thread; a change made on another one (a mob spawned during world generation) asks nobody.
+ * The one {@link CombatHooks} of the platform. The effect and cloud hooks (ADR-071 track B2) are
+ * fired here by the effect Mixins, all on the server thread; a change made on another one (a mob
+ * spawned during world generation) asks nobody. The blast and push hooks (track B3) are {@link
+ * ErisBlastHooks}.
  */
 final class ErisCombatHooks implements CombatHooks, EffectMixinSupport.Handler {
 
     private final ErisGameBridge bridge;
     private final System.Logger logger;
+    private final ErisBlastHooks blasts;
     private final SimpleHookPoint<PotionEffectChange> effect;
     private final SimpleHookPoint<CloudApply> cloudApply;
     private final ActivatingHookPoint<PotionEffectChange> effectActive;
@@ -43,6 +50,7 @@ final class ErisCombatHooks implements CombatHooks, EffectMixinSupport.Handler {
     ErisCombatHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
         this.logger = logger;
+        this.blasts = new ErisBlastHooks(bridge, logger);
         this.effect = new SimpleHookPoint<>("entity.effect", logger);
         this.cloudApply = new SimpleHookPoint<>("entity.cloudApply", logger);
         this.effectActive = new ActivatingHookPoint<>(effect, this::sync);
@@ -59,6 +67,26 @@ final class ErisCombatHooks implements CombatHooks, EffectMixinSupport.Handler {
         return cloudActive;
     }
 
+    @Override
+    public HookPoint<ExplosionPrime> explosionPrime() {
+        return blasts.explosionPrime();
+    }
+
+    @Override
+    public HookPoint<FireworkExplode> fireworkExplode() {
+        return blasts.fireworkExplode();
+    }
+
+    @Override
+    public HookPoint<Knockback> knockback() {
+        return blasts.knockback();
+    }
+
+    @Override
+    public HookPoint<PlayerVelocity> velocity() {
+        return blasts.velocity();
+    }
+
     private synchronized void sync() {
         if (closed) {
             return;
@@ -70,6 +98,7 @@ final class ErisCombatHooks implements CombatHooks, EffectMixinSupport.Handler {
     synchronized void close() {
         closed = true;
         EffectMixinSupport.clear(this);
+        blasts.close();
     }
 
     @Override

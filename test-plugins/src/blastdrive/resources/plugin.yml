@@ -1,0 +1,8 @@
+name: BlastDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.blastdrive.BlastDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that has the game explode, push and knock back, and records it.
+commands:
+  blastdone:
+    description: The walking test client reports that its step ended.

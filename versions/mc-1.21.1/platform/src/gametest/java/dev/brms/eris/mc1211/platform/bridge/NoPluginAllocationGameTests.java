@@ -136,6 +136,9 @@ public final class NoPluginAllocationGameTests {
 
     static final long STAND_TICK_BUDGET_BYTES = 0;
 
+    /** ADR-071 B3: the game's own figure, measured with the Mixin left out. */
+    static final long KNOCKBACK_BUDGET_BYTES = 104;
+
     /** ADR-071 B2: the game's own figures, measured with the effect Mixins left out. */
     static final long EFFECT_TICK_BUDGET_BYTES = 15;
 
@@ -438,6 +441,32 @@ public final class NoPluginAllocationGameTests {
         }
         if (wetting[2] > FARM_TICK_BUDGET_BYTES) {
             helper.fail("farmland random tick allocates " + describe(wetting));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-071 B3: a knockback, the hot path of combat. Compare with {@code
+     * -Peris.gametest.skipMixins=LivingKnockbackMixin} for the game's own figure (NeoForge's event
+     * and the vectors).
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void knockbackAllocatesNothingExtra(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var cow = net.minecraft.world.entity.EntityType.COW.create(level);
+        BlockPos at = helper.absolutePos(new BlockPos(2, 2, 2));
+        cow.moveTo(at.getX(), at.getY(), at.getZ(), 0, 0);
+        long[] hit =
+                perCall(() -> {
+                    cow.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                    cow.knockback(0.4, 1, 0);
+                });
+        System.out.println("ERIS-ALLOC-CALL knockback " + describe(hit));
+        if (cow.getDeltaMovement().lengthSqr() == 0) {
+            helper.fail("the measured knockback pushed nothing");
+        }
+        if (hit[2] > KNOCKBACK_BUDGET_BYTES) {
+            helper.fail("knockback allocates " + describe(hit));
         }
         helper.succeed();
     }

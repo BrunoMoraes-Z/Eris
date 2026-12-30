@@ -241,6 +241,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.raiddrive");
     }
 
+    /** The {@code blastdrive} fixture plugin: explosions, knockback and velocity (ADR-071). */
+    public static Path blastDrivePlugin() {
+        return required("eris.test.fixture.blastdrive");
+    }
+
     /** The {@code leveldrive} fixture plugin: cauldrons, farmland, fluids, sponges (ADR-071). */
     public static Path levelDrivePlugin() {
         return required("eris.test.fixture.leveldrive");

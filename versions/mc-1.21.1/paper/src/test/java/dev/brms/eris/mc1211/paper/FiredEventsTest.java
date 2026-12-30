@@ -666,6 +666,22 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.FluidLevelChange(levelAt, "minecraft:air"));
             adr071.blockSponge.fire(new dev.brms.eris.bridge.SpongeAbsorb(levelAt, changes));
             adr071.blockSculkBloom.fire(new dev.brms.eris.bridge.SculkBloom(levelAt, 5));
+            // ADR-071 track B3: explosions, fireworks, knockback and velocity.
+            var rocket = new FakeWorlds.FakeEntity(bridge, "minecraft:firework_rocket", at);
+            var pushed = new FakeWorlds.FakeLiving(bridge, "minecraft:pig", at);
+            var push = new dev.brms.eris.bridge.Vec3d(0.1, 0.2, 0.3);
+            adr071.combatExplosionPrime.fire(
+                    new dev.brms.eris.bridge.ExplosionPrime(rocket, 4f, false));
+            adr071.combatFireworkExplode.fire(new dev.brms.eris.bridge.FireworkExplode(rocket));
+            for (var cause :
+                    java.util.List.of(
+                            dev.brms.eris.bridge.Knockback.Cause.ENTITY_ATTACK,
+                            dev.brms.eris.bridge.Knockback.Cause.PUSH)) {
+                adr071.combatKnockback.fire(
+                        new dev.brms.eris.bridge.Knockback(
+                                pushed, Optional.of(player), Optional.of(player), cause, 1, push));
+            }
+            adr071.combatVelocity.fire(new dev.brms.eris.bridge.PlayerVelocity(player, push));
             var nether = new LocationRecord("minecraft:the_nether", 1, 65, 1, 0, 0);
             bridge.portalTravel.fire(
                     new dev.brms.eris.bridge.PortalTravel(
