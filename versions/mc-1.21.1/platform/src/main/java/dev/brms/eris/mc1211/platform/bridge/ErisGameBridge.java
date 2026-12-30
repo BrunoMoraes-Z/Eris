@@ -382,6 +382,10 @@ public final class ErisGameBridge implements GameBridge {
         dev.brms.eris.mc1211.platform.MoveSupport.handler(moveGate);
     }
 
+    boolean entityHooksSuppressed() {
+        return entityHooks.suppressed();
+    }
+
     void entityHooksSuppressed(boolean on, Entity entity) {
         entityHooks.suppress(on, entity);
     }

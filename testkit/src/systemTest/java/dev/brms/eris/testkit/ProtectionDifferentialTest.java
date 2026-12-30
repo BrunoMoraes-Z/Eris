@@ -228,8 +228,12 @@ class ProtectionDifferentialTest {
                                         "grass at the border",
                                         "chorus inside",
                                         "splash inside",
+                                        "water inside",
+                                        "exp inside",
                                         "chorus outside",
-                                        "splash outside")));
+                                        "splash outside",
+                                        "water outside",
+                                        "exp outside")));
         EventScripts.requireSame(result);
         EventScripts.requireOnBoth(
                 result,
@@ -239,7 +243,11 @@ class ProtectionDifferentialTest {
                 "chorus inside: flower=CHORUS_FLOWER",
                 "chorus outside: flower=AIR",
                 "splash inside: poisoned=false",
-                "splash outside: poisoned=true");
+                "splash outside: poisoned=true",
+                "water inside: hurt=\\w+",
+                "water outside: hurt=true",
+                "exp inside: orbs=\\w+",
+                "exp outside: orbs=true");
         requireAQuietLog(result);
     }
 

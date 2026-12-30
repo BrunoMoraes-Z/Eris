@@ -11,9 +11,9 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * {@code ProjectileLaunchEvent}, the egg events and {@code EntityChangeBlockEvent} of falling
- * blocks on Paper build 133 and on Eris, each allowed and refused: dispensers, eggs of a real
- * player and falling sand, all done by the game.
+ * {@code ProjectileLaunchEvent}, the egg events, {@code EntityChangeBlockEvent} of falling blocks
+ * and the bottle, target and portal events of ADR-071 on Paper build 133 and on Eris, each allowed
+ * and refused: dispensers, eggs of a real player and falling sand, all done by the game.
  *
  * <p>One deliberate difference: a dispenser whose projectile a plugin refused is emptied on Paper
  * and keeps the item on Eris, which never loses one to a refusal.
@@ -33,7 +33,20 @@ class ProjectileEventDifferentialTest {
         "landing caught",
         "egg pigs",
         "egg none",
-        "egg stopped"
+        "egg stopped",
+        "water splash",
+        "refused water splash",
+        "spared water splash",
+        "exp bottle",
+        "empty exp bottle",
+        "cancelled exp bottle",
+        "target",
+        "refused target",
+        "edited target",
+        "gateway",
+        "refused gateway",
+        "nether",
+        "refused nether"
     };
 
     private static final String[] EXPECTED = {
@@ -46,6 +59,19 @@ class ProjectileEventDifferentialTest {
         "egg pigs: hit=true entities=\\{PIG=2\\}",
         "egg none: hit=true entities=\\{\\}",
         "egg stopped: hit=true entities=\\{\\}",
+        "water splash: hurt=true .*water hurt=1 out=0, splash affected=1.*",
+        "refused water splash: hurt=false ",
+        "spared water splash: hurt=false ",
+        "exp bottle: orbs=true .*bottle block=true usual=true effect=true.*",
+        "empty exp bottle: orbs=false .*bottle .*",
+        "cancelled exp bottle: orbs=true ",
+        "target: powered=true ",
+        "refused target: powered=false ",
+        "edited target: powered=true three=true ",
+        "gateway: near=0 far=1 ",
+        "refused gateway: near=1 far=0 ",
+        "nether: here=0 ",
+        "refused nether: here=1 ",
     };
 
     private static final Pattern REFUSED_DISPENSE =

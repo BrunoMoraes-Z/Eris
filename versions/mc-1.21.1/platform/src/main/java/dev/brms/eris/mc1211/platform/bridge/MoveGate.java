@@ -155,7 +155,14 @@ final class MoveGate implements MoveSupport.Handler {
                             player.getYRot(),
                             player.getXRot());
             LocationRecord to = new LocationRecord(worldKey(destination), x, y, z, yaw, pitch);
-            EntityTeleport payload = new EntityTeleport(bridge.entity(player), from, to, reason);
+            EntityTeleport payload =
+                    new EntityTeleport(
+                            bridge.entity(player),
+                            from,
+                            to,
+                            reason,
+                            false,
+                            entityHooks.consumedGateway());
             hook.fire(payload);
             if (payload.cancelled()) {
                 return MoveSupport.Verdict.VETO;

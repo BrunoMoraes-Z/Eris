@@ -684,6 +684,41 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.LingeringSplash(
                             thrown, impact, new FakeWorlds.FakeCloud(bridge, at)));
 
+            // ADR-071 track A2: hits and portals.
+            var adr071 = bridge.blocks.adr071;
+            var spot =
+                    new dev.brms.eris.bridge.BlockRef(
+                            "minecraft:overworld", new dev.brms.eris.bridge.BlockCoord(4, 70, 4));
+            var face =
+                    dev.brms.eris.bridge.ProjectileImpact.onBlock(
+                            spot, dev.brms.eris.bridge.BlockSide.UP);
+            adr071.projectileTargetHit.fire(new dev.brms.eris.bridge.TargetHit(shot, face, 7));
+            var bottle = new FakeWorlds.FakeEntity(bridge, "minecraft:experience_bottle", at);
+            adr071.projectileExpBottle.fire(
+                    new dev.brms.eris.bridge.ExpBottle(bottle, face, 5, true));
+            adr071.projectileWaterSplash.fire(
+                    new dev.brms.eris.bridge.WaterSplash(
+                            thrown,
+                            face,
+                            java.util.List.of(),
+                            java.util.List.of(),
+                            java.util.List.of(),
+                            java.util.List.of()));
+            adr071.portalEnter.fire(
+                    new dev.brms.eris.bridge.PortalEnter(
+                            item, spot, dev.brms.eris.bridge.PortalEnter.Type.NETHER));
+            adr071.portalReady.fire(
+                    new dev.brms.eris.bridge.PortalReady(
+                            item, Optional.empty(), dev.brms.eris.bridge.PortalEnter.Type.NETHER));
+            var still = new dev.brms.eris.bridge.Vec3d(0, 0, 0);
+            adr071.portalExit.fire(
+                    new dev.brms.eris.bridge.PortalExit(item, at, nether, still, still));
+            overworld.setBlockState(4, 70, 4, "minecraft:end_gateway", false);
+            bridge.entityTeleport.fire(
+                    new EntityTeleport(item, at, at, TeleportReason.END_GATEWAY, false, spot));
+            bridge.entityTeleport.fire(
+                    new EntityTeleport(player, at, at, TeleportReason.END_GATEWAY, false, spot));
+
             // Projectiles and eggs.
             var arrow =
                     new FakeWorlds.FakeEntity(

@@ -2,11 +2,13 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import dev.brms.eris.bridge.PortalEnter;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Portal;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.border.WorldBorder;
@@ -110,6 +112,37 @@ public final class PortalMixinSupport {
         void leaving(Entity entity, Portal portal, DimensionTransition transition);
     }
 
+    /** Whether an entity may be taken in by the portal it stands in (ADR-071). Every tick there. */
+    public interface Entering {
+        boolean enter(Entity entity, Level level, BlockPos pos, PortalEnter.Type type);
+    }
+
+    /** A wait in a nether portal is over (ADR-071). */
+    public interface Ready {
+        /**
+         * {@code target} is the world the game is about to search, possibly null.
+         *
+         * @return the world to search; null keeps the entity where it is
+         */
+        ServerLevel ready(Entity entity, ServerLevel target);
+    }
+
+    /**
+     * The last word on where {@code Entity#changeDimension} takes an entity that is no player,
+     * after every mod agreed to the travel (ADR-071).
+     */
+    public interface Transit {
+        /**
+         * @return {@code transition} itself when nothing changes, another one for a change, or null
+         *     to keep the entity where it is
+         */
+        DimensionTransition transit(Entity entity, DimensionTransition transition);
+    }
+
+    private static volatile Entering entering;
+    private static volatile Ready ready;
+    private static volatile Transit gateway;
+    private static volatile Transit exit;
     private static volatile Portals portals;
     private static volatile Causes causes;
     // Server thread only.
@@ -134,6 +167,38 @@ public final class PortalMixinSupport {
         causes = handler;
     }
 
+    public static Entering entering() {
+        return entering;
+    }
+
+    public static Ready ready() {
+        return ready;
+    }
+
+    public static Transit gateway() {
+        return gateway;
+    }
+
+    public static Transit exit() {
+        return exit;
+    }
+
+    public static void setEntering(Entering handler) {
+        entering = handler;
+    }
+
+    public static void setReady(Ready handler) {
+        ready = handler;
+    }
+
+    public static void setGateway(Transit handler) {
+        gateway = handler;
+    }
+
+    public static void setExit(Transit handler) {
+        exit = handler;
+    }
+
     /** Switches off what {@code handler} still holds; a newer handler's switch stays. */
     public static void clear(Object handler) {
         if (portals == handler) {
@@ -141,6 +206,18 @@ public final class PortalMixinSupport {
         }
         if (causes == handler) {
             causes = null;
+        }
+        if (entering == handler) {
+            entering = null;
+        }
+        if (ready == handler) {
+            ready = null;
+        }
+        if (gateway == handler) {
+            gateway = null;
+        }
+        if (exit == handler) {
+            exit = null;
         }
     }
 

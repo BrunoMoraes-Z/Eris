@@ -4,17 +4,22 @@ package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.ref.LocalDoubleRef;
 import dev.brms.eris.mc1211.platform.ProjectileMixinSupport;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.axolotl.Axolotl;
 import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.Level;
@@ -37,6 +42,8 @@ abstract class ThrownPotionMixin {
     @Unique private ProjectileMixinSupport.Splashed eris$splash;
     @Unique private HitResult eris$ray;
     @Unique private boolean eris$cancelled;
+    // The lists a plugin edited for the water bottle in progress (ADR-071).
+    @Unique private ProjectileMixinSupport.Water eris$water;
 
     @Shadow
     private boolean isLingering() {
@@ -82,6 +89,121 @@ abstract class ThrownPotionMixin {
         }
         eris$splash = splashed;
         return true;
+    }
+
+    /**
+     * Target: the water branch of {@code onHit}. Reason: {@code WaterBottleSplashEvent} (ADR-071);
+     * a refused one does nothing and shows nothing, and the bottle is gone all the same.
+     */
+    @WrapOperation(
+            method = "onHit",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/projectile/ThrownPotion;applyWater()V"),
+            require = 1)
+    private void eris$water(
+            ThrownPotion potion, Operation<Void> original, @Local(argsOnly = true) HitResult ray) {
+        eris$splash = null;
+        eris$ray = null;
+        eris$cancelled = false;
+        eris$water = null;
+        ProjectileMixinSupport.WaterSplashes hook = ProjectileMixinSupport.waterSplashes();
+        if (hook == null) {
+            original.call(potion);
+            return;
+        }
+        ProjectileMixinSupport.Watered watered = hook.water(potion, ray);
+        if (watered.cancelled()) {
+            eris$cancelled = true;
+            return;
+        }
+        eris$water = watered.edited();
+        try {
+            original.call(potion);
+        } finally {
+            eris$water = null;
+        }
+    }
+
+    /** Target: who the water reaches. Reason: an edited splash reaches whom the plugins named. */
+    @ModifyExpressionValue(
+            method = "applyWater",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/level/Level;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;"),
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
+    private List<LivingEntity> eris$wet(List<LivingEntity> around) {
+        if (eris$water == null) {
+            return around;
+        }
+        Set<LivingEntity> wanted = new LinkedHashSet<>(eris$water.damage());
+        wanted.addAll(eris$water.extinguish());
+        return new ArrayList<>(wanted);
+    }
+
+    @ModifyExpressionValue(
+            method = "applyWater",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/projectile/ThrownPotion;distanceToSqr(Lnet/minecraft/world/entity/Entity;)D"),
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
+    private double eris$reach(double squared) {
+        return eris$water == null ? squared : 0.0;
+    }
+
+    @WrapOperation(
+            method = "applyWater",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/LivingEntity;isSensitiveToWater()Z"),
+            require = 1)
+    private boolean eris$hurts(LivingEntity living, Operation<Boolean> original) {
+        return eris$water == null ? original.call(living) : eris$water.damage().contains(living);
+    }
+
+    @WrapOperation(
+            method = "applyWater",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/world/entity/LivingEntity;isOnFire()Z"),
+            require = 1)
+    private boolean eris$burns(LivingEntity living, Operation<Boolean> original) {
+        return eris$water == null
+                ? original.call(living)
+                : eris$water.extinguish().contains(living);
+    }
+
+    @ModifyExpressionValue(
+            method = "applyWater",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/level/Level;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;)Ljava/util/List;"),
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
+    private List<Axolotl> eris$axolotls(List<Axolotl> around) {
+        if (eris$water == null) {
+            return around;
+        }
+        List<Axolotl> wanted = new ArrayList<>();
+        for (LivingEntity living : eris$water.rehydrate()) {
+            if (living instanceof Axolotl axolotl) {
+                wanted.add(axolotl);
+            }
+        }
+        return wanted;
     }
 
     /** Target: the particles of the broken potion. Reason: a refused splash shows none. */

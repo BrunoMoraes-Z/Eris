@@ -1121,6 +1121,24 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void standingInAPortalAllocatesNothingWithoutPlugins(GameTestHelper helper) {
+        if (dev.brms.eris.mc1211.platform.PortalMixinSupport.entering() != null) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+        var level = helper.getLevel();
+        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, 2, 2, 2);
+        var at = pig.blockPosition();
+        var portal = net.minecraft.world.level.block.Blocks.NETHER_PORTAL.defaultBlockState();
+        long bytes = bytesPerCall(() -> portal.entityInside(level, at, pig));
+        pig.discard();
+        System.out.println("ERIS-ALLOC nether portal entityInside: " + bytes + " B/call");
+        if (bytes != 0) {
+            helper.fail("standing in a portal allocates " + bytes + " B/call without plugins");
+        }
+        helper.succeed();
+    }
+
     private static void requireBudget(GameTestHelper helper, String name, long bytes, long budget) {
         System.out.println("ERIS-ALLOC " + name + " bytes/call=" + bytes);
         if (bytes > budget) {
