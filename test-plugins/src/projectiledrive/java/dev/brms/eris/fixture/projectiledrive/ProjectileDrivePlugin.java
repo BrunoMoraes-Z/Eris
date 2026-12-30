@@ -2,7 +2,11 @@
 
 package dev.brms.eris.fixture.projectiledrive;
 
+import com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent;
 import com.destroystokyo.paper.event.entity.ThrownEggHatchEvent;
+import io.papermc.paper.event.block.TargetHitEvent;
+import io.papermc.paper.event.entity.EntityPortalReadyEvent;
+import io.papermc.paper.event.entity.WaterBottleSplashEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -17,20 +21,29 @@ import org.bukkit.entity.Egg;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.FallingBlock;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Snowball;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityPortalEnterEvent;
+import org.bukkit.event.entity.EntityPortalExitEvent;
+import org.bukkit.event.entity.ExpBottleEvent;
+import org.bukkit.event.entity.PotionSplashEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerEggThrowEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Vector;
 
 /**
  * Dispensers that fire projectiles, eggs of a real player and falling sand, each once allowed and
- * once refused. No driver calls an event: the game does every action.
+ * once refused, then water and experience bottles, a target block and portals (ADR-071). No driver
+ * calls an event: the game does every action.
  */
 public final class ProjectileDrivePlugin extends JavaPlugin implements Listener {
 
@@ -44,6 +57,8 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
     private boolean refuseLanding;
     private boolean catchLanding;
     private String eggPlan = "game";
+    // ADR-071: what the handlers of the bottle, target and portal cases do.
+    private String plan = "";
     private boolean started;
     private World world;
     private Location base;
@@ -105,6 +120,21 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
         for (String plan : new String[] {"pigs", "none", "stopped"}) {
             cases.add(() -> egg("egg " + plan, plan));
         }
+        for (String kind : new String[] {"", "refused ", "spared "}) {
+            cases.add(() -> water(kind + "water splash", kind.trim()));
+        }
+        for (String kind : new String[] {"", "empty ", "cancelled "}) {
+            cases.add(() -> expBottle(kind + "exp bottle", kind.trim()));
+        }
+        for (String kind : new String[] {"", "refused ", "edited "}) {
+            cases.add(() -> target(kind + "target", kind.trim()));
+        }
+        for (String kind : new String[] {"", "refused "}) {
+            cases.add(() -> gateway(kind + "gateway", kind.trim()));
+        }
+        for (String kind : new String[] {"", "refused "}) {
+            cases.add(() -> nether(kind + "nether", kind.trim()));
+        }
         int at = 0;
         for (Runnable one : cases) {
             later(at, one);
@@ -121,6 +151,7 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
         refuseLanding = false;
         catchLanding = false;
         eggPlan = "game";
+        plan = "";
         for (Entity entity : world.getEntities()) {
             if (!(entity instanceof Player)) {
                 entity.remove();
@@ -213,6 +244,235 @@ public final class ProjectileDrivePlugin extends JavaPlugin implements Listener 
                                 block(2, 3, 0).getLocation().add(0.5, 0, 0.5), EntityType.EGG);
         egg.setShooter(bot);
         later(40, () -> report("hit=" + !egg.isValid()));
+    }
+
+    private void shoot(String item) {
+        command(
+                "setblock "
+                        + at(0, 2, 0)
+                        + " dispenser[facing=east]{Items:[{Slot:0b,"
+                        + item
+                        + "}]}");
+        later(5, () -> command("setblock " + at(-1, 2, 0) + " redstone_block"));
+    }
+
+    private void water(String name, String kind) {
+        start(name);
+        plan = kind;
+        command("summon blaze " + at(3, 1, 0) + " {NoAI:1b,Silent:1b,Tags:[\"proj\"]}");
+        later(
+                2,
+                () ->
+                        shoot(
+                                "id:\"minecraft:splash_potion\",count:1,components:"
+                                        + "{\"minecraft:potion_contents\":{potion:"
+                                        + "\"minecraft:water\"}}"));
+        later(
+                50,
+                () -> {
+                    boolean hurt = false;
+                    for (Entity entity : world.getEntities()) {
+                        if (entity instanceof LivingEntity living
+                                && entity.getType() == EntityType.BLAZE) {
+                            hurt = living.getHealth() < 20;
+                        }
+                    }
+                    report("hurt=" + hurt);
+                });
+    }
+
+    private void expBottle(String name, String kind) {
+        start(name);
+        plan = kind;
+        // A wall, or the bottle flies off the stage.
+        for (int y = 1; y <= 4; y++) {
+            for (int z = -2; z <= 2; z++) {
+                block(3, y, z).setType(Material.STONE, false);
+            }
+        }
+        shoot("id:\"minecraft:experience_bottle\",count:1");
+        later(
+                40,
+                () -> {
+                    boolean orbs = false;
+                    for (Entity entity : world.getEntities()) {
+                        orbs |=
+                                entity.getType() == EntityType.EXPERIENCE_ORB
+                                        && onStage(entity.getLocation());
+                        if (entity.getType() == EntityType.EXPERIENCE_ORB) {
+                            entity.remove();
+                        }
+                    }
+                    report("orbs=" + orbs);
+                });
+    }
+
+    private void target(String name, String kind) {
+        start(name);
+        plan = kind;
+        block(3, 2, 0).setType(Material.TARGET, false);
+        shoot("id:\"minecraft:arrow\",count:1");
+        later(
+                14,
+                () -> {
+                    String data = block(3, 2, 0).getBlockData().getAsString();
+                    String power = data.replaceAll(".*power=(\\d+).*", "$1");
+                    report("powered=" + !power.equals("0") + " three=" + power.equals("3"));
+                });
+    }
+
+    private void gateway(String name, String kind) {
+        start(name);
+        plan = kind;
+        command(
+                "setblock "
+                        + at(1, 2, 0)
+                        + " end_gateway{exit_portal:[I;"
+                        + block(6, 1, 0).getX()
+                        + ","
+                        + block(6, 1, 0).getY()
+                        + ","
+                        + block(6, 1, 0).getZ()
+                        + "],ExactTeleport:1b}");
+        later(
+                5,
+                () ->
+                        world.dropItem(
+                                        block(1, 2, 0).getLocation().add(0.5, 0.2, 0.5),
+                                        new ItemStack(Material.DIAMOND, 7))
+                                .setVelocity(new Vector(0, 0, 0)));
+        later(
+                30,
+                () -> {
+                    int far = 0;
+                    int near = 0;
+                    for (Entity entity : world.getEntities()) {
+                        if (entity instanceof Item && onStage(entity.getLocation())) {
+                            if (entity.getLocation().getX() > base.getX() + 4) {
+                                far++;
+                            } else {
+                                near++;
+                            }
+                        }
+                    }
+                    report("near=" + near + " far=" + far);
+                });
+    }
+
+    private void nether(String name, String kind) {
+        start(name);
+        plan = kind;
+        block(1, 1, 0).setType(Material.NETHER_PORTAL, false);
+        later(
+                2,
+                () ->
+                        world.dropItem(
+                                        block(1, 1, 0).getLocation().add(0.5, 0.2, 0.5),
+                                        new ItemStack(Material.EMERALD, 3))
+                                .setVelocity(new Vector(0, 0, 0)));
+        later(
+                30,
+                () -> {
+                    int here = 0;
+                    for (Entity entity : world.getEntities()) {
+                        if (entity instanceof Item && onStage(entity.getLocation())) {
+                            here++;
+                        }
+                    }
+                    report("here=" + here);
+                });
+    }
+
+    /** Events that come every tick are written once. */
+    private void once(String event) {
+        if (!events.contains(event)) {
+            events.add(event);
+        }
+    }
+
+    // Both handlers are on one list: the priorities fix their order on either server.
+    @EventHandler(priority = EventPriority.LOW)
+    public void onWaterSplash(WaterBottleSplashEvent event) {
+        events.add(
+                "water hurt="
+                        + event.getToDamage().size()
+                        + " out="
+                        + event.getToExtinguish().size());
+        if (plan.equals("refused")) {
+            event.setCancelled(true);
+        } else if (plan.equals("spared")) {
+            List.copyOf(event.getToDamage()).forEach(event::doNotDamageAsWaterSensitive);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onPotionSplash(PotionSplashEvent event) {
+        events.add("splash affected=" + event.getAffectedEntities().size());
+    }
+
+    @EventHandler
+    public void onExpBottle(ExpBottleEvent event) {
+        events.add(
+                "bottle block="
+                        + (event.getHitBlock() != null)
+                        + " usual="
+                        + (event.getExperience() >= 3 && event.getExperience() <= 11)
+                        + " effect="
+                        + event.getShowEffect());
+        if (plan.equals("empty")) {
+            event.setExperience(0);
+        } else if (plan.equals("cancelled")) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onTargetHit(TargetHitEvent event) {
+        events.add(
+                "target " + event.getHitBlock().getType() + " by " + event.getEntity().getType());
+        if (plan.equals("refused")) {
+            event.setCancelled(true);
+        } else if (plan.equals("edited")) {
+            event.setSignalStrength(3);
+        }
+    }
+
+    @EventHandler
+    public void onPortalEnter(EntityPortalEnterEvent event) {
+        if (event.getEntity() instanceof Item) {
+            once("enter " + event.getPortalType());
+        }
+    }
+
+    @EventHandler
+    public void onPortalReady(EntityPortalReadyEvent event) {
+        if (event.getEntity() instanceof Item) {
+            once(
+                    "ready "
+                            + event.getPortalType()
+                            + " "
+                            + (event.getTargetWorld() == null
+                                    ? null
+                                    : event.getTargetWorld().getEnvironment()));
+            if (plan.equals("refused") && label.endsWith("nether")) {
+                event.setCancelled(true);
+            }
+        }
+    }
+
+    @EventHandler
+    public void onGateway(EntityTeleportEndGatewayEvent event) {
+        once("gateway teleport " + event.getGateway().getType());
+        if (plan.equals("refused")) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onPortalExit(EntityPortalExitEvent event) {
+        if (event.getEntity() instanceof Item) {
+            once("exit " + event.getTo().getWorld().getEnvironment());
+        }
     }
 
     @EventHandler

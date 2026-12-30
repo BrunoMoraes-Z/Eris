@@ -144,4 +144,90 @@ class CommandEventDifferentialTest {
                 .anyMatch(o -> o.contains("[second, first]"))
                 .anyMatch(o -> o.contains("[answered, added]"));
     }
+
+    private static List<String> commandList(int port) throws Exception {
+        try (PermissionBot bot = PermissionBot.join(port, BOT)) {
+            var roots = bot.roots();
+            List<String> observed = new ArrayList<>();
+            for (String label : List.of("help", "tell", "me", "msg", "evmadeup")) {
+                observed.add(label + " listed=" + roots.contains(label));
+            }
+            // Hiding is not a permission: both still run.
+            observed.add("me -> " + bot.type("me waves"));
+            observed.add("tell -> " + !bot.type("tell " + BOT + " hello").isEmpty());
+            return observed;
+        }
+    }
+
+    @Test
+    void theCommandListEventsHideTheSameLabelsAsOnPaper() throws Exception {
+        Result result =
+                DifferentialRun.both(
+                        FixtureScript.named("command-list")
+                                .plugin(TestEnvironment.cmdevdrivePlugin())
+                                .file("plugins/CmdEvDrive/commandlist", "on")
+                                .awaitConsole("drive enabled", ".*cmdev-enabled.*")
+                                .client("list", CommandEventDifferentialTest::commandList)
+                                .collectConsole("cmdev-commandlist .*")
+                                .stop()
+                                .build());
+
+        System.out.println(result.markdown());
+        result.requireMatch();
+        List<String> paper =
+                result.reference().observations().stream()
+                        .map(DifferentialRun.Observation::text)
+                        .toList();
+        assertThat(paper)
+                .anyMatch(o -> o.contains("help listed=true"))
+                .anyMatch(o -> o.contains("tell listed=false"))
+                .anyMatch(o -> o.contains("me listed=false"))
+                .anyMatch(o -> o.contains("evmadeup listed=false"))
+                .anyMatch(o -> o.contains("cmdev-commandlist tree help=true"));
+    }
+
+    private static List<String> essentialsList(int port) throws Exception {
+        try (PermissionBot bot = PermissionBot.join(port, BOT)) {
+            var roots = bot.roots();
+            List<String> observed = new ArrayList<>();
+            for (String label :
+                    List.of(
+                            "help",
+                            "me",
+                            "msg",
+                            "fly",
+                            "gamemode",
+                            "heal",
+                            "home",
+                            "trigger",
+                            "teammsg")) {
+                observed.add(label + " listed=" + roots.contains(label));
+            }
+            return observed;
+        }
+    }
+
+    /** ADR-069: EssentialsX hides what a player who is no operator may not use. */
+    @Test
+    void essentialsHidesTheSameCommandsFromAPlayerAsOnPaper() throws Exception {
+        Result result =
+                DifferentialRun.both(
+                        FixtureScript.named("command-list-essentials")
+                                .plugin(TestEnvironment.essentialsPlugin())
+                                .client("list", CommandEventDifferentialTest::essentialsList)
+                                .stop()
+                                .build());
+
+        System.out.println(result.markdown());
+        result.requireMatch();
+        List<String> paper =
+                result.reference().observations().stream()
+                        .map(DifferentialRun.Observation::text)
+                        .toList();
+        // EssentialsX takes these names over and the player has no permission for them; a game
+        // command it leaves alone stays.
+        assertThat(paper)
+                .anyMatch(o -> o.contains("trigger listed=true"))
+                .anyMatch(o -> o.contains("heal listed=false"));
+    }
 }

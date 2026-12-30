@@ -60,7 +60,7 @@ Everything runs on the server thread and is decided after every mod, so no paylo
 
 An unedited splash is left to the game's own code. For an edited one the values the loop reads are answered from the payload: the entity list, `isAffectedByPotions`, the distance and the intensity local. The game's loop, and any Mixin in it, still applies the effects. The verdict is kept on the potion and cleared when `onHit` ends.
 
-- **Gap: water bottles.** On Paper a `PotionSplashEvent` listener also gets them. Eris fires nothing until a contract carries the three lists of `WaterBottleSplashEvent`.
+- **Water bottles** fired nothing here; ADR-071 track A2 added their contract, and they now raise `WaterBottleSplashEvent`, which `PotionSplashEvent` listeners receive as on Paper.
 - Paper adds a cloud for a lingering potion without effects; NeoForge does not, and neither does Eris unless a plugin asks. A listener alone must not change the game.
 - `AreaEffectCloudApply`, which WorldGuard uses for damage, is not part of this.
 - **Entities outside the world.** The arrow and the cloud are not in a world while plugins see them. The platform must hold on to the object for the event, as `EntitySpawn` does, and the binding uses its `PendingSpawns`.

@@ -184,6 +184,22 @@ class FiredEventsTest {
                             Optional.empty(),
                             false,
                             true));
+            // ADR-071 track B2 and ADR-069 track 2.
+            var speed =
+                    new dev.brms.eris.bridge.EffectInfo(
+                            "minecraft:speed", 200, 0, false, true, true);
+            bridge.blocks.adr071.combatEffect.fire(
+                    new dev.brms.eris.bridge.PotionEffectChange(
+                            player,
+                            Optional.empty(),
+                            Optional.of(speed),
+                            dev.brms.eris.bridge.PotionEffectChange.Cause.COMMAND,
+                            dev.brms.eris.bridge.PotionEffectChange.Action.ADDED,
+                            false));
+            bridge.blocks.adr071.combatCloudApply.fire(
+                    new dev.brms.eris.bridge.CloudApply(player, java.util.List.of(player)));
+            bridge.blocks.adr071.playerCommandList.fire(
+                    new dev.brms.eris.bridge.PlayerCommandList(player, java.util.List.of("help")));
             // ADR-070: raids.
             var raid = new FakeEventContracts.FakeRaid();
             bridge.raidsHooks.trigger.fire(new dev.brms.eris.bridge.RaidTrigger(raid, player));
@@ -699,6 +715,40 @@ class FiredEventsTest {
             bridge.lingeringSplash.fire(
                     new dev.brms.eris.bridge.LingeringSplash(
                             thrown, impact, new FakeWorlds.FakeCloud(bridge, at)));
+
+            // ADR-071 track A2: hits and portals.
+            var spot =
+                    new dev.brms.eris.bridge.BlockRef(
+                            "minecraft:overworld", new dev.brms.eris.bridge.BlockCoord(4, 70, 4));
+            var face =
+                    dev.brms.eris.bridge.ProjectileImpact.onBlock(
+                            spot, dev.brms.eris.bridge.BlockSide.UP);
+            adr071.projectileTargetHit.fire(new dev.brms.eris.bridge.TargetHit(shot, face, 7));
+            var bottle = new FakeWorlds.FakeEntity(bridge, "minecraft:experience_bottle", at);
+            adr071.projectileExpBottle.fire(
+                    new dev.brms.eris.bridge.ExpBottle(bottle, face, 5, true));
+            adr071.projectileWaterSplash.fire(
+                    new dev.brms.eris.bridge.WaterSplash(
+                            thrown,
+                            face,
+                            java.util.List.of(),
+                            java.util.List.of(),
+                            java.util.List.of(),
+                            java.util.List.of()));
+            adr071.portalEnter.fire(
+                    new dev.brms.eris.bridge.PortalEnter(
+                            item, spot, dev.brms.eris.bridge.PortalEnter.Type.NETHER));
+            adr071.portalReady.fire(
+                    new dev.brms.eris.bridge.PortalReady(
+                            item, Optional.empty(), dev.brms.eris.bridge.PortalEnter.Type.NETHER));
+            var still = new dev.brms.eris.bridge.Vec3d(0, 0, 0);
+            adr071.portalExit.fire(
+                    new dev.brms.eris.bridge.PortalExit(item, at, nether, still, still));
+            overworld.setBlockState(4, 70, 4, "minecraft:end_gateway", false);
+            bridge.entityTeleport.fire(
+                    new EntityTeleport(item, at, at, TeleportReason.END_GATEWAY, false, spot));
+            bridge.entityTeleport.fire(
+                    new EntityTeleport(player, at, at, TeleportReason.END_GATEWAY, false, spot));
 
             // Projectiles and eggs.
             var arrow =

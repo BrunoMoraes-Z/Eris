@@ -84,6 +84,12 @@ public final class PlatformHooks {
     /** The whitelist login check hook (ADR-070): on while a plugin subscribes. */
     public static final Hook WHITELIST_CHECK = new Hook();
 
+    /**
+     * The checks around an entity copied to another level: on while plugins run, because any of
+     * their handlers can remove or move the entity on the way.
+     */
+    public static final Hook TRAVEL = new Hook();
+
     private PlatformHooks() {}
 
     /** Whether any hook is active. */

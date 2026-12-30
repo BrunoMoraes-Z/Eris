@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and B3, see "Track B3 as implemented"; of the hooks of track C only those of B3 and B4 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3 and B4 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -330,17 +330,49 @@ The six events of signs and leashes; no change to `bridge-api`. Sites verified i
 - **Not hooked:** `Entity#removeAfterChangingDimensions`. The game has copied the leash to the new entity by then, so a handler asking for the drop would double the lead, and Paper's path there is not reached by a change of dimension.
 - **For `eris-architect`:** `EntityUnleash#cancellable` is false for `UNKNOWN` without a player, but Paper honours a cancel in `Mob#startRiding`.
 
+## Track A2 as implemented
+
+The eight events fire; no change to `bridge-api`. Firing sites checked in the decompiled Paper 1.21.1 build 133 and the NeoForge 21.1.268 sources.
+
+| Event | Site in Eris |
+|---|---|
+| `TargetHitEvent` | The signal strength in `TargetBlock#updateRedstoneOutput`; the refusal is carried to the stat and the criterion |
+| `ExpBottleEvent` | `ThrownExperienceBottle#onHit`: the effect, which the game shows before it rolls the amount, is held back until the experience is awarded |
+| `WaterBottleSplashEvent` | Around `applyWater()`; an edited splash answers the values the game's own loops read |
+| `EntityPortalEnterEvent` | `entityInside` of the three portal blocks: before the gateway looks at its cooldown, after the shape test of the End portal |
+| `EntityPortalReadyEvent` | The `MinecraftServer#getLevel` of `NetherPortalBlock#getPortalDestination` |
+| `EntityTeleportEndGatewayEvent`, `EntityPortalExitEvent` | One injector in `Entity#changeDimension`, after `EntityTravelToDimensionEvent` of the mods and before a passenger is taken off |
+| `PlayerTeleportEndGatewayEvent` | The existing move gate (ADR-030): `EntityTeleport` now carries the gateway block |
+
+- A redirect to a dimension nobody agreed to is checked again (`isLevelEnabled`, `canChangeDimensions`, `EntityTravelToDimensionEvent`); refused means the entity stays.
+- `PortalTravel.throughEndGateway` stays unused: Paper raises no portal event for a gateway.
+- `ExpBottle#cancelled` is honoured by the platform (no experience, no effect), but the binding never sets it: Paper ignores a cancel of the event.
+- Open: the plain `EntityTeleportEvent` Paper raises for an entity changing dimension outside a gateway; `WaterBottleSplashEvent#setIntensity` above zero only decides whether the entity is hurt.
+
+## Tracks B2 and R1 as implemented
+
+`EntityPotionEffectEvent`, `AreaEffectCloudApplyEvent`, `PlayerCommandSendEvent` and `AsyncPlayerSendCommandsEvent` are fired. No change to `bridge-api`. Checked against the Paper 1.21.1 build 133 jar (`LivingEntity`, `AreaEffectCloud`, `Commands`, `CraftLivingEntity`, the users of `EntityPotionEffectEvent.Cause`) and the NeoForge 21.1.268 sources.
+
+- **Sites.** Additions: the value of `canMobEffectBeApplied` in `addEffect`, before `MobEffectEvent.Added`; the override decides the call of `update`. Removals: the value of `EventHooks#onEffectRemoved` in `removeEffect`, `removeAllEffects` and `removeEffectsCuredBy`, and of `Expired#isCanceled` in `tickEffects`; death: the `clear` of `triggerOnDeathMobEffects` (cancel ignored, as on Paper). `forceAddEffect` raises nothing, as on Paper.
+- **Walks.** NeoForge has no queue like Paper's `effectsToProcess`, so a handler that changed effects inside a walk would break the game's iterator (a crash in the clearing and cure loops). Those three walks only note the effect and keep it; the questions and removals follow the walk. A refused expiry leaves the effect at duration 0 and is asked once per tick, as on Paper.
+- **Causes** are notes of the callers (rule 4), taken only while a plugin listens: cloud, arrows, splash and drunk potions, food, totem, commands, beacon, conduit, wither rose, melee and projectile hits, enchantments, mobs, conversions, plugin writes. The cures give `MILK`, `TOTEM` and, for honey, `FOOD` with action `REMOVED`.
+- **Bridge writes** now match `CraftLivingEntity`: `addEffect` no longer removes the old effect first, so a weaker effect does not replace a stronger one (Bukkit's force flag does nothing since 1.15), and no `REMOVED` event precedes the addition.
+- **Respawn copies** (`ServerPlayer#restoreFrom`) ask nobody. Fake players are not asked about.
+- **Clouds.** While a plugin listens the game's filters run before the question, on the result of the box search; the game then works on the answer, filtering it again. An entity a plugin adds is therefore not reached, and one that `radiusOnUse` shrank away from is skipped.
+- **Command list.** As section 2 of ADR-069: the send is queued once per player with `tell`, labels leave the built copy right before the packet, a resend asked for from inside the event is dropped.
+
+
 ## Track B3 as implemented
 
 The eight events are fired; no change to `bridge-api`. Sites read in the Paper 1.21.1 build 133 jar (`javap`) and the NeoForge 21.1.268 jar.
 
 - **Prime, per entity, before its first own write:** creeper at the `dead` write (refused: alive, swell 0, not ignited); primed TNT at the `discard` of `tick` (refused: removed, no blast, as Paper); TNT minecart at the explosion of `explode` (refused: stays, fuse -1); end crystal at its `remove`, not for explosion damage (refused: stays, `hurt` false); large fireball, wither skull, wither boss at the explosion (refused: only the blast is skipped). `ExplosionEvent.Start` of NeoForge runs later, inside `Level#explode`, so a mod's veto holds. `Level#explode` itself is not hooked.
 - **Firework:** the three `explode` calls; a refused rocket is asked again at the next try.
-- **Knockback:** the `setDeltaMovement` of `LivingEntity#knockback`, a condition so nothing is boxed. An untouched value is left to the game, so its numbers are exact. The cause and attacker are notes set by the game's callers (`hurt`, `blockedByShield`, `Mob#doHurtTarget`, a goat's ram, `Player#attack`), bound to the target and taken by the knockback as it starts, before a mod's refusal returns; anyone else is `UNKNOWN`. No `@Inject` follows the callers: the first version added 48 B to every hit (measured), this one adds nothing (knockback 104 B and a hit 2656 B a call, with and without the Mixin).
+- **Knockback:** the `setDeltaMovement` of `LivingEntity#knockback`, a condition so nothing is boxed. An untouched value is left to the game, so its numbers are exact. The cause and attacker are notes set by the game's callers (`hurt`, `blockedByShield`, `Mob#doHurtTarget`, a goat's ram, `Player#attack`), bound to the target and taken by the knockback as it starts, before a mod's refusal returns; anyone else is `UNKNOWN`. No `@Inject` follows the callers: the first version added 48 B to every hit (measured), this one adds nothing (a knockback 104 B and a hit 2736 B a call after the B2 merge, both with and without the Mixins of this track).
 - **Explosion push:** the result of NeoForge's `getExplosionKnockback`, living entities only; it feeds the velocity and a player's packet. `direct` is the exploding entity, `attacker` the damage source's entity or else the same.
 - **Attack pushes (`PUSH`):** arrow punch, dragon wings, hoglin throw, ravager, sonic boom, a player's hit on an entity that is not living. Targets whose push does nothing in Paper (frames and paintings, wind charges) are not asked about.
 - **Velocity:** the `hurtMarked` tests of `ServerEntity#sendChanges` and `Player#attack`. Refused: nothing is sent and the flag stays, so the game asks again, as Paper. The attack's event shows the velocity from before the hit, as Paper.
 - **Binding:** as `callEntityKnockbackEvent`: Bukkit's event first, Paper's second with its result and cancellation; Paper's decides.
 - **Priorities:** the Mixins run at the ADR-039 priority, except the creeper's and the TNT's (500), so their hooks are inside the wrappers mods place on the same explosion (Supplementaries wraps a festive creeper's).
 - **Players as attackers:** taken with `ownerPlayer`, so the owner of primed TNT who left is not stored again.
-- **Tested:** `BlastGameTests`, the knockback and hit budgets of `NoPluginAllocationGameTests`, and `BlastDifferentialTest` (creeper, TNT, crystal, cart, wither, firework, mob and explosion knockback, a player's velocity, attacks on a boat and a cow). Proven to apply only, no test triggers them: the pushes of the dragon, the ravager, the sonic boom and the arrow punch, and the causes of a shield block, a sweep and a goat's ram.
+- **Tested:** `BlastGameTests`, the knockback budget of `NoPluginAllocationGameTests` (a hit has no standing budget: its warm-up changed the furnace and fluid figures of the other tests in the shared JVM), and `BlastDifferentialTest` (creeper, TNT, crystal, cart, wither, firework, mob and explosion knockback, a player's velocity, attacks on a boat and a cow). `noCombatHookOfEitherTrackIsLeftSilent` keeps the one `CombatHooks` of B2 and B3 (`ErisCombatHooks`, the blasts through `ErisBlastHooks`) complete. Proven to apply only, no test triggers them: the pushes of the dragon, the ravager, the sonic boom and the arrow punch, and the causes of a shield block, a sweep and a goat's ram.

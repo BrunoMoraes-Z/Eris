@@ -651,6 +651,15 @@ public final class PaperBinding implements AutoCloseable {
         hangingEvents = new HangingEvents(server, manager);
         vehicleEvents = new VehicleEvents(server, manager);
         lecternEvents = new LecternEvents(server, manager);
+        // ADR-071 track B2: potion effects and clouds.
+        var effectEvents = new EffectEvents(server, manager);
+        var combatHooks = server.bridge().entityHooks().combat();
+        lazy(
+                () -> combatHooks.effect().subscribe(effectEvents::onEffect),
+                org.bukkit.event.entity.EntityPotionEffectEvent.class);
+        lazy(
+                () -> combatHooks.cloudApply().subscribe(effectEvents::onCloud),
+                org.bukkit.event.entity.AreaEffectCloudApplyEvent.class);
         // ADR-070: unknown commands and the suggestions about to be sent.
         var commandEvents = new CommandEvents(server, manager);
         lazy(
@@ -663,6 +672,11 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> server.bridge().hooks().suggestions().subscribe(commandEvents::onSuggestions),
                 com.destroystokyo.paper.event.brigadier.AsyncPlayerSendSuggestionsEvent.class);
+        // ADR-069 track 2: one hook for both command list events.
+        lazy(
+                () -> server.bridge().hooks().commandList().subscribe(commandEvents::onCommandList),
+                org.bukkit.event.player.PlayerCommandSendEvent.class,
+                com.destroystokyo.paper.event.brigadier.AsyncPlayerSendCommandsEvent.class);
         // ADR-070: the server and the whitelist.
         var serverHooks = server.bridge().serverInfo().hooks();
         var serverEvents = new ServerEvents(server, manager);
@@ -862,9 +876,25 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> projectiles.shootBow().subscribe(projectileEvents::onShootBow),
                 org.bukkit.event.entity.EntityShootBowEvent.class);
+        // WaterBottleSplashEvent is a PotionSplashEvent: its listeners receive both.
         lazy(
-                () -> projectiles.potionSplash().subscribe(projectileEvents::onPotionSplash),
+                () -> {
+                    Subscription potions =
+                            projectiles.potionSplash().subscribe(projectileEvents::onPotionSplash);
+                    Subscription water =
+                            projectiles.waterSplash().subscribe(projectileEvents::onWaterSplash);
+                    return () -> {
+                        potions.close();
+                        water.close();
+                    };
+                },
                 org.bukkit.event.entity.PotionSplashEvent.class);
+        lazy(
+                () -> projectiles.targetHit().subscribe(projectileEvents::onTargetHit),
+                io.papermc.paper.event.block.TargetHitEvent.class);
+        lazy(
+                () -> projectiles.expBottle().subscribe(projectileEvents::onExpBottle),
+                org.bukkit.event.entity.ExpBottleEvent.class);
         lazy(
                 () -> projectiles.lingeringSplash().subscribe(projectileEvents::onLingeringSplash),
                 org.bukkit.event.entity.LingeringPotionSplashEvent.class);
@@ -896,6 +926,15 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> portals.create().subscribe(portalEvents::onCreate),
                 org.bukkit.event.world.PortalCreateEvent.class);
+        lazy(
+                () -> portals.enter().subscribe(portalEvents::onEnter),
+                org.bukkit.event.entity.EntityPortalEnterEvent.class);
+        lazy(
+                () -> portals.ready().subscribe(portalEvents::onReady),
+                io.papermc.paper.event.entity.EntityPortalReadyEvent.class);
+        lazy(
+                () -> portals.exit().subscribe(portalEvents::onExit),
+                org.bukkit.event.entity.EntityPortalExitEvent.class);
         entityWorldEvents = new EntityWorldEvents(server, manager);
         eggEvents = new EggEvents(server, manager);
         manager.onRegistration(this::listenerRegistered);
@@ -1761,15 +1800,25 @@ public final class PaperBinding implements AutoCloseable {
         Location to = server.objects().location(teleport.to());
         Location result;
         boolean cancelled;
+        // ADR-071: through an End gateway the subclass is fired instead of the plain event.
+        org.bukkit.block.EndGateway gateway = teleport.gateway().map(this::gateway).orElse(null);
         if (player) {
             PlayerTeleportEvent event =
-                    new PlayerTeleportEvent(
-                            (Player) entity, from, to, ErisEntity.cause(teleport.reason()));
+                    gateway != null
+                            ? new com.destroystokyo.paper.event.player
+                                    .PlayerTeleportEndGatewayEvent(
+                                    (Player) entity, from, to, gateway)
+                            : new PlayerTeleportEvent(
+                                    (Player) entity, from, to, ErisEntity.cause(teleport.reason()));
             manager.dispatch(event, teleport.vetoed());
             cancelled = event.isCancelled();
             result = event.getTo();
         } else {
-            EntityTeleportEvent event = new EntityTeleportEvent(entity, from, to);
+            EntityTeleportEvent event =
+                    gateway != null
+                            ? new com.destroystokyo.paper.event.entity
+                                    .EntityTeleportEndGatewayEvent(entity, from, to, gateway)
+                            : new EntityTeleportEvent(entity, from, to);
             manager.dispatch(event, teleport.vetoed());
             cancelled = event.isCancelled();
             result = event.getTo();
@@ -1782,6 +1831,16 @@ public final class PaperBinding implements AutoCloseable {
         } else if (!result.equals(to)) {
             teleport.to(server.objects().record(result));
         }
+    }
+
+    /** The state of the gateway block, or null when it is none any more. */
+    private org.bukkit.block.EndGateway gateway(dev.brms.eris.bridge.BlockRef ref) {
+        ErisWorld world = server.objects().worldByKey(ref.worldKey());
+        return world != null
+                        && world.getBlockAt(ref.pos().x(), ref.pos().y(), ref.pos().z()).getState()
+                                instanceof org.bukkit.block.EndGateway state
+                ? state
+                : null;
     }
 
     /**

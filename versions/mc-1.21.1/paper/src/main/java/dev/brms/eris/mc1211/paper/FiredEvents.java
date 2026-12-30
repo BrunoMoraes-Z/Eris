@@ -200,6 +200,12 @@ public final class FiredEvents {
                     org.bukkit.event.entity.PlayerLeashEntityEvent.class,
                     org.bukkit.event.entity.EntityUnleashEvent.class,
                     org.bukkit.event.player.PlayerUnleashEntityEvent.class,
+                    // ADR-071 track B2: potion effects and clouds
+                    org.bukkit.event.entity.EntityPotionEffectEvent.class,
+                    org.bukkit.event.entity.AreaEffectCloudApplyEvent.class,
+                    // ADR-069 track 2: the command list
+                    org.bukkit.event.player.PlayerCommandSendEvent.class,
+                    com.destroystokyo.paper.event.brigadier.AsyncPlayerSendCommandsEvent.class,
                     // ADR-070: raids
                     org.bukkit.event.raid.RaidTriggerEvent.class,
                     org.bukkit.event.raid.RaidSpawnWaveEvent.class,
@@ -263,6 +269,16 @@ public final class FiredEvents {
                     org.bukkit.event.player.PlayerPortalEvent.class,
                     org.bukkit.event.entity.EntityPortalEvent.class,
                     org.bukkit.event.world.PortalCreateEvent.class,
+                    // ADR-071 track A2: hits and portals. The gateway and water events share the
+                    // handler list of their parent.
+                    io.papermc.paper.event.block.TargetHitEvent.class,
+                    org.bukkit.event.entity.ExpBottleEvent.class,
+                    io.papermc.paper.event.entity.WaterBottleSplashEvent.class,
+                    org.bukkit.event.entity.EntityPortalEnterEvent.class,
+                    io.papermc.paper.event.entity.EntityPortalReadyEvent.class,
+                    org.bukkit.event.entity.EntityPortalExitEvent.class,
+                    com.destroystokyo.paper.event.entity.EntityTeleportEndGatewayEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerTeleportEndGatewayEvent.class,
                     // ADR-070: chunks, the entities of chunks and the chunks of a player
                     org.bukkit.event.world.ChunkLoadEvent.class,
                     org.bukkit.event.world.ChunkPopulateEvent.class,

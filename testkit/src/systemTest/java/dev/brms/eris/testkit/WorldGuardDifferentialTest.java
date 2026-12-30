@@ -174,7 +174,8 @@ class WorldGuardDifferentialTest {
                                 "tree far from the border",
                                 "grass at the border"));
         for (String side : List.of("inside", "outside")) {
-            for (String what : List.of("coral", "leaf", "wheat", "splash", "lingering")) {
+            for (String what :
+                    List.of("coral", "leaf", "wheat", "splash", "lingering", "water", "exp")) {
                 labels.add(what + " " + side);
             }
         }
@@ -193,7 +194,12 @@ class WorldGuardDifferentialTest {
                 "splash inside: poisoned=false",
                 "splash outside: poisoned=true",
                 "lingering inside: clouds=0",
-                "lingering outside: clouds=1");
+                "lingering outside: clouds=1",
+                "water inside: hurt=false",
+                "water outside: hurt=true",
+                // WorldGuard lets the experience through with these flags, on Paper too.
+                "exp inside: orbs=true",
+                "exp outside: orbs=true");
         assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
     }
 

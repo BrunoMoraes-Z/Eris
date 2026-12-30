@@ -5,17 +5,22 @@ package dev.brms.eris.mc1211.platform.bridge;
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.CombatHooks;
 import dev.brms.eris.bridge.ExplosionPrime;
+import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.Knockback;
 import dev.brms.eris.bridge.PlayerVelocity;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.mc1211.platform.BlastMixinSupport;
+import dev.brms.eris.mc1211.platform.EffectMixinSupport;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -200,6 +205,37 @@ public final class BlastGameTests {
             require(helper, switches().equals(List.of(false, false, false, true)), "velocity");
         }
         require(helper, switches().equals(List.of(false, false, false, false)), "after");
+        helper.succeed();
+    }
+
+    /**
+     * One object serves the combat hooks of tracks B2 and B3. A hook it leaves out answers {@code
+     * HookPoint.none()}, which takes no subscriber, so every one of the interface is tried but the
+     * two of later tracks.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void noCombatHookOfEitherTrackIsLeftSilent(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        CombatHooks hooks = hooks(helper);
+        Set<String> later = Set.of("resurrect", "bodyArrows");
+        int tried = 0;
+        for (Method method : CombatHooks.class.getMethods()) {
+            if (Modifier.isStatic(method.getModifiers()) || later.contains(method.getName())) {
+                continue;
+            }
+            HookPoint<?> hook = (HookPoint<?>) method.invoke(hooks);
+            try (Subscription s = hook.subscribe(e -> {})) {
+                require(helper, hook.hasSubscribers(), method.getName() + " is left silent");
+                boolean on =
+                        switch (method.getName()) {
+                            case "effect", "cloudApply" -> EffectMixinSupport.handler() != null;
+                            default -> switches().contains(true);
+                        };
+                require(helper, on, method.getName() + " switches no Mixin on");
+            }
+            tried++;
+        }
+        require(helper, tried == 6, "hooks tried: " + tried);
         helper.succeed();
     }
 

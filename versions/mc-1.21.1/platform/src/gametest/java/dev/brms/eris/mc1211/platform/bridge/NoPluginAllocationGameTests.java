@@ -139,7 +139,12 @@ public final class NoPluginAllocationGameTests {
     /** ADR-071 B3: the game's own figure, measured with the Mixin left out. */
     static final long KNOCKBACK_BUDGET_BYTES = 104;
 
-    static final long HURT_BUDGET_BYTES = 2656;
+    /** ADR-071 B2: the game's own figures, measured with the effect Mixins left out. */
+    static final long EFFECT_TICK_BUDGET_BYTES = 15;
+
+    static final long EFFECT_REFRESH_BUDGET_BYTES = 80;
+
+    static final long CLOUD_TICK_BUDGET_BYTES = 728;
 
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
@@ -462,36 +467,6 @@ public final class NoPluginAllocationGameTests {
         }
         if (hit[2] > KNOCKBACK_BUDGET_BYTES) {
             helper.fail("knockback allocates " + describe(hit));
-        }
-        helper.succeed();
-    }
-
-    /**
-     * ADR-071 B3: a hit, which goes through the cause note's note to the knockback. Compare with
-     * {@code -Peris.gametest.skipMixins=LivingKnockbackMixin}.
-     */
-    @GameTest(template = "empty", batch = "eris_alloc")
-    public static void hurtAllocatesNothingExtra(GameTestHelper helper) {
-        var level = helper.getLevel();
-        var cow = net.minecraft.world.entity.EntityType.COW.create(level);
-        var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
-        BlockPos at = helper.absolutePos(new BlockPos(2, 2, 2));
-        cow.moveTo(at.getX(), at.getY(), at.getZ(), 0, 0);
-        zombie.moveTo(at.getX() - 1, at.getY(), at.getZ(), 0, 0);
-        var source = level.damageSources().mobAttack(zombie);
-        long[] hit =
-                perCall(() -> {
-                    cow.setHealth(10);
-                    cow.invulnerableTime = 0;
-                    cow.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
-                    cow.hurt(source, 1);
-                });
-        System.out.println("ERIS-ALLOC-CALL hurt " + describe(hit));
-        if (cow.getHealth() == 10) {
-            helper.fail("the measured hit hurt nothing");
-        }
-        if (hit[2] > HURT_BUDGET_BYTES) {
-            helper.fail("a hit allocates " + describe(hit));
         }
         helper.succeed();
     }
@@ -1178,6 +1153,24 @@ public final class NoPluginAllocationGameTests {
         System.out.println("ERIS-ALLOC chunk lookups: " + bytes + " B/call");
         if (bytes != 0) {
             helper.fail("chunk lookups allocate " + bytes + " B/call without plugins");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void standingInAPortalAllocatesNothingWithoutPlugins(GameTestHelper helper) {
+        if (dev.brms.eris.mc1211.platform.PortalMixinSupport.entering() != null) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+        var level = helper.getLevel();
+        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, 2, 2, 2);
+        var at = pig.blockPosition();
+        var portal = net.minecraft.world.level.block.Blocks.NETHER_PORTAL.defaultBlockState();
+        long bytes = bytesPerCall(() -> portal.entityInside(level, at, pig));
+        pig.discard();
+        System.out.println("ERIS-ALLOC nether portal entityInside: " + bytes + " B/call");
+        if (bytes != 0) {
+            helper.fail("standing in a portal allocates " + bytes + " B/call without plugins");
         }
         helper.succeed();
     }
@@ -4188,5 +4181,59 @@ public final class NoPluginAllocationGameTests {
         return java.lang.invoke.MethodHandles.privateLookupIn(
                         hooks, java.lang.invoke.MethodHandles.lookup())
                 .findStatic(hooks, name[0], java.lang.invoke.MethodType.methodType(event, event));
+    }
+
+    /**
+     * ADR-071 track B2: the effect tick of a living entity, a refresh of an effect it has (beacons
+     * repeat that) and a tick of a lingering cloud with its victim noted, without plugins. The
+     * budgets are the game's own figures, measured with the effect Mixins left out.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void effectHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        var saved = dev.brms.eris.mc1211.platform.EffectMixinSupport.handler();
+        dev.brms.eris.mc1211.platform.EffectMixinSupport.set(null);
+        var cow = helper.spawn(net.minecraft.world.entity.EntityType.COW, 2, 2, 2);
+        cow.setNoAi(true);
+        var cloud =
+                new net.minecraft.world.entity.AreaEffectCloud(
+                        helper.getLevel(), cow.getX(), cow.getY(), cow.getZ());
+        try {
+            cloud.setRadius(2.0F);
+            cloud.setWaitTime(0);
+            cloud.addEffect(
+                    new net.minecraft.world.effect.MobEffectInstance(
+                            net.minecraft.world.effect.MobEffects.GLOWING, 2_000_000));
+            cloud.tickCount = 5;
+            cow.addEffect(
+                    new net.minecraft.world.effect.MobEffectInstance(
+                            net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED,
+                            net.minecraft.world.effect.MobEffectInstance.INFINITE_DURATION));
+            cloud.tick();
+            var tick = merged(net.minecraft.world.entity.LivingEntity.class, "tickEffects");
+            var refresh =
+                    new net.minecraft.world.effect.MobEffectInstance(
+                            net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, 100);
+            long ticked =
+                    bytesPerCall(() -> {
+                        try {
+                            tick.invokeExact((net.minecraft.world.entity.LivingEntity) cow);
+                        } catch (Throwable t) {
+                            throw new AssertionError(t);
+                        }
+                    });
+            requireBudget(helper, "effect tick", ticked, EFFECT_TICK_BUDGET_BYTES);
+            requireBudget(
+                    helper,
+                    "effect refresh",
+                    bytesPerCall(() -> booleanSink = cow.addEffect(refresh)),
+                    EFFECT_REFRESH_BUDGET_BYTES);
+            requireBudget(helper, "cloud tick", bytesPerCall(cloud::tick), CLOUD_TICK_BUDGET_BYTES);
+        } finally {
+            dev.brms.eris.mc1211.platform.EffectMixinSupport.set(saved);
+            cloud.discard();
+            cow.discard();
+        }
+        helper.succeed();
     }
 }

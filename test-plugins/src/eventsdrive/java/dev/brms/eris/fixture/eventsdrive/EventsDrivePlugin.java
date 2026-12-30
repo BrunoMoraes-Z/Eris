@@ -34,6 +34,7 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.LeavesDecayEvent;
 import org.bukkit.event.entity.EntityPortalEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
+import org.bukkit.event.entity.ExpBottleEvent;
 import org.bukkit.event.entity.LingeringPotionSplashEvent;
 import org.bukkit.event.entity.PotionSplashEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
@@ -468,6 +469,46 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
                 () -> "hurt=" + (target[0].getHealth() < target[0].getMaxHealth()));
     }
 
+    /** A water bottle on a blaze and a bottle of experience, both thrown by the bot (ADR-071). */
+    private void bottleSteps(String side, int x) {
+        LivingEntity[] target = new LivingEntity[1];
+        step(
+                "water " + side,
+                "",
+                60,
+                () -> {
+                    target[0] =
+                            (LivingEntity)
+                                    world.spawnEntity(
+                                            block(x, 1, 0).getLocation().add(0.5, 0, 0.5),
+                                            EntityType.BLAZE);
+                    target[0].setAI(false);
+                    after(10, () -> potion(x, "splash_potion", "water"));
+                },
+                () -> "hurt=" + (target[0].getHealth() < 20));
+        step(
+                "exp " + side,
+                "",
+                60,
+                () ->
+                        command(
+                                "summon experience_bottle "
+                                        + (x0 + x + 0.5)
+                                        + " "
+                                        + (Y + 4)
+                                        + " "
+                                        + (z0 + 0.5)
+                                        + " {"
+                                        + owner()
+                                        + ",Motion:[0.0,-0.5,0.0]}"),
+                () -> "orbs=" + (count(EntityType.EXPERIENCE_ORB) > 0));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onExpBottle(ExpBottleEvent event) {
+        note(event.getEntity().getLocation(), "exp bottle some=" + (event.getExperience() > 0));
+    }
+
     // --- the scenarios -----------------------------------------------------------------------
 
     private void events() {
@@ -653,6 +694,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
                     () -> chorus(x),
                     () -> "flower=" + block(x, 2, 0).getType());
             splashStep("splash " + side[0], "", x);
+            bottleSteps(side[0], x);
         }
     }
 
@@ -708,6 +750,7 @@ public final class EventsDrivePlugin extends JavaPlugin implements Listener {
             step("wheat " + side[0], "", WHEAT_TICKS, () -> wheat(x), () -> "grown=" + grown(x));
             splashStep("splash " + side[0], "", x);
             lingeringStep("lingering " + side[0], "", x);
+            bottleSteps(side[0], x);
         }
     }
 

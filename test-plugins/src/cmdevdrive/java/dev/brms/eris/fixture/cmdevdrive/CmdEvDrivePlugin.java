@@ -28,6 +28,10 @@ public final class CmdEvDrivePlugin extends JavaPlugin implements Listener {
     public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
         getCommand("evcmd").setTabCompleter((sender, command, label, args) -> List.of("own"));
+        // Only the command list test creates the folder: the listeners below change what is sent.
+        if (new java.io.File(getDataFolder(), "commandlist").isFile()) {
+            getServer().getPluginManager().registerEvents(new CommandList(), this);
+        }
         getLogger().info("cmdev-enabled");
     }
 
@@ -128,5 +132,41 @@ public final class CmdEvDrivePlugin extends JavaPlugin implements Listener {
             list.add(new Suggestion(offered.getRange(), text, () -> "tip"));
         }
         return new Suggestions(offered.getRange(), list);
+    }
+
+    /** Hides {@code tell} through the Brigadier event and {@code me} through the Bukkit one. */
+    private final class CommandList implements Listener {
+
+        @EventHandler
+        @SuppressWarnings({"deprecation", "removal", "unchecked"})
+        public void onTree(
+                com.destroystokyo.paper.event.brigadier.AsyncPlayerSendCommandsEvent<?> event) {
+            // What EssentialsX and commodore test for: one call that may change the tree.
+            if (event.isAsynchronous() || !event.hasFiredAsync()) {
+                var children = event.getCommandNode().getChildren();
+                getLogger()
+                        .info(
+                                "cmdev-commandlist tree help="
+                                        + children.stream()
+                                                .anyMatch(n -> n.getName().equals("help")));
+                children.removeIf(node -> node.getName().equals("tell"));
+            }
+        }
+
+        @EventHandler
+        public void onList(org.bukkit.event.player.PlayerCommandSendEvent event) {
+            getLogger()
+                    .info(
+                            "cmdev-commandlist list player="
+                                    + event.getPlayer().getName()
+                                    + " help="
+                                    + event.getCommands().contains("help")
+                                    + " tell="
+                                    + event.getCommands().contains("tell")
+                                    + " me="
+                                    + event.getCommands().contains("me"));
+            event.getCommands().remove("me");
+            event.getCommands().add("evmadeup");
+        }
     }
 }

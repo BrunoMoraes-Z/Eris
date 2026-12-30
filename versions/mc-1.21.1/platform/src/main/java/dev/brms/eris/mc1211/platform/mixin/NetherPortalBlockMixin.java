@@ -7,11 +7,13 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.brms.eris.bridge.PortalEnter;
 import dev.brms.eris.mc1211.platform.PortalMixinSupport;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.portal.DimensionTransition;
@@ -65,6 +67,45 @@ abstract class NetherPortalBlockMixin {
         } finally {
             PortalMixinSupport.restore(previous);
         }
+    }
+
+    /**
+     * Target: {@code entityInside}. Reason: {@code EntityPortalEnterEvent} (ADR-071); a refused
+     * entity is not taken in.
+     */
+    @ModifyExpressionValue(
+            method = "entityInside",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/world/entity/Entity;canUsePortal(Z)Z"),
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
+    private boolean eris$enter(
+            boolean usable,
+            @Local(argsOnly = true) Level level,
+            @Local(argsOnly = true) BlockPos pos,
+            @Local(argsOnly = true) Entity entity) {
+        PortalMixinSupport.Entering hook = PortalMixinSupport.entering();
+        return usable && (hook == null || hook.enter(entity, level, pos, PortalEnter.Type.NETHER));
+    }
+
+    /**
+     * Target: the world on the other side, before anything is computed from it. Reason: {@code
+     * EntityPortalReadyEvent} (ADR-071), which may refuse the travel or name another world.
+     */
+    @ModifyExpressionValue(
+            method = "getPortalDestination",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/MinecraftServer;getLevel(Lnet/minecraft/resources/ResourceKey;)Lnet/minecraft/server/level/ServerLevel;"),
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
+    private ServerLevel eris$ready(ServerLevel target, @Local(argsOnly = true) Entity entity) {
+        PortalMixinSupport.Ready hook = PortalMixinSupport.ready();
+        return hook == null ? target : hook.ready(entity, target);
     }
 
     /**

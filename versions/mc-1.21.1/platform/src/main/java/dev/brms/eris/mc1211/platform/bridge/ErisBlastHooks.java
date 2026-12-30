@@ -2,7 +2,6 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
-import dev.brms.eris.bridge.CombatHooks;
 import dev.brms.eris.bridge.ExplosionPrime;
 import dev.brms.eris.bridge.FireworkExplode;
 import dev.brms.eris.bridge.HookPoint;
@@ -25,11 +24,11 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
  * The blast and push hooks of ADR-071 track B3, decided at the action site by the Mixins, after
- * every mod. A site's switch ({@link BlastMixinSupport}) is on only while a plugin listens.
+ * every mod. A site's switch ({@link BlastMixinSupport}) is on only while a plugin listens. {@link
+ * ErisCombatHooks} serves them.
  */
 final class ErisBlastHooks
-        implements CombatHooks,
-                BlastMixinSupport.Prime,
+        implements BlastMixinSupport.Prime,
                 BlastMixinSupport.Firework,
                 BlastMixinSupport.Push,
                 BlastMixinSupport.Velocity {
@@ -66,23 +65,19 @@ final class ErisBlastHooks
         this.velocityActive = new ActivatingHookPoint<>(velocityHook, this::sync);
     }
 
-    @Override
-    public HookPoint<ExplosionPrime> explosionPrime() {
+    HookPoint<ExplosionPrime> explosionPrime() {
         return primeActive;
     }
 
-    @Override
-    public HookPoint<FireworkExplode> fireworkExplode() {
+    HookPoint<FireworkExplode> fireworkExplode() {
         return fireworkActive;
     }
 
-    @Override
-    public HookPoint<Knockback> knockback() {
+    HookPoint<Knockback> knockback() {
         return knockbackActive;
     }
 
-    @Override
-    public HookPoint<PlayerVelocity> velocity() {
+    HookPoint<PlayerVelocity> velocity() {
         return velocityActive;
     }
 

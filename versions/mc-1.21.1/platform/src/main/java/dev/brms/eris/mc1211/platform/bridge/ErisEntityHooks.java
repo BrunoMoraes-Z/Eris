@@ -2,6 +2,8 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.BlockCoord;
+import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.EntityDeath;
 import dev.brms.eris.bridge.EntityHooks;
 import dev.brms.eris.bridge.EntitySpawn;
@@ -31,16 +33,20 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.PortalProcessor;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EndGatewayBlock;
 import net.minecraft.world.level.block.EndPortalBlock;
 import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.Portal;
+import net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -95,9 +101,9 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     private final ErisEntityStateHooks entityState;
     private final ErisItemHooks items;
     private final ErisLeashHooks leashes;
-    private final ErisBlastHooks blasts;
     private final ErisDeathHooks deaths;
     private final ErisPlayerDeathHook playerDeaths;
+    private final ErisCombatHooks combat;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
     private final Consumer<EntityTeleportEvent> teleportListener = this::onTeleport;
     private final AtomicInteger dropped = new AtomicInteger();
@@ -114,6 +120,11 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     private double chorusY;
     private double chorusZ;
     private TeleportReason pendingReason;
+    // ADR-071: the End gateway behind the pending cause, and the one the last consumed cause had.
+    private BlockRef pendingGateway;
+    private BlockRef consumedGateway;
+    // Kept so that close() can take back exactly the handler this instance installed.
+    private final PortalMixinSupport.Transit gatewayTransit = this::gateway;
     private int pendingTick;
     private double pendingX;
     private double pendingY;
@@ -140,6 +151,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
                             PlatformHooks.TELEPORT.setActive(wanted);
                             // ADR-064: why a portal moves a player is noted only while asked for.
                             PortalMixinSupport.setCauses(wanted ? this : null);
+                            PortalMixinSupport.setGateway(wanted ? gatewayTransit : null);
                         });
         this.hanging = new ErisHangingHooks(bridge, logger);
         this.projectiles = new ErisProjectileHooks(bridge, logger);
@@ -147,9 +159,9 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         this.entityWorld = new ErisEntityWorldHooks(bridge, logger);
         this.entityState = new ErisEntityStateHooks(bridge, logger);
         this.leashes = new ErisLeashHooks(bridge, logger);
-        this.blasts = new ErisBlastHooks(bridge, logger);
         this.items = new ErisItemHooks(bridge, logger, spawn);
         this.deaths = new ErisDeathHooks(bridge, logger);
+        this.combat = new ErisCombatHooks(bridge, logger);
         this.playerDeaths = new ErisPlayerDeathHook(bridge, logger, () -> drop("player death"));
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, true, EntityJoinLevelEvent.class, joinListener);
@@ -159,15 +171,16 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
 
     void close() {
         PortalMixinSupport.clear(this);
+        PortalMixinSupport.clear(gatewayTransit);
         hanging.close();
         projectiles.close();
         vehicles.close();
         entityWorld.close();
         entityState.close();
         leashes.close();
-        blasts.close();
         items.close();
         deaths.close();
+        combat.close();
         playerDeaths.close();
         NeoForge.EVENT_BUS.unregister(joinListener);
         NeoForge.EVENT_BUS.unregister(teleportListener);
@@ -181,6 +194,11 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     @Override
     public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.EntityUnleash> unleash() {
         return leashes.unleash();
+    }
+
+    @Override
+    public dev.brms.eris.bridge.CombatHooks combat() {
+        return combat;
     }
 
     /** Events dropped because they arrived off the server thread. */
@@ -203,6 +221,11 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         }
     }
 
+    /** Whether the bridge itself is moving an entity, which raises no event of a travel. */
+    boolean suppressed() {
+        return suppressed > 0;
+    }
+
     /** The plain hook point the player gates fire. */
     SimpleHookPoint<EntityTeleport> teleportHook() {
         return teleport;
@@ -215,6 +238,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     void recordCause(ServerPlayer player, TeleportReason reason, double x, double y, double z) {
         pendingPlayer = player.getUUID();
         pendingReason = reason;
+        pendingGateway = null;
         if (reason == TeleportReason.CHORUS_FRUIT) {
             chorusPlayer = player.getUUID();
             chorusTick = server.getTickCount();
@@ -245,6 +269,89 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         }
         Vec3 to = transition.pos();
         recordCause(player, reason, to.x, to.y, to.z);
+        if (reason == TeleportReason.END_GATEWAY) {
+            pendingGateway = gatewayOf(player);
+        }
+    }
+
+    /** The End gateway the entity is leaving through, or null. */
+    private static BlockRef gatewayOf(Entity entity) {
+        PortalProcessor portal = entity.portalProcess;
+        if (portal == null
+                || !portal.isSamePortal((Portal) Blocks.END_GATEWAY)
+                || !(entity.level().getBlockEntity(portal.getEntryPosition())
+                        instanceof TheEndGatewayBlockEntity)) {
+            return null;
+        }
+        BlockPos pos = portal.getEntryPosition();
+        return new BlockRef(
+                entity.level().dimension().location().toString(),
+                new BlockCoord(pos.getX(), pos.getY(), pos.getZ()));
+    }
+
+    /** The gateway of the cause {@link #consumeCause} answered last, or null. */
+    BlockRef consumedGateway() {
+        return consumedGateway;
+    }
+
+    /**
+     * {@code EntityTeleportEndGatewayEvent} (ADR-071): an entity that is no player, whom the move
+     * gate does not see.
+     *
+     * @return {@code transition} when nothing changes; null keeps the entity where it is
+     */
+    private DimensionTransition gateway(Entity entity, DimensionTransition transition) {
+        try {
+            BlockRef block = !suppressed() && teleport.hasSubscribers() ? gatewayOf(entity) : null;
+            if (block == null) {
+                return transition;
+            }
+            Vec3 pos = transition.pos();
+            LocationRecord from =
+                    new LocationRecord(
+                            entity.level().dimension().location().toString(),
+                            entity.getX(),
+                            entity.getY(),
+                            entity.getZ(),
+                            entity.getYRot(),
+                            entity.getXRot());
+            LocationRecord to =
+                    new LocationRecord(
+                            transition.newLevel().dimension().location().toString(),
+                            pos.x,
+                            pos.y,
+                            pos.z,
+                            transition.yRot(),
+                            entity.getXRot());
+            EntityTeleport payload =
+                    new EntityTeleport(
+                            bridge.entity(entity),
+                            from,
+                            to,
+                            TeleportReason.END_GATEWAY,
+                            false,
+                            block);
+            teleport.fire(payload);
+            if (payload.cancelled()) {
+                return null;
+            }
+            LocationRecord wanted = payload.to();
+            ServerLevel level = bridge.levelOf(wanted.worldKey()).orElse(null);
+            if (wanted.equals(to) || level == null) {
+                return transition;
+            }
+            return new DimensionTransition(
+                    level,
+                    new Vec3(wanted.x(), wanted.y(), wanted.z()),
+                    transition.speed(),
+                    wanted.yaw(),
+                    wanted.pitch(),
+                    transition.missingRespawnBlock(),
+                    transition.postDimensionTransition());
+        } catch (Throwable t) {
+            bridge.logFailure("end gateway teleport", t);
+            return transition;
+        }
     }
 
     /** The recorded cause when it matches this player, tick and destination, else UNKNOWN. */
@@ -263,8 +370,10 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
                 reason = pendingReason;
             }
         }
+        consumedGateway = reason == TeleportReason.END_GATEWAY ? pendingGateway : null;
         pendingPlayer = null;
         pendingReason = null;
+        pendingGateway = null;
         return reason;
     }
 
@@ -327,12 +436,6 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     @Override
     public EntityStateHooks entityState() {
         return entityState;
-    }
-
-    // ADR-071 track B3: explosion prime, firework, knockback and velocity.
-    @Override
-    public dev.brms.eris.bridge.CombatHooks combat() {
-        return blasts;
     }
 
     @Override
