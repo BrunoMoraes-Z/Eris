@@ -197,7 +197,8 @@ class WorldGuardDifferentialTest {
                 "lingering outside: clouds=1",
                 "water inside: hurt=false",
                 "water outside: hurt=true",
-                "exp inside: orbs=false",
+                // WorldGuard lets the experience through with these flags, on Paper too.
+                "exp inside: orbs=true",
                 "exp outside: orbs=true");
         assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
     }
