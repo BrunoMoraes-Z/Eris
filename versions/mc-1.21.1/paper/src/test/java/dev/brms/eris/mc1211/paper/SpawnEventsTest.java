@@ -4,13 +4,17 @@ package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent;
 import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockRef;
+import dev.brms.eris.bridge.EntityRemovedFromWorld;
 import dev.brms.eris.bridge.EntitySpawn;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerTrack;
+import dev.brms.eris.bridge.PlayerUntrack;
 import dev.brms.eris.bridge.SpawnSource;
 import io.papermc.paper.event.player.PlayerTrackEntityEvent;
+import io.papermc.paper.event.player.PlayerUntrackEntityEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -142,6 +146,37 @@ class SpawnEventsTest {
 
         assertThat(seen)
                 .containsExactly("spawner", "creature SPAWNER", "creature SPAWNER", "spawner");
+    }
+
+    /**
+     * The game takes a leaving player out of the world after the quit hook and while the player is
+     * still online: those reports must not bring the forgotten wrapper back.
+     */
+    @Test
+    void theReportsAfterAQuitDoNotKeepThePlayer() {
+        var player = new FakeBridge.FakePlayer("Leaver");
+        bridge.online.add(player);
+        bridge.join.fire(new dev.brms.eris.bridge.PlayerJoin(player));
+        var first = Bukkit.getPlayer(player.uuid());
+        listen(
+                PlayerUntrackEntityEvent.class,
+                event ->
+                        seen.add(
+                                "untrack "
+                                        + ((PlayerUntrackEntityEvent) event)
+                                                .getPlayer()
+                                                .getName()));
+        listen(EntityRemoveFromWorldEvent.class, event -> seen.add("removed"));
+        bridge.quit.fire(new dev.brms.eris.bridge.PlayerQuit(player));
+
+        bridge.blocks.adr071.playerUntrack.fire(new PlayerUntrack(player, pig()));
+        bridge.blocks.adr071.entityRemoved.fire(
+                new EntityRemovedFromWorld(player, bridge.worlds.world("minecraft:overworld")));
+        bridge.join.fire(new dev.brms.eris.bridge.PlayerJoin(player));
+
+        assertThat(seen).containsExactly("untrack Leaver", "removed");
+        assertThat(Bukkit.getPlayer(player.uuid())).isNotSameAs(first);
+        bridge.online.remove(player);
     }
 
     @Test

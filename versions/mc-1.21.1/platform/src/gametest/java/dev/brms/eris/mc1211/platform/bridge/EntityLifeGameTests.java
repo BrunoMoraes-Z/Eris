@@ -504,6 +504,44 @@ public final class EntityLifeGameTests {
         helper.succeed();
     }
 
+    /** A handler of the add of a respawned player reads the new player, not the dead one. */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_life_respawn")
+    public static void theRespawnedPlayerIsReadAsAlive(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = viewer(helper);
+        List<String> seen = new ArrayList<>();
+        ServerPlayer[] respawned = new ServerPlayer[1];
+        // The wrapper a plugin would have since the join.
+        var known = (dev.brms.eris.bridge.LivingEntityBridge) bridge(helper).entity(player);
+        Subscription added =
+                bridge(helper)
+                        .entityHooks()
+                        .added()
+                        .subscribe(report -> {
+                            Entity entity = handle(report.entity());
+                            if (entity instanceof ServerPlayer now
+                                    && now != player
+                                    && now.getUUID().equals(player.getUUID())) {
+                                var fresh =
+                                        (dev.brms.eris.bridge.LivingEntityBridge) report.entity();
+                                seen.add("new " + (fresh.health() > 0));
+                                seen.add("kept " + (known.health() > 0));
+                            }
+                        });
+        // Back next to the test, in a chunk whose entities are tracked.
+        player.setRespawnPosition(
+                level.dimension(), helper.absolutePos(new BlockPos(1, 2, 1)), 0, true, false);
+        player.setHealth(0);
+        respawned[0] =
+                level.getServer()
+                        .getPlayerList()
+                        .respawn(player, false, Entity.RemovalReason.KILLED);
+        added.close();
+        leave(helper, respawned[0]);
+        require(helper, seen.equals(List.of("new true", "kept true")), "read " + seen);
+        helper.succeed();
+    }
+
     private static Entity spawnTagged(GameTestHelper helper, String tag) {
         Entity stand = EntityType.ARMOR_STAND.create(helper.getLevel());
         stand.addTag(tag);

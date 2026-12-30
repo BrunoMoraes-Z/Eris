@@ -181,11 +181,27 @@ final class ErisEntityLifeHooks implements EntityLifeSupport.Handler {
         }
     }
 
+    /**
+     * The bridge object of an entity that is in the world now. A respawned player is added and
+     * shown before the game lists it under its id, so the player's wrapper still holds the dead
+     * one: it is moved on here, as Paper's handle already is.
+     */
+    private dev.brms.eris.bridge.EntityBridge current(Entity entity) {
+        dev.brms.eris.bridge.EntityBridge found = bridge.entity(entity);
+        if (entity instanceof ServerPlayer
+                && !entity.isRemoved()
+                && found instanceof McPlayer known
+                && known.handle() != entity) {
+            known.refresh(entity);
+        }
+        return found;
+    }
+
     @Override
     public void added(Entity entity, ServerLevel level) {
         if (added.hasSubscribers()) {
             try {
-                added.fire(new EntityAdded(bridge.entity(entity), bridge.worldOf(level)));
+                added.fire(new EntityAdded(current(entity), bridge.worldOf(level)));
             } catch (Throwable t) {
                 bridge.logFailure("entity added", t);
             }
@@ -237,7 +253,9 @@ final class ErisEntityLifeHooks implements EntityLifeSupport.Handler {
             return true;
         }
         try {
-            PlayerTrack payload = new PlayerTrack(bridge.wrap(viewer), bridge.entity(entity));
+            PlayerTrack payload =
+                    new PlayerTrack(
+                            (dev.brms.eris.bridge.PlayerBridge) current(viewer), current(entity));
             track.fire(payload);
             return !payload.cancelled();
         } catch (Throwable t) {

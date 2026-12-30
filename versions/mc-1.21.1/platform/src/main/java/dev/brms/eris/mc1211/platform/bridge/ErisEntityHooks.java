@@ -549,6 +549,9 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         if (spawner != null && spawner.refused() && spawner.covers(entity) && !mod) {
             event.setCanceled(true);
             PluginSpawnRefusal.mark(entity);
+            if (VetoSettings.entities) {
+                FinalVerdicts.record(event, FinalVerdicts.CANCEL);
+            }
             return;
         }
         EntitySpawn payload =

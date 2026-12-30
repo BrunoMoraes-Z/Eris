@@ -19,6 +19,7 @@ import io.papermc.paper.event.player.PlayerUntrackEntityEvent;
 import org.bukkit.block.CreatureSpawner;
 import org.bukkit.block.TrialSpawner;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
 import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
 import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
@@ -119,7 +120,7 @@ final class SpawnEvents {
         if (manager.hasListeners(EntityRemoveFromWorldEvent.class)) {
             manager.callEvent(
                     new EntityRemoveFromWorldEvent(
-                            server.objects().entity(removed.entity()),
+                            server.objects().reported(removed.entity()),
                             server.objects().world(removed.world())));
         }
     }
@@ -149,8 +150,8 @@ final class SpawnEvents {
         if (manager.hasListeners(PlayerUntrackEntityEvent.class)) {
             manager.callEvent(
                     new PlayerUntrackEntityEvent(
-                            server.objects().player(untrack.player()),
-                            server.objects().entity(untrack.entity())));
+                            (Player) server.objects().reported(untrack.player()),
+                            server.objects().reported(untrack.entity())));
         }
     }
 
