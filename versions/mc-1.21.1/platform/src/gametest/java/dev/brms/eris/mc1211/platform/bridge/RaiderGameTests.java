@@ -138,7 +138,7 @@ public final class RaiderGameTests {
     }
 
     /** As on Paper the raid's own lists are left alone, and the raid still comes to its end. */
-    @GameTest(template = "empty", batch = "eris_raids")
+    @GameTest(template = "empty", batch = "eris_raids", skyAccess = true)
     public static void aRaiderTakenOutOfItsRaidLeavesTheRaidRunningToItsEnd(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos bed = helper.absolutePos(new BlockPos(1, 2, 1));

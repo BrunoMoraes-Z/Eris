@@ -244,8 +244,27 @@ public final class ErisGameBridge implements GameBridge {
         if (known != null) {
             return known;
         }
+        if (departed(player)) {
+            // A wrapper stored now would outlive the player and be found by the next session.
+            return new McPlayer(this, player, permissions);
+        }
         return players.computeIfAbsent(
                 player.getUUID(), id -> new McPlayer(this, player, permissions));
+    }
+
+    /**
+     * Whether this player object is no longer anybody's: it disconnected (also while it quits, when
+     * a game or mod call may still reach it after {@link #forget}), was taken out of the world by a
+     * logout, or was replaced by a respawn. A player still logging in is none of these.
+     *
+     * <p>The new object of a respawn matches too until {@code PlayerList#respawn} returns, because
+     * only then does the connection point at it. That is harmless: {@link #wrap} finds the stored
+     * wrapper first, and without one it stores nothing until the respawn is over.
+     */
+    private static boolean departed(ServerPlayer player) {
+        return player.hasDisconnected()
+                || player.getRemovalReason() == Entity.RemovalReason.UNLOADED_WITH_PLAYER
+                || player.connection != null && player.connection.player != player;
     }
 
     /**

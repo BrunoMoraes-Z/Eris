@@ -4,10 +4,13 @@ package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import dev.brms.eris.mc1211.platform.FluidMixinSupport;
 import dev.brms.eris.mc1211.platform.LevelChangeMixinSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.cauldron.CauldronInteraction;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
@@ -24,6 +27,8 @@ import net.minecraft.world.level.block.LayeredCauldronBlock;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.entity.BannerPatternLayers;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -34,7 +39,8 @@ import org.spongepowered.asm.mixin.injection.At;
  * ADR-071: a bottle or a washable item at a cauldron ({@code CauldronLevelChangeEvent}). Their
  * interactions are lambdas whose names differ between builds, so the question is asked where the
  * game calls them, with each one's own condition, before anything moves. An interaction a mod put
- * in the place of the game's is its own and is not asked about. Buckets are asked in their helpers.
+ * in the place of the game's is its own and is not asked about. Buckets are asked in their helpers,
+ * for which the clicked face is noted here.
  */
 @Mixin(value = AbstractCauldronBlock.class, priority = ProtectionMixinPriority.VALUE)
 abstract class AbstractCauldronBlockMixin {
@@ -128,6 +134,46 @@ abstract class AbstractCauldronBlockMixin {
             level.setBlockAndUpdate(pos, result);
         }
         return done;
+    }
+
+    /**
+     * Target: the same {@code CauldronInteraction#interact} call. Reason: the bucket helpers it
+     * reaches need the clicked face for the bucket events and do not get it. Only while a plugin
+     * listens to one; real players only (ADR-016).
+     */
+    @WrapOperation(
+            method = "useItemOn",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/core/cauldron/CauldronInteraction;interact(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;Lnet/minecraft/world/item/ItemStack;)Lnet/minecraft/world/ItemInteractionResult;"),
+            require = 1)
+    private ItemInteractionResult eris$face(
+            CauldronInteraction interaction,
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            ItemStack stack,
+            Operation<ItemInteractionResult> original,
+            @Local(argsOnly = true) BlockHitResult hit) {
+        if (FluidMixinSupport.bucket() == null
+                || level.isClientSide
+                || !(player instanceof ServerPlayer)
+                || player instanceof FakePlayer) {
+            return original.call(interaction, state, level, pos, player, hand, stack);
+        }
+        FluidMixinSupport.CauldronClick before =
+                FluidMixinSupport.noteCauldronClick(
+                        new FluidMixinSupport.CauldronClick(
+                                player, level, pos, hit.getDirection()));
+        try {
+            return original.call(interaction, state, level, pos, player, hand, stack);
+        } finally {
+            FluidMixinSupport.noteCauldronClick(before);
+        }
     }
 
     @Unique

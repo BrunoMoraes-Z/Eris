@@ -197,6 +197,64 @@ public final class TravelCopyGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aTpHandlerThatMovesTheBoatItselfMakesNoCopy(GameTestHelper helper) {
+        try (Joined joined = new Joined(helper)) {
+            Entity boat = joined.chestBoat();
+            boolean[] asked = {false};
+            try (Subscription plugin =
+                    bridge(helper)
+                            .entityHooks()
+                            .teleport()
+                            .subscribe((dev.brms.eris.bridge.EntityTeleport event) -> {
+                                if (!asked[0]) {
+                                    asked[0] = true;
+                                    event.entity().teleport(away());
+                                }
+                            })) {
+                var server = helper.getLevel().getServer();
+                server.getCommands()
+                        .performPrefixedCommand(
+                                server.createCommandSourceStack(),
+                                "execute in minecraft:the_nether run tp "
+                                        + boat.getUUID()
+                                        + " 8.5 80 8.5");
+            }
+            require(helper, asked[0], "not asked");
+            joined.expectDiamonds(DIAMONDS);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aTpCommandOfRiderAndMountKeepsOneOfEach(GameTestHelper helper) {
+        try (Joined joined = new Joined(helper)) {
+            Entity boat = joined.chestBoat();
+            Entity pig = joined.ride(boat);
+            boat.addTag("eris_tp_pair");
+            pig.addTag("eris_tp_pair");
+            boolean[] asked = {false};
+            try (Subscription plugin =
+                    dismounts(
+                            helper,
+                            event -> {
+                                if (!asked[0]) {
+                                    asked[0] = true;
+                                    event.mount().teleport(away());
+                                }
+                            })) {
+                var server = helper.getLevel().getServer();
+                server.getCommands()
+                        .performPrefixedCommand(
+                                server.createCommandSourceStack(),
+                                "execute in minecraft:the_nether run tp @e[tag=eris_tp_pair] 8.5 80 8.5");
+            }
+            require(helper, asked[0], "not asked");
+            joined.expectDiamonds(DIAMONDS);
+        }
+        helper.succeed();
+    }
+
     /** With no plugin running the game's own path is taken: copy, rider and contents. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aRiddenMountCrossesAsUsualWithoutPlugins(GameTestHelper helper) {

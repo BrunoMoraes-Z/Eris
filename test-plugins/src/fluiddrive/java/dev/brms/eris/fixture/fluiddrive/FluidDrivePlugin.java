@@ -781,7 +781,45 @@ public final class FluidDrivePlugin extends JavaPlugin implements Listener {
         then(80, () -> bot.setOp(false));
         worldStages();
         bucketStages();
+        cauldrons("stranger", 273, 203);
+        cauldrons("member", 304, 204);
+        cauldrons("outside", 340, 204);
         safeSpot();
+    }
+
+    /** Buckets at a cauldron standing in the pit: a right click on the block, no item use. */
+    private void cauldrons(String area, int x, int z) {
+        cauldron(area, x, z, "water on snow", "powder_snow_cauldron[level=3]", "WATER_BUCKET");
+        cauldron(area, x, z, "lava on snow", "powder_snow_cauldron[level=3]", "LAVA_BUCKET");
+        cauldron(area, x, z, "water into cauldron", "cauldron", "WATER_BUCKET");
+        cauldron(area, x, z, "fill from water", "water_cauldron[level=3]", "BUCKET");
+        cauldron(area, x, z, "fill from lava", "lava_cauldron", "BUCKET");
+        cauldron(area, x, z, "snow into cauldron", "cauldron", "POWDER_SNOW_BUCKET");
+        cauldron(area, x, z, "fill from snow", "powder_snow_cauldron[level=3]", "BUCKET");
+        then(
+                10,
+                () -> {
+                    block(x, Y, z).setType(Material.STONE);
+                    bot.getInventory().clear();
+                });
+    }
+
+    private void cauldron(String area, int x, int z, String name, String pit, String held) {
+        String label = area + " cauldron " + name;
+        click(
+                label,
+                x,
+                z,
+                pit,
+                GameMode.SURVIVAL,
+                Material.valueOf(held),
+                null,
+                0,
+                Y,
+                Y + 0.5,
+                false,
+                true);
+        dump(label, "bucket,cauldron", area);
     }
 
     // ---- the fields: a plain listener, nothing protected ----------------------------------------

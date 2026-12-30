@@ -8,6 +8,10 @@ import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -49,6 +53,24 @@ public final class FluidMixinSupport {
                 InteractionHand hand,
                 BlockHitResult hit,
                 boolean clickedHoldsIt);
+
+        /**
+         * A water or lava bucket is about to be emptied into the cauldron at {@code pos}, or an
+         * empty one filled from it, before anything changed (ADR-071).
+         *
+         * @param result the bucket that results
+         * @return true when a plugin refused it
+         */
+        default boolean cauldronRefused(
+                ServerPlayer player,
+                Level level,
+                InteractionHand hand,
+                BlockPos pos,
+                Direction face,
+                Item result,
+                boolean fill) {
+            return false;
+        }
     }
 
     private static volatile Place place;
@@ -58,6 +80,13 @@ public final class FluidMixinSupport {
     // Server thread only. Set by the flow Mixin with every downward decision it asks for, and
     // consumed by the source count that follows it in the same spread.
     private static boolean downRefused;
+
+    // Server thread only: the click on a cauldron that is being handled, set while a plugin
+    // listens to a bucket event. The game's bucket helpers do not know the clicked face.
+    private static CauldronClick cauldronClick;
+
+    /** The player, cauldron and face of the click being handled. */
+    public record CauldronClick(Player player, Level level, BlockPos pos, Direction face) {}
 
     private FluidMixinSupport() {}
 
@@ -90,6 +119,69 @@ public final class FluidMixinSupport {
         if (bucket == handler) {
             bucket = null;
         }
+    }
+
+    /** Sets the cauldron click being handled; returns the one noted before, to put back. */
+    public static CauldronClick noteCauldronClick(CauldronClick click) {
+        CauldronClick before = cauldronClick;
+        cauldronClick = click;
+        return before;
+    }
+
+    /**
+     * The bucket event of a cauldron, asked by the game's bucket helpers: {@code null} to go on, or
+     * what the helper answers instead. Only for the player, cauldron and click noted by {@link
+     * #noteCauldronClick}: a caller of the helpers without a click has no face, as Paper's
+     * overloads without a direction, and gets no event. A cancel passes to the block's default
+     * interaction, as Paper; a handler that changed the cauldron or what is about to be consumed
+     * ends the click.
+     */
+    public static ItemInteractionResult cauldronBucket(
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            ItemStack stack,
+            Item result,
+            boolean fill) {
+        Bucket handler = bucket;
+        CauldronClick click = cauldronClick;
+        if (handler == null
+                || click == null
+                || click.player() != player
+                || click.level() != level
+                || !click.pos().equals(pos)
+                || !(player instanceof ServerPlayer real)) {
+            return null;
+        }
+        ServerLevel server = FireMixinSupport.serverLevel(level);
+        if (server == null) {
+            return null;
+        }
+        BlockState state = server.getBlockState(pos);
+        Item item = stack.getItem();
+        int count = stack.getCount();
+        boolean held = player.getItemInHand(hand) == stack;
+        boolean capturing = server.captureBlockSnapshots;
+        server.captureBlockSnapshots = false;
+        boolean refused;
+        try {
+            refused = handler.cauldronRefused(real, level, hand, pos, click.face(), result, fill);
+        } finally {
+            server.captureBlockSnapshots = capturing;
+        }
+        boolean changed =
+                !refused
+                        && (server.getBlockState(pos) != state
+                                || !LevelChangeMixinSupport.unchanged(
+                                        player, hand, stack, item, count, held));
+        if (!refused && !changed) {
+            return null;
+        }
+        LevelChangeMixinSupport.resend(server, pos, player);
+        return refused
+                ? ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION
+                : ItemInteractionResult.SUCCESS;
     }
 
     /** Records the decision on a downward flow. */

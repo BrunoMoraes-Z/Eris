@@ -4,7 +4,10 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.BlockHooks;
+import dev.brms.eris.bridge.BlockSide;
 import dev.brms.eris.bridge.CauldronChange;
+import dev.brms.eris.bridge.PlayerBucket;
+import dev.brms.eris.bridge.PlayerHooks;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.LevelChangeMixinSupport;
@@ -20,6 +23,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.cauldron.CauldronInteraction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
@@ -29,6 +33,7 @@ import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -84,6 +89,11 @@ public final class LevelChangeGameTests {
             helper.fail("The plugin service has no live bridge");
         }
         return bridge.blocks().hooks();
+    }
+
+    private static PlayerHooks players(GameTestHelper helper) {
+        hooks(helper);
+        return PluginService.bridge().hooks();
     }
 
     private static void put(GameTestHelper helper, BlockPos pos, BlockState state) {
@@ -502,6 +512,222 @@ public final class LevelChangeGameTests {
                     require(
                             helper,
                             !left.isEmpty() && items(player).equals(left.getLast()),
+                            what + " items " + items(player) + " after handler " + left);
+                    require(helper, get(helper, pos) == block[0], what + " block");
+                    require(helper, drops(helper, pos).isEmpty(), what + " dropped");
+                }
+            }
+        } finally {
+            remove(helper, mock);
+            room(helper);
+        }
+        helper.succeed();
+    }
+
+    // --- the bucket events at a cauldron (PlayerBucketFill and Empty) ------------------------
+
+    /** The bucket uses of a cauldron, with water and lava poured onto powder snow too. */
+    private static List<Use> bucketUses(GameTestHelper helper) {
+        List<Use> all =
+                new ArrayList<>(
+                        uses(helper).stream()
+                                .filter(u ->
+                                        u.reason() == CauldronChange.Reason.BUCKET_FILL
+                                                || u.reason() == CauldronChange.Reason.BUCKET_EMPTY)
+                                .toList());
+        BlockState snow = filled(Blocks.POWDER_SNOW_CAULDRON, 3);
+        all.add(
+                new Use(
+                        "water onto snow",
+                        () -> new ItemStack(Items.WATER_BUCKET),
+                        snow,
+                        filled(Blocks.WATER_CAULDRON, 3),
+                        CauldronChange.Reason.BUCKET_EMPTY,
+                        Items.BUCKET));
+        all.add(
+                new Use(
+                        "lava onto snow",
+                        () -> new ItemStack(Items.LAVA_BUCKET),
+                        snow,
+                        Blocks.LAVA_CAULDRON.defaultBlockState(),
+                        CauldronChange.Reason.BUCKET_EMPTY,
+                        Items.BUCKET));
+        return all;
+    }
+
+    /** Paper 1.21.1 fires no bucket event when powder snow goes in or out. */
+    private static boolean powderSnow(Use use) {
+        return use.name().equals("snow out") || use.name().equals("snow in");
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theBucketEventsAloneFireAtACauldron(GameTestHelper helper) {
+        BlockPos pos = room(helper);
+        Mock mock = mock(helper);
+        List<PlayerBucket> seen = new ArrayList<>();
+        boolean[] refuse = {false};
+        try (Subscription s =
+                players(helper)
+                        .bucket()
+                        .subscribe((PlayerBucket e) -> {
+                            seen.add(e);
+                            e.cancelled(refuse[0]);
+                        })) {
+            require(helper, LevelChangeMixinSupport.cauldron() == null, "a level listener");
+            for (GameType mode : List.of(GameType.SURVIVAL, GameType.CREATIVE)) {
+                mock.player().setGameMode(mode);
+                for (Use use : bucketUses(helper)) {
+                    String what = use.name() + " " + mode;
+                    refuse[0] = true;
+                    Map<String, Integer> before = prepare(helper, mock, pos, use, false);
+                    seen.clear();
+                    interact(helper, mock.player(), pos);
+                    if (!powderSnow(use)) {
+                        require(helper, seen.size() == 1, what + " asked " + seen.size());
+                        PlayerBucket e = seen.getFirst();
+                        boolean fill = use.reason() == CauldronChange.Reason.BUCKET_FILL;
+                        String held = use.held().get().getItem().toString();
+                        require(
+                                helper,
+                                e.kind()
+                                                == (fill
+                                                        ? PlayerBucket.Kind.FILL
+                                                        : PlayerBucket.Kind.EMPTY)
+                                        && e.position().equals(e.clicked())
+                                        && e.position().y() == pos.getY()
+                                        && e.face() == BlockSide.UP
+                                        && e.bucketKey().equals(held)
+                                        && e.resultKey().equals(use.gains().toString()),
+                                what + " " + e.kind() + " " + e.bucketKey() + " " + e.resultKey());
+                        require(helper, get(helper, pos) == use.before(), what + " refused block");
+                        require(
+                                helper,
+                                items(mock.player()).equals(before) && drops(helper, pos).isEmpty(),
+                                what + " refused items " + items(mock.player()));
+                    } else {
+                        require(helper, seen.isEmpty(), what + " asked");
+                        continue;
+                    }
+                    refuse[0] = false;
+                    seen.clear();
+                    prepare(helper, mock, pos, use, false);
+                    interact(helper, mock.player(), pos);
+                    require(helper, seen.size() == 1, what + " accepted asked " + seen.size());
+                    require(helper, get(helper, pos) == use.after(), what + " " + get(helper, pos));
+                }
+            }
+        } finally {
+            remove(helper, mock);
+            room(helper);
+        }
+        helper.succeed();
+    }
+
+    /** Bucket first, then the level, as Paper; and no event for a helper called with no click. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theBucketEventComesBeforeTheLevelEvent(GameTestHelper helper) {
+        BlockPos pos = room(helper);
+        Mock mock = mock(helper);
+        List<String> seen = new ArrayList<>();
+        boolean[] refuseBucket = {false};
+        boolean[] refuseLevel = {false};
+        try (Subscription a =
+                        players(helper)
+                                .bucket()
+                                .subscribe((PlayerBucket e) -> {
+                                    seen.add("bucket");
+                                    e.cancelled(refuseBucket[0]);
+                                });
+                Subscription b =
+                        hooks(helper)
+                                .cauldron()
+                                .subscribe((CauldronChange e) -> {
+                                    seen.add("level");
+                                    e.cancelled(refuseLevel[0]);
+                                })) {
+            for (Use use : bucketUses(helper)) {
+                List<String> both = powderSnow(use) ? List.of("level") : List.of("bucket", "level");
+                Map<String, Integer> before = prepare(helper, mock, pos, use, false);
+                refuseBucket[0] = true;
+                seen.clear();
+                interact(helper, mock.player(), pos);
+                if (!powderSnow(use)) {
+                    require(helper, seen.equals(List.of("bucket")), use.name() + " " + seen);
+                    require(helper, get(helper, pos) == use.before(), use.name() + " block");
+                }
+                refuseBucket[0] = false;
+                refuseLevel[0] = true;
+                before = prepare(helper, mock, pos, use, false);
+                seen.clear();
+                interact(helper, mock.player(), pos);
+                require(helper, seen.equals(both), use.name() + " " + seen);
+                require(
+                        helper,
+                        get(helper, pos) == use.before()
+                                && items(mock.player()).equals(before)
+                                && drops(helper, pos).isEmpty(),
+                        use.name() + " level refused " + items(mock.player()));
+                refuseLevel[0] = false;
+            }
+            put(helper, pos, Blocks.CAULDRON.defaultBlockState());
+            mock.player()
+                    .setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
+            seen.clear();
+            CauldronInteraction.emptyBucket(
+                    helper.getLevel(),
+                    pos,
+                    mock.player(),
+                    InteractionHand.MAIN_HAND,
+                    mock.player().getMainHandItem(),
+                    filled(Blocks.WATER_CAULDRON, 3),
+                    SoundEvents.BUCKET_EMPTY);
+            require(helper, seen.equals(List.of("level")), "no click " + seen);
+        } finally {
+            remove(helper, mock);
+            room(helper);
+        }
+        helper.succeed();
+    }
+
+    /** A bucket handler that changes what is about to be used: nothing is copied or lost. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aBucketHandlerThatChangesTheHandOrTheCauldronRefuses(GameTestHelper helper) {
+        BlockPos pos = room(helper);
+        Mock mock = mock(helper);
+        ServerPlayer player = mock.player();
+        List<Runnable> hostile =
+                List.of(
+                        () -> player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY),
+                        () ->
+                                player.setItemInHand(
+                                        InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 7)),
+                        () -> player.getMainHandItem().grow(1),
+                        () -> put(helper, pos, Blocks.CHEST.defaultBlockState()),
+                        () -> put(helper, pos, Blocks.AIR.defaultBlockState()));
+        try {
+            for (Use use : bucketUses(helper)) {
+                if (powderSnow(use)) {
+                    continue;
+                }
+                for (int i = 0; i < hostile.size(); i++) {
+                    prepare(helper, mock, pos, use, false);
+                    List<Map<String, Integer>> left = new ArrayList<>();
+                    BlockState[] block = {null};
+                    Runnable act = hostile.get(i);
+                    try (Subscription s =
+                            players(helper)
+                                    .bucket()
+                                    .subscribe((PlayerBucket e) -> {
+                                        act.run();
+                                        left.add(items(player));
+                                        block[0] = get(helper, pos);
+                                    })) {
+                        interact(helper, player, pos);
+                    }
+                    String what = use.name() + " hostile " + i;
+                    require(
+                            helper,
+                            left.size() == 1 && items(player).equals(left.getFirst()),
                             what + " items " + items(player) + " after handler " + left);
                     require(helper, get(helper, pos) == block[0], what + " block");
                     require(helper, drops(helper, pos).isEmpty(), what + " dropped");
