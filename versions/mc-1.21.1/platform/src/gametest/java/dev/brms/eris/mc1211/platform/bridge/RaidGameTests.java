@@ -49,6 +49,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * In-game tests of the raid hooks of ADR-070 track R. A raid of a test is made from its saved form
  * and ticked by hand, outside the world's map, so it never outlives its test. The difficulty is
  * global and is restored before the test body ends.
+ *
+ * <p>Tests that need a wave to spawn set {@code skyAccess}: without it the framework covers the
+ * structure with barriers, the game's spawn search reads them as the surface at the raid's center
+ * and refuses every position there, and a wave then spawns only if a random far position happens to
+ * be in a ticking chunk.
  */
 @GameTestHolder(ErisPlatform.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -251,7 +256,7 @@ public final class RaidGameTests {
 
     // --- waves --------------------------------------------------------------------------------
 
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, skyAccess = true)
     public static void aWaveListsItsRaidersAndLeader(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos bed = helper.absolutePos(new BlockPos(1, 2, 1));
@@ -289,7 +294,7 @@ public final class RaidGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, skyAccess = true)
     public static void killingAWaveInItsEventSpawnsTheNextOnesAndEnds(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos bed = helper.absolutePos(new BlockPos(1, 2, 1));
@@ -321,7 +326,7 @@ public final class RaidGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, skyAccess = true)
     public static void removingAWaveInItsEventDoesNotSpawnAnother(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos bed = helper.absolutePos(new BlockPos(1, 2, 1));
@@ -527,7 +532,7 @@ public final class RaidGameTests {
 
     // --- handlers that change the raid --------------------------------------------------------
 
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, skyAccess = true)
     public static void raidersMovedAwayByTheWaveHandlerLeaveTheRaid(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ServerLevel nether = level.getServer().getLevel(Level.NETHER);
@@ -570,7 +575,7 @@ public final class RaidGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, skyAccess = true)
     public static void aWaveHandlerThatTurnsPeacefulStopsTheRaidCleanly(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         Difficulty before = level.getDifficulty();
@@ -599,7 +604,7 @@ public final class RaidGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH, skyAccess = true)
     public static void aWaveHandlerThatDisablesRaidsStopsThemWithoutAStopEvent(
             GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
