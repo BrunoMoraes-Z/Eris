@@ -153,6 +153,37 @@ class FiredEventsTest {
                             0,
                             java.util.List.of(),
                             false));
+            // ADR-071 track B1: signs and leashes.
+            overworld.setBlockState(9, 64, 9, "minecraft:oak_sign", false);
+            var signAt =
+                    new dev.brms.eris.bridge.BlockRef(
+                            overworld.key(), new dev.brms.eris.bridge.BlockCoord(9, 64, 9));
+            var leashed =
+                    new FakeWorlds.FakeLiving(
+                            bridge,
+                            "minecraft:cow",
+                            new LocationRecord(overworld.key(), 1, 65, 1, 0, 0));
+            bridge.blocks.adr071.blockSignOpen.fire(
+                    new dev.brms.eris.bridge.SignOpen(
+                            player, signAt, true, dev.brms.eris.bridge.SignOpen.Cause.INTERACT));
+            bridge.command.fire(
+                    new dev.brms.eris.bridge.PlayerCommand(player, "/list", signAt, true));
+            bridge.blocks.adr071.entityLeash.fire(
+                    new dev.brms.eris.bridge.EntityLeash(leashed, player, player, false));
+            bridge.blocks.adr071.entityUnleash.fire(
+                    new dev.brms.eris.bridge.EntityUnleash(
+                            leashed,
+                            dev.brms.eris.bridge.EntityUnleash.Reason.PLAYER_UNLEASH,
+                            Optional.of(player),
+                            false,
+                            true));
+            bridge.blocks.adr071.entityUnleash.fire(
+                    new dev.brms.eris.bridge.EntityUnleash(
+                            leashed,
+                            dev.brms.eris.bridge.EntityUnleash.Reason.DISTANCE,
+                            Optional.empty(),
+                            false,
+                            true));
             // ADR-070: raids.
             var raid = new FakeEventContracts.FakeRaid();
             bridge.raidsHooks.trigger.fire(new dev.brms.eris.bridge.RaidTrigger(raid, player));

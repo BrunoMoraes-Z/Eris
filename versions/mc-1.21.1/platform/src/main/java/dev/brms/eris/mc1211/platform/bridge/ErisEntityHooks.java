@@ -94,6 +94,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     private final ErisEntityWorldHooks entityWorld;
     private final ErisEntityStateHooks entityState;
     private final ErisItemHooks items;
+    private final ErisLeashHooks leashes;
     private final ErisDeathHooks deaths;
     private final ErisPlayerDeathHook playerDeaths;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
@@ -144,6 +145,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         this.vehicles = new ErisVehicleHooks(bridge, logger);
         this.entityWorld = new ErisEntityWorldHooks(bridge, logger);
         this.entityState = new ErisEntityStateHooks(bridge, logger);
+        this.leashes = new ErisLeashHooks(bridge, logger);
         this.items = new ErisItemHooks(bridge, logger, spawn);
         this.deaths = new ErisDeathHooks(bridge, logger);
         this.playerDeaths = new ErisPlayerDeathHook(bridge, logger, () -> drop("player death"));
@@ -160,11 +162,22 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         vehicles.close();
         entityWorld.close();
         entityState.close();
+        leashes.close();
         items.close();
         deaths.close();
         playerDeaths.close();
         NeoForge.EVENT_BUS.unregister(joinListener);
         NeoForge.EVENT_BUS.unregister(teleportListener);
+    }
+
+    @Override
+    public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.EntityLeash> leash() {
+        return leashes.leash();
+    }
+
+    @Override
+    public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.EntityUnleash> unleash() {
+        return leashes.unleash();
     }
 
     /** Events dropped because they arrived off the server thread. */

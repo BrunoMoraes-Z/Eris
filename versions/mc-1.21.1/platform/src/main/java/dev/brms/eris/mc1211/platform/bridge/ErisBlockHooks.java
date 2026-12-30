@@ -93,6 +93,7 @@ final class ErisBlockHooks
     private final ErisGrowthHooks growth;
     private final ErisMiningHooks mining;
     private final ErisLevelChangeHooks levels;
+    private final ErisSignHooks signs;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     private final Consumer<ServerTickEvent.Post> tickEndListener =
             event -> PlacementFrames.discard();
@@ -133,6 +134,7 @@ final class ErisBlockHooks
         this.growth = new ErisGrowthHooks(bridge, logger);
         this.mining = new ErisMiningHooks(bridge, logger);
         this.levels = new ErisLevelChangeHooks(bridge, logger);
+        this.signs = new ErisSignHooks(bridge, logger);
     }
 
     /**
@@ -203,6 +205,7 @@ final class ErisBlockHooks
         growth.close();
         mining.close();
         levels.close();
+        signs.close();
         PlacementFrames.close(this);
         if (tickEndOn) {
             NeoForge.EVENT_BUS.unregister(tickEndListener);
@@ -361,6 +364,11 @@ final class ErisBlockHooks
         } catch (Throwable t) {
             failed("dispenseSource", t);
         }
+    }
+
+    @Override
+    public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.SignOpen> signOpen() {
+        return signs.open();
     }
 
     private static boolean realPlayer(Object actor) {
