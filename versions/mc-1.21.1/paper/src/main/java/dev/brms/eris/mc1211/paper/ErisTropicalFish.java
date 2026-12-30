@@ -5,7 +5,9 @@ package dev.brms.eris.mc1211.paper;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedTropicalFish;
 
-/** A tropical fish (ADR-071 W1). Its own members cannot be read; writes are ignored with a warning. */
+/**
+ * A tropical fish (ADR-071 W1). Its own members cannot be read; writes are ignored with a warning.
+ */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public class ErisTropicalFish extends UnsupportedTropicalFish {
 

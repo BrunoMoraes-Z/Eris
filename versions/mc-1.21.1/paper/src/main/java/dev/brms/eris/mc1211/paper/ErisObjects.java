@@ -248,8 +248,7 @@ final class ErisObjects {
      */
     void ignoreWrite(String member) {
         if (ignoredWrites.add(member)) {
-            server.getLogger()
-                    .warning(member + " is not implemented in Eris: the call is ignored");
+            server.getLogger().warning(member + " is not implemented in Eris: the call is ignored");
         }
     }
 

@@ -5,14 +5,14 @@ package dev.brms.eris.craftbukkit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.bridge.EntityBridge;
-import dev.brms.eris.bridge.PlayerBridge;
-import dev.brms.eris.bridge.OpenView;
-import dev.brms.eris.bridge.MerchantTrade;
-import dev.brms.eris.bridge.MerchantBridge;
-import dev.brms.eris.bridge.ItemSnapshot;
-import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.InventoryBridge;
+import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.bridge.MerchantBridge;
+import dev.brms.eris.bridge.MerchantTrade;
+import dev.brms.eris.bridge.OpenView;
+import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.TickSource;
 import dev.brms.eris.mc1211.paper.EntityShape;
 import dev.brms.eris.mc1211.paper.ErisServer;
@@ -141,8 +141,7 @@ class FacadeAgeableTest {
                 answering(
                         MerchantBridge.class,
                         Map.of("entity", Optional.of(trader), "trades", List.of(trade)));
-        InventoryBridge top =
-                answering(InventoryBridge.class, "merchant", Optional.of(merchant));
+        InventoryBridge top = answering(InventoryBridge.class, "merchant", Optional.of(merchant));
         PlayerBridge player =
                 answering(
                         PlayerBridge.class,

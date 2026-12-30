@@ -282,6 +282,12 @@ final class FakeItems implements ItemBridge {
                     .map(name -> "minecraft:" + name)
                     .toList();
         }
+        if ("minecraft:villager_type".equals(registryId)) {
+            return java.util.stream.Stream.of(
+                            "desert", "jungle", "plains", "savanna", "snow", "swamp", "taiga")
+                    .map(name -> "minecraft:" + name)
+                    .toList();
+        }
         if ("minecraft:mob_effect".equals(registryId)) {
             return List.of(
                     "minecraft:speed",
