@@ -129,6 +129,11 @@ public final class NoPluginAllocationGameTests {
     /** ADR-070: the game's own figure, measured with the two Mixins left out. */
     static final long FURNACE_TICK_BUDGET_BYTES = 328;
 
+    /** ADR-071 B4: the game's own figures, measured with the two level Mixins left out. */
+    static final long FLUID_TICK_BUDGET_BYTES = 1128;
+
+    static final long FARM_TICK_BUDGET_BYTES = 1856;
+
     static final long STAND_TICK_BUDGET_BYTES = 0;
 
     private static final int WARM_UP = 300_000;
@@ -420,6 +425,12 @@ public final class NoPluginAllocationGameTests {
         System.out.println("ERIS-ALLOC-CALL farmTick " + describe(wetting));
         if (!level.getBlockState(waterAt).isAir() || level.getBlockState(farmAt) == dry) {
             helper.fail("the measured ticks changed nothing");
+        }
+        if (drying[2] > FLUID_TICK_BUDGET_BYTES) {
+            helper.fail("fluid tick allocates " + describe(drying));
+        }
+        if (wetting[2] > FARM_TICK_BUDGET_BYTES) {
+            helper.fail("farmland random tick allocates " + describe(wetting));
         }
         helper.succeed();
     }

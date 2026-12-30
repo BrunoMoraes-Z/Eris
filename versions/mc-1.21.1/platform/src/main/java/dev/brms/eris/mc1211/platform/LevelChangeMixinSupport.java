@@ -80,6 +80,10 @@ public final class LevelChangeMixinSupport {
     private static volatile Sponge sponge;
     private static volatile Sculk sculk;
 
+    // Server thread only, as only its refusals set it: the flow tick in hand was refused. Read by
+    // the calls that follow the write in the same tick, the last of which clears it.
+    private static boolean fluidRefused;
+
     // Server thread only: the level of the sculk catalyst that is adding charge right now.
     private static ServerLevel sculkLevel;
 
@@ -135,6 +139,20 @@ public final class LevelChangeMixinSupport {
         if (sculk == handler) {
             sculk = null;
         }
+    }
+
+    public static void fluidRefused() {
+        fluidRefused = true;
+    }
+
+    public static boolean isFluidRefused() {
+        return fluidRefused;
+    }
+
+    public static boolean takeFluidRefused() {
+        boolean refused = fluidRefused;
+        fluidRefused = false;
+        return refused;
     }
 
     /** Sets the level a catalyst adds charge in; returns the one noted before. */

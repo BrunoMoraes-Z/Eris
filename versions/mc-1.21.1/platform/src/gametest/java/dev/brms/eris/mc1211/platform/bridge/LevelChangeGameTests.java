@@ -834,6 +834,9 @@ public final class LevelChangeGameTests {
                                     if (act[0].equals("remove")
                                             || act[0].equals("keepEast") && east) {
                                         changes.remove(i);
+                                    } else if (act[0].equals("airSlab")
+                                            && at.x() == pos.getX() - 1) {
+                                        changes.replace(i, "minecraft:air");
                                     } else if (act[0].equals("replaceEast") && east) {
                                         changes.replace(i, "minecraft:glass");
                                     }
@@ -843,7 +846,13 @@ public final class LevelChangeGameTests {
                                 }
                             })) {
                 for (String what :
-                        List.of("allow", "cancel", "keepEast", "replaceEast", "remove")) {
+                        List.of(
+                                "allow",
+                                "cancel",
+                                "keepEast",
+                                "replaceEast",
+                                "airSlab",
+                                "remove")) {
                     act[0] = what;
                     pool(helper, pos);
                     seen.clear();
@@ -864,6 +873,12 @@ public final class LevelChangeGameTests {
                                 case "keepEast" -> wet && east && !slab && !kelp;
                                 case "replaceEast" ->
                                         wet && get(helper, pos.east()).is(Blocks.GLASS) && !slab;
+                                case "airSlab" ->
+                                        wet
+                                                && get(helper, pos.west()).isAir()
+                                                && drops(helper, pos).stream()
+                                                        .noneMatch(d ->
+                                                                d.getItem().is(Items.OAK_SLAB));
                                 default -> wet && east && slab && kelp && dropped == 0;
                             };
                     require(

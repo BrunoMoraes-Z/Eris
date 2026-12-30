@@ -97,11 +97,14 @@ public final class LevelDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void on(FluidLevelChangeEvent event) {
-        seen.add(
-                "fluid "
-                        + at(event.getBlock())
-                        + " "
-                        + event.getNewData().getAsString().replace("minecraft:", ""));
+        // Water of the world's own falls elsewhere while the channel runs.
+        if (event.getBlock().getY() == Y + 1) {
+            seen.add(
+                    "fluid "
+                            + at(event.getBlock())
+                            + " "
+                            + event.getNewData().getAsString().replace("minecraft:", ""));
+        }
         onFluid.accept(event);
     }
 
@@ -111,7 +114,10 @@ public final class LevelDrivePlugin extends JavaPlugin implements Listener {
         for (BlockState state : event.getBlocks()) {
             blocks.add(at(state.getBlock()) + "=" + data(state));
         }
-        seen.add("sponge " + at(event.getBlock()) + " " + blocks);
+        // The first only: Paper asks again from inside its own writes, Eris once per absorb.
+        if (seen.stream().noneMatch(row -> row.startsWith("sponge "))) {
+            seen.add("sponge " + at(event.getBlock()) + " " + blocks);
+        }
         onSponge.accept(event);
     }
 
@@ -252,7 +258,7 @@ public final class LevelDrivePlugin extends JavaPlugin implements Listener {
                             + (Y + 1.3)
                             + " "
                             + (CZ + 0.5)
-                            + " {Fire:200s,NoAI:1b,Tags:[\"level\"]}");
+                            + " {Fire:200s,Tags:[\"level\"]}");
             then(10, () -> {});
             then(
                     1,

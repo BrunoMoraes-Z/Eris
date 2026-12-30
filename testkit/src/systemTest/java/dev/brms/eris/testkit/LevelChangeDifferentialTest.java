@@ -77,7 +77,7 @@ class LevelChangeDifferentialTest {
                 new String[] {
                     "reason=BUCKET_FILL entity=PLAYER",
                     "reason=BANNER_WASH",
-                    "reason=EXTINGUISH entity=PIG",
+                    "burning refused: water_cauldron[level=3] first=cauldron",
                     "moisture 312,209,208 farmland[moisture=7]",
                     "fluid 311,209,224",
                     "sponge 322,209,229",

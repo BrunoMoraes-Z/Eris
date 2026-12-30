@@ -5,8 +5,6 @@ package dev.brms.eris.mc1211.platform.mixin;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
-import com.llamalad7.mixinextras.sugar.Share;
-import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import dev.brms.eris.mc1211.platform.FireMixinSupport;
 import dev.brms.eris.mc1211.platform.LevelChangeMixinSupport;
 import net.minecraft.core.BlockPos;
@@ -37,12 +35,7 @@ abstract class FlowingFluidLevelMixin {
                                     "Lnet/minecraft/world/level/Level;setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Z"),
             require = 2)
     private boolean eris$level(
-            Level level,
-            BlockPos pos,
-            BlockState next,
-            int flags,
-            Operation<Boolean> original,
-            @Share("eris$refused") LocalBooleanRef refused) {
+            Level level, BlockPos pos, BlockState next, int flags, Operation<Boolean> original) {
         LevelChangeMixinSupport.FluidLevel handler = LevelChangeMixinSupport.fluidLevel();
         if (handler == null) {
             return original.call(level, pos, next, flags);
@@ -52,8 +45,11 @@ abstract class FlowingFluidLevelMixin {
             return original.call(level, pos, next, flags);
         }
         BlockState result = handler.level(server, pos, next);
-        refused.set(result == null);
-        return result != null && original.call(level, pos, result, flags);
+        if (result == null) {
+            LevelChangeMixinSupport.fluidRefused();
+            return false;
+        }
+        return original.call(level, pos, result, flags);
     }
 
     /** Target: the {@code scheduleTick} of {@code tick}. Reason: none for a refused change. */
@@ -65,13 +61,8 @@ abstract class FlowingFluidLevelMixin {
                             target =
                                     "Lnet/minecraft/world/level/Level;scheduleTick(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/material/Fluid;I)V"),
             require = 1)
-    private boolean eris$schedule(
-            Level level,
-            BlockPos pos,
-            Fluid fluid,
-            int delay,
-            @Share("eris$refused") LocalBooleanRef refused) {
-        return !refused.get();
+    private boolean eris$schedule(Level level, BlockPos pos, Fluid fluid, int delay) {
+        return !LevelChangeMixinSupport.isFluidRefused();
     }
 
     /** Target: the neighbour update of {@code tick}. Reason: none for a refused change. */
@@ -83,15 +74,14 @@ abstract class FlowingFluidLevelMixin {
                             target =
                                     "Lnet/minecraft/world/level/Level;updateNeighborsAt(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/Block;)V"),
             require = 1)
-    private boolean eris$neighbours(
-            Level level,
-            BlockPos pos,
-            Block block,
-            @Share("eris$refused") LocalBooleanRef refused) {
-        return !refused.get();
+    private boolean eris$neighbours(Level level, BlockPos pos, Block block) {
+        return !LevelChangeMixinSupport.isFluidRefused();
     }
 
-    /** Target: the {@code spread} call of {@code tick}. Reason: none after a refused change. */
+    /**
+     * Target: the {@code spread} call of {@code tick}. Reason: none after a refused change. Every
+     * path of {@code tick} ends here, so the flag never outlives its tick.
+     */
     @WrapWithCondition(
             method = "tick",
             at =
@@ -100,12 +90,7 @@ abstract class FlowingFluidLevelMixin {
                             target =
                                     "Lnet/minecraft/world/level/material/FlowingFluid;spread(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/material/FluidState;)V"),
             require = 1)
-    private boolean eris$spread(
-            FlowingFluid fluid,
-            Level level,
-            BlockPos pos,
-            FluidState state,
-            @Share("eris$refused") LocalBooleanRef refused) {
-        return !refused.get();
+    private boolean eris$spread(FlowingFluid fluid, Level level, BlockPos pos, FluidState state) {
+        return !LevelChangeMixinSupport.takeFluidRefused();
     }
 }

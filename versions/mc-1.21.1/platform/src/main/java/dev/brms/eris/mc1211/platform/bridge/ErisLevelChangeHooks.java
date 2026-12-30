@@ -357,13 +357,21 @@ final class ErisLevelChangeHooks
             return own.test(pos);
         }
         BlockState old = level.getBlockState(pos);
-        // As Paper: a water plant that gives way to air drops what it holds.
-        if (state.get().isAir() && !(old.getBlock() instanceof LiquidBlock)) {
+        // As Paper: only a water plant that gives way to air drops what it holds.
+        if (state.get().isAir() && isWaterPlant(old)) {
             BlockEntity entity = old.hasBlockEntity() ? level.getBlockEntity(pos) : null;
             Block.dropResources(old, level, pos, entity);
         }
         level.setBlock(pos, state.get(), 3);
         return true;
+    }
+
+    /** The plants the sponge takes by breaking them. */
+    private static boolean isWaterPlant(BlockState state) {
+        return state.is(Blocks.KELP)
+                || state.is(Blocks.KELP_PLANT)
+                || state.is(Blocks.SEAGRASS)
+                || state.is(Blocks.TALL_SEAGRASS);
     }
 
     /** What the sponge leaves at {@code pos}: a waterlogged block dry, everything else air. */
@@ -390,10 +398,7 @@ final class ErisLevelChangeHooks
             Block block = state.getBlock();
             if (block instanceof BucketPickup
                     || block instanceof LiquidBlock
-                    || state.is(Blocks.KELP)
-                    || state.is(Blocks.KELP_PLANT)
-                    || state.is(Blocks.SEAGRASS)
-                    || state.is(Blocks.TALL_SEAGRASS)) {
+                    || isWaterPlant(state)) {
                 found.add(candidate.immutable());
                 return true;
             }
