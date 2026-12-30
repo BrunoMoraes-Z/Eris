@@ -136,6 +136,11 @@ public final class NoPluginAllocationGameTests {
 
     static final long STAND_TICK_BUDGET_BYTES = 0;
 
+    /** ADR-071 B3: the game's own figure, measured with the Mixin left out. */
+    static final long KNOCKBACK_BUDGET_BYTES = 104;
+
+    static final long HURT_BUDGET_BYTES = 2656;
+
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
     private static final int ROUNDS = 5;
@@ -431,6 +436,62 @@ public final class NoPluginAllocationGameTests {
         }
         if (wetting[2] > FARM_TICK_BUDGET_BYTES) {
             helper.fail("farmland random tick allocates " + describe(wetting));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-071 B3: a knockback, the hot path of combat. Compare with {@code
+     * -Peris.gametest.skipMixins=LivingKnockbackMixin} for the game's own figure (NeoForge's event
+     * and the vectors).
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void knockbackAllocatesNothingExtra(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var cow = net.minecraft.world.entity.EntityType.COW.create(level);
+        BlockPos at = helper.absolutePos(new BlockPos(2, 2, 2));
+        cow.moveTo(at.getX(), at.getY(), at.getZ(), 0, 0);
+        long[] hit =
+                perCall(() -> {
+                    cow.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                    cow.knockback(0.4, 1, 0);
+                });
+        System.out.println("ERIS-ALLOC-CALL knockback " + describe(hit));
+        if (cow.getDeltaMovement().lengthSqr() == 0) {
+            helper.fail("the measured knockback pushed nothing");
+        }
+        if (hit[2] > KNOCKBACK_BUDGET_BYTES) {
+            helper.fail("knockback allocates " + describe(hit));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-071 B3: a hit, which goes through the cause note's note to the knockback. Compare with
+     * {@code -Peris.gametest.skipMixins=LivingKnockbackMixin}.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void hurtAllocatesNothingExtra(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var cow = net.minecraft.world.entity.EntityType.COW.create(level);
+        var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
+        BlockPos at = helper.absolutePos(new BlockPos(2, 2, 2));
+        cow.moveTo(at.getX(), at.getY(), at.getZ(), 0, 0);
+        zombie.moveTo(at.getX() - 1, at.getY(), at.getZ(), 0, 0);
+        var source = level.damageSources().mobAttack(zombie);
+        long[] hit =
+                perCall(() -> {
+                    cow.setHealth(10);
+                    cow.invulnerableTime = 0;
+                    cow.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+                    cow.hurt(source, 1);
+                });
+        System.out.println("ERIS-ALLOC-CALL hurt " + describe(hit));
+        if (cow.getHealth() == 10) {
+            helper.fail("the measured hit hurt nothing");
+        }
+        if (hit[2] > HURT_BUDGET_BYTES) {
+            helper.fail("a hit allocates " + describe(hit));
         }
         helper.succeed();
     }

@@ -95,6 +95,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     private final ErisEntityStateHooks entityState;
     private final ErisItemHooks items;
     private final ErisLeashHooks leashes;
+    private final ErisBlastHooks blasts;
     private final ErisDeathHooks deaths;
     private final ErisPlayerDeathHook playerDeaths;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
@@ -146,6 +147,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         this.entityWorld = new ErisEntityWorldHooks(bridge, logger);
         this.entityState = new ErisEntityStateHooks(bridge, logger);
         this.leashes = new ErisLeashHooks(bridge, logger);
+        this.blasts = new ErisBlastHooks(bridge, logger);
         this.items = new ErisItemHooks(bridge, logger, spawn);
         this.deaths = new ErisDeathHooks(bridge, logger);
         this.playerDeaths = new ErisPlayerDeathHook(bridge, logger, () -> drop("player death"));
@@ -163,6 +165,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         entityWorld.close();
         entityState.close();
         leashes.close();
+        blasts.close();
         items.close();
         deaths.close();
         playerDeaths.close();
@@ -324,6 +327,12 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     @Override
     public EntityStateHooks entityState() {
         return entityState;
+    }
+
+    // ADR-071 track B3: explosion prime, firework, knockback and velocity.
+    @Override
+    public dev.brms.eris.bridge.CombatHooks combat() {
+        return blasts;
     }
 
     @Override

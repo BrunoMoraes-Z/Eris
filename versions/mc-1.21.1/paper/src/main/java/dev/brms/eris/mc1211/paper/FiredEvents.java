@@ -276,7 +276,16 @@ public final class FiredEvents {
                     org.bukkit.event.block.MoistureChangeEvent.class,
                     org.bukkit.event.block.FluidLevelChangeEvent.class,
                     org.bukkit.event.block.SpongeAbsorbEvent.class,
-                    org.bukkit.event.block.SculkBloomEvent.class);
+                    org.bukkit.event.block.SculkBloomEvent.class,
+                    // ADR-071 track B3: explosions, fireworks, knockback and velocity
+                    org.bukkit.event.entity.ExplosionPrimeEvent.class,
+                    org.bukkit.event.entity.FireworkExplodeEvent.class,
+                    org.bukkit.event.entity.EntityKnockbackEvent.class,
+                    org.bukkit.event.entity.EntityKnockbackByEntityEvent.class,
+                    io.papermc.paper.event.entity.EntityKnockbackEvent.class,
+                    io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent.class,
+                    com.destroystokyo.paper.event.entity.EntityKnockbackByEntityEvent.class,
+                    org.bukkit.event.player.PlayerVelocityEvent.class);
 
     private FiredEvents() {}
 

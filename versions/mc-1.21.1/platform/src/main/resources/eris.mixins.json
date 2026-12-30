@@ -326,7 +326,25 @@
     "ServerChunkCacheOfferMixin",
     "PersistentEntitySectionManagerChunkMixin",
     "PlayerChunkSenderDropMixin",
-    "ServerLevelEntityManagerAccess"
+    "ServerLevelEntityManagerAccess",
+    "CreeperBlastMixin",
+    "PrimedTntBlastMixin",
+    "MinecartTntBlastMixin",
+    "LargeFireballBlastMixin",
+    "WitherSkullBlastMixin",
+    "WitherBossBlastMixin",
+    "FireworkExplodeMixin",
+    "LivingKnockbackMixin",
+    "MobKnockbackMixin",
+    "RamTargetKnockbackMixin",
+    "AbstractArrowPushMixin",
+    "EnderDragonPushMixin",
+    "HoglinPushMixin",
+    "RavagerPushMixin",
+    "SonicBoomPushMixin",
+    "PlayerAttackPushMixin",
+    "ExplosionKnockbackMixin",
+    "ServerEntityVelocityMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -512,7 +512,8 @@ public final class PaperBinding implements AutoCloseable {
         return runtime;
     }
 
-    @SuppressWarnings("deprecation") // ProjectileCollideEvent, which Paper still fires
+    // ProjectileCollideEvent and Bukkit's knockback events, which Paper still fires.
+    @SuppressWarnings({"deprecation", "removal"})
     private void subscribeHooks() {
         var hooks = server.bridge().hooks();
         subscriptions.add(hooks.join().subscribe(this::onJoin));
@@ -825,6 +826,26 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> blockHooks.sculkBloom().subscribe(levelChanges::onSculkBloom),
                 org.bukkit.event.block.SculkBloomEvent.class);
+        // ADR-071 track B3: explosions, fireworks, knockback and velocity.
+        var combat = entityHooks.combat();
+        var blasts = new BlastEvents(server, manager);
+        lazy(
+                () -> combat.explosionPrime().subscribe(blasts::onPrime),
+                org.bukkit.event.entity.ExplosionPrimeEvent.class);
+        lazy(
+                () -> combat.fireworkExplode().subscribe(blasts::onFirework),
+                org.bukkit.event.entity.FireworkExplodeEvent.class);
+        // One hook for both knockback families, each with its own handler list.
+        lazy(
+                () -> combat.knockback().subscribe(blasts::onKnockback),
+                org.bukkit.event.entity.EntityKnockbackEvent.class,
+                org.bukkit.event.entity.EntityKnockbackByEntityEvent.class,
+                io.papermc.paper.event.entity.EntityKnockbackEvent.class,
+                io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent.class,
+                com.destroystokyo.paper.event.entity.EntityKnockbackByEntityEvent.class);
+        lazy(
+                () -> combat.velocity().subscribe(blasts::onVelocity),
+                org.bukkit.event.player.PlayerVelocityEvent.class);
         var structureEvents = new StructureEvents(server, manager);
         lazy(
                 () -> growth.structure().subscribe(structureEvents::onStructure),
