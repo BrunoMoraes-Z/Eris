@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3 and B4 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4 and B6 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -376,3 +376,22 @@ The eight events are fired; no change to `bridge-api`. Sites read in the Paper 1
 - **Priorities:** the Mixins run at the ADR-039 priority, except the creeper's and the TNT's (500), so their hooks are inside the wrappers mods place on the same explosion (Supplementaries wraps a festive creeper's).
 - **Players as attackers:** taken with `ownerPlayer`, so the owner of primed TNT who left is not stored again.
 - **Tested:** `BlastGameTests`, the knockback budget of `NoPluginAllocationGameTests` (a hit has no standing budget: its warm-up changed the furnace and fluid figures of the other tests in the shared JVM), and `BlastDifferentialTest` (creeper, TNT, crystal, cart, wither, firework, mob and explosion knockback, a player's velocity, attacks on a boat and a cow). `noCombatHookOfEitherTrackIsLeftSilent` keeps the one `CombatHooks` of B2 and B3 (`ErisCombatHooks`, the blasts through `ErisBlastHooks`) complete. Proven to apply only, no test triggers them: the pushes of the dragon, the ravager, the sonic boom and the arrow punch, and the causes of a shield block, a sweep and a goat's ram.
+
+## Track B6 as implemented
+
+The nine events fire; no change to `bridge-api`. Sites checked in the decompiled Paper 1.21.1 build 133 and the NeoForge 21.1.268 sources, compared by `BlockActionDifferentialTest`.
+
+| Event | Site in Eris |
+|---|---|
+| Both `TNTPrimeEvent` | The `onCaughtFire` calls of `TntBlock` (`onPlace`, `neighborChanged`, `useItemOn`, `onProjectileHit`; `playerWillDestroy` raises Bukkit's only), `Explosion#finalizeExplosion` before `onExplosionHit`, the flint and steel dispenser (`DispenseItemBehavior$8`, Bukkit's only) and `FireBlock#checkBurnOut` after `BlockBurnEvent` |
+| Both `BellRingEvent` | Before `BellBlockEntity#onHit` in `BellBlock#attemptToRing` |
+| `BellResonateEvent`, `BellRevealRaiderEvent` | The `forEach` of `BellBlockEntity#makeRaidersGlow` |
+| `NotePlayEvent` | The `isCanceled` test of `NoteBlockEvent.Play` in `NoteBlock#triggerEvent` (a Mixin, not a listener, so that it comes after every mod) |
+| `BlockCanBuildEvent` | The return of `BlockItem#canPlace`; the `isUnobstructed` test of `StandingAndWallBlockItem#getPlacementState` |
+| `BlockBreakProgressUpdateEvent` | The head of `ServerLevel#destroyBlockProgress` |
+
+- **One question per prime (rule 2).** The binding raises Bukkit's event, then Paper's; either refusal refuses. A handler that changed the TNT, or the lighter in the hand, counts as a refusal, and a prime of the same TNT asked for from inside the event is dropped, so one block never makes two entities.
+- **Explosions.** Paper asks Bukkit's event before the block goes and its own after, where a refusal loses the block; Eris asks both before and keeps it.
+- **Lighter.** Paper answers `FAIL` when only its own event refuses, and the game then uses the item on the block; Eris answers `CONSUME` for both, so a refusal costs nothing.
+- **Dragon.** Paper's dragon site exists only with CraftBukkit's dragon explosion; this game removes the TNT, so nothing is raised.
+- **Not covered:** `EntityChangeBlockEvent` of a burning projectile at TNT (Paper raises it before the prime); explosives and lighters of mods.

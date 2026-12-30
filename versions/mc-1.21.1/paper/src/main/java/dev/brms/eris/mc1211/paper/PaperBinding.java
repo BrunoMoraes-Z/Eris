@@ -860,6 +860,31 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> combat.velocity().subscribe(blasts::onVelocity),
                 org.bukkit.event.player.PlayerVelocityEvent.class);
+        // ADR-071 track B6: TNT, bells, note blocks, placement checks and break progress.
+        @SuppressWarnings("removal") // Paper still fires its own TNTPrimeEvent
+        Class<?> paperPrime = com.destroystokyo.paper.event.block.TNTPrimeEvent.class;
+        @SuppressWarnings("deprecation") // and these two, which plugins still listen to
+        Class<?>[] bells = {
+            org.bukkit.event.block.BellRingEvent.class,
+            io.papermc.paper.event.block.BellRingEvent.class,
+            org.bukkit.event.block.BellResonateEvent.class,
+            io.papermc.paper.event.block.BellRevealRaiderEvent.class
+        };
+        var blockActions = new BlockActionEvents(server, manager);
+        lazy(
+                () -> blockHooks.tntPrime().subscribe(blockActions::onTnt),
+                org.bukkit.event.block.TNTPrimeEvent.class,
+                paperPrime);
+        lazy(() -> blockHooks.bell().subscribe(blockActions::onBell), bells);
+        lazy(
+                () -> blockHooks.note().subscribe(blockActions::onNote),
+                org.bukkit.event.block.NotePlayEvent.class);
+        lazy(
+                () -> blockHooks.canBuild().subscribe(blockActions::onCanBuild),
+                org.bukkit.event.block.BlockCanBuildEvent.class);
+        lazy(
+                () -> blockHooks.breakProgress().subscribe(blockActions::onBreakProgress),
+                io.papermc.paper.event.block.BlockBreakProgressUpdateEvent.class);
         var structureEvents = new StructureEvents(server, manager);
         lazy(
                 () -> growth.structure().subscribe(structureEvents::onStructure),

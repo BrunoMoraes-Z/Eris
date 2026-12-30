@@ -146,6 +146,12 @@ public final class NoPluginAllocationGameTests {
 
     static final long CLOUD_TICK_BUDGET_BYTES = 728;
 
+    /** ADR-071 B6: the game's own figures, measured with the three Mixins left out. */
+    static final long CAN_PLACE_BUDGET_BYTES = 240;
+
+    static final long CRACK_BUDGET_BYTES = 32;
+    static final long TNT_NEIGHBOUR_BUDGET_BYTES = 312;
+
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
     private static final int ROUNDS = 5;
@@ -256,6 +262,12 @@ public final class NoPluginAllocationGameTests {
         var tracker = dev.brms.eris.mc1211.platform.TrackerMixinSupport.handler();
         var inventory = dev.brms.eris.mc1211.platform.InventoryMixinSupport.handler();
         var blockDrops = dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler();
+        var tnt = dev.brms.eris.mc1211.platform.BlockActionMixinSupport.tnt();
+        var bell = dev.brms.eris.mc1211.platform.BlockActionMixinSupport.bell();
+        var note = dev.brms.eris.mc1211.platform.BlockActionMixinSupport.note();
+        var canBuild = dev.brms.eris.mc1211.platform.BlockActionMixinSupport.canBuild();
+        var progress = dev.brms.eris.mc1211.platform.BlockActionMixinSupport.progress();
+        dev.brms.eris.mc1211.platform.BlockActionMixinSupport.set(null, null, null, null, null);
         boolean move = PlatformHooks.MOVE.active();
         boolean teleport = PlatformHooks.TELEPORT.active();
         var ignite = FireMixinSupport.ignite();
@@ -312,6 +324,8 @@ public final class NoPluginAllocationGameTests {
             dev.brms.eris.mc1211.platform.PickupMixinSupport.items(pickupItems);
             dev.brms.eris.mc1211.platform.PickupMixinSupport.arrows(pickupArrows);
             dev.brms.eris.mc1211.platform.BlockDropMixinSupport.handler(blockDrops);
+            dev.brms.eris.mc1211.platform.BlockActionMixinSupport.set(
+                    tnt, bell, note, canBuild, progress);
             PlatformHooks.MOVE.setActive(move);
             PlatformHooks.TELEPORT.setActive(teleport);
             FireMixinSupport.set(ignite, spreading, burn);
@@ -467,6 +481,68 @@ public final class NoPluginAllocationGameTests {
         }
         if (hit[2] > KNOCKBACK_BUDGET_BYTES) {
             helper.fail("knockback allocates " + describe(hit));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-071 track B6: a placement check, a crack update and a neighbour update of an unpowered
+     * TNT, the sites a plugin-less server passes often. Compare with {@code
+     * -Peris.gametest.skipMixins=BlockItemCanBuildMixin,BreakProgressMixin,TntBlockMixin} for the
+     * game's own figures.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void blockActionSitesAllocateNothingExtra(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        var level = helper.getLevel();
+        Runnable restore = suspendPlugins();
+        try {
+            BlockPos at = helper.absolutePos(new BlockPos(2, 3, 2));
+            level.setBlock(at.below(), Blocks.STONE.defaultBlockState(), 2 | 16);
+            level.setBlock(at, Blocks.AIR.defaultBlockState(), 2 | 16);
+            var item = (net.minecraft.world.item.BlockItem) net.minecraft.world.item.Items.STONE;
+            var context =
+                    new net.minecraft.world.item.context.BlockPlaceContext(
+                            level,
+                            null,
+                            net.minecraft.world.InteractionHand.MAIN_HAND,
+                            new net.minecraft.world.item.ItemStack(item),
+                            new net.minecraft.world.phys.BlockHitResult(
+                                    net.minecraft.world.phys.Vec3.atCenterOf(at),
+                                    net.minecraft.core.Direction.UP,
+                                    at,
+                                    false));
+            var canPlace =
+                    net.minecraft.world.item.BlockItem.class.getDeclaredMethod(
+                            "canPlace",
+                            net.minecraft.world.item.context.BlockPlaceContext.class,
+                            net.minecraft.world.level.block.state.BlockState.class);
+            canPlace.setAccessible(true);
+            var stone = Blocks.STONE.defaultBlockState();
+            Object[] arguments = {context, stone};
+            long[] placing =
+                    perCall(() -> {
+                        try {
+                            booleanSink = (Boolean) canPlace.invoke(item, arguments);
+                        } catch (ReflectiveOperationException e) {
+                            throw new AssertionError(e);
+                        }
+                    });
+            long[] cracking = perCall(() -> level.destroyBlockProgress(-7, at, 4));
+            level.setBlock(at, Blocks.TNT.defaultBlockState(), 2 | 16);
+            var tnt = level.getBlockState(at);
+            long[] neighbour =
+                    perCall(() ->
+                            tnt.handleNeighborChanged(level, at, Blocks.STONE, at.east(), false));
+            System.out.println("ERIS-ALLOC-CALL canPlace " + describe(placing));
+            System.out.println("ERIS-ALLOC-CALL destroyProgress " + describe(cracking));
+            System.out.println("ERIS-ALLOC-CALL tntNeighbor " + describe(neighbour));
+            level.setBlock(at, Blocks.AIR.defaultBlockState(), 2 | 16);
+            requireBudget(helper, "canPlace", placing[2], CAN_PLACE_BUDGET_BYTES);
+            requireBudget(helper, "destroyBlockProgress", cracking[2], CRACK_BUDGET_BYTES);
+            requireBudget(helper, "tnt neighbour", neighbour[2], TNT_NEIGHBOUR_BUDGET_BYTES);
+        } finally {
+            restore.run();
         }
         helper.succeed();
     }

@@ -1,0 +1,8 @@
+name: PrimeDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.primedrive.PrimeDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that has the game prime TNT, ring bells, play notes, check placements and break blocks.
+commands:
+  primedone:
+    description: The walking test client reports that its step ended.
