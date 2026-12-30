@@ -459,6 +459,101 @@ public final class SignLeashGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusedPlacementOpensNoEditor(GameTestHelper helper) {
+        BlockPos at = origin(helper);
+        BlockPos floor = at.north(2);
+        ServerPlayer player = player(helper, at);
+        helper.getLevel().setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.OAK_SIGN, 2));
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(floor), Direction.UP, floor, false);
+        List<String> order = new ArrayList<>();
+        boolean[] refuse = {true};
+        try (Subscription places =
+                        bridge(helper)
+                                .blocks()
+                                .hooks()
+                                .placeBlock()
+                                .subscribe(e -> {
+                                    order.add("place");
+                                    e.cancelled(refuse[0]);
+                                });
+                Subscription opens =
+                        bridge(helper)
+                                .blocks()
+                                .hooks()
+                                .signOpen()
+                                .subscribe(e -> order.add("open"))) {
+            player.gameMode.useItemOn(
+                    player,
+                    helper.getLevel(),
+                    player.getMainHandItem(),
+                    InteractionHand.MAIN_HAND,
+                    hit);
+            require(helper, order.equals(List.of("place")), "refused: " + order);
+            require(helper, helper.getLevel().getBlockState(floor.above()).isAir(), "a sign stays");
+            require(helper, player.getMainHandItem().getCount() == 2, "the sign was used up");
+            refuse[0] = false;
+            order.clear();
+            player.gameMode.useItemOn(
+                    player,
+                    helper.getLevel(),
+                    player.getMainHandItem(),
+                    InteractionHand.MAIN_HAND,
+                    hit);
+            require(helper, order.equals(List.of("place", "open")), "accepted: " + order);
+        } finally {
+            helper.getLevel().setBlockAndUpdate(floor.above(), Blocks.AIR.defaultBlockState());
+            cleanup(helper, at, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aFenceKeepsOnlyTheAcceptedOnes(GameTestHelper helper) {
+        BlockPos at = origin(helper);
+        BlockPos fence = at.south(2);
+        helper.getLevel().setBlockAndUpdate(fence, Blocks.OAK_FENCE.defaultBlockState());
+        ServerPlayer player = player(helper, at);
+        BlockHitResult hit =
+                new BlockHitResult(Vec3.atCenterOf(fence), Direction.NORTH, fence, false);
+        try (Seen seen = new Seen(bridge(helper))) {
+            // Whichever is asked first, and then whichever is asked second.
+            for (int refused = 0; refused < 2; refused++) {
+                Cow one = mob(helper, EntityType.COW, at.east());
+                Cow two = mob(helper, EntityType.COW, at.west());
+                one.setLeashedTo(player, true);
+                two.setLeashedTo(player, true);
+                int nth = refused;
+                seen.leashes.clear();
+                seen.during = e -> seen.refuse = seen.leashes.size() - 1 == nth;
+                InteractionResult result =
+                        helper.getLevel()
+                                .getBlockState(fence)
+                                .useWithoutItem(helper.getLevel(), player, hit);
+                require(helper, seen.leashes.size() == 2, "asked " + seen.leashes.size());
+                require(helper, result.consumesAction(), "one tied: " + result);
+                require(helper, knots(helper, fence) == 1, "no knot");
+                long tied =
+                        java.util.stream.Stream.of(one, two)
+                                .filter(c -> c.getLeashHolder() instanceof LeashFenceKnotEntity)
+                                .count();
+                require(helper, tied == 1, "tied " + tied);
+                require(helper, leads(helper, at, player, one, two) == 2, "leads");
+                one.dropLeash(true, false);
+                two.dropLeash(true, false);
+                one.discard();
+                two.discard();
+                helper.getLevel()
+                        .getEntitiesOfClass(LeashFenceKnotEntity.class, new AABB(fence))
+                        .forEach(Entity::discard);
+            }
+        } finally {
+            cleanup(helper, at, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
     public static void aSignsCommandsKeepTheSignsSourceAndStopAtARefusal(GameTestHelper helper) {
         BlockPos at = origin(helper);
         BlockPos pos = at.south(2);

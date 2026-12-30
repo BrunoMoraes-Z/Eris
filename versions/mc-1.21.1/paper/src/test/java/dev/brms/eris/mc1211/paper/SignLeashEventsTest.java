@@ -114,6 +114,14 @@ class SignLeashEventsTest {
             assertThat(command.message()).isEqualTo("/say edited");
             assertThat(seen).containsExactly("PlayerSignCommandPreprocessEvent /list", "side BACK");
 
+            // Without a sign at the block the command is still asked about.
+            seen.clear();
+            var bare = new BlockRef(overworld.key(), new BlockCoord(30, 64, 30));
+            PlayerCommand orphan = new PlayerCommand(player, "/list", bare, true);
+            bridge.command.fire(orphan);
+            assertThat(orphan.message()).isEqualTo("/say edited");
+            assertThat(seen).containsExactly("PlayerCommandPreprocessEvent /list");
+
             // One list: a player's unleash reaches the parent's listeners.
             listen(
                     EntityUnleashEvent.class,

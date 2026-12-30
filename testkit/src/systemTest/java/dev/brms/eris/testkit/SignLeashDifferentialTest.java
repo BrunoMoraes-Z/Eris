@@ -69,6 +69,8 @@ class SignLeashDifferentialTest {
                 new String[] {
                     "leash COW to PLAYER HAND",
                     "PlayerUnleashEntityEvent PLAYER_UNLEASH",
+                    "take without drop: holder=none leads=0",
+                    "take: holder=none leads=1",
                     "leash COW to LEASH_KNOT",
                     "HOLDER_GONE",
                     "DISTANCE",

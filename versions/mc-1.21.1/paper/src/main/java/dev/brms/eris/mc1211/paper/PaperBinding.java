@@ -1936,18 +1936,15 @@ public final class PaperBinding implements AutoCloseable {
         if (!manager.hasListeners(PlayerCommandPreprocessEvent.class)) {
             return;
         }
+        Player player = server.objects().player(command.player());
         PlayerCommandPreprocessEvent event =
-                command.sign().isPresent()
-                        ? server.preprocessSignCommand(
-                                server.objects().player(command.player()),
-                                command.message(),
-                                command.sign().get(),
-                                command.signFront())
-                        : server.preprocessCommand(
-                                server.objects().player(command.player()), command.message());
-        if (event == null) {
-            return;
-        }
+                command.sign()
+                        .map(at ->
+                                server.preprocessSignCommand(
+                                        player, command.message(), at, command.signFront()))
+                        // No sign to show (a mod's, or one an earlier line removed): the command
+                        // is still asked about.
+                        .orElseGet(() -> server.preprocessCommand(player, command.message()));
         if (event.isCancelled()) {
             command.cancelled(true);
         } else if (!event.getMessage().equals(command.message())) {

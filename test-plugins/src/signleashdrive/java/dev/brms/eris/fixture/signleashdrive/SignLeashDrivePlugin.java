@@ -46,7 +46,7 @@ public final class SignLeashDrivePlugin extends JavaPlugin implements Listener {
     private static final int Y = 120;
     private static final int Z = 316;
 
-    private record Step(int delay, Runnable run) {}
+    private record Step(int delay, Runnable run, boolean awaitEvent) {}
 
     private final Deque<Step> steps = new ArrayDeque<>();
     private final List<String> events = new ArrayList<>();
@@ -68,7 +68,12 @@ public final class SignLeashDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void then(int delay, Runnable run) {
-        steps.add(new Step(delay, run));
+        steps.add(new Step(delay, run, false));
+    }
+
+    /** Waits until an event was heard, or gives up after ten seconds. */
+    private void awaitEvent() {
+        steps.add(new Step(1, () -> {}, true));
     }
 
     private void next() {
@@ -76,11 +81,19 @@ public final class SignLeashDrivePlugin extends JavaPlugin implements Listener {
         if (step == null) {
             return;
         }
+        run(step, 200);
+    }
+
+    private void run(Step step, int patience) {
         getServer()
                 .getScheduler()
                 .runTaskLater(
                         this,
                         () -> {
+                            if (step.awaitEvent() && events.isEmpty() && patience > 0) {
+                                run(step, patience - 1);
+                                return;
+                            }
                             try {
                                 step.run().run();
                             } catch (Throwable t) {
@@ -195,6 +208,7 @@ public final class SignLeashDrivePlugin extends JavaPlugin implements Listener {
                                     : cow;
                     bot.sendMessage("wg: click " + target.getEntityId());
                 });
+        awaitEvent();
     }
 
     private void use(int delay, boolean refused, int x, int y, int z, int face) {
@@ -249,6 +263,8 @@ public final class SignLeashDrivePlugin extends JavaPlugin implements Listener {
                     bot.setGameMode(GameMode.SURVIVAL);
                     bot.teleport(new Location(world, X + 0.5, Y, Z + 0.5));
                 });
+        // The client confirms no teleport; a step of its own moves the chunk tickets.
+        then(40, () -> bot.sendMessage("wg: walk " + (X + 1.5) + " " + (Z + 0.5) + " signdone"));
         then(
                 40,
                 () -> {
@@ -308,6 +324,15 @@ public final class SignLeashDrivePlugin extends JavaPlugin implements Listener {
                 10,
                 () -> {
                     say("distance refused: holder=" + holder() + " asked=" + !events.isEmpty());
+                    say(
+                            "diag: ticks="
+                                    + cow.getTicksLived()
+                                    + " valid="
+                                    + cow.isValid()
+                                    + " at="
+                                    + cow.getLocation().toVector()
+                                    + " bot="
+                                    + bot.getLocation().toVector());
                     say("distance event: " + (events.isEmpty() ? "" : events.get(0)));
                     events.clear();
                     refuse = false;

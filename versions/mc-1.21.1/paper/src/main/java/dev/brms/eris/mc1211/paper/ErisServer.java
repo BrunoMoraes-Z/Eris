@@ -673,7 +673,7 @@ public class ErisServer extends UnsupportedServer {
 
     /**
      * The same for a command of a clicked sign, as {@code PlayerSignCommandPreprocessEvent}
-     * (ADR-071). Null when the block is no longer a sign the server knows.
+     * (ADR-071). Null when the block is not a sign the server knows.
      */
     PlayerCommandPreprocessEvent preprocessSignCommand(
             Player player, String message, BlockRef at, boolean front) {
