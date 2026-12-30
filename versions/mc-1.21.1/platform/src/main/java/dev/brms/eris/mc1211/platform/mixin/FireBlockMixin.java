@@ -5,12 +5,15 @@ package dev.brms.eris.mc1211.platform.mixin;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.brms.eris.bridge.TntPrime;
+import dev.brms.eris.mc1211.platform.BlockActionMixinSupport;
 import dev.brms.eris.mc1211.platform.FireMixinSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.FireBlock;
+import net.minecraft.world.level.block.TntBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -72,13 +75,26 @@ abstract class FireBlockMixin {
             @Local(argsOnly = true) Direction face,
             @Local(ordinal = 2) int flammability) {
         FireMixinSupport.Handler handler = FireMixinSupport.burn();
-        if (handler == null || roll >= flammability) {
+        if (handler == null && BlockActionMixinSupport.tnt() == null || roll >= flammability) {
             return roll;
         }
         ServerLevel server = FireMixinSupport.serverLevel(level);
         if (server == null) {
             return roll;
         }
-        return handler.burnRefused(server, pos, face) ? flammability : roll;
+        if (handler != null && handler.burnRefused(server, pos, face)) {
+            return flammability;
+        }
+        // ADR-071 B6: TNTPrimeEvent after BlockBurnEvent, as on Paper. A refusal keeps the block.
+        return level.getBlockState(pos).getBlock() instanceof TntBlock
+                        && BlockActionMixinSupport.tntRefused(
+                                level,
+                                pos,
+                                TntPrime.Cause.FIRE,
+                                TntPrime.Reason.FIRE,
+                                null,
+                                pos.relative(face))
+                ? flammability
+                : roll;
     }
 }

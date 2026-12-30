@@ -235,7 +235,7 @@ public final class BlockDataTraits {
     }
 
     /** The game's instrument names, in the order of {@link Instrument}. */
-    private static final List<String> INSTRUMENTS =
+    static final List<String> INSTRUMENTS =
             List.of(
                     ("harp basedrum snare hat bass flute bell guitar chime xylophone"
                                     + " iron_xylophone cow_bell didgeridoo bit banjo pling zombie"

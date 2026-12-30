@@ -666,6 +666,30 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.FluidLevelChange(levelAt, "minecraft:air"));
             adr071.blockSponge.fire(new dev.brms.eris.bridge.SpongeAbsorb(levelAt, changes));
             adr071.blockSculkBloom.fire(new dev.brms.eris.bridge.SculkBloom(levelAt, 5));
+            // ADR-071 track B6: TNT, bells, note blocks, placement checks and break progress.
+            adr071.blockTntPrime.fire(
+                    new dev.brms.eris.bridge.TntPrime(
+                            levelAt,
+                            Optional.of(dev.brms.eris.bridge.TntPrime.Cause.REDSTONE),
+                            Optional.of(dev.brms.eris.bridge.TntPrime.Reason.REDSTONE),
+                            Optional.empty(),
+                            Optional.of(levelAt)));
+            var pillager = new FakeWorlds.FakeLiving(bridge, "minecraft:pillager", at);
+            for (var kind : dev.brms.eris.bridge.BellAction.Kind.values()) {
+                adr071.blockBell.fire(
+                        new dev.brms.eris.bridge.BellAction(
+                                levelAt,
+                                kind,
+                                Optional.of(dev.brms.eris.bridge.BlockSide.NORTH),
+                                Optional.of(pillager),
+                                java.util.List.of(pillager)));
+            }
+            adr071.blockNote.fire(new dev.brms.eris.bridge.NotePlay(levelAt, "harp", 5));
+            adr071.blockCanBuild.fire(
+                    new dev.brms.eris.bridge.BlockCanBuild(
+                            Optional.of(player), levelAt, "minecraft:torch", false, true));
+            adr071.blockBreakProgress.fire(
+                    new dev.brms.eris.bridge.BreakProgress(levelAt, Optional.of(player), 0.5f));
             var nether = new LocationRecord("minecraft:the_nether", 1, 65, 1, 0, 0);
             bridge.portalTravel.fire(
                     new dev.brms.eris.bridge.PortalTravel(

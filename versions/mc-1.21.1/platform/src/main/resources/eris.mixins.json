@@ -360,7 +360,16 @@
     "LivingEntityEffectMixin",
     "ServerPlayerEffectCopyMixin",
     "AreaEffectCloudApplyMixin",
-    "CommandListMixin"
+    "CommandListMixin",
+    "TntBlockMixin",
+    "TntDispenseMixin",
+    "ExplosionTntMixin",
+    "BellRingMixin",
+    "BellResonanceMixin",
+    "NoteBlockPlayMixin",
+    "BlockItemCanBuildMixin",
+    "StandingAndWallCanBuildMixin",
+    "BreakProgressMixin"
   ],
   "injectors": {
     "defaultRequire": 1

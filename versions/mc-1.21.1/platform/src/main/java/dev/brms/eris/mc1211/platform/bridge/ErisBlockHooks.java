@@ -94,6 +94,7 @@ final class ErisBlockHooks
     private final ErisMiningHooks mining;
     private final ErisLevelChangeHooks levels;
     private final ErisSignHooks signs;
+    private final ErisBlockActionHooks actions;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     private final Consumer<ServerTickEvent.Post> tickEndListener =
             event -> PlacementFrames.discard();
@@ -135,6 +136,7 @@ final class ErisBlockHooks
         this.mining = new ErisMiningHooks(bridge, logger);
         this.levels = new ErisLevelChangeHooks(bridge, logger);
         this.signs = new ErisSignHooks(bridge, logger);
+        this.actions = new ErisBlockActionHooks(bridge, logger);
     }
 
     /**
@@ -206,6 +208,7 @@ final class ErisBlockHooks
         mining.close();
         levels.close();
         signs.close();
+        actions.close();
         PlacementFrames.close(this);
         if (tickEndOn) {
             NeoForge.EVENT_BUS.unregister(tickEndListener);
@@ -291,6 +294,31 @@ final class ErisBlockHooks
     @Override
     public dev.brms.eris.bridge.GrowthHooks growth() {
         return growth;
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.TntPrime> tntPrime() {
+        return actions.tntPrime();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BellAction> bell() {
+        return actions.bell();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.NotePlay> note() {
+        return actions.note();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockCanBuild> canBuild() {
+        return actions.canBuild();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BreakProgress> breakProgress() {
+        return actions.breakProgress();
     }
 
     HookPoint<dev.brms.eris.bridge.PlayerBucket> bucket() {

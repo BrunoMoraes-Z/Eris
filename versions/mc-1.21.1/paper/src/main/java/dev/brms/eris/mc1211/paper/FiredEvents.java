@@ -292,7 +292,17 @@ public final class FiredEvents {
                     org.bukkit.event.block.MoistureChangeEvent.class,
                     org.bukkit.event.block.FluidLevelChangeEvent.class,
                     org.bukkit.event.block.SpongeAbsorbEvent.class,
-                    org.bukkit.event.block.SculkBloomEvent.class);
+                    org.bukkit.event.block.SculkBloomEvent.class,
+                    // ADR-071 track B6: TNT, bells and other blocks
+                    org.bukkit.event.block.TNTPrimeEvent.class,
+                    com.destroystokyo.paper.event.block.TNTPrimeEvent.class,
+                    org.bukkit.event.block.BellRingEvent.class,
+                    io.papermc.paper.event.block.BellRingEvent.class,
+                    org.bukkit.event.block.BellResonateEvent.class,
+                    io.papermc.paper.event.block.BellRevealRaiderEvent.class,
+                    org.bukkit.event.block.NotePlayEvent.class,
+                    org.bukkit.event.block.BlockCanBuildEvent.class,
+                    io.papermc.paper.event.block.BlockBreakProgressUpdateEvent.class);
 
     private FiredEvents() {}
 
