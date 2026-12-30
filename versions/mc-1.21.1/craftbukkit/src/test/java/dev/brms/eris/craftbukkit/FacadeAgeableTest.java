@@ -151,7 +151,15 @@ class FacadeAgeableTest {
         CraftServer server = offThreadServer();
         Field bridge = ErisServer.class.getDeclaredField("bridge");
         bridge.setAccessible(true);
-        bridge.set(server, answering(GameBridge.class, "onlinePlayers", List.of(player)));
+        bridge.set(
+                server,
+                answering(
+                        GameBridge.class,
+                        Map.of(
+                                "ticks",
+                                answering(TickSource.class, "isMainThread", false),
+                                "onlinePlayers",
+                                List.of(player))));
 
         var villager =
                 (org.bukkit.entity.Villager)

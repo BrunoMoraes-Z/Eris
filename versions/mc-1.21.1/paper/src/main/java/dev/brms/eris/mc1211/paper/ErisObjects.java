@@ -240,6 +240,19 @@ final class ErisObjects {
         return ignoredMachineWrites.add(plugin);
     }
 
+    private final Set<String> ignoredWrites = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Notes a write the bridge cannot carry and that must not fail its caller: it is ignored, with
+     * one warning per member.
+     */
+    void ignoreWrite(String member) {
+        if (ignoredWrites.add(member)) {
+            server.getLogger()
+                    .warning(member + " is not implemented in Eris: the call is ignored");
+        }
+    }
+
     /** The wrapper of a world, created on first use and unique per dimension key. */
     ErisWorld world(WorldBridge world) {
         ErisWorld cached = worlds.get(world.key());

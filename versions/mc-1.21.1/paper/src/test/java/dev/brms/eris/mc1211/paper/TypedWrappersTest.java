@@ -114,6 +114,22 @@ class TypedWrappersTest {
         assertThat(villager.isTrading()).isFalse();
     }
 
+    /** A plugin that decorates a mob it found must not fail (EssentialsX's mob data). */
+    @Test
+    void writesOfAVillagerAndATropicalFishAreIgnored() {
+        Villager villager = (Villager) wrap("villager");
+        villager.setProfession(Villager.Profession.FARMER);
+        villager.setVillagerType(Villager.Type.DESERT);
+        TropicalFish fish = (TropicalFish) wrap("tropical_fish");
+        fish.setPattern(TropicalFish.Pattern.KOB);
+        fish.setBodyColor(org.bukkit.DyeColor.RED);
+        fish.setPatternColor(org.bukkit.DyeColor.BLUE);
+        assertThatThrownBy(villager::getVillagerType)
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(villager::getVillagerLevel)
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
     /** A spawn by class is for calling members that are missing: nothing may be left behind. */
     @Test
     void aSpawnByClassOfTheseTypesIsStillRefused() {

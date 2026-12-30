@@ -15,4 +15,16 @@ public class ErisVillager extends UnsupportedVillager {
     public ErisVillager(ErisServer server, LivingEntityBridge bridge) {
         super(server, bridge);
     }
+
+    // A plugin that decorates a villager it found must not fail on these (EssentialsX's mob data).
+
+    @Override
+    public void setProfession(org.bukkit.entity.Villager.Profession profession) {
+        erisServer().objects().ignoreWrite("Villager#setProfession");
+    }
+
+    @Override
+    public void setVillagerType(org.bukkit.entity.Villager.Type type) {
+        erisServer().objects().ignoreWrite("Villager#setVillagerType");
+    }
 }
