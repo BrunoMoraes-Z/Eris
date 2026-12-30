@@ -197,6 +197,24 @@ public final class TravelCopyGameTests {
         helper.succeed();
     }
 
+    /** An entity a mod teleports after removing it is not the handlers' doing: the game decides. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aTeleportOfAnAlreadyRemovedEntityIsTheGamesOwn(GameTestHelper helper) {
+        ServerLevel nether = level(helper, Level.NETHER);
+        boolean on = PlatformHooks.TRAVEL.active();
+        PlatformHooks.TRAVEL.setActive(true);
+        try (Joined joined = new Joined(helper)) {
+            Entity pig = joined.add(EntityType.PIG);
+            pig.discard();
+            boolean moved = pig.teleportTo(nether, 8.5, 80, 8.5, Set.of(), 0, 0);
+            require(helper, moved, "refused");
+            joined.expect(EntityType.PIG, 1, nether);
+        } finally {
+            PlatformHooks.TRAVEL.setActive(on);
+        }
+        helper.succeed();
+    }
+
     /** With no plugin running the game's own path is taken: copy, rider and contents. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aRiddenMountCrossesAsUsualWithoutPlugins(GameTestHelper helper) {

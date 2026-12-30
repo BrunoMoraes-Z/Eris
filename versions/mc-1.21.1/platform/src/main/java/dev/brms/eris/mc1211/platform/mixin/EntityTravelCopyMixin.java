@@ -5,6 +5,8 @@ package dev.brms.eris.mc1211.platform.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -77,6 +79,26 @@ abstract class EntityTravelCopyMixin {
     }
 
     /**
+     * Target: the {@code unRide} in {@code teleportTo}. Reason: remember whether the entity was
+     * already removed, so only a removal made by a handler during the dismount counts.
+     */
+    @WrapOperation(
+            method = "teleportTo(Lnet/minecraft/server/level/ServerLevel;DDDLjava/util/Set;FF)Z",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;unRide()V"),
+            require = 1)
+    private void eris$beforeDismount(
+            Entity self,
+            Operation<Void> original,
+            @Share("eris$removed") LocalBooleanRef removedBefore) {
+        if (!PlatformHooks.TRAVEL.active()) {
+            original.call(self);
+            return;
+        }
+        removedBefore.set(self.isRemoved());
+        original.call(self);
+    }
+
+    /**
      * Target: the copy in {@code teleportTo}, after {@code unRide}. Reason: as above; with no copy
      * the game answers {@code false}.
      */
@@ -88,8 +110,14 @@ abstract class EntityTravelCopyMixin {
                             target =
                                     "Lnet/minecraft/world/entity/EntityType;create(Lnet/minecraft/world/level/Level;)Lnet/minecraft/world/entity/Entity;"),
             require = 1)
-    private Entity eris$copyOnce(EntityType<?> type, Level to, Operation<Entity> original) {
-        if (PlatformHooks.TRAVEL.active() && ((Entity) (Object) this).isRemoved()) {
+    private Entity eris$copyOnce(
+            EntityType<?> type,
+            Level to,
+            Operation<Entity> original,
+            @Share("eris$removed") LocalBooleanRef removedBefore) {
+        if (PlatformHooks.TRAVEL.active()
+                && !removedBefore.get()
+                && ((Entity) (Object) this).isRemoved()) {
             return null;
         }
         return original.call(type, to);
