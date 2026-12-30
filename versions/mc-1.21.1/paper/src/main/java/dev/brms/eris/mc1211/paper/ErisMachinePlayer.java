@@ -1456,6 +1456,40 @@ public final class ErisMachinePlayer extends UnsupportedPlayer {
         return "en_us";
     }
 
+    /** A machine has no client: the game's default client information. */
+    @Override
+    @SuppressWarnings("rawtypes") // the stub it overrides is erased
+    public Object getClientOption(com.destroystokyo.paper.ClientOption option) {
+        if (option == com.destroystokyo.paper.ClientOption.LOCALE) {
+            return getLocale();
+        }
+        if (option == com.destroystokyo.paper.ClientOption.VIEW_DISTANCE) {
+            return 2;
+        }
+        if (option == com.destroystokyo.paper.ClientOption.CHAT_VISIBILITY) {
+            return com.destroystokyo.paper.ClientOption.ChatVisibility.FULL;
+        }
+        if (option == com.destroystokyo.paper.ClientOption.CHAT_COLORS_ENABLED) {
+            return true;
+        }
+        if (option == com.destroystokyo.paper.ClientOption.SKIN_PARTS) {
+            return PlayerInputEvents.skinParts(0);
+        }
+        if (option == com.destroystokyo.paper.ClientOption.MAIN_HAND) {
+            return getMainHand();
+        }
+        if (option == com.destroystokyo.paper.ClientOption.ALLOW_SERVER_LISTINGS
+                || option == com.destroystokyo.paper.ClientOption.TEXT_FILTERING_ENABLED) {
+            return false;
+        }
+        return super.getClientOption(option);
+    }
+
+    @Override
+    public org.bukkit.inventory.MainHand getMainHand() {
+        return org.bukkit.inventory.MainHand.RIGHT;
+    }
+
     @Override
     public java.util.Locale locale() {
         return java.util.Locale.US;

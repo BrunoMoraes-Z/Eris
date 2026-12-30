@@ -21,7 +21,13 @@ public final class BlockDamageMixinSupport {
         float damaged(ServerPlayer player, BlockPos pos, Direction face, float progress);
     }
 
+    /** A player stopped mining (ADR-071 track A1). Server thread; never throws. */
+    public interface Aborts {
+        void aborted(ServerPlayer player, BlockPos pos);
+    }
+
     private static volatile Handler handler;
+    private static volatile Aborts aborts;
 
     private BlockDamageMixinSupport() {}
 
@@ -31,6 +37,21 @@ public final class BlockDamageMixinSupport {
 
     public static void handler(Handler value) {
         handler = value;
+    }
+
+    public static Aborts aborts() {
+        return aborts;
+    }
+
+    public static void aborts(Aborts value) {
+        aborts = value;
+    }
+
+    /** As {@link #clear}. */
+    public static void clearAborts(Aborts expected) {
+        if (aborts == expected) {
+            aborts = null;
+        }
     }
 
     /** Clears the handler only if it is still {@code expected} (a closing bridge's own). */

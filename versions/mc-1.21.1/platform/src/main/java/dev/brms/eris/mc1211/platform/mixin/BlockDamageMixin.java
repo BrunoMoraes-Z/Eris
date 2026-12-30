@@ -66,4 +66,32 @@ abstract class BlockDamageMixin {
             progress.set(next);
         }
     }
+
+    /**
+     * {@code BlockDamageAbortEvent} (ADR-071 track A1): the end of the abort branch, where Paper
+     * raises it. A mod that cancels the left click leaves the method before.
+     */
+    @Inject(
+            method = "handleBlockBreakAction",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/level/ServerPlayerGameMode;debugLogging(Lnet/minecraft/core/BlockPos;ZILjava/lang/String;)V",
+                            ordinal = 0,
+                            shift = At.Shift.AFTER),
+            slice = @Slice(from = @At(value = "CONSTANT", args = "stringValue=aborted destroying")),
+            require = 1)
+    private void eris$abort(
+            BlockPos pos,
+            ServerboundPlayerActionPacket.Action action,
+            Direction face,
+            int maxBuildHeight,
+            int sequence,
+            CallbackInfo ci) {
+        BlockDamageMixinSupport.Aborts handler = BlockDamageMixinSupport.aborts();
+        if (handler != null) {
+            handler.aborted(player, pos);
+        }
+    }
 }

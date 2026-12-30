@@ -389,7 +389,11 @@
     "NoteBlockPlayMixin",
     "BlockItemCanBuildMixin",
     "StandingAndWallCanBuildMixin",
-    "BreakProgressMixin"
+    "BreakProgressMixin",
+    "ServerGamePacketListenerImplInputMixin",
+    "ServerPlayerInputMixin",
+    "ServerCommonPacketListenerImplPackMixin",
+    "ServerboundInteractPacketAccess"
   ],
   "injectors": {
     "defaultRequire": 1

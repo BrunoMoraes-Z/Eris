@@ -212,6 +212,15 @@ public final class MinimalClient implements AutoCloseable {
     }
 
     private Behaviour behaviour = Behaviour.VANILLA;
+    private byte[] configurationSettings;
+
+    /**
+     * Before {@link #join}: sends these client settings in the configuration phase, as a vanilla
+     * client does. The body is that of the play packet {@code client_information}.
+     */
+    public void settingsOnJoin(byte[] clientInformation) {
+        configurationSettings = clientInformation.clone();
+    }
 
     /** Logs in as {@code name} and follows the configuration phase until the first play packet. */
     public JoinResult join(String host, int port, String name)
@@ -252,6 +261,9 @@ public final class MinimalClient implements AutoCloseable {
                 }
                 case 0x02 -> {
                     send(0x03, new byte[0]); // Login Acknowledged
+                    if (configurationSettings != null) {
+                        send(0x00, configurationSettings); // Client Information (configuration)
+                    }
                     if (behaviour.commonNegotiation()) {
                         // Before the server's ping is answered, as NeoForge's client does: the
                         // server decides which tasks to run from what the client listed here.
@@ -1554,6 +1566,14 @@ public final class MinimalClient implements AutoCloseable {
         data.writeBoolean(false); // text filtering
         data.writeBoolean(true); // server listings
         send(PLAY_CLIENT_INFORMATION, bytes.toByteArray());
+    }
+
+    /**
+     * After {@link #join}: sends one play packet with the id of protocol 767 and its body, for the
+     * packets without a method of their own.
+     */
+    public void sendPlayPacket(int id, byte[] body) throws IOException {
+        send(id, body);
     }
 
     /**

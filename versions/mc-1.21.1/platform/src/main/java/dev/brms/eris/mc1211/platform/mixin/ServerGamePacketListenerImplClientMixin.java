@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.brigadier.suggestion.Suggestions;
 import dev.brms.eris.mc1211.platform.ClientPacketMixinSupport;
+import dev.brms.eris.mc1211.platform.InputMixinSupport;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.minecraft.network.protocol.common.ServerboundClientInformationPacket;
@@ -21,8 +22,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * {@code PlayerLocaleChangeEvent}, {@code AsyncTabCompleteEvent} and {@code
- * AsyncPlayerSendSuggestionsEvent}.
+ * {@code PlayerClientOptionsChangeEvent} (ADR-071 track A1), {@code PlayerLocaleChangeEvent},
+ * {@code AsyncTabCompleteEvent} and {@code AsyncPlayerSendSuggestionsEvent}.
  *
  * <p>Locale: before the {@code ServerPlayer#updateOptions} call of {@code handleClientInformation},
  * already on the server thread. NeoForge's {@code ClientInformationUpdatedEvent} is not used
@@ -54,6 +55,11 @@ abstract class ServerGamePacketListenerImplClientMixin {
                                     "Lnet/minecraft/server/level/ServerPlayer;updateOptions(Lnet/minecraft/server/level/ClientInformation;)V"),
             require = 1)
     private void eris$locale(ServerboundClientInformationPacket packet, CallbackInfo ci) {
+        // Paper's order in updateOptions: the settings and main hand events, then the locale.
+        InputMixinSupport.Options options = InputMixinSupport.options();
+        if (options != null && !(player instanceof FakePlayer)) {
+            options.changing(player, packet.information());
+        }
         ClientPacketMixinSupport.Locales handler = ClientPacketMixinSupport.locales();
         if (handler == null || player instanceof FakePlayer) {
             return;

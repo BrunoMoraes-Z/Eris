@@ -1,0 +1,8 @@
+name: InputDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.inputdrive.InputDrivePlugin
+api-version: '1.21'
+description: Eris fixture for the player input events (ADR-071 track A1).
+commands:
+  idrive:
+    description: Sets up the scenario, refuses events and prints the player's state.

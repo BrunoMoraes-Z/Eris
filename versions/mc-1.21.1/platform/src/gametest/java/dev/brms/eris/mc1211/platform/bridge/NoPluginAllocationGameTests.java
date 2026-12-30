@@ -1251,6 +1251,90 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /**
+     * ADR-071 track A1: the packet handlers a client hits every tick. Without a listener the
+     * handlers must allocate what they did before; with one that does nothing, the payload.
+     */
+    private static final dev.brms.eris.mc1211.platform.InputMixinSupport.Toggles NO_TOGGLES =
+            new dev.brms.eris.mc1211.platform.InputMixinSupport.Toggles() {
+                @Override
+                public boolean command(
+                        ServerPlayer player,
+                        net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action
+                                action) {
+                    return false;
+                }
+
+                @Override
+                public boolean riderSneak(ServerPlayer player, boolean sneaking) {
+                    return false;
+                }
+
+                @Override
+                public boolean flight(ServerPlayer player, boolean flying) {
+                    return false;
+                }
+            };
+
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void inputPacketsAllocateNothingWithoutPlugins(GameTestHelper helper) {
+        Runnable restore = suspendPlugins();
+        ServerPlayer player = player(helper);
+        var boat = net.minecraft.world.entity.EntityType.BOAT.create(helper.getLevel());
+        try {
+            boat.moveTo(player.getX(), player.getY(), player.getZ());
+            helper.getLevel().addFreshEntity(boat);
+            player.startRiding(boat, true);
+            var input =
+                    new net.minecraft.network.protocol.game.ServerboundPlayerInputPacket(
+                            0, 0, false, false);
+            var release =
+                    new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(
+                            player,
+                            net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket
+                                    .Action.RELEASE_SHIFT_KEY);
+            var swing =
+                    new net.minecraft.network.protocol.game.ServerboundSwingPacket(
+                            net.minecraft.world.InteractionHand.MAIN_HAND);
+            long inputIdle = bytesPerCall(() -> player.connection.handlePlayerInput(input));
+            long commandIdle = bytesPerCall(() -> player.connection.handlePlayerCommand(release));
+            long swingIdle = bytesPerCall(() -> player.connection.handleAnimate(swing));
+            long commandHeard;
+            long swingHeard;
+            // This server has no plugin bridge: the Mixins' own cost with a handler installed. The
+            // payloads are measured by InputGameTests.
+            dev.brms.eris.mc1211.platform.InputMixinSupport.toggles(NO_TOGGLES);
+            dev.brms.eris.mc1211.platform.InputMixinSupport.swings((swinger, hand) -> false);
+            try {
+                commandHeard = bytesPerCall(() -> player.connection.handlePlayerCommand(release));
+                swingHeard = bytesPerCall(() -> player.connection.handleAnimate(swing));
+            } finally {
+                dev.brms.eris.mc1211.platform.InputMixinSupport.toggles(null);
+                dev.brms.eris.mc1211.platform.InputMixinSupport.swings(null);
+            }
+            System.out.println(
+                    "ERIS-ALLOC input idle: handlePlayerInput="
+                            + inputIdle
+                            + " handlePlayerCommand="
+                            + commandIdle
+                            + " handleAnimate="
+                            + swingIdle
+                            + "; with a handler: handlePlayerCommand="
+                            + commandHeard
+                            + " handleAnimate="
+                            + swingHeard);
+            if (inputIdle != 0 || commandIdle != 0 || swingIdle != 0) {
+                helper.fail("An input packet allocated without plugins");
+            }
+        } finally {
+            player.stopRiding();
+            boat.discard();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            restore.run();
+        }
+        helper.succeed();
+    }
+
     private static void requireBudget(GameTestHelper helper, String name, long bytes, long budget) {
         System.out.println("ERIS-ALLOC " + name + " bytes/call=" + bytes);
         if (bytes > budget) {

@@ -508,6 +508,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.tabdrive");
     }
 
+    /** The {@code inputdrive} fixture plugin: the player input events (ADR-071 track A1). */
+    public static Path inputdrivePlugin() {
+        return required("eris.test.fixture.inputdrive");
+    }
+
     /** The {@code clientdrive} fixture plugin: locale, completion events and selectors. */
     public static Path clientdrivePlugin() {
         return required("eris.test.fixture.clientdrive");

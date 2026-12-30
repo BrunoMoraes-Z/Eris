@@ -292,6 +292,11 @@ final class ErisBlockHooks
     }
 
     @Override
+    public HookPoint<dev.brms.eris.bridge.BlockDamageAbort> damageAbort() {
+        return mining.damageAbort();
+    }
+
+    @Override
     public dev.brms.eris.bridge.GrowthHooks growth() {
         return growth;
     }
