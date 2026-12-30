@@ -43,6 +43,9 @@ public final class InputMixinSupport {
     public interface Options {
         /** Before the new settings are applied. */
         void changing(ServerPlayer player, ClientInformation next);
+
+        /** A login applied the settings of the configuration phase to its new player. */
+        void login(ServerPlayer player, ClientInformation next);
     }
 
     public interface PackStatuses {

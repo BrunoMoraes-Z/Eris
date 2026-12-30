@@ -371,7 +371,7 @@ The eleven events of player input fire; no change to `bridge-api`. Sites verifie
 | `PlayerToggleSneakEvent` of a passenger | the sneak write of `ServerPlayer#setPlayerInput`, only when it changes |
 | `PlayerToggleFlightEvent` | the write of `Abilities#flying` in `handlePlayerAbilities`, when NeoForge's `mayFly` holds and the value changes; a refusal resends the abilities |
 | `PlayerArmSwingEvent`, `PlayerAnimationEvent` | the `swing` call of `handleAnimate`; not asked for a dead or sleeping player, whose swing stays the game's |
-| `PlayerClientOptionsChangeEvent`, `PlayerChangedMainHandEvent` | the `updateOptions` call of `handleClientInformation`, before the locale event; the hand event carries the hand before the change, as Paper's |
+| `PlayerClientOptionsChangeEvent`, `PlayerChangedMainHandEvent` | the `updateOptions` call of `handleClientInformation`, before the locale event, and at login right after `getPlayerForLogin` (previous settings: the game's defaults); the hand event carries the hand before the change, as Paper's |
 | `PlayerResourcePackStatusEvent` | the end of `handleResourcePackResponse`, play phase only |
 | `PlayerRecipeBookSettingsChangeEvent` | before `setBookSetting` |
 | `PlayerUseUnknownEntityEvent` | `handleInteract`, after the sneak flag, when no entity has the id |

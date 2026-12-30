@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.authlib.GameProfile;
+import dev.brms.eris.mc1211.platform.InputMixinSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
 import dev.brms.eris.mc1211.platform.bridge.LoginFlow;
 import java.net.SocketAddress;
@@ -16,6 +17,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
 import net.minecraft.server.players.PlayerList;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -118,9 +120,15 @@ abstract class ServerConfigurationPacketListenerImplMixin {
         ServerPlayer made = eris$player;
         if (made != null) {
             eris$player = null;
-            return made;
+        } else {
+            made = original.call(list, profile, information);
         }
-        return original.call(list, profile, information);
+        // Paper raises the client settings events here, before the player is placed (ADR-071).
+        InputMixinSupport.Options options = InputMixinSupport.options();
+        if (options != null && !(made instanceof FakePlayer)) {
+            options.login(made, information);
+        }
+        return made;
     }
 
     @WrapOperation(

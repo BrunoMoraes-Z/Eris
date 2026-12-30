@@ -296,7 +296,10 @@ class InputDifferentialTest {
             assertThat(texts(side))
                     .as("%s", side.target())
                     .anyMatch(row -> row.contains("sneak true was=true"))
-                    .anyMatch(row -> row.contains("state refused sneak=false sprint=false"))
+                    .anyMatch(row -> row.contains("sprint true"))
+                    // The login: Paper raises the settings event before the join.
+                    .anyMatch(row -> row.contains("distance=2 chat=FULL"))
+                    .anyMatch(row -> row.contains("state refused sneak=false"))
                     .anyMatch(row -> row.contains("animation OFF_ARM_SWING PlayerArmSwingEvent"))
                     .anyMatch(row -> row.contains("flight true was=false"))
                     .anyMatch(row -> row.contains("unknown 999999 attack=true"))

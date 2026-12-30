@@ -196,6 +196,21 @@ final class ErisInputHooks
         }
     }
 
+    @Override
+    public void login(ServerPlayer player, ClientInformation next) {
+        try {
+            // Not wrap: the player is not in the world yet. Before the login a player has the
+            // game's default settings, as Paper's event sees them.
+            optionsHook.fire(
+                    new ClientOptionsChange(
+                            bridge.ownerPlayer(player),
+                            options(ClientInformation.createDefault()),
+                            options(next)));
+        } catch (Throwable t) {
+            failed("options", t);
+        }
+    }
+
     private static ClientOptions options(ClientInformation information) {
         return new ClientOptions(
                 information.language(),

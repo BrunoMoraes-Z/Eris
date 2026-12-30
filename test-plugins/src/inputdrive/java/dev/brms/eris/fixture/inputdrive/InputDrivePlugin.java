@@ -13,6 +13,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockDamageAbortEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
@@ -48,7 +49,7 @@ public final class InputDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onSprint(PlayerToggleSprintEvent event) {
-        log("sprint " + event.isSprinting() + " was=" + event.getPlayer().isSprinting());
+        log("sprint " + event.isSprinting());
         event.setCancelled(refused.contains("sprint"));
     }
 
@@ -64,7 +65,8 @@ public final class InputDrivePlugin extends JavaPlugin implements Listener {
         event.setCancelled(refused.contains("swing"));
     }
 
-    @EventHandler
+    // After onSwing: the two share a handler list, and equal priorities have no fixed order.
+    @EventHandler(priority = EventPriority.HIGH)
     public void onAnimation(PlayerAnimationEvent event) {
         log("animation " + event.getAnimationType() + " " + event.getClass().getSimpleName());
     }
@@ -168,6 +170,8 @@ public final class InputDrivePlugin extends JavaPlugin implements Listener {
         String name = player.getName();
         switch (args[0]) {
             case "setup" -> {
+                // The mining step needs a block that does not break at the first hit.
+                console("gamemode survival " + name);
                 console("fill -3 199 -3 3 199 3 minecraft:stone");
                 console("tp " + name + " 0.5 200 0.5 0 0");
                 console("give " + name + " minecraft:stick");
@@ -185,8 +189,6 @@ public final class InputDrivePlugin extends JavaPlugin implements Listener {
                                     + args[1]
                                     + " sneak="
                                     + player.isSneaking()
-                                    + " sprint="
-                                    + player.isSprinting()
                                     + " flying="
                                     + player.isFlying()
                                     + " riding="
