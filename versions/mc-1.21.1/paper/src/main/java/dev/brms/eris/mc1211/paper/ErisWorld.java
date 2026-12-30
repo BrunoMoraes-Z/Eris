@@ -660,11 +660,28 @@ public class ErisWorld extends UnsupportedWorld {
                                 living);
         if (org.bukkit.entity.Hanging.class.isAssignableFrom(wanted)
                 || type == org.bukkit.entity.EntityType.ITEM
+                || membersMissing(type)
                 || wrapper == null
                 || !clazz.isAssignableFrom(wrapper)) {
             throw Unsupported.method("World#spawn(Location, " + clazz.getSimpleName() + ".class)");
         }
         return place(location, type, reason, function, randomizeData);
+    }
+
+    /**
+     * The types of ADR-071 W1, whose own members are not implemented: a spawn by class is for
+     * calling them, so it is refused before anything spawns, as before they had a wrapper.
+     */
+    private static boolean membersMissing(org.bukkit.entity.EntityType type) {
+        String name = type.name();
+        return name.equals("EXPERIENCE_ORB")
+                || name.equals("VILLAGER")
+                || name.equals("WANDERING_TRADER")
+                || name.equals("COD")
+                || name.equals("SALMON")
+                || name.equals("TROPICAL_FISH")
+                || name.equals("PUFFERFISH")
+                || name.equals("TADPOLE");
     }
 
     /**

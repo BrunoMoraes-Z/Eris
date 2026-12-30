@@ -90,6 +90,9 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:glow_item_frame".equals(entity.typeKey())) {
             return new org.bukkit.craftbukkit.entity.CraftGlowItemFrame(craft, entity);
         }
+        if ("minecraft:experience_orb".equals(entity.typeKey())) {
+            return new org.bukkit.craftbukkit.entity.CraftExperienceOrb(craft, entity);
+        }
         if (entity instanceof dev.brms.eris.bridge.FishingHookBridge bobber) {
             return new org.bukkit.craftbukkit.entity.CraftFishHook(craft, bobber);
         }
@@ -199,6 +202,18 @@ public final class CraftFacadeImpl implements CraftFacade {
             case "minecraft:snow_golem" ->
                     new org.bukkit.craftbukkit.entity.CraftSnowman(craft, entity);
             case "minecraft:wither" -> new org.bukkit.craftbukkit.entity.CraftWither(craft, entity);
+            case "minecraft:villager" ->
+                    new org.bukkit.craftbukkit.entity.CraftVillager(craft, entity);
+            case "minecraft:wandering_trader" ->
+                    new org.bukkit.craftbukkit.entity.CraftWanderingTrader(craft, entity);
+            case "minecraft:cod" -> new org.bukkit.craftbukkit.entity.CraftCod(craft, entity);
+            case "minecraft:salmon" -> new org.bukkit.craftbukkit.entity.CraftSalmon(craft, entity);
+            case "minecraft:tropical_fish" ->
+                    new org.bukkit.craftbukkit.entity.CraftTropicalFish(craft, entity);
+            case "minecraft:pufferfish" ->
+                    new org.bukkit.craftbukkit.entity.CraftPufferFish(craft, entity);
+            case "minecraft:tadpole" ->
+                    new org.bukkit.craftbukkit.entity.CraftTadpole(craft, entity);
             default -> null;
         };
     }
@@ -228,6 +243,27 @@ public final class CraftFacadeImpl implements CraftFacade {
             if ("minecraft:wither".equals(typeKey)) {
                 return org.bukkit.craftbukkit.entity.CraftWither.class;
             }
+            if ("minecraft:villager".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftVillager.class;
+            }
+            if ("minecraft:wandering_trader".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftWanderingTrader.class;
+            }
+            if ("minecraft:cod".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftCod.class;
+            }
+            if ("minecraft:salmon".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftSalmon.class;
+            }
+            if ("minecraft:tropical_fish".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftTropicalFish.class;
+            }
+            if ("minecraft:pufferfish".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftPufferFish.class;
+            }
+            if ("minecraft:tadpole".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftTadpole.class;
+            }
             return switch (shape) {
                 case TAMEABLE -> CraftTameable.class;
                 case ANIMALS -> CraftAnimals.class;
@@ -253,6 +289,8 @@ public final class CraftFacadeImpl implements CraftFacade {
             case "minecraft:end_crystal" -> org.bukkit.craftbukkit.entity.CraftEnderCrystal.class;
             case "minecraft:tnt" -> org.bukkit.craftbukkit.entity.CraftTNTPrimed.class;
             case "minecraft:egg" -> org.bukkit.craftbukkit.entity.CraftEgg.class;
+            case "minecraft:experience_orb" ->
+                    org.bukkit.craftbukkit.entity.CraftExperienceOrb.class;
             case "minecraft:arrow" -> org.bukkit.craftbukkit.entity.CraftArrow.class;
             case "minecraft:spectral_arrow" ->
                     org.bukkit.craftbukkit.entity.CraftSpectralArrow.class;

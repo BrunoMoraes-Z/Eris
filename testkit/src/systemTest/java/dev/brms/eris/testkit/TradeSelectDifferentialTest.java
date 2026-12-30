@@ -50,6 +50,7 @@ class TradeSelectDifferentialTest {
         // Both sides could agree on nothing: the watched case must really have paid.
         assertThat(result.markdown())
                 .containsPattern("trade watch event \\[index=0 ")
-                .containsPattern("trade watch after size=3 0:EMERALDx20 ");
+                .containsPattern("trade watch after size=3 0:EMERALDx20 ")
+                .containsPattern("trade cancel event \\[.*wanderer=true .*recipe=BREADx6\\]");
     }
 }

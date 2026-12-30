@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.bridge.EnchantOffers;
 import dev.brms.eris.bridge.ItemSnapshot;
+import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.MerchantTrade;
 import dev.brms.eris.bridge.OpenView;
 import java.io.IOException;
@@ -18,6 +19,7 @@ import java.util.Optional;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.enchantments.EnchantmentOffer;
+import org.bukkit.entity.Villager;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.AnvilInventory;
 import org.bukkit.inventory.CartographyInventory;
@@ -28,6 +30,7 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.LoomInventory;
+import org.bukkit.inventory.Merchant;
 import org.bukkit.inventory.MerchantInventory;
 import org.bukkit.inventory.SmithingInventory;
 import org.bukkit.inventory.StonecutterInventory;
@@ -276,7 +279,56 @@ class StationTypeTest {
         window.top().slots().set(2, ItemSnapshot.of("minecraft:stick", 4));
         assertThat(top.getSelectedRecipeIndex()).isZero();
         assertThat(top.getSelectedRecipe().getResult().getType()).isEqualTo(Material.STICK);
-        assertThatThrownBy(view::getMerchant).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(view.getMerchant().getRecipeCount()).isEqualTo(2);
+    }
+
+    /** ADR-071 W1: a villager is a {@code Merchant}, read through the window it is traded in. */
+    @Test
+    void theMerchantOfAVillagerIsTheVillagerAndAnswersItsRecipes() {
+        var villager =
+                new FakeWorlds.FakeLiving(
+                        game,
+                        "minecraft:villager",
+                        new LocationRecord("minecraft:overworld", 0, 64, 0, 0, 0));
+        Window window = open("minecraft:merchant", 3);
+        FakeEventContracts.FakeMerchant merchant = window.top().merchant;
+        merchant.trader = villager;
+        merchant.trades.add(trade("minecraft:diamond", 6));
+        MerchantView view = (MerchantView) window.view();
+
+        Merchant found = view.getMerchant();
+
+        assertThat(found).isInstanceOf(Villager.class);
+        assertThat(view.getTopInventory().getMerchant()).isSameAs(found);
+        assertThat(found.getRecipeCount()).isEqualTo(1);
+        assertThat(found.getRecipe(0).getResult().getType()).isEqualTo(Material.DIAMOND);
+        assertThat(found.getRecipes()).hasSize(1);
+        assertThatThrownBy(() -> found.getRecipe(1)).isInstanceOf(IndexOutOfBoundsException.class);
+        assertThat(found.isTrading()).isTrue();
+        assertThat(found.getTrader()).isSameAs(view.getPlayer());
+        assertThatThrownBy(() -> found.setRecipes(List.of()))
+                .isInstanceOf(UnsupportedOperationException.class);
+
+        // Nobody has the window: the recipes are not known, and saying so beats an empty list.
+        game.online.forEach(
+                player -> player.view = new OpenView(Optional.empty(), "Crafting", null));
+        assertThat(found.isTrading()).isFalse();
+        assertThat(found.getTrader()).isNull();
+        assertThatThrownBy(found::getRecipes).isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void aTraderWithoutAMerchantWrapperStillAnswersItsRecipes() {
+        Window window = open("minecraft:merchant", 3);
+        FakeEventContracts.FakeMerchant merchant = window.top().merchant;
+        merchant.trades.add(trade("minecraft:stick", 4));
+        MerchantView view = (MerchantView) window.view();
+
+        Merchant found = view.getMerchant();
+
+        assertThat(found).isEqualTo(view.getMerchant()).isNotInstanceOf(Villager.class);
+        assertThat(found.getRecipe(0).getResult().getAmount()).isEqualTo(4);
+        assertThat(found.getTrader()).isSameAs(view.getPlayer());
     }
 
     private static MerchantTrade trade(String result, int count) {

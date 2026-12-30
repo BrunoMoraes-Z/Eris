@@ -240,6 +240,19 @@ final class ErisObjects {
         return ignoredMachineWrites.add(plugin);
     }
 
+    private final Set<String> ignoredWrites = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Notes a write the bridge cannot carry and that must not fail its caller: it is ignored, with
+     * one warning per member.
+     */
+    void ignoreWrite(String member) {
+        if (ignoredWrites.add(member)) {
+            server.getLogger()
+                    .warning(member + " is not implemented in Eris: the call is ignored");
+        }
+    }
+
     /** The wrapper of a world, created on first use and unique per dimension key. */
     ErisWorld world(WorldBridge world) {
         ErisWorld cached = worlds.get(world.key());
@@ -399,6 +412,27 @@ final class ErisObjects {
         if ("minecraft:wither".equals(typeKey)) {
             return new ErisWither(server, entity);
         }
+        if ("minecraft:villager".equals(typeKey)) {
+            return new ErisVillager(server, entity);
+        }
+        if ("minecraft:wandering_trader".equals(typeKey)) {
+            return new ErisWanderingTrader(server, entity);
+        }
+        if ("minecraft:cod".equals(typeKey)) {
+            return new ErisCod(server, entity);
+        }
+        if ("minecraft:salmon".equals(typeKey)) {
+            return new ErisSalmon(server, entity);
+        }
+        if ("minecraft:tropical_fish".equals(typeKey)) {
+            return new ErisTropicalFish(server, entity);
+        }
+        if ("minecraft:pufferfish".equals(typeKey)) {
+            return new ErisPufferFish(server, entity);
+        }
+        if ("minecraft:tadpole".equals(typeKey)) {
+            return new ErisTadpole(server, entity);
+        }
         return null;
     }
 
@@ -471,6 +505,9 @@ final class ErisObjects {
     private Entity wrapper(EntityBridge entity) {
         if ("minecraft:lightning_bolt".equals(entity.typeKey())) {
             return new ErisLightning(server, entity);
+        }
+        if (facade == null && "minecraft:experience_orb".equals(entity.typeKey())) {
+            return new ErisExperienceOrb(server, entity);
         }
         // By interface: a mod's bobber has its own type key.
         if (facade == null && entity instanceof dev.brms.eris.bridge.FishingHookBridge bobber) {
@@ -653,6 +690,30 @@ final class ErisObjects {
         }
         if ("minecraft:wither".equals(typeKey)) {
             return ErisWither.class;
+        }
+        if ("minecraft:experience_orb".equals(typeKey)) {
+            return ErisExperienceOrb.class;
+        }
+        if ("minecraft:villager".equals(typeKey)) {
+            return ErisVillager.class;
+        }
+        if ("minecraft:wandering_trader".equals(typeKey)) {
+            return ErisWanderingTrader.class;
+        }
+        if ("minecraft:cod".equals(typeKey)) {
+            return ErisCod.class;
+        }
+        if ("minecraft:salmon".equals(typeKey)) {
+            return ErisSalmon.class;
+        }
+        if ("minecraft:tropical_fish".equals(typeKey)) {
+            return ErisTropicalFish.class;
+        }
+        if ("minecraft:pufferfish".equals(typeKey)) {
+            return ErisPufferFish.class;
+        }
+        if ("minecraft:tadpole".equals(typeKey)) {
+            return ErisTadpole.class;
         }
         if (living) {
             if (shape == EntityShape.TAMEABLE) {
@@ -1073,6 +1134,11 @@ final class ErisObjects {
                     new ErisSmoker(block, data, placed, pluginData(block, data, placed, held));
             case "BREWING_STAND" ->
                     new ErisBrewingStand(
+                            block, data, placed, pluginData(block, data, placed, held));
+            case "END_GATEWAY" ->
+                    new ErisEndGateway(block, data, placed, pluginData(block, data, placed, held));
+            case "TRIAL_SPAWNER" ->
+                    new ErisTrialSpawner(
                             block, data, placed, pluginData(block, data, placed, held));
             default -> {
                 String type = EntityData.typeOf(data.blockKey());

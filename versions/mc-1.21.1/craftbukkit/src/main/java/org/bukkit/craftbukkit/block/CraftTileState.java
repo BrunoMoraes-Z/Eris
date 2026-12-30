@@ -59,6 +59,10 @@ public class CraftTileState extends CraftTileStateBase {
                     new CraftSkull(craft, data, placed, typed);
             case dev.brms.eris.mc1211.paper.ErisBanner typed ->
                     new CraftBanner(craft, data, placed, typed);
+            case dev.brms.eris.mc1211.paper.ErisEndGateway typed ->
+                    new CraftEndGateway(craft, data, placed, typed);
+            case dev.brms.eris.mc1211.paper.ErisTrialSpawner typed ->
+                    new CraftTrialSpawner(craft, data, placed, typed);
             default -> new CraftTileState(craft, data, placed, state);
         };
     }

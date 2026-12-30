@@ -147,6 +147,55 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
                     ';minus=org.bukkit.entity.Animals' +
                     ';delegate=org.bukkit.entity.Pig;accessor=pigDelegate',
+            'CraftExperienceOrbBase=org.bukkit.entity.ExperienceOrb' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftEntity' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge' +
+                    ';delegate=org.bukkit.entity.ExperienceOrb;accessor=orbDelegate',
+            'CraftFishBase=org.bukkit.entity.Fish' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftCreature' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Creature' +
+                    ';delegate=org.bukkit.entity.Fish;accessor=fishDelegate',
+            'CraftCodBase=org.bukkit.entity.Cod' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftFish' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Fish' +
+                    ';delegate=org.bukkit.entity.Cod;accessor=codDelegate',
+            'CraftSalmonBase=org.bukkit.entity.Salmon' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftFish' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Fish' +
+                    ';delegate=org.bukkit.entity.Salmon;accessor=salmonDelegate',
+            'CraftTropicalFishBase=org.bukkit.entity.TropicalFish' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftFish' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Fish' +
+                    ';delegate=org.bukkit.entity.TropicalFish;accessor=tropicalFishDelegate',
+            'CraftTadpoleBase=org.bukkit.entity.Tadpole' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftFish' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Fish' +
+                    ';delegate=org.bukkit.entity.Tadpole;accessor=tadpoleDelegate',
+            'CraftPufferFishBase=org.bukkit.entity.PufferFish' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftFish' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Fish' +
+                    ';delegate=org.bukkit.entity.PufferFish;accessor=pufferFishDelegate',
+            'CraftAbstractVillagerBase=org.bukkit.entity.AbstractVillager' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftAgeable' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Ageable' +
+                    ';delegate=org.bukkit.entity.AbstractVillager;accessor=traderDelegate',
+            'CraftVillagerBase=org.bukkit.entity.Villager' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftAbstractVillager' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.AbstractVillager' +
+                    ';delegate=org.bukkit.entity.Villager;accessor=villagerDelegate',
+            'CraftWanderingTraderBase=org.bukkit.entity.WanderingTrader' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftAbstractVillager' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.AbstractVillager' +
+                    ';delegate=org.bukkit.entity.WanderingTrader;accessor=wanderingTraderDelegate',
             'CraftCreeperBase=org.bukkit.entity.Creeper' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftMonster' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
@@ -335,6 +384,8 @@ def generateBlockForwards = tasks.register('generateBlockForwards', JavaExec) {
             stateForward('CraftSmokerBase', 'org.bukkit.block.Smoker', 'smokerDelegate'),
             stateForward('CraftBrewingStandBase', 'org.bukkit.block.BrewingStand', 'brewingStandDelegate'),
             stateForward('CraftBedBase', 'org.bukkit.block.Bed', 'bedDelegate'),
+            stateForward('CraftEndGatewayBase', 'org.bukkit.block.EndGateway', 'endGatewayDelegate'),
+            stateForward('CraftTrialSpawnerBase', 'org.bukkit.block.TrialSpawner', 'trialSpawnerDelegate'),
             stateForward('CraftCreatureSpawnerBase', 'org.bukkit.block.CreatureSpawner', 'creatureSpawnerDelegate'),
             stateForward('CraftSkullBase', 'org.bukkit.block.Skull', 'skullDelegate'),
             stateForward('CraftBannerBase', 'org.bukkit.block.Banner', 'bannerDelegate'),
