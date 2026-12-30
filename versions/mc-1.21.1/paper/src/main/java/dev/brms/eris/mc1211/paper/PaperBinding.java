@@ -769,6 +769,40 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> worldHooks.raids().stop().subscribe(raidEvents::onStop),
                 org.bukkit.event.raid.RaidStopEvent.class);
+        // ADR-071 track A1: what a player's client does.
+        var input = new PlayerInputEvents(server, manager);
+        var inputHooks = server.bridge().hooks().input();
+        lazy(
+                () -> inputHooks.toggle().subscribe(input::onToggle),
+                org.bukkit.event.player.PlayerToggleSneakEvent.class,
+                org.bukkit.event.player.PlayerToggleSprintEvent.class,
+                org.bukkit.event.player.PlayerToggleFlightEvent.class);
+        // PlayerAnimationEvent shares the handler list.
+        lazy(
+                () -> inputHooks.swing().subscribe(input::onSwing),
+                io.papermc.paper.event.player.PlayerArmSwingEvent.class,
+                org.bukkit.event.player.PlayerAnimationEvent.class);
+        lazy(
+                () -> inputHooks.options().subscribe(input::onOptions),
+                com.destroystokyo.paper.event.player.PlayerClientOptionsChangeEvent.class,
+                org.bukkit.event.player.PlayerChangedMainHandEvent.class);
+        lazy(
+                () -> inputHooks.packStatus().subscribe(input::onPackStatus),
+                org.bukkit.event.player.PlayerResourcePackStatusEvent.class);
+        lazy(
+                () -> inputHooks.recipeBook().subscribe(input::onRecipeBook),
+                org.bukkit.event.player.PlayerRecipeBookSettingsChangeEvent.class);
+        lazy(
+                () -> inputHooks.unknownEntity().subscribe(input::onUnknownEntity),
+                com.destroystokyo.paper.event.player.PlayerUseUnknownEntityEvent.class);
+        lazy(
+                () ->
+                        server.bridge()
+                                .blocks()
+                                .hooks()
+                                .damageAbort()
+                                .subscribe(input::onDamageAbort),
+                org.bukkit.event.block.BlockDamageAbortEvent.class);
         // ADR-071 track B1: signs and leashes.
         @SuppressWarnings("removal") // Paper still fires it
         Class<?> signOpenEvent = org.bukkit.event.player.PlayerSignOpenEvent.class;

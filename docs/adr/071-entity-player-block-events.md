@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented"; of the hooks of track C only those of B4 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and A1, see "Track A1 as implemented"; of the hooks of track C only those of B4 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -360,4 +360,24 @@ The eight events fire; no change to `bridge-api`. Firing sites checked in the de
 - **Respawn copies** (`ServerPlayer#restoreFrom`) ask nobody. Fake players are not asked about.
 - **Clouds.** While a plugin listens the game's filters run before the question, on the result of the box search; the game then works on the answer, filtering it again. An entity a plugin adds is therefore not reached, and one that `radiusOnUse` shrank away from is skipped.
 - **Command list.** As section 2 of ADR-069: the send is queued once per player with `tell`, labels leave the built copy right before the packet, a resend asked for from inside the event is dropped.
+
+## Track A1 as implemented
+
+The eleven events of player input fire; no change to `bridge-api`. Sites verified in the Paper 1.21.1 build 133 jar (`javap`) and the NeoForge 21.1.268 sources.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerToggleSneakEvent`, `PlayerToggleSprintEvent` | `handlePlayerCommand`, before `resetLastActionTime`: every packet, a refused one does nothing |
+| `PlayerToggleSneakEvent` of a passenger | the sneak write of `ServerPlayer#setPlayerInput`, only when it changes |
+| `PlayerToggleFlightEvent` | the write of `Abilities#flying` in `handlePlayerAbilities`, when NeoForge's `mayFly` holds and the value changes; a refusal resends the abilities |
+| `PlayerArmSwingEvent`, `PlayerAnimationEvent` | the `swing` call of `handleAnimate`; not asked for a dead or sleeping player, whose swing stays the game's |
+| `PlayerClientOptionsChangeEvent`, `PlayerChangedMainHandEvent` | the `updateOptions` call of `handleClientInformation`, before the locale event; the hand event carries the hand before the change, as Paper's |
+| `PlayerResourcePackStatusEvent` | the end of `handleResourcePackResponse`, play phase only |
+| `PlayerRecipeBookSettingsChangeEvent` | before `setBookSetting` |
+| `PlayerUseUnknownEntityEvent` | `handleInteract`, after the sneak flag, when no entity has the id |
+| `BlockDamageAbortEvent` | the end of the abort branch of `handleBlockBreakAction` |
+
+- A new accessor Mixin reads the entity id of `ServerboundInteractPacket`, which the game does not expose.
+- A player's client options are not in `bridge-api`: `getClientOption` (beyond the locale) and `getMainHand` answer from the hook's old settings while the two events run, and stay unsupported outside them. A later amendment can add them.
+- Open: `Player#getResourcePackStatus` (it would need the answer kept while nobody listens); answers during the configuration phase, which Paper reports.
 

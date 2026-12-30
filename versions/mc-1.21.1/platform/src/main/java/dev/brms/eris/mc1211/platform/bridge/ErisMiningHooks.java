@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockDamage;
+import dev.brms.eris.bridge.BlockDamageAbort;
 import dev.brms.eris.bridge.BlockDestroy;
 import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.BlockSide;
@@ -44,7 +45,9 @@ import net.neoforged.neoforge.event.level.BlockDropsEvent;
  * written to the {@code BlockDropsEvent} of the same destroy.
  */
 final class ErisMiningHooks
-        implements BlockDestroyMixinSupport.Handler, BlockDamageMixinSupport.Handler {
+        implements BlockDestroyMixinSupport.Handler,
+                BlockDamageMixinSupport.Handler,
+                BlockDamageMixinSupport.Aborts {
 
     private final ErisGameBridge bridge;
     private final System.Logger logger;
@@ -52,6 +55,8 @@ final class ErisMiningHooks
     private final SimpleHookPoint<BlockDamage> damageHook;
     private final ActivatingHookPoint<BlockDestroy> destroyActive;
     private final ActivatingHookPoint<BlockDamage> damageActive;
+    private final SimpleHookPoint<BlockDamageAbort> abortHook;
+    private final ActivatingHookPoint<BlockDamageAbort> abortActive;
     private final Consumer<BlockDropsEvent> dropsListener = this::onDrops;
     private final Set<String> failures = ConcurrentHashMap.newKeySet();
     // Guarded by this.
@@ -65,6 +70,8 @@ final class ErisMiningHooks
         this.damageHook = new SimpleHookPoint<>("block.damage", logger);
         this.destroyActive = new ActivatingHookPoint<>(destroyHook, this::sync);
         this.damageActive = new ActivatingHookPoint<>(damageHook, this::sync);
+        this.abortHook = new SimpleHookPoint<>("block.damageAbort", logger);
+        this.abortActive = new ActivatingHookPoint<>(abortHook, this::sync);
     }
 
     HookPoint<BlockDestroy> destroy() {
@@ -73,6 +80,10 @@ final class ErisMiningHooks
 
     HookPoint<BlockDamage> damage() {
         return damageActive;
+    }
+
+    HookPoint<BlockDamageAbort> damageAbort() {
+        return abortActive;
     }
 
     private synchronized void sync() {
@@ -94,6 +105,11 @@ final class ErisMiningHooks
         } else {
             BlockDamageMixinSupport.clear(this);
         }
+        if (abortHook.hasSubscribers()) {
+            BlockDamageMixinSupport.aborts(this);
+        } else {
+            BlockDamageMixinSupport.clearAborts(this);
+        }
     }
 
     synchronized void close() {
@@ -104,6 +120,7 @@ final class ErisMiningHooks
         }
         BlockDestroyMixinSupport.clear(this);
         BlockDamageMixinSupport.clear(this);
+        BlockDamageMixinSupport.clearAborts(this);
     }
 
     private void failed(String what, Throwable t) {
@@ -251,6 +268,26 @@ final class ErisMiningHooks
         } catch (Throwable t) {
             failed("damage", t);
             return progress;
+        }
+    }
+
+    @Override
+    public void aborted(ServerPlayer player, BlockPos pos) {
+        try {
+            if (!abortHook.hasSubscribers()
+                    || player instanceof FakePlayer
+                    || !player.server.isSameThread()) {
+                return;
+            }
+            var wrapped = bridge.wrap(player);
+            LiveStack item = wrapped.inventory().live(player.getInventory().selected);
+            abortHook.fire(
+                    new BlockDamageAbort(
+                            wrapped,
+                            ref(player.serverLevel(), pos.immutable()),
+                            item != null ? item : McLiveStack.emptyHand(bridge)));
+        } catch (Throwable t) {
+            failed("damageAbort", t);
         }
     }
 }

@@ -2034,6 +2034,60 @@ public class ErisPlayer extends UnsupportedPlayer {
         return bridge.locale();
     }
 
+    // The settings the player still has while the events of a change run (ADR-071), else null.
+    private dev.brms.eris.bridge.ClientOptions optionsBefore;
+
+    /** Sets what {@link #getClientOption} answers during a change; returns what it answered. */
+    dev.brms.eris.bridge.ClientOptions changingOptions(dev.brms.eris.bridge.ClientOptions before) {
+        var outer = optionsBefore;
+        optionsBefore = before;
+        return outer;
+    }
+
+    /**
+     * Only answered inside {@code PlayerClientOptionsChangeEvent} and {@code
+     * PlayerChangedMainHandEvent}, and for the locale; the bridge does not carry the other
+     * settings.
+     */
+    @Override
+    @SuppressWarnings("rawtypes") // the stub it overrides is erased
+    public Object getClientOption(com.destroystokyo.paper.ClientOption option) {
+        if (option == com.destroystokyo.paper.ClientOption.LOCALE) {
+            return bridge.locale();
+        }
+        var options = optionsBefore;
+        if (options == null) {
+            return super.getClientOption(option);
+        }
+        Object value;
+        if (option == com.destroystokyo.paper.ClientOption.VIEW_DISTANCE) {
+            value = options.viewDistance();
+        } else if (option == com.destroystokyo.paper.ClientOption.CHAT_VISIBILITY) {
+            value = PlayerInputEvents.chat(options.chat());
+        } else if (option == com.destroystokyo.paper.ClientOption.CHAT_COLORS_ENABLED) {
+            value = options.chatColors();
+        } else if (option == com.destroystokyo.paper.ClientOption.SKIN_PARTS) {
+            value = PlayerInputEvents.skinParts(options.skinParts());
+        } else if (option == com.destroystokyo.paper.ClientOption.MAIN_HAND) {
+            value = PlayerInputEvents.mainHand(options.leftHanded());
+        } else if (option == com.destroystokyo.paper.ClientOption.ALLOW_SERVER_LISTINGS) {
+            value = options.listed();
+        } else if (option == com.destroystokyo.paper.ClientOption.TEXT_FILTERING_ENABLED) {
+            value = options.textFiltering();
+        } else {
+            return super.getClientOption(option);
+        }
+        return value;
+    }
+
+    @Override
+    public org.bukkit.inventory.MainHand getMainHand() {
+        var options = optionsBefore;
+        return options == null
+                ? super.getMainHand()
+                : PlayerInputEvents.mainHand(options.leftHanded());
+    }
+
     /**
      * Paper's {@code Player#locale()}: the language of the client settings, parsed by Adventure,
      * {@code en_US} when it does not parse (Paper 1.21.1 build 133, {@code

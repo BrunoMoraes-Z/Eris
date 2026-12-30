@@ -360,7 +360,11 @@
     "LivingEntityEffectMixin",
     "ServerPlayerEffectCopyMixin",
     "AreaEffectCloudApplyMixin",
-    "CommandListMixin"
+    "CommandListMixin",
+    "ServerGamePacketListenerImplInputMixin",
+    "ServerPlayerInputMixin",
+    "ServerCommonPacketListenerImplPackMixin",
+    "ServerboundInteractPacketAccess"
   ],
   "injectors": {
     "defaultRequire": 1

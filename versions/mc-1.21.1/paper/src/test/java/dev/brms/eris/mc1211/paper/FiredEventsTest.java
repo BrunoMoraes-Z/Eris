@@ -389,6 +389,34 @@ class FiredEventsTest {
                             dev.brms.eris.bridge.BlockSide.UP,
                             new FakeLiveStack(bridge, null, 0, new FakeStack(dropped.stack)),
                             false));
+            // ADR-071 track A1: player input.
+            var input = bridge.blocks.adr071;
+            for (var kind : dev.brms.eris.bridge.InputToggle.Kind.values()) {
+                input.inputToggle.fire(new dev.brms.eris.bridge.InputToggle(player, kind, true));
+            }
+            input.inputSwing.fire(new dev.brms.eris.bridge.ArmSwing(player, false));
+            input.inputOptions.fire(
+                    new dev.brms.eris.bridge.ClientOptionsChange(
+                            player, clientOptions(false), clientOptions(true)));
+            input.inputPackStatus.fire(
+                    new dev.brms.eris.bridge.ResourcePackStatus(
+                            player,
+                            java.util.UUID.randomUUID(),
+                            dev.brms.eris.bridge.ResourcePackStatus.Status.ACCEPTED));
+            input.inputRecipeBook.fire(
+                    new dev.brms.eris.bridge.RecipeBookSettings(
+                            player,
+                            dev.brms.eris.bridge.RecipeBookSettings.Book.CRAFTING,
+                            true,
+                            false));
+            input.inputUnknownEntity.fire(
+                    new dev.brms.eris.bridge.UnknownEntityUse(
+                            player, 1, true, false, Optional.empty()));
+            input.blockDamageAbort.fire(
+                    new dev.brms.eris.bridge.BlockDamageAbort(
+                            player,
+                            new dev.brms.eris.bridge.BlockRef("minecraft:overworld", fireAt),
+                            new FakeLiveStack(bridge, null, 0, new FakeStack(dropped.stack))));
             for (var kind : dev.brms.eris.bridge.PlayerBucket.Kind.values()) {
                 bridge.bucket.fire(
                         new dev.brms.eris.bridge.PlayerBucket(
@@ -982,5 +1010,17 @@ class FiredEventsTest {
             Bukkit.getPluginManager().disablePlugin(plugin);
             assertThat(seen).containsExactlyInAnyOrderElementsOf(FiredEvents.types());
         }
+    }
+
+    private static dev.brms.eris.bridge.ClientOptions clientOptions(boolean leftHanded) {
+        return new dev.brms.eris.bridge.ClientOptions(
+                "en_us",
+                8,
+                dev.brms.eris.bridge.ClientOptions.ChatMode.FULL,
+                true,
+                0,
+                leftHanded,
+                true,
+                false);
     }
 }

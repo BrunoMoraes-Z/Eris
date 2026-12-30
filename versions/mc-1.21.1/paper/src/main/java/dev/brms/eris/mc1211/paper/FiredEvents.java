@@ -211,6 +211,18 @@ public final class FiredEvents {
                     org.bukkit.event.raid.RaidSpawnWaveEvent.class,
                     org.bukkit.event.raid.RaidFinishEvent.class,
                     org.bukkit.event.raid.RaidStopEvent.class,
+                    // ADR-071 track A1: player input.
+                    com.destroystokyo.paper.event.player.PlayerClientOptionsChangeEvent.class,
+                    org.bukkit.event.player.PlayerChangedMainHandEvent.class,
+                    org.bukkit.event.block.BlockDamageAbortEvent.class,
+                    org.bukkit.event.player.PlayerToggleSneakEvent.class,
+                    org.bukkit.event.player.PlayerToggleSprintEvent.class,
+                    org.bukkit.event.player.PlayerToggleFlightEvent.class,
+                    io.papermc.paper.event.player.PlayerArmSwingEvent.class,
+                    org.bukkit.event.player.PlayerAnimationEvent.class,
+                    org.bukkit.event.player.PlayerResourcePackStatusEvent.class,
+                    org.bukkit.event.player.PlayerRecipeBookSettingsChangeEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerUseUnknownEntityEvent.class,
                     // ADR-070: world state and border
                     org.bukkit.event.world.WorldSaveEvent.class,
                     org.bukkit.event.world.TimeSkipEvent.class,

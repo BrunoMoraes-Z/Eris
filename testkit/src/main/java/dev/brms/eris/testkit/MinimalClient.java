@@ -1557,6 +1557,14 @@ public final class MinimalClient implements AutoCloseable {
     }
 
     /**
+     * After {@link #join}: sends one play packet with the id of protocol 767 and its body, for the
+     * packets without a method of their own.
+     */
+    public void sendPlayPacket(int id, byte[] body) throws IOException {
+        send(id, body);
+    }
+
+    /**
      * After {@link #join}: reads play packets until the connection ends, answering keep-alives and
      * position packets and handing every system chat text, whole ({@link NbtText#readWhole}), to
      * {@code chat}. Meant for a background thread; {@link #hangUp} ends it.
