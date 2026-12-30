@@ -62,6 +62,10 @@ class SpawnTrackDifferentialTest {
         return side.observations().stream()
                 .map(DifferentialRun.Observation::text)
                 .filter(text -> !text.startsWith("heard by ErisBot: <"))
+                // Known difference (ADR-071, A3): with the destination loaded, build 133 reported
+                // only the arrival of an entity that changes dimension; Eris also reports that it
+                // left. Asserted apart below.
+                .filter(text -> !text.startsWith("console: spawn: nether: "))
                 .toList();
     }
 
@@ -73,6 +77,14 @@ class SpawnTrackDifferentialTest {
         assertThat(result.failures()).isEmpty();
         assertThat(rows(result.eris())).containsExactlyElementsOf(rows(result.reference()));
         assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
+        assertThat(result.reference().observations())
+                .anyMatch(row -> row.text().contains("nether: [") && row.text().contains("added"));
+        assertThat(result.eris().observations())
+                .anyMatch(row ->
+                        row.text()
+                                .endsWith(
+                                        "nether: [ARMOR_STAND untrack, ARMOR_STAND"
+                                                + " removedFromWorld, ARMOR_STAND added]"));
         // Equal rows alone would also pass if nothing happened on either side.
         for (String text :
                 new String[] {

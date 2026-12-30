@@ -375,7 +375,8 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
 
     private void respawn() {
         then(5, () -> player.setGameMode(GameMode.SURVIVAL));
-        // Respawning next to the drops keeps their chunk loaded.
+        // No drops: when the game shows them around a respawn is a matter of timing.
+        console("gamerule keepInventory true");
         console("spawnpoint " + BOT + " 321 209 217");
         consoleScene("death", 40, "kill " + BOT);
         scene("respawn", 60, () -> player.sendMessage("wg: respawn"));
