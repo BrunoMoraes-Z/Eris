@@ -572,7 +572,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
                         && entity.getRemovalReason().shouldDestroy();
         if (!mod && (payload.cancelled() || removed) && saved == 0) {
             event.setCanceled(true);
-            if (spawner != null && entity == spawner.root()) {
+            if (spawner != null && spawner.pos() != null && entity == spawner.root()) {
                 spawner.refuse();
             }
             if (payload.cancelled()) {
@@ -598,6 +598,9 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     /** Why the entity spawns (ADR-071), or null when the game does not say. */
     private static SpawnSource origin(Entity entity, SpawnerSupport.Note spawner) {
         if (spawner != null && spawner.covers(entity)) {
+            if (spawner.pos() == null) {
+                return ORIGINS[MobSpawnType.COMMAND.ordinal()];
+            }
             MobSpawnType type = spawner.trial() ? MobSpawnType.TRIAL_SPAWNER : MobSpawnType.SPAWNER;
             if (entity != spawner.root()) {
                 return ORIGINS[type.ordinal()];

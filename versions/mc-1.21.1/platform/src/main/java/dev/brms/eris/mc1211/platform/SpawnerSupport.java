@@ -7,10 +7,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 
 /**
- * What a mob spawner or trial spawner is adding right now (ADR-071 track A3), for the spawn hook:
- * the reason, the spawner's block, and whether a plugin refused the root, which then refuses its
- * riders too, as a cancelled {@code SpawnerSpawnEvent} does on Paper. Server thread only; the
- * fields cost nothing and a spawner adds rarely.
+ * What a mob spawner, a trial spawner or {@code /summon} is adding right now (ADR-071 track A3),
+ * for the spawn hook: the reason, the spawner's block (none for a command), and whether a plugin
+ * refused the root, which then refuses its riders too, as a cancelled {@code SpawnerSpawnEvent}
+ * does on Paper. Server thread only; the fields cost nothing and a spawner adds rarely.
  */
 public final class SpawnerSupport {
 
@@ -37,6 +37,7 @@ public final class SpawnerSupport {
             return level;
         }
 
+        /** The spawner's block, or null for {@code /summon}. */
         public BlockPos pos() {
             return pos;
         }

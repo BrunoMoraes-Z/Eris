@@ -60,11 +60,24 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
         getServer().getConsoleSender().sendMessage("spawn: " + text);
     }
 
+    /**
+     * The platform, the stand in the unloaded chunk and the nether's arrival: entities of chunks
+     * generated elsewhere are a matter of timing.
+     */
+    private static boolean placed(Location at) {
+        if (at.getWorld().getEnvironment() == World.Environment.NETHER) {
+            return Math.abs(at.getX() - 8) < 8 && Math.abs(at.getZ() - 8) < 8;
+        }
+        return (Math.abs(at.getX() - X) < 20 && Math.abs(at.getZ() - Z) < 20)
+                || (Math.abs(at.getX() - 6403) < 8 && Math.abs(at.getZ() - 6403) < 8);
+    }
+
     private static boolean watched(Entity entity) {
-        return switch (entity.getType()) {
-            case PIG, ITEM, SNOWBALL, ARMOR_STAND, ZOMBIE -> true;
-            default -> false;
-        };
+        return placed(entity.getLocation())
+                && switch (entity.getType()) {
+                    case PIG, ITEM, SNOWBALL, ARMOR_STAND, ZOMBIE -> true;
+                    default -> false;
+                };
     }
 
     private void record(Entity entity, String text) {
@@ -152,6 +165,8 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
         player = event.getPlayer();
         world = player.getWorld();
         player.sendMessage("wg: welcome");
+        // Vanilla sends one batch of chunks and waits; entities of the others are not tracked.
+        player.sendMessage("wg: ack chunks");
         then(
                 20,
                 () -> {
@@ -170,6 +185,7 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
                     "gamerule logAdminCommands false",
                     "gamerule doMobSpawning false",
                     "gamerule doImmediateRespawn false",
+                    "gamerule doMobLoot false",
                     "weather clear",
                     "kill @e[type=!player]"
                 }) {
@@ -275,7 +291,7 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
         String spawner =
                 "setblock 320 209 210 spawner{Delay:5s,MinSpawnDelay:400s,MaxSpawnDelay:400s,"
                         + "SpawnCount:1s,MaxNearbyEntities:6s,RequiredPlayerRange:32s,SpawnRange:1s,"
-                        + "SpawnData:{entity:{id:\"minecraft:pig\"}}} replace";
+                        + "SpawnData:{entity:{id:\"minecraft:armor_stand\"}}} replace";
         consoleScene("spawner", 60, spawner);
         console("setblock 320 209 210 air");
         clear();
@@ -289,14 +305,20 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
                         + "total_mobs:1f,spawn_range:2,spawn_potentials:[{weight:1,data:{entity:{"
                         + "id:\"minecraft:armor_stand\"}}}]},required_player_range:14}";
         then(5, () -> player.setGameMode(GameMode.SURVIVAL));
+        // A trial spawner does nothing while mobs do not spawn.
+        console("gamerule doMobSpawning true");
         consoleScene("trial spawner", 200, trial);
         console("setblock 320 209 210 air");
+        console("gamerule doMobSpawning false");
         clear();
     }
 
     private void travel() {
         then(5, () -> player.setGameMode(GameMode.CREATIVE));
         consoleScene("summon traveller", 20, "summon armor_stand 320.5 209 212.5");
+        then(
+                60,
+                () -> Bukkit.getWorld(world.getName() + "_nether").setChunkForceLoaded(0, 0, true));
         scene(
                 "nether",
                 30,

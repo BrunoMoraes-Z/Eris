@@ -370,6 +370,7 @@
     "AbstractArrowRemoveCauseMixin",
     "MobRemoveCauseMixin",
     "MobSpawnTypeMixin",
+    "SummonCommandSpawnMixin",
     "CreeperRemoveCauseMixin",
     "BeehiveRemoveCauseMixin",
     "ProjectileHitRemoveCauseMixin",

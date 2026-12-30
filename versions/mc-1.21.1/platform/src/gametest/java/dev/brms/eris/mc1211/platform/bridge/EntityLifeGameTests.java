@@ -120,7 +120,11 @@ public final class EntityLifeGameTests {
             helper.getLevel().addFreshEntity(cow);
             require(helper, seen.equals(List.of("added")), "add " + seen);
             seen.clear();
-            cow.kill();
+            cow.discard();
+            seen.clear();
+            Entity killed = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(1, 2, 1));
+            killed.addTag("eris_life");
+            killed.kill();
             require(helper, seen.get(0).equals("discard DEATH"), "kill " + seen);
             seen.clear();
 
@@ -281,22 +285,25 @@ public final class EntityLifeGameTests {
         List<Subscription> subscriptions = new ArrayList<>();
         nether.setChunkForced(0, 0, true);
         nether.getChunk(0, 0);
+        Entity[] moved = new Entity[1];
         helper.succeedWhen(() -> {
-            require(helper, nether.areEntitiesLoaded(ChunkPos.asLong(0, 0)), "not loaded yet");
-            subscriptions.addAll(record(helper, seen, e -> e.getUUID().equals(id)));
-            Entity moved =
-                    stand.changeDimension(
-                            new DimensionTransition(
-                                    nether,
-                                    new Vec3(8, 100, 8),
-                                    Vec3.ZERO,
-                                    0,
-                                    0,
-                                    DimensionTransition.DO_NOTHING));
-            require(helper, moved != null, "did not travel");
+            if (moved[0] == null) {
+                subscriptions.addAll(record(helper, seen, e -> e.getUUID().equals(id)));
+                moved[0] =
+                        stand.changeDimension(
+                                new DimensionTransition(
+                                        nether,
+                                        new Vec3(8, 100, 8),
+                                        Vec3.ZERO,
+                                        0,
+                                        0,
+                                        DimensionTransition.DO_NOTHING));
+                require(helper, moved[0] != null, "did not travel");
+            }
+            // The arrival is reported when the section becomes accessible.
             require(helper, seen.equals(List.of("removed", "added")), "reports " + seen);
             close(subscriptions);
-            moved.discard();
+            moved[0].discard();
             nether.setChunkForced(0, 0, false);
         });
     }
@@ -306,6 +313,9 @@ public final class EntityLifeGameTests {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         Vec3 at = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
         player.connection.teleport(at.x, at.y, at.z, 0, 0);
+        helper.getLevel().getChunkSource().move(player);
+        // Nobody answers for this client: without it the chunks after the first batch wait.
+        helper.onEachTick(() -> player.connection.chunkSender.onChunkBatchReceivedByClient(64));
         return player;
     }
 

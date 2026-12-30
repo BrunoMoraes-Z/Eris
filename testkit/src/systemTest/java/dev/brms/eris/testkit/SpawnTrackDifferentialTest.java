@@ -76,6 +76,7 @@ class SpawnTrackDifferentialTest {
         for (String text :
                 new String[] {
                     "PIG creatureSpawn COMMAND",
+                    "PIG track",
                     "remove DEATH",
                     "remove PLUGIN",
                     "remove MERGE",

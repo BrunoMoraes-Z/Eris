@@ -137,11 +137,11 @@ public final class NoPluginAllocationGameTests {
     static final long STAND_TICK_BUDGET_BYTES = 0;
 
     /** ADR-071 A3: the game's own figures, measured with the entity life Mixins left out. */
-    static final long ENTITY_SECTION_BUDGET_BYTES = 100_000;
+    static final long ENTITY_SECTION_BUDGET_BYTES = 504;
 
-    static final long ENTITY_ADD_BUDGET_BYTES = 100_000;
+    static final long ENTITY_ADD_BUDGET_BYTES = 1792;
 
-    static final long CHUNK_MAP_TICK_BUDGET_BYTES = 1_000_000;
+    static final long CHUNK_MAP_TICK_BUDGET_BYTES = 40;
 
     /** ADR-071 B2: the game's own figures, measured with the effect Mixins left out. */
     static final long EFFECT_TICK_BUDGET_BYTES = 15;
