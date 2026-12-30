@@ -376,5 +376,6 @@ The nine events fire; no change to `bridge-api`. Sites checked in the decompiled
 
 - **One question per prime (rule 2).** The binding raises Bukkit's event, then Paper's; either refusal refuses. A handler that changed the TNT, or the lighter in the hand, counts as a refusal, and a prime of the same TNT asked for from inside the event is dropped, so one block never makes two entities.
 - **Explosions.** Paper asks Bukkit's event before the block goes and its own after, where a refusal loses the block; Eris asks both before and keeps it.
+- **Lighter.** Paper answers `FAIL` when only its own event refuses, and the game then uses the item on the block; Eris answers `CONSUME` for both, so a refusal costs nothing.
 - **Dragon.** Paper's dragon site exists only with CraftBukkit's dragon explosion; this game removes the TNT, so nothing is raised.
 - **Not covered:** `EntityChangeBlockEvent` of a burning projectile at TNT (Paper raises it before the prime); explosives and lighters of mods.

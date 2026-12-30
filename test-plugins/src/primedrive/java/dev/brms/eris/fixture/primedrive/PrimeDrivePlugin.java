@@ -192,7 +192,8 @@ public final class PrimeDrivePlugin extends JavaPlugin implements Listener {
                     player.teleport(new Location(world, CX + 0.5, Y + 1, 216.5));
                     player.setOp(true);
                 });
-        then(40, () -> player.sendMessage("wg: walk 320.5 216.5 primedone"));
+        // A real walk: the game moves the player's chunk tickets with its movement packets.
+        then(40, () -> player.sendMessage("wg: walk 321.5 216.5 primedone"));
         for (String command :
                 new String[] {
                     "gamerule logAdminCommands false",
@@ -315,10 +316,15 @@ public final class PrimeDrivePlugin extends JavaPlugin implements Listener {
         for (String act : new String[] {"none", "bukkit"}) {
             reset();
             start(act);
-            console("setblock " + pos(320, 210) + " tnt");
-            console("summon tnt 321.5 " + (Y + 1) + " 210.5 {fuse:2}");
+            // In a far corner: the crater it digs must not reach the floor of the later rows.
+            console("setblock " + pos(310, 228) + " tnt");
+            console("summon tnt 311.5 " + (Y + 1) + " 228.5 {fuse:2}");
             then(10, () -> {});
-            events("explosion " + act, () -> block(320, 210) + " primed=" + Math.min(primed(), 1));
+            events("explosion " + act, () -> block(310, 228) + " primed=" + Math.min(primed(), 1));
+            console("kill @e[type=tnt]");
+            console("fill 306 " + (Y + 1) + " 222 316 " + (Y + 2) + " 232 air");
+            console("fill 306 " + Y + " 222 316 " + Y + " 232 stone");
+            console("kill @e[type=item]");
         }
     }
 

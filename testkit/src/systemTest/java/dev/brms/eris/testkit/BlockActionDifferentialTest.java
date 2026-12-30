@@ -13,6 +13,10 @@ import org.junit.jupiter.api.Test;
  * ADR-071 track B6: TNT priming, the bell events, note blocks, placement checks and break progress
  * on Paper build 133 and on Eris. The game causes every change, so the rows hold the events and
  * what is left in the world and in the hand. Fire spread is random and is covered by the GameTests.
+ *
+ * <p>One row differs by design: when only Paper's {@code TNTPrimeEvent} refuses a lighter, Paper
+ * answers {@code FAIL}, so the game goes on to use the item and lights a fire on the TNT. Eris ends
+ * the use, and the lighter is not worn.
  */
 class BlockActionDifferentialTest {
 
@@ -68,13 +72,24 @@ class BlockActionDifferentialTest {
                 .toList();
     }
 
+    private static final String OWN_ROW = "prime: lighter paper:";
+
+    private static List<String> shared(DifferentialRun.Observed side) {
+        return rows(side).stream().filter(row -> !row.contains(OWN_ROW)).toList();
+    }
+
     @Test
     void theBlockActionEventsAreTheSameOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(actions());
 
         System.out.println(result.markdown());
         assertThat(result.failures()).isEmpty();
-        assertThat(rows(result.eris())).containsExactlyElementsOf(rows(result.reference()));
+        assertThat(shared(result.eris())).containsExactlyElementsOf(shared(result.reference()));
+        assertThat(rows(result.eris()))
+                .filteredOn(row -> row.contains(OWN_ROW))
+                .singleElement()
+                .asString()
+                .contains("TNT primed=0 inventory=[FLINT_AND_STEELx1/0]");
         assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
         // Equal rows alone would also pass if nothing happened on either side.
         for (String text :

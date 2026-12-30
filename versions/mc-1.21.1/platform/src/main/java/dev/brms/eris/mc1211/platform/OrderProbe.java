@@ -74,5 +74,11 @@ public final class OrderProbe {
 
     public static volatile float HEAL_FACTOR = 1;
 
+    /**
+     * Turns on the probes that refuse a placement around the game's check, as a mod might (ADR-071
+     * B6); off outside their one test.
+     */
+    public static volatile boolean PLACE_REFUSED;
+
     private OrderProbe() {}
 }

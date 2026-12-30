@@ -247,9 +247,6 @@ final class ErisBlockActionHooks
                             Optional.empty(),
                             wrapped);
             fire(level, bellHook, payload);
-            if (payload.cancelled()) {
-                return Stream.empty();
-            }
             if (payload.entities().equals(wrapped)) {
                 return heard.stream();
             }

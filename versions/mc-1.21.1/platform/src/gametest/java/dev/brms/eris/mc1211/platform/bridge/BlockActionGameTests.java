@@ -13,6 +13,7 @@ import dev.brms.eris.bridge.TntPrime;
 import dev.brms.eris.mc1211.platform.BlockActionMixinSupport;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
+import dev.brms.eris.mc1211.platform.OrderProbe;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.ScriptedRandom;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -708,6 +709,28 @@ public final class BlockActionGameTests {
             pig.discard();
             require(helper, built.equals(List.of(false)) && placed, "into an entity " + built);
         } finally {
+            remove(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPluginDoesNotUndoARefusalAModAddsToTheCheck(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Mock mock = mock(helper);
+        OrderProbe.PLACE_REFUSED = true;
+        try (Subscription s = hooks(helper).canBuild().subscribe(e -> e.buildable(true))) {
+            for (var item : List.of(Items.STONE, Items.TORCH)) {
+                BlockPos at = room(helper);
+                use(mock.player(), new ItemStack(item, 2), at.below(), Direction.UP);
+                require(
+                        helper,
+                        level.getBlockState(at).isAir()
+                                && mock.player().getMainHandItem().getCount() == 2,
+                        item + " was placed against the mod");
+            }
+        } finally {
+            OrderProbe.PLACE_REFUSED = false;
             remove(helper, mock);
         }
         helper.succeed();
