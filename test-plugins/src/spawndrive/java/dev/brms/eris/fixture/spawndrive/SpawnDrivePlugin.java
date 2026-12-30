@@ -10,6 +10,7 @@ import io.papermc.paper.event.player.PlayerUntrackEntityEvent;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
@@ -47,6 +48,10 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
     private org.bukkit.entity.Player player;
     private World world;
     private boolean recording;
+
+    /** Whether the place of an entity is not looked at: during a change of dimension. */
+    private boolean anywhere;
+
     private boolean cancelSpawner;
     private boolean cancelTrial;
 
@@ -81,7 +86,7 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void record(Entity entity, String text) {
-        if (recording && watched(entity)) {
+        if (recording && watched(entity) && (anywhere || placed(entity.getLocation()))) {
             rows.add(entity.getType() + " " + text);
         }
     }
@@ -220,7 +225,7 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
                 5,
                 () -> {
                     recording = false;
-                    say(label + ": " + rows);
+                    say(label + ": " + (cancelTrial ? new LinkedHashSet<>(rows) : rows));
                 });
     }
 
@@ -233,7 +238,7 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
                 30,
                 () ->
                         world.getEntities().stream()
-                                .filter(SpawnDrivePlugin::watched)
+                                .filter(entity -> watched(entity) && placed(entity.getLocation()))
                                 .forEach(Entity::remove));
     }
 
@@ -283,7 +288,14 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
     private void tracking() {
         consoleScene("refused", 30, "summon armor_stand 320.5 209 212.5 {Tags:[\"refused\"]}");
         scene("leave", 40, () -> player.teleport(new Location(world, X + 600.5, 250, 216.5)));
-        scene("return", 60, () -> player.teleport(at(1.5, 2.5)));
+        // A step after the chunks arrived makes the game pair what it left out meanwhile.
+        scene(
+                "return",
+                60,
+                () -> {
+                    player.teleport(at(1.5, 2.5));
+                    later(40, () -> player.sendMessage("wg: walk 321.5 217.5 spawndone"));
+                });
         clear();
     }
 
@@ -309,6 +321,12 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
         console("gamerule doMobSpawning true");
         consoleScene("trial spawner", 200, trial);
         console("setblock 320 209 210 air");
+        clear();
+        // Refused, the spawner asks again every tick: each event is said once.
+        then(1, () -> cancelTrial = true);
+        consoleScene("trial spawner refused", 200, trial);
+        console("setblock 320 209 210 air");
+        then(1, () -> cancelTrial = false);
         console("gamerule doMobSpawning false");
         clear();
     }
@@ -323,6 +341,7 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
                 "nether",
                 30,
                 () -> {
+                    anywhere = true;
                     World nether = Bukkit.getWorld(world.getName() + "_nether");
                     world.getEntitiesByClass(org.bukkit.entity.ArmorStand.class)
                             .forEach(stand -> stand.teleport(new Location(nether, 8, 100, 8)));
@@ -330,6 +349,7 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void unload() {
+        then(1, () -> anywhere = false);
         int cx = 400;
         then(
                 40,
@@ -345,11 +365,18 @@ public final class SpawnDrivePlugin extends JavaPlugin implements Listener {
                                 EntityType.ARMOR_STAND));
         scene("unload", 500, () -> world.setChunkForceLoaded(cx, cx, false));
         scene("load", 80, () -> world.setChunkForceLoaded(cx, cx, true));
+        then(
+                20,
+                () ->
+                        world.getEntitiesByClass(org.bukkit.entity.ArmorStand.class)
+                                .forEach(Entity::remove));
         then(5, () -> world.setChunkForceLoaded(cx, cx, false));
     }
 
     private void respawn() {
         then(5, () -> player.setGameMode(GameMode.SURVIVAL));
+        // Respawning next to the drops keeps their chunk loaded.
+        console("spawnpoint " + BOT + " 321 209 217");
         consoleScene("death", 40, "kill " + BOT);
         scene("respawn", 60, () -> player.sendMessage("wg: respawn"));
     }

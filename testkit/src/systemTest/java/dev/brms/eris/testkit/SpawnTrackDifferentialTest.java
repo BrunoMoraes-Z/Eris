@@ -33,6 +33,7 @@ class SpawnTrackDifferentialTest {
         "spawner",
         "spawner refused",
         "trial spawner",
+        "trial spawner refused",
         "summon traveller",
         "nether",
         "unload",
