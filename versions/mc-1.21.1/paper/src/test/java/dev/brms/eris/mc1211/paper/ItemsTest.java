@@ -848,7 +848,7 @@ class ItemsTest {
                 new dev.brms.eris.bridge.InventoryDrag(
                         fake("sam"),
                         fake("sam").inventory(),
-                        List.of(1, 2, 36, 45),
+                        List.of(45, 2, 36, 1),
                         List.of(none, none, none, none),
                         ItemSnapshot.of("minecraft:diamond", 8),
                         0);
@@ -861,7 +861,7 @@ class ItemsTest {
 
         var event = last(org.bukkit.event.inventory.InventoryDragEvent.class);
         assertThat(event.getView().getType()).isEqualTo(InventoryType.CRAFTING);
-        assertThat(event.getRawSlots()).containsExactlyInAnyOrder(1, 2, 36, 45);
+        assertThat(event.getRawSlots()).containsExactly(1, 2, 36, 45);
         assertThat(event.getInventorySlots()).containsExactlyInAnyOrder(1, 2, 0, 40);
         assertThat(event.getNewItems().get(45).getAmount()).isEqualTo(2);
         assertThat(drag.cancelled()).isTrue();
