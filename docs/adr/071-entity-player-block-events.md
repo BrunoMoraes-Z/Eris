@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", and W1, see "Track W1 as implemented"; no hook of track C is fired yet. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented"; of the hooks of track C only those of B4 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -304,3 +304,17 @@ Binding and facade only; no change to `bridge-api` or the platform. Types checke
 - **Spawn by class** of the new entity types is still refused, so that `spawn(...).setExperience(...)` leaves no stray orb.
 - **Seen by plugins now:** villagers are `InventoryHolder`, `NPC` and `Merchant`; fish are `Fish` (GriefPrevention's bucket rule). `getInventory()` of a villager throws.
 - **Open, needs other modules:** a trade accessor on the entity (`bridge-api`), the value of an orb (`bridge-api`), the inventory of a villager (platform: `containerInventory` answers only for container entities). `MerchantInventory#getHolder()` stays null (Paper: the trader): a holder would offer a `getInventory()` that throws until then.
+
+## Track B4 as implemented
+
+The five events are fired. Checked against the Paper 1.21.1 build 133 jar (`javap`) and the NeoForge 21.1.268 sources and jars, compared by `LevelChangeDifferentialTest`.
+
+- **Cauldron, buckets.** `@WrapMethod` on the static `CauldronInteraction#fillBucket` and `emptyBucket`, so a mod's own interaction that calls them is asked too.
+- **Cauldron, bottles and washes.** Their lambdas have different names in the development and the production build, so the question is asked at the `interact` call of `AbstractCauldronBlock#useItemOn`, for the game's own interaction objects with their own conditions. An entry a mod replaced is not asked about.
+- **Ask before anything moves.** A refusal answers success and resends block and inventory. It is also a refusal when the handler changed the stack in the hand (object, item, count), the player died or left, or the block changed.
+- **World.** Precipitation, drips and the extinguishing of a burning entity wrap the game's writes. NeoForge fills an empty cauldron from a drip in `FluidType#handleCauldronDrip`, water and lava included, so that call is the site there, and mod fluids with drip data are asked too. A machine player is asked with no entity.
+- **Farmland.** Both writes of `FarmBlock#randomTick`; drying to dirt stays `BlockFadeEvent`.
+- **Fluid level.** Both writes of `FlowingFluid#tick`; a refusal also skips the scheduled tick, the neighbour update and the spread, as on Paper. A mod fluid with its own `tick` is not asked.
+- **Sponge.** A read-only run of `breadthFirstTraversal` collects the blocks; after the event the game's own traversal runs, held to that list. As on Paper the sponge becomes wet even when a plugin removed every block. A block the walk only reaches after a change the walk itself caused is left. A mod `BucketPickup` that would give nothing is still listed. One event per absorb: Paper raises further ones from inside its own writes, which wake the sponge again (seen on build 133); the blocks end the same.
+- **Sculk.** `addCursors` only (not loading), in the level the catalyst listener notes; not asked when the spreader is full or for world generation. A charge a plugin sets is kept at 1000 or less, what the game can save.
+- **Mixins of the test pack on these classes** (read in the jars, not run together): Create and Immersive Engineering (`FlowingFluid#canPassThrough`), Create Crafts & Additions (`canSpreadTo`, `spreadTo`), FTB Chunks (`getSpread`), Farmer's Delight (`FarmBlock#turnToDirt`). None touches a method or call Eris injects on here, and none overwrites or redirects. No mod of the pack injects into the cauldron, sponge or sculk classes.

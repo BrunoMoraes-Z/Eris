@@ -129,6 +129,11 @@ public final class NoPluginAllocationGameTests {
     /** ADR-070: the game's own figure, measured with the two Mixins left out. */
     static final long FURNACE_TICK_BUDGET_BYTES = 328;
 
+    /** ADR-071 B4: the game's own figures, measured with the two level Mixins left out. */
+    static final long FLUID_TICK_BUDGET_BYTES = 1128;
+
+    static final long FARM_TICK_BUDGET_BYTES = 1856;
+
     static final long STAND_TICK_BUDGET_BYTES = 0;
 
     private static final int WARM_UP = 300_000;
@@ -381,6 +386,51 @@ public final class NoPluginAllocationGameTests {
         }
         if (idle[2] > STAND_TICK_BUDGET_BYTES) {
             helper.fail("idle stand tick allocates " + describe(idle));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-071 track B4: a fluid tick that changes its level and a random tick that wets farmland.
+     * Compare with {@code -Peris.gametest.skipMixins=FlowingFluidLevelMixin,FarmMoistureMixin} for
+     * the game's own figures.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void fluidAndFarmTicksAllocateNothingExtra(GameTestHelper helper) {
+        var level = helper.getLevel();
+        BlockPos waterAt = helper.absolutePos(new BlockPos(1, 2, 1));
+        BlockPos farmAt = helper.absolutePos(new BlockPos(4, 2, 4));
+        level.setBlock(waterAt.below(), Blocks.STONE.defaultBlockState(), 2 | 16);
+        level.setBlock(farmAt.east(), Blocks.WATER.defaultBlockState(), 2 | 16);
+        var orphan =
+                Blocks.WATER
+                        .defaultBlockState()
+                        .setValue(
+                                net.minecraft.world.level.block.state.properties
+                                        .BlockStateProperties.LEVEL,
+                                7);
+        var fluid = orphan.getFluidState();
+        long[] drying =
+                perCall(() -> {
+                    level.setBlock(waterAt, orphan, 2 | 16);
+                    fluid.tick(level, waterAt);
+                });
+        var dry = Blocks.FARMLAND.defaultBlockState();
+        long[] wetting =
+                perCall(() -> {
+                    level.setBlock(farmAt, dry, 2 | 16);
+                    dry.randomTick(level, farmAt, level.getRandom());
+                });
+        System.out.println("ERIS-ALLOC-CALL fluidTick " + describe(drying));
+        System.out.println("ERIS-ALLOC-CALL farmTick " + describe(wetting));
+        if (!level.getBlockState(waterAt).isAir() || level.getBlockState(farmAt) == dry) {
+            helper.fail("the measured ticks changed nothing");
+        }
+        if (drying[2] > FLUID_TICK_BUDGET_BYTES) {
+            helper.fail("fluid tick allocates " + describe(drying));
+        }
+        if (wetting[2] > FARM_TICK_BUDGET_BYTES) {
+            helper.fail("farmland random tick allocates " + describe(wetting));
         }
         helper.succeed();
     }

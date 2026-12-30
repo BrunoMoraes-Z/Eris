@@ -1,0 +1,8 @@
+name: LevelDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.leveldrive.LevelDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that has the game change cauldrons, farmland, fluids, sponges and sculk.
+commands:
+  leveldone:
+    description: The walking test client reports that its step ended.

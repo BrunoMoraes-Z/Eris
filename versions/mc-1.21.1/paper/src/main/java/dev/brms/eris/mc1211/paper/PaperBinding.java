@@ -792,6 +792,24 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> growth.leavesDecay().subscribe(growthEvents::onLeavesDecay),
                 org.bukkit.event.block.LeavesDecayEvent.class);
+        // ADR-071 track B4: cauldrons, farmland, fluid levels, sponges and sculk.
+        var blockHooks = server.bridge().blocks().hooks();
+        var levelChanges = new LevelChangeEvents(server, manager);
+        lazy(
+                () -> blockHooks.cauldron().subscribe(levelChanges::onCauldron),
+                org.bukkit.event.block.CauldronLevelChangeEvent.class);
+        lazy(
+                () -> blockHooks.moisture().subscribe(levelChanges::onMoisture),
+                org.bukkit.event.block.MoistureChangeEvent.class);
+        lazy(
+                () -> blockHooks.fluidLevel().subscribe(levelChanges::onFluidLevel),
+                org.bukkit.event.block.FluidLevelChangeEvent.class);
+        lazy(
+                () -> blockHooks.sponge().subscribe(levelChanges::onSponge),
+                org.bukkit.event.block.SpongeAbsorbEvent.class);
+        lazy(
+                () -> blockHooks.sculkBloom().subscribe(levelChanges::onSculkBloom),
+                org.bukkit.event.block.SculkBloomEvent.class);
         var structureEvents = new StructureEvents(server, manager);
         lazy(
                 () -> growth.structure().subscribe(structureEvents::onStructure),

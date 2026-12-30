@@ -260,7 +260,13 @@ public final class FiredEvents {
                     org.bukkit.event.world.EntitiesLoadEvent.class,
                     org.bukkit.event.world.EntitiesUnloadEvent.class,
                     io.papermc.paper.event.packet.PlayerChunkLoadEvent.class,
-                    io.papermc.paper.event.packet.PlayerChunkUnloadEvent.class);
+                    io.papermc.paper.event.packet.PlayerChunkUnloadEvent.class,
+                    // ADR-071 track B4: levels that change
+                    org.bukkit.event.block.CauldronLevelChangeEvent.class,
+                    org.bukkit.event.block.MoistureChangeEvent.class,
+                    org.bukkit.event.block.FluidLevelChangeEvent.class,
+                    org.bukkit.event.block.SpongeAbsorbEvent.class,
+                    org.bukkit.event.block.SculkBloomEvent.class);
 
     private FiredEvents() {}
 

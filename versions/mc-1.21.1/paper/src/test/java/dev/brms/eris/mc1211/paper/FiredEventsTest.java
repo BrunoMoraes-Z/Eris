@@ -602,6 +602,23 @@ class FiredEventsTest {
             bridge.blocks.fertilizeHook.fire(
                     new dev.brms.eris.bridge.BlockFertilize(
                             "minecraft:overworld", coord, Optional.of(player), changes, false));
+            // ADR-071 track B4: cauldrons, farmland, fluid levels, sponges and sculk.
+            var levelAt = new dev.brms.eris.bridge.BlockRef("minecraft:overworld", coord);
+            var adr071 = bridge.blocks.adr071;
+            adr071.blockCauldron.fire(
+                    new dev.brms.eris.bridge.CauldronChange(
+                            levelAt,
+                            3,
+                            "minecraft:cauldron",
+                            Optional.of(player),
+                            dev.brms.eris.bridge.CauldronChange.Reason.BUCKET_FILL));
+            adr071.blockMoisture.fire(
+                    new dev.brms.eris.bridge.MoistureChange(
+                            levelAt, "minecraft:farmland[moisture=7]"));
+            adr071.blockFluidLevel.fire(
+                    new dev.brms.eris.bridge.FluidLevelChange(levelAt, "minecraft:air"));
+            adr071.blockSponge.fire(new dev.brms.eris.bridge.SpongeAbsorb(levelAt, changes));
+            adr071.blockSculkBloom.fire(new dev.brms.eris.bridge.SculkBloom(levelAt, 5));
             var nether = new LocationRecord("minecraft:the_nether", 1, 65, 1, 0, 0);
             bridge.portalTravel.fire(
                     new dev.brms.eris.bridge.PortalTravel(
