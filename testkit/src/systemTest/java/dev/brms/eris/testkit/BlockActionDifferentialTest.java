@@ -103,7 +103,7 @@ class BlockActionDifferentialTest {
                     "ring BellRingEvent",
                     "resonate 1",
                     "reveal PILLAGER",
-                    "note PIANO",
+                    "note BASS_DRUM",
                     "canbuild ",
                     "progress ",
                 }) {
