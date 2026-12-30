@@ -241,6 +241,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.raiddrive");
     }
 
+    /** The {@code leveldrive} fixture plugin: cauldrons, farmland, fluids, sponges (ADR-071). */
+    public static Path levelDrivePlugin() {
+        return required("eris.test.fixture.leveldrive");
+    }
+
     /** The {@code lootdrive} fixture plugin: rolls container loot (ADR-070). */
     public static Path lootDrivePlugin() {
         return required("eris.test.fixture.lootdrive");

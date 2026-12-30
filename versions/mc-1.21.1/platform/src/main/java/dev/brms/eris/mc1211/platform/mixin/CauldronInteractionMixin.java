@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import dev.brms.eris.mc1211.platform.LevelChangeMixinSupport;
+import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.cauldron.CauldronInteraction;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import org.spongepowered.asm.mixin.Mixin;
+
+/**
+ * ADR-071: a bucket at a cauldron ({@code CauldronLevelChangeEvent}). The two static helpers are
+ * what the game's interactions and those mods add call, and unlike the interaction lambdas their
+ * names are the same in every build. Asked before the hand, the statistics or the block change. A
+ * refusal answers success, so the bucket is not then used on the world beside the cauldron.
+ */
+@Mixin(value = CauldronInteraction.class, priority = ProtectionMixinPriority.VALUE)
+interface CauldronInteractionMixin {
+
+    /** Target: {@code CauldronInteraction#fillBucket}. Reason: ask before the bucket is filled. */
+    @WrapMethod(method = "fillBucket", require = 1)
+    private static ItemInteractionResult eris$fillBucket(
+            BlockState state,
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            ItemStack stack,
+            ItemStack filled,
+            Predicate<BlockState> canFill,
+            SoundEvent sound,
+            Operation<ItemInteractionResult> original) {
+        LevelChangeMixinSupport.Cauldron handler = LevelChangeMixinSupport.cauldron();
+        if (handler == null || level.isClientSide || !canFill.test(state)) {
+            return original.call(state, level, pos, player, hand, stack, filled, canFill, sound);
+        }
+        BlockState empty = Blocks.CAULDRON.defaultBlockState();
+        BlockState result =
+                LevelChangeMixinSupport.cauldronUse(
+                        handler,
+                        level,
+                        pos,
+                        empty,
+                        player,
+                        hand,
+                        stack,
+                        LevelChangeMixinSupport.Reason.BUCKET_FILL);
+        if (result == null) {
+            return ItemInteractionResult.SUCCESS;
+        }
+        ItemInteractionResult done =
+                original.call(state, level, pos, player, hand, stack, filled, canFill, sound);
+        if (result != empty) {
+            level.setBlockAndUpdate(pos, result);
+        }
+        return done;
+    }
+
+    /**
+     * Target: {@code CauldronInteraction#emptyBucket}. Reason: ask before the bucket is emptied.
+     */
+    @WrapMethod(method = "emptyBucket", require = 1)
+    private static ItemInteractionResult eris$emptyBucket(
+            Level level,
+            BlockPos pos,
+            Player player,
+            InteractionHand hand,
+            ItemStack stack,
+            BlockState filled,
+            SoundEvent sound,
+            Operation<ItemInteractionResult> original) {
+        LevelChangeMixinSupport.Cauldron handler = LevelChangeMixinSupport.cauldron();
+        if (handler == null || level.isClientSide) {
+            return original.call(level, pos, player, hand, stack, filled, sound);
+        }
+        BlockState result =
+                LevelChangeMixinSupport.cauldronUse(
+                        handler,
+                        level,
+                        pos,
+                        filled,
+                        player,
+                        hand,
+                        stack,
+                        LevelChangeMixinSupport.Reason.BUCKET_EMPTY);
+        return result == null
+                ? ItemInteractionResult.SUCCESS
+                : original.call(level, pos, player, hand, stack, result, sound);
+    }
+}

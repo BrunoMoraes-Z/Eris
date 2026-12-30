@@ -386,6 +386,45 @@ public final class NoPluginAllocationGameTests {
     }
 
     /**
+     * ADR-071 track B4: a fluid tick that changes its level and a random tick that wets farmland.
+     * Compare with {@code -Peris.gametest.skipMixins=FlowingFluidLevelMixin,FarmMoistureMixin} for
+     * the game's own figures.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void fluidAndFarmTicksAllocateNothingExtra(GameTestHelper helper) {
+        var level = helper.getLevel();
+        BlockPos waterAt = helper.absolutePos(new BlockPos(1, 2, 1));
+        BlockPos farmAt = helper.absolutePos(new BlockPos(4, 2, 4));
+        level.setBlock(waterAt.below(), Blocks.STONE.defaultBlockState(), 2 | 16);
+        level.setBlock(farmAt.east(), Blocks.WATER.defaultBlockState(), 2 | 16);
+        var orphan =
+                Blocks.WATER
+                        .defaultBlockState()
+                        .setValue(
+                                net.minecraft.world.level.block.state.properties
+                                        .BlockStateProperties.LEVEL,
+                                7);
+        var fluid = orphan.getFluidState();
+        long[] drying =
+                perCall(() -> {
+                    level.setBlock(waterAt, orphan, 2 | 16);
+                    fluid.tick(level, waterAt);
+                });
+        var dry = Blocks.FARMLAND.defaultBlockState();
+        long[] wetting =
+                perCall(() -> {
+                    level.setBlock(farmAt, dry, 2 | 16);
+                    dry.randomTick(level, farmAt, level.getRandom());
+                });
+        System.out.println("ERIS-ALLOC-CALL fluidTick " + describe(drying));
+        System.out.println("ERIS-ALLOC-CALL farmTick " + describe(wetting));
+        if (!level.getBlockState(waterAt).isAir() || level.getBlockState(farmAt) == dry) {
+            helper.fail("the measured ticks changed nothing");
+        }
+        helper.succeed();
+    }
+
+    /**
      * ADR-019: the save hook of an entity without plugin data. Compare with {@code
      * -Peris.gametest.skipMixins=EntityPluginDataMixin} for the game's own figure.
      */

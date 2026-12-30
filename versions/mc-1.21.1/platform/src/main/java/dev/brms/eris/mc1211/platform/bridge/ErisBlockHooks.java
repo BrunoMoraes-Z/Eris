@@ -92,6 +92,7 @@ final class ErisBlockHooks
     private final ErisFluidHooks fluids;
     private final ErisGrowthHooks growth;
     private final ErisMiningHooks mining;
+    private final ErisLevelChangeHooks levels;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     private final Consumer<ServerTickEvent.Post> tickEndListener =
             event -> PlacementFrames.discard();
@@ -131,6 +132,7 @@ final class ErisBlockHooks
         fire.whenIgniteChanges(fluids::sync);
         this.growth = new ErisGrowthHooks(bridge, logger);
         this.mining = new ErisMiningHooks(bridge, logger);
+        this.levels = new ErisLevelChangeHooks(bridge, logger);
     }
 
     /**
@@ -200,6 +202,7 @@ final class ErisBlockHooks
         fluids.close();
         growth.close();
         mining.close();
+        levels.close();
         PlacementFrames.close(this);
         if (tickEndOn) {
             NeoForge.EVENT_BUS.unregister(tickEndListener);
@@ -955,5 +958,30 @@ final class ErisBlockHooks
         return new BlockPlace.ReplacedBlock(
                 new BlockCoord(pos.getX(), pos.getY(), pos.getZ()),
                 McBlocks.format(snapshot.getState()));
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.CauldronChange> cauldron() {
+        return levels.cauldron();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.MoistureChange> moisture() {
+        return levels.moisture();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.FluidLevelChange> fluidLevel() {
+        return levels.fluidLevel();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.SpongeAbsorb> sponge() {
+        return levels.sponge();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.SculkBloom> sculkBloom() {
+        return levels.sculkBloom();
     }
 }
