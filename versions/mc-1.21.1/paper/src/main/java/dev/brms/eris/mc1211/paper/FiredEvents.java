@@ -200,6 +200,12 @@ public final class FiredEvents {
                     org.bukkit.event.entity.PlayerLeashEntityEvent.class,
                     org.bukkit.event.entity.EntityUnleashEvent.class,
                     org.bukkit.event.player.PlayerUnleashEntityEvent.class,
+                    // ADR-071 track B2: potion effects and clouds
+                    org.bukkit.event.entity.EntityPotionEffectEvent.class,
+                    org.bukkit.event.entity.AreaEffectCloudApplyEvent.class,
+                    // ADR-069 track 2: the command list
+                    org.bukkit.event.player.PlayerCommandSendEvent.class,
+                    com.destroystokyo.paper.event.brigadier.AsyncPlayerSendCommandsEvent.class,
                     // ADR-070: raids
                     org.bukkit.event.raid.RaidTriggerEvent.class,
                     org.bukkit.event.raid.RaidSpawnWaveEvent.class,

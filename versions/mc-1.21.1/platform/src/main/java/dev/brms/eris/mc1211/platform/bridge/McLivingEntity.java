@@ -13,7 +13,9 @@ import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.PotionEffectChange;
 import dev.brms.eris.bridge.Vec3d;
+import dev.brms.eris.mc1211.platform.EffectMixinSupport;
 import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
 import dev.brms.eris.mc1211.platform.TargetMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.EntityAccess;
@@ -215,9 +217,18 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
                         info.ambient(),
                         info.particles(),
                         info.icon());
-        // Bukkit's force flag: an existing effect of the type is replaced, not merged.
-        living.removeEffect(holder.get());
-        return living.addEffect(instance);
+        // As Paper's CraftLivingEntity: the game's own merge decides (Bukkit's force flag has no
+        // effect since 1.15). Removing the old effect first would raise a REMOVED event, and lose
+        // the old effect when a plugin refused the new one.
+        int note =
+                EffectMixinSupport.noting()
+                        ? EffectMixinSupport.begin(PotionEffectChange.Cause.PLUGIN)
+                        : 0;
+        try {
+            return living.addEffect(instance) || living.hasEffect(holder.get());
+        } finally {
+            EffectMixinSupport.end(note);
+        }
     }
 
     @Override
@@ -225,7 +236,18 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         bridge.requireMainThread("entity effect");
         LivingEntity living = writableLiving();
         var holder = effect(key);
-        return living != null && holder.isPresent() && living.removeEffect(holder.get());
+        if (living == null || holder.isEmpty()) {
+            return false;
+        }
+        int note =
+                EffectMixinSupport.noting()
+                        ? EffectMixinSupport.begin(PotionEffectChange.Cause.PLUGIN)
+                        : 0;
+        try {
+            return living.removeEffect(holder.get());
+        } finally {
+            EffectMixinSupport.end(note);
+        }
     }
 
     private static EquipmentSlot slot(EquipmentSlotKind kind) {
@@ -552,7 +574,18 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     public final boolean clearEffects() {
         bridge.requireMainThread("entity effect");
         LivingEntity living = writableLiving();
-        return living != null && living.removeAllEffects();
+        if (living == null) {
+            return false;
+        }
+        int note =
+                EffectMixinSupport.noting()
+                        ? EffectMixinSupport.begin(PotionEffectChange.Cause.PLUGIN)
+                        : 0;
+        try {
+            return living.removeAllEffects();
+        } finally {
+            EffectMixinSupport.end(note);
+        }
     }
 
     @Override

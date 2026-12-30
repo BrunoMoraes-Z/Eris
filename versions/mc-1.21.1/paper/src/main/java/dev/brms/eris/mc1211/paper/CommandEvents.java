@@ -104,4 +104,54 @@ final class CommandEvents {
                             .serialize(GsonComponentSerializer.gson().deserialize(json)));
         }
     }
+
+    /**
+     * As Paper: the Brigadier event first, with one plain literal per label, then the Bukkit event
+     * with the labels of the start. A label missing from either is hidden.
+     */
+    void onCommandList(dev.brms.eris.bridge.PlayerCommandList list) {
+        boolean tree =
+                manager.hasListeners(
+                        com.destroystokyo.paper.event.brigadier.AsyncPlayerSendCommandsEvent.class);
+        boolean labels = manager.hasListeners(org.bukkit.event.player.PlayerCommandSendEvent.class);
+        if (!tree && !labels) {
+            return;
+        }
+        org.bukkit.entity.Player player = server.objects().player(list.player());
+        if (tree) {
+            var root =
+                    new com.mojang.brigadier.tree.RootCommandNode<
+                            io.papermc.paper.command.brigadier.CommandSourceStack>();
+            for (String label : list.labels()) {
+                root.addChild(
+                        com.mojang.brigadier.builder.LiteralArgumentBuilder
+                                .<io.papermc.paper.command.brigadier.CommandSourceStack>literal(
+                                        label)
+                                .build());
+            }
+            // One synchronous call with hasFiredAsync false (ADR-069).
+            manager.callEvent(
+                    new com.destroystokyo.paper.event.brigadier.AsyncPlayerSendCommandsEvent<>(
+                            player, root, false));
+            java.util.Set<String> left = new java.util.HashSet<>();
+            root.getChildren().forEach(node -> left.add(node.getName()));
+            for (String label : list.labels()) {
+                if (!left.contains(label)) {
+                    list.hide(label);
+                }
+            }
+        }
+        if (labels) {
+            var event =
+                    new org.bukkit.event.player.PlayerCommandSendEvent(
+                            player, new java.util.LinkedHashSet<>(list.labels()));
+            manager.callEvent(event);
+            java.util.Set<String> left = new java.util.HashSet<>(event.getCommands());
+            for (String label : list.labels()) {
+                if (!left.contains(label)) {
+                    list.hide(label);
+                }
+            }
+        }
+    }
 }

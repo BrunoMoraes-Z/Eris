@@ -184,6 +184,22 @@ class FiredEventsTest {
                             Optional.empty(),
                             false,
                             true));
+            // ADR-071 track B2 and ADR-069 track 2.
+            var speed =
+                    new dev.brms.eris.bridge.EffectInfo(
+                            "minecraft:speed", 200, 0, false, true, true);
+            bridge.blocks.adr071.combatEffect.fire(
+                    new dev.brms.eris.bridge.PotionEffectChange(
+                            player,
+                            Optional.empty(),
+                            Optional.of(speed),
+                            dev.brms.eris.bridge.PotionEffectChange.Cause.COMMAND,
+                            dev.brms.eris.bridge.PotionEffectChange.Action.ADDED,
+                            false));
+            bridge.blocks.adr071.combatCloudApply.fire(
+                    new dev.brms.eris.bridge.CloudApply(player, java.util.List.of(player)));
+            bridge.blocks.adr071.playerCommandList.fire(
+                    new dev.brms.eris.bridge.PlayerCommandList(player, java.util.List.of("help")));
             // ADR-070: raids.
             var raid = new FakeEventContracts.FakeRaid();
             bridge.raidsHooks.trigger.fire(new dev.brms.eris.bridge.RaidTrigger(raid, player));

@@ -650,6 +650,15 @@ public final class PaperBinding implements AutoCloseable {
         hangingEvents = new HangingEvents(server, manager);
         vehicleEvents = new VehicleEvents(server, manager);
         lecternEvents = new LecternEvents(server, manager);
+        // ADR-071 track B2: potion effects and clouds.
+        var effectEvents = new EffectEvents(server, manager);
+        var combatHooks = server.bridge().entityHooks().combat();
+        lazy(
+                () -> combatHooks.effect().subscribe(effectEvents::onEffect),
+                org.bukkit.event.entity.EntityPotionEffectEvent.class);
+        lazy(
+                () -> combatHooks.cloudApply().subscribe(effectEvents::onCloud),
+                org.bukkit.event.entity.AreaEffectCloudApplyEvent.class);
         // ADR-070: unknown commands and the suggestions about to be sent.
         var commandEvents = new CommandEvents(server, manager);
         lazy(
@@ -662,6 +671,11 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> server.bridge().hooks().suggestions().subscribe(commandEvents::onSuggestions),
                 com.destroystokyo.paper.event.brigadier.AsyncPlayerSendSuggestionsEvent.class);
+        // ADR-069 track 2: one hook for both command list events.
+        lazy(
+                () -> server.bridge().hooks().commandList().subscribe(commandEvents::onCommandList),
+                org.bukkit.event.player.PlayerCommandSendEvent.class,
+                com.destroystokyo.paper.event.brigadier.AsyncPlayerSendCommandsEvent.class);
         // ADR-070: the server and the whitelist.
         var serverHooks = server.bridge().serverInfo().hooks();
         var serverEvents = new ServerEvents(server, manager);

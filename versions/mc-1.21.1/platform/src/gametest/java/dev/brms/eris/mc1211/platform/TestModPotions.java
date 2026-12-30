@@ -19,10 +19,22 @@ public final class TestModPotions {
     public static final ResourceLocation ENDLESS_ID =
             ResourceLocation.fromNamespaceAndPath("erismod", "endless_brew");
 
+    /** A mod's own effect. */
+    public static final ResourceLocation EFFECT_ID =
+            ResourceLocation.fromNamespaceAndPath("erismod", "tingle");
+
     private TestModPotions() {}
 
     @SubscribeEvent
     public static void onRegister(RegisterEvent event) {
+        event.register(
+                Registries.MOB_EFFECT,
+                helper ->
+                        helper.register(
+                                EFFECT_ID,
+                                new net.minecraft.world.effect.MobEffect(
+                                        net.minecraft.world.effect.MobEffectCategory.NEUTRAL,
+                                        0x336699) {}));
         event.register(
                 Registries.POTION,
                 helper ->
