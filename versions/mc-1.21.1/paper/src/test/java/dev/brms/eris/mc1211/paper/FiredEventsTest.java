@@ -665,10 +665,7 @@ class FiredEventsTest {
             var still = new dev.brms.eris.bridge.Vec3d(0, 0, 0);
             adr071.portalExit.fire(
                     new dev.brms.eris.bridge.PortalExit(item, at, nether, still, still));
-            Bukkit.getWorlds()
-                    .get(0)
-                    .getBlockAt(4, 70, 4)
-                    .setType(org.bukkit.Material.END_GATEWAY, false);
+            overworld.setBlockState(4, 70, 4, "minecraft:end_gateway", false);
             bridge.entityTeleport.fire(
                     new EntityTeleport(item, at, at, TeleportReason.END_GATEWAY, false, spot));
             bridge.entityTeleport.fire(

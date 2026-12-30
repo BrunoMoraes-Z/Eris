@@ -41,6 +41,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.Portal;
+import net.minecraft.world.level.block.entity.TheEndGatewayBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
@@ -339,6 +340,150 @@ public final class PortalTransitGameTests {
         rider.discard();
         mount.discard();
         helper.setBlock(block, Blocks.AIR);
+        helper.succeed();
+    }
+
+    /** Takes the entity into the portal and lets the portal say where it leads, as a tick does. */
+    private static DimensionTransition leading(
+            GameTestHelper helper, BlockState state, Entity entity, BlockPos at) {
+        state.entityInside(helper.getLevel(), at, entity);
+        require(helper, entity.portalProcess != null, "not taken in: " + state);
+        return ((Portal) state.getBlock()).getPortalDestination(helper.getLevel(), entity, at);
+    }
+
+    /** A mount with its rider and a stack of seven, through one portal, every hook accepting. */
+    private static void crosses(
+            GameTestHelper helper, BlockState state, BlockPos at, ServerLevel destination) {
+        Pig mount = pig(helper, 0);
+        Pig rider = pig(helper, 0);
+        require(helper, rider.startRiding(mount, true), "no ride");
+        ItemEntity item = helper.spawnItem(Items.DIAMOND, 1.5F, 3.0F, 1.5F);
+        item.setItem(new ItemStack(Items.DIAMOND, 7));
+        // The End portal takes only what touches its shape, the lower part of the block.
+        mount.moveTo(at.getX() + 0.5, at.getY() + 0.1, at.getZ() + 0.5, 0.0F, 0.0F);
+        item.moveTo(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5, 0.0F, 0.0F);
+        List<String> events = new ArrayList<>();
+        Entity arrived;
+        Entity dropped;
+        try (Subscription entered = enters(helper, event -> events.add("enter"));
+                Subscription waited = readies(helper, event -> events.add("ready"));
+                Subscription left = exits(helper, event -> events.add("exit"));
+                Subscription moved = teleports(helper, event -> events.add("teleport"))) {
+            arrived = mount.changeDimension(leading(helper, state, mount, at));
+            dropped = item.changeDimension(leading(helper, state, item, at));
+        }
+        require(helper, arrived != null && arrived.level() == destination, "mount " + state);
+        require(
+                helper,
+                arrived.getPassengers().size() == 1
+                        && arrived.getPassengers().get(0).getUUID().equals(rider.getUUID())
+                        && arrived.getPassengers().get(0).level() == destination,
+                "rider " + arrived.getPassengers() + " " + state);
+        require(
+                helper,
+                dropped instanceof ItemEntity stack
+                        && stack.level() == destination
+                        && stack.getItem().getCount() == 7,
+                "item " + state);
+        if (destination != helper.getLevel()) {
+            // One copy of each: the originals are gone.
+            require(
+                    helper,
+                    mount.isRemoved() && rider.isRemoved() && item.isRemoved(),
+                    "an original stayed " + state);
+        }
+        require(helper, events.contains("enter") && events.contains("exit"), "events " + events);
+        arrived.getPassengers().forEach(Entity::discard);
+        arrived.discard();
+        dropped.discard();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRiddenMountAndAStackCrossEveryPortalOnce(GameTestHelper helper) {
+        BlockPos at = helper.absolutePos(FLOOR.offset(1, 1, 1));
+        crosses(helper, Blocks.NETHER_PORTAL.defaultBlockState(), at, level(helper, Level.NETHER));
+        crosses(helper, Blocks.END_PORTAL.defaultBlockState(), at, level(helper, Level.END));
+        BlockPos block = FLOOR.offset(3, 1, 3);
+        helper.setBlock(block, Blocks.END_GATEWAY);
+        BlockPos gateway = helper.absolutePos(block);
+        var entity = helper.getLevel().getBlockEntity(gateway);
+        require(helper, entity instanceof TheEndGatewayBlockEntity, "no block entity");
+        ((TheEndGatewayBlockEntity) entity)
+                .setExitPosition(helper.absolutePos(FLOOR.offset(0, 4, 0)), true);
+        // The second traveller finds a gateway cooling down, so the item gets its own.
+        BlockPos other = FLOOR.offset(5, 1, 3);
+        gatewayCrossing(helper, block, other);
+        helper.succeed();
+    }
+
+    private static void gatewayCrossing(GameTestHelper helper, BlockPos first, BlockPos second) {
+        helper.setBlock(second, Blocks.END_GATEWAY);
+        BlockPos exit = helper.absolutePos(FLOOR.offset(0, 4, 0));
+        ((TheEndGatewayBlockEntity) helper.getLevel().getBlockEntity(helper.absolutePos(second)))
+                .setExitPosition(exit, true);
+        Pig mount = pig(helper, 0);
+        Pig rider = pig(helper, 0);
+        require(helper, rider.startRiding(mount, true), "no ride");
+        ItemEntity item = helper.spawnItem(Items.DIAMOND, 1.5F, 3.0F, 1.5F);
+        item.setItem(new ItemStack(Items.DIAMOND, 7));
+        BlockState state = Blocks.END_GATEWAY.defaultBlockState();
+        List<String> events = new ArrayList<>();
+        try (Subscription entered = enters(helper, event -> events.add("enter"));
+                Subscription left = exits(helper, event -> events.add("exit"));
+                Subscription moved = teleports(helper, event -> events.add("teleport"))) {
+            require(
+                    helper,
+                    mount.changeDimension(leading(helper, state, mount, helper.absolutePos(first)))
+                            == mount,
+                    "mount did not cross");
+            require(
+                    helper,
+                    item.changeDimension(leading(helper, state, item, helper.absolutePos(second)))
+                            == item,
+                    "item did not cross");
+        }
+        require(helper, rider.getVehicle() == mount, "rider lost");
+        require(helper, Math.abs(mount.getX() - exit.getX() - 0.5) < 0.01, "mount not moved");
+        require(helper, Math.abs(item.getX() - exit.getX() - 0.5) < 0.01, "item not moved");
+        require(helper, item.getItem().getCount() == 7, "count");
+        require(helper, events.contains("teleport") && events.contains("exit"), "" + events);
+        rider.discard();
+        mount.discard();
+        item.discard();
+        helper.setBlock(first, Blocks.AIR);
+        helper.setBlock(second, Blocks.AIR);
+    }
+
+    /** The passengers get the transition a plugin changed, to another dimension included. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRiddenMountRedirectedToAnotherWorldKeepsItsRider(GameTestHelper helper) {
+        ServerLevel end = level(helper, Level.END);
+        Pig mount = pig(helper, 0);
+        Pig rider = pig(helper, 0);
+        require(helper, rider.startRiding(mount, true), "no ride");
+        mount.setAsInsidePortal((Portal) Blocks.NETHER_PORTAL, mount.blockPosition());
+        Entity arrived;
+        try (Subscription plugin =
+                exits(
+                        helper,
+                        event ->
+                                event.to(
+                                        new LocationRecord(
+                                                "minecraft:the_end", 40.5, 90, 40.5, 0, 0)))) {
+            arrived =
+                    mount.changeDimension(
+                            to(level(helper, Level.NETHER), new Vec3(100.5, 80, 100.5)));
+        }
+        require(helper, arrived != null && arrived.level() == end, "not in the End");
+        require(
+                helper,
+                arrived.getPassengers().size() == 1
+                        && arrived.getPassengers().get(0).level() == end
+                        && arrived.getPassengers().get(0).getUUID().equals(rider.getUUID()),
+                "rider " + arrived.getPassengers());
+        require(helper, mount.isRemoved() && rider.isRemoved(), "an original stayed");
+        arrived.getPassengers().forEach(Entity::discard);
+        arrived.discard();
         helper.succeed();
     }
 
