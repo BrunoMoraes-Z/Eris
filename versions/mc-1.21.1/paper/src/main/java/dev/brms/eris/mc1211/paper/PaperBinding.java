@@ -559,7 +559,9 @@ public final class PaperBinding implements AutoCloseable {
                                                                 VehicleCreateEvent.class)),
                 EntitySpawnEvent.class,
                 CreatureSpawnEvent.class,
-                VehicleCreateEvent.class);
+                VehicleCreateEvent.class,
+                org.bukkit.event.entity.SpawnerSpawnEvent.class,
+                org.bukkit.event.entity.TrialSpawnerSpawnEvent.class);
         itemEvents = new ItemEvents(server, manager);
         deathEvents = new DeathEvents(server, manager, logger);
         lazy(() -> entityHooks.itemMerge().subscribe(itemEvents::onMerge), ItemMergeEvent.class);
@@ -755,6 +757,26 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> worldHooks.loot().subscribe(lootEvents::onLoot),
                 org.bukkit.event.world.LootGenerateEvent.class);
+        // ADR-071 track A3: spawn, tracking and respawn.
+        spawnEvents = new SpawnEvents(server, manager);
+        lazy(
+                () -> entityHooks.added().subscribe(spawnEvents::onAdded),
+                com.destroystokyo.paper.event.entity.EntityAddToWorldEvent.class);
+        lazy(
+                () -> entityHooks.removed().subscribe(spawnEvents::onRemoved),
+                com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent.class);
+        @SuppressWarnings("removal") // Paper marks it for removal and still fires it
+        Class<?> removeEvent = org.bukkit.event.entity.EntityRemoveEvent.class;
+        lazy(() -> entityHooks.discarded().subscribe(spawnEvents::onDiscarded), removeEvent);
+        lazy(
+                () -> hooks.track().subscribe(spawnEvents::onTrack),
+                io.papermc.paper.event.player.PlayerTrackEntityEvent.class);
+        lazy(
+                () -> hooks.untrack().subscribe(spawnEvents::onUntrack),
+                io.papermc.paper.event.player.PlayerUntrackEntityEvent.class);
+        lazy(
+                () -> hooks.respawned().subscribe(spawnEvents::onRespawned),
+                com.destroystokyo.paper.event.player.PlayerPostRespawnEvent.class);
         // ADR-070 track R: raid events.
         var raidEvents = new RaidEvents(server, manager);
         lazy(
@@ -1141,6 +1163,7 @@ public final class PaperBinding implements AutoCloseable {
     private EntityWorldEvents entityWorldEvents;
     private EggEvents eggEvents;
     private ItemEvents itemEvents;
+    private SpawnEvents spawnEvents;
     private DeathEvents deathEvents;
     private final java.util.Map<Class<?>, Subscription> inventorySubscriptions =
             new java.util.HashMap<>();
@@ -1690,12 +1713,12 @@ public final class PaperBinding implements AutoCloseable {
     }
 
     /**
-     * Paper picks the event class by entity kind; the bridge does not carry the spawn reason, so a
-     * living entity gets {@code CreatureSpawnEvent} with {@code DEFAULT}, a projectile {@code
+     * Paper picks the event class by entity kind: a living entity gets {@code CreatureSpawnEvent}
+     * with the reason of its spawn type ({@link SpawnEvents#reason}), a projectile {@code
      * ProjectileLaunchEvent}, a vehicle that is not alive {@code VehicleCreateEvent} (not an {@code
      * EntitySpawnEvent}) and every other entity {@code EntitySpawnEvent}; a dropped item gets
-     * {@code ItemSpawnEvent} ({@link ItemEvents}). The reason is {@code DEFAULT} unless a plugin
-     * spawned it through {@code World#spawnEntity} ({@link PluginSpawn}).
+     * {@code ItemSpawnEvent} ({@link ItemEvents}). A plugin's spawn through {@code
+     * World#spawnEntity} keeps the plugin's reason ({@link PluginSpawn}).
      */
     private void onEntitySpawn(EntitySpawn spawn) {
         if (spawn.loadedFromDisk() || spawn.entity() instanceof PlayerBridge) {
@@ -1712,6 +1735,11 @@ public final class PaperBinding implements AutoCloseable {
     }
 
     private void spawnEvent(EntitySpawn spawn) {
+        if (!spawn.loadedFromDisk()
+                && !(spawn.entity() instanceof PlayerBridge)
+                && spawnEvents.onSpawnerSpawn(spawn)) {
+            return;
+        }
         if (spawn.item()) {
             itemEvents.onSpawn(spawn);
             return;
@@ -1733,7 +1761,11 @@ public final class PaperBinding implements AutoCloseable {
         Entity entity = server.objects().entity(spawn.entity());
         Event event;
         if (living) {
-            event = new CreatureSpawnEvent((LivingEntity) entity, PluginSpawn.current());
+            CreatureSpawnEvent.SpawnReason why = PluginSpawn.current();
+            if (why == CreatureSpawnEvent.SpawnReason.DEFAULT) {
+                why = SpawnEvents.reason(spawn);
+            }
+            event = new CreatureSpawnEvent((LivingEntity) entity, why);
         } else if (entity instanceof org.bukkit.entity.Projectile) {
             // As Paper: a projectile is launched, not just spawned (the same handler list).
             event = new org.bukkit.event.entity.ProjectileLaunchEvent(entity);

@@ -1,0 +1,453 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import dev.brms.eris.bridge.EntitySpawn;
+import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.mc1211.platform.ErisPlatform;
+import dev.brms.eris.mc1211.platform.PluginService;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
+import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * The hooks of ADR-071 track A3 on the real game: entities added, removed, discarded, tracked and
+ * untracked, and the origin of a spawn. Handlers change the world from inside on purpose: nothing
+ * may hang or break the game's own walks. Each test has a batch of its own, the hooks are global.
+ */
+@GameTestHolder(ErisPlatform.MOD_ID)
+@PrefixGameTestTemplate(false)
+@SuppressWarnings("try") // a subscription is held open, not called
+public final class EntityLifeGameTests {
+
+    private EntityLifeGameTests() {}
+
+    private static void require(GameTestHelper helper, boolean condition, String message) {
+        if (!condition) {
+            helper.fail(message);
+        }
+    }
+
+    private static ErisGameBridge bridge(GameTestHelper helper) {
+        ErisGameBridge bridge = PluginService.bridge();
+        if (bridge == null) {
+            helper.fail("The plugin service has no live bridge");
+        }
+        return bridge;
+    }
+
+    private static ChunkPos farChunk() {
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        return new ChunkPos(random.nextInt(2_000, 500_000), random.nextInt(2_000, 500_000));
+    }
+
+    private static Entity handle(dev.brms.eris.bridge.EntityBridge entity) {
+        return ((McEntity) entity).handle();
+    }
+
+    /** Records every report about the entities of {@code watched}, in order. */
+    private static List<Subscription> record(
+            GameTestHelper helper,
+            List<String> seen,
+            java.util.function.Predicate<Entity> watched) {
+        var hooks = bridge(helper).entityHooks();
+        List<Subscription> subscriptions = new ArrayList<>();
+        subscriptions.add(
+                hooks.added()
+                        .subscribe(added -> {
+                            if (watched.test(handle(added.entity()))) {
+                                seen.add("added");
+                            }
+                        }));
+        subscriptions.add(
+                hooks.removed()
+                        .subscribe(removed -> {
+                            if (watched.test(handle(removed.entity()))) {
+                                seen.add("removed");
+                            }
+                        }));
+        subscriptions.add(
+                hooks.discarded()
+                        .subscribe(discard -> {
+                            if (watched.test(handle(discard.entity()))) {
+                                seen.add("discard " + discard.cause());
+                            }
+                        }));
+        return subscriptions;
+    }
+
+    private static void close(List<Subscription> subscriptions) {
+        subscriptions.forEach(Subscription::close);
+    }
+
+    @GameTest(template = "empty", batch = "eris_life_causes")
+    public static void theCausesAreTheGamesOwn(GameTestHelper helper) {
+        List<String> seen = new ArrayList<>();
+        List<Subscription> subscriptions =
+                record(helper, seen, entity -> entity.getTags().contains("eris_life"));
+        try {
+            Entity pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(1, 2, 1));
+            // Tagged after the add: the add report of this one is not recorded.
+            pig.addTag("eris_life");
+            pig.discard();
+            require(helper, seen.equals(List.of("discard DISCARD", "removed")), "discard " + seen);
+            seen.clear();
+
+            Entity cow = EntityType.COW.create(helper.getLevel());
+            cow.addTag("eris_life");
+            cow.setPos(helper.absoluteVec(new Vec3(1, 2, 1)));
+            helper.getLevel().addFreshEntity(cow);
+            require(helper, seen.equals(List.of("added")), "add " + seen);
+            seen.clear();
+            cow.kill();
+            require(helper, seen.get(0).equals("discard DEATH"), "kill " + seen);
+            seen.clear();
+
+            Entity sheep = helper.spawnWithNoFreeWill(EntityType.SHEEP, new BlockPos(2, 2, 2));
+            sheep.addTag("eris_life");
+            bridge(helper).entity(sheep).remove();
+            require(helper, seen.get(0).equals("discard PLUGIN"), "plugin " + seen);
+            seen.clear();
+
+            ItemEntity first = item(helper, new ItemStack(Items.DIAMOND, 1));
+            ItemEntity second = item(helper, new ItemStack(Items.DIAMOND, 1));
+            seen.clear();
+            for (int i = 0; i < 80 && !first.isRemoved() && !second.isRemoved(); i++) {
+                first.tick();
+            }
+            require(helper, seen.contains("discard MERGE"), "merge " + seen);
+            seen.clear();
+            ItemEntity left = first.isRemoved() ? second : first;
+            left.lifespan = 1;
+            left.tick();
+            left.tick();
+            require(helper, seen.contains("discard DESPAWN"), "despawn " + seen);
+            seen.clear();
+
+            ItemEntity falling = item(helper, new ItemStack(Items.STICK));
+            seen.clear();
+            falling.setPos(
+                    falling.getX(), helper.getLevel().getMinBuildHeight() - 100, falling.getZ());
+            falling.tick();
+            require(helper, seen.contains("discard OUT_OF_WORLD"), "void " + seen);
+        } finally {
+            close(subscriptions);
+        }
+        helper.succeed();
+    }
+
+    private static ItemEntity item(GameTestHelper helper, ItemStack stack) {
+        Vec3 at = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
+        ItemEntity item = new ItemEntity(helper.getLevel(), at.x, at.y, at.z, stack, 0, 0, 0);
+        item.addTag("eris_life");
+        helper.getLevel().addFreshEntity(item);
+        return item;
+    }
+
+    /** A handler that changes entities and loads chunks while the game adds and removes. */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_life_add")
+    public static void aHandlerMayChangeTheWorldDuringAddAndRemove(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        var hooks = bridge(helper).entityHooks();
+        List<Entity> spawned = new ArrayList<>();
+        ChunkPos far = farChunk();
+        Subscription added =
+                hooks.added()
+                        .subscribe(report -> {
+                            Entity entity = handle(report.entity());
+                            if (entity.getTags().contains("eris_self")) {
+                                level.getChunk(far.x, far.z);
+                                entity.discard();
+                                Entity other = EntityType.ARMOR_STAND.create(level);
+                                other.addTag("eris_child");
+                                other.setPos(entity.position());
+                                level.addFreshEntity(other);
+                                spawned.add(other);
+                            }
+                        });
+        Subscription removed =
+                hooks.removed()
+                        .subscribe(report -> {
+                            if (handle(report.entity()).getTags().contains("eris_self")) {
+                                level.getChunk(far.x + 1, far.z);
+                            }
+                        });
+        try {
+            Entity stand = EntityType.ARMOR_STAND.create(level);
+            stand.addTag("eris_self");
+            stand.setPos(helper.absoluteVec(new Vec3(1, 2, 1)));
+            level.addFreshEntity(stand);
+            require(helper, stand.isRemoved(), "the handler's discard did not apply");
+            require(helper, level.getEntity(stand.getUUID()) == null, "still in the level");
+            require(helper, spawned.size() == 1, "one child, got " + spawned.size());
+            require(helper, level.getEntity(spawned.get(0).getUUID()) != null, "child not added");
+            spawned.get(0).discard();
+        } finally {
+            added.close();
+            removed.close();
+        }
+        helper.runAfterDelay(5, helper::succeed);
+    }
+
+    /** Chunk unload and load, with handlers that load other chunks and spawn. */
+    @GameTest(template = "empty", timeoutTicks = 2400, batch = "eris_life_unload")
+    public static void unloadAndLoadWithAHandlerThatLoadsChunks(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ChunkPos pos = farChunk();
+        ChunkPos other = farChunk();
+        level.setChunkForced(pos.x, pos.z, true);
+        level.getChunk(pos.x, pos.z);
+        BlockPos at = new BlockPos(pos.getMinBlockX() + 3, 100, pos.getMinBlockZ() + 3);
+        level.setBlock(at.below(), Blocks.STONE.defaultBlockState(), 2);
+        List<String> seen = new ArrayList<>();
+        Entity stand = EntityType.ARMOR_STAND.create(level);
+        stand.addTag("eris_unload");
+        stand.setPos(Vec3.atBottomCenterOf(at));
+        java.util.UUID id = stand.getUUID();
+        int[] state = new int[1];
+        List<Subscription> subscriptions = new ArrayList<>();
+        helper.succeedWhen(() -> {
+            if (state[0] == 0) {
+                require(helper, level.areEntitiesLoaded(pos.toLong()), "entities not loaded yet");
+                level.addFreshEntity(stand);
+                subscriptions.addAll(record(helper, seen, e -> e.getUUID().equals(id)));
+                var hooks = bridge(helper).entityHooks();
+                subscriptions.add(
+                        hooks.discarded()
+                                .subscribe(discard -> {
+                                    if (handle(discard.entity()).getUUID().equals(id)) {
+                                        level.getChunk(other.x, other.z);
+                                        Entity extra = EntityType.ARMOR_STAND.create(level);
+                                        extra.setPos(helper.absoluteVec(new Vec3(1, 2, 1)));
+                                        level.addFreshEntity(extra);
+                                        extra.discard();
+                                    }
+                                }));
+                subscriptions.add(
+                        hooks.removed()
+                                .subscribe(report -> {
+                                    if (handle(report.entity()).getUUID().equals(id)) {
+                                        level.getChunk(other.x + 2, other.z);
+                                    }
+                                }));
+                level.setChunkForced(pos.x, pos.z, false);
+                state[0] = 1;
+                helper.fail("unloading");
+            }
+            if (state[0] == 1) {
+                require(helper, seen.contains("discard UNLOAD"), "no unload yet " + seen);
+                require(helper, seen.contains("removed"), "no removal " + seen);
+                seen.clear();
+                level.setChunkForced(pos.x, pos.z, true);
+                state[0] = 2;
+                helper.fail("loading");
+            }
+            require(helper, seen.contains("added"), "no add from disk " + seen);
+            require(helper, level.getEntity(id) != null, "not loaded");
+            close(subscriptions);
+            level.getEntity(id).discard();
+            level.setChunkForced(pos.x, pos.z, false);
+        });
+    }
+
+    @GameTest(template = "empty", batch = "eris_life_travel")
+    public static void aChangeOfDimensionDiscardsNothing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerLevel nether = level.getServer().getLevel(Level.NETHER);
+        List<String> seen = new ArrayList<>();
+        Entity stand = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(1, 2, 1));
+        java.util.UUID id = stand.getUUID();
+        List<Subscription> subscriptions = record(helper, seen, e -> e.getUUID().equals(id));
+        try {
+            Entity moved =
+                    stand.changeDimension(
+                            new DimensionTransition(
+                                    nether,
+                                    new Vec3(8, 100, 8),
+                                    Vec3.ZERO,
+                                    0,
+                                    0,
+                                    DimensionTransition.DO_NOTHING));
+            require(helper, moved != null, "did not travel");
+            require(helper, seen.equals(List.of("removed", "added")), "reports " + seen);
+        } finally {
+            close(subscriptions);
+        }
+        helper.succeed();
+    }
+
+    @SuppressWarnings("removal") // the only way to a mock player that is in the level
+    private static ServerPlayer viewer(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Vec3 at = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
+        player.connection.teleport(at.x, at.y, at.z, 0, 0);
+        return player;
+    }
+
+    private static void leave(GameTestHelper helper, ServerPlayer player) {
+        helper.getLevel().getServer().getPlayerList().remove(player);
+    }
+
+    /** A refused pig is not paired, a handler may remove and spawn, untrack follows. */
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "eris_life_track")
+    public static void trackingIsAskedRefusedAndReported(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        var hooks = bridge(helper).hooks();
+        ServerPlayer player = viewer(helper);
+        List<String> asked = new ArrayList<>();
+        List<String> paired = new ArrayList<>();
+        List<String> gone = new ArrayList<>();
+        java.util.function.Consumer<PlayerEvent.StartTracking> pairing =
+                event -> {
+                    if (event.getEntity() == player && !event.getTarget().getTags().isEmpty()) {
+                        paired.add(event.getTarget().getTags().iterator().next());
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(pairing);
+        Subscription track =
+                hooks.track()
+                        .subscribe(request -> {
+                            Entity entity = handle(request.entity());
+                            if (handle(request.player()) != player || entity.getTags().isEmpty()) {
+                                return;
+                            }
+                            String tag = entity.getTags().iterator().next();
+                            asked.add(tag);
+                            switch (tag) {
+                                case "refused" -> request.cancelled(true);
+                                case "doomed" -> {
+                                    entity.discard();
+                                    spawnTagged(helper, "child");
+                                }
+                                default -> {}
+                            }
+                        });
+        Subscription untrack =
+                hooks.untrack()
+                        .subscribe(report -> {
+                            Entity entity = handle(report.entity());
+                            if (handle(report.player()) == player && !entity.getTags().isEmpty()) {
+                                gone.add(entity.getTags().iterator().next());
+                                // A write from inside a walk of the trackers.
+                                if (entity.getTags().contains("plain")) {
+                                    spawnTagged(helper, "late");
+                                }
+                            }
+                        });
+        int[] state = new int[1];
+        List<Entity> mine = new ArrayList<>();
+        helper.onEachTick(() -> {
+            if (state[0] == 0 && level.getServer().getTickCount() % 5 == 0) {
+                mine.add(spawnTagged(helper, "plain"));
+                mine.add(spawnTagged(helper, "refused"));
+                mine.add(spawnTagged(helper, "doomed"));
+                state[0] = 1;
+            } else if (state[0] == 1 && asked.contains("child") && paired.contains("child")) {
+                require(helper, paired.contains("plain"), "plain not paired " + paired);
+                require(helper, !paired.contains("refused"), "refused was paired");
+                require(helper, !paired.contains("doomed"), "a removed entity was paired");
+                require(
+                        helper,
+                        asked.stream().filter("refused"::equals).count() == 1,
+                        "asked again " + asked);
+                mine.forEach(Entity::discard);
+                state[0] = 2;
+            } else if (state[0] == 2 && gone.contains("plain") && asked.contains("late")) {
+                track.close();
+                untrack.close();
+                NeoForge.EVENT_BUS.unregister(pairing);
+                level.getEntities()
+                        .getAll()
+                        .forEach(entity -> {
+                            if (entity.getTags().contains("child")
+                                    || entity.getTags().contains("late")) {
+                                mine.add(entity);
+                            }
+                        });
+                mine.forEach(Entity::discard);
+                leave(helper, player);
+                helper.succeed();
+                state[0] = 3;
+            }
+        });
+    }
+
+    private static Entity spawnTagged(GameTestHelper helper, String tag) {
+        Entity stand = EntityType.ARMOR_STAND.create(helper.getLevel());
+        stand.addTag(tag);
+        stand.setPos(helper.absoluteVec(new Vec3(1.5, 2, 2.5)));
+        helper.getLevel().addFreshEntity(stand);
+        return stand;
+    }
+
+    /** A spawner gives the reason and its block; a refused mob does not appear. */
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "eris_life_spawner")
+    public static void aSpawnerSaysWhereItsMobComesFrom(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = viewer(helper);
+        BlockPos at = new BlockPos(3, 2, 3);
+        helper.setBlock(at, Blocks.SPAWNER);
+        SpawnerBlockEntity spawner = helper.getBlockEntity(at);
+        var tag = spawner.saveWithoutMetadata(level.registryAccess());
+        tag.putShort("Delay", (short) 5);
+        tag.putShort("MinSpawnDelay", (short) 40);
+        tag.putShort("MaxSpawnDelay", (short) 40);
+        tag.putShort("SpawnCount", (short) 1);
+        tag.putShort("RequiredPlayerRange", (short) 16);
+        tag.putShort("SpawnRange", (short) 1);
+        var entity = new net.minecraft.nbt.CompoundTag();
+        entity.putString("id", "minecraft:armor_stand");
+        var data = new net.minecraft.nbt.CompoundTag();
+        data.put("entity", entity);
+        tag.put("SpawnData", data);
+        tag.put("SpawnPotentials", new net.minecraft.nbt.ListTag());
+        spawner.loadWithComponents(tag, level.registryAccess());
+        List<String> origins = new ArrayList<>();
+        List<Entity> refused = new ArrayList<>();
+        Subscription spawn =
+                bridge(helper)
+                        .entityHooks()
+                        .spawn()
+                        .subscribe((EntitySpawn request) -> {
+                            var origin = request.origin().orElse(null);
+                            if (origin == null || !origin.reason().equals("spawner")) {
+                                return;
+                            }
+                            origins.add(
+                                    origin.spawner().map(ref -> ref.pos().y()).orElse(-9999) + "");
+                            request.cancelled(true);
+                            refused.add(handle(request.entity()));
+                        });
+        helper.succeedWhen(() -> {
+            require(helper, !origins.isEmpty(), "no spawn yet");
+            require(
+                    helper,
+                    origins.get(0).equals(String.valueOf(helper.absolutePos(at).getY())),
+                    "block " + origins);
+            require(helper, level.getEntity(refused.get(0).getUUID()) == null, "refused but added");
+            spawn.close();
+            leave(helper, player);
+            helper.setBlock(at, Blocks.AIR);
+        });
+    }
+}

@@ -360,7 +360,20 @@
     "LivingEntityEffectMixin",
     "ServerPlayerEffectCopyMixin",
     "AreaEffectCloudApplyMixin",
-    "CommandListMixin"
+    "CommandListMixin",
+    "EntityLifeSectionManagerMixin",
+    "EntityLifeSectionCallbackMixin",
+    "EntityLifeChunkMapMixin",
+    "EntityRemoveMixin",
+    "ItemEntityRemoveCauseMixin",
+    "ExperienceOrbRemoveCauseMixin",
+    "AbstractArrowRemoveCauseMixin",
+    "MobRemoveCauseMixin",
+    "CreeperRemoveCauseMixin",
+    "BeehiveRemoveCauseMixin",
+    "ProjectileHitRemoveCauseMixin",
+    "BaseSpawnerSpawnMixin",
+    "TrialSpawnerSpawnMixin"
   ],
   "injectors": {
     "defaultRequire": 1

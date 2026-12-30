@@ -21,6 +21,7 @@ import dev.brms.eris.bridge.ObjectDamage;
 import dev.brms.eris.bridge.PlayerDeath;
 import dev.brms.eris.bridge.ProjectileHooks;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.bridge.SpawnSource;
 import dev.brms.eris.bridge.TeleportReason;
 import dev.brms.eris.bridge.VehicleHooks;
 import dev.brms.eris.mc1211.platform.LightningMixinSupport;
@@ -29,6 +30,7 @@ import dev.brms.eris.mc1211.platform.PlatformHooks;
 import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
 import dev.brms.eris.mc1211.platform.PortalMixinSupport;
 import dev.brms.eris.mc1211.platform.RidingMixinSupport;
+import dev.brms.eris.mc1211.platform.SpawnerSupport;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -39,6 +41,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LightningBolt;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.PortalProcessor;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.Blocks;
@@ -104,6 +108,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     private final ErisDeathHooks deaths;
     private final ErisPlayerDeathHook playerDeaths;
     private final ErisCombatHooks combat;
+    private final ErisEntityLifeHooks life;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
     private final Consumer<EntityTeleportEvent> teleportListener = this::onTeleport;
     private final AtomicInteger dropped = new AtomicInteger();
@@ -162,6 +167,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         this.items = new ErisItemHooks(bridge, logger, spawn);
         this.deaths = new ErisDeathHooks(bridge, logger);
         this.combat = new ErisCombatHooks(bridge, logger);
+        this.life = new ErisEntityLifeHooks(bridge, logger);
         this.playerDeaths = new ErisPlayerDeathHook(bridge, logger, () -> drop("player death"));
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, true, EntityJoinLevelEvent.class, joinListener);
@@ -181,6 +187,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         items.close();
         deaths.close();
         combat.close();
+        life.close();
         playerDeaths.close();
         NeoForge.EVENT_BUS.unregister(joinListener);
         NeoForge.EVENT_BUS.unregister(teleportListener);
@@ -199,6 +206,26 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     @Override
     public dev.brms.eris.bridge.CombatHooks combat() {
         return combat;
+    }
+
+    /** The hooks of ADR-071 track A3; the player ones are answered by {@code ErisHooks}. */
+    ErisEntityLifeHooks life() {
+        return life;
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.EntityAdded> added() {
+        return life.added();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.EntityRemovedFromWorld> removed() {
+        return life.removed();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.EntityDiscard> discarded() {
+        return life.discarded();
     }
 
     /** Events dropped because they arrived off the server thread. */
@@ -517,7 +544,15 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         if (item && (((ItemEntity) entity).getItem().isEmpty() || mod && entity.isRemoved())) {
             return;
         }
-        EntitySpawn payload = new EntitySpawn(bridge.entity(entity), false, mod, item);
+        // ADR-071: a spawner that was refused takes its riders with it, as Paper's event does.
+        SpawnerSupport.Note spawner = SpawnerSupport.current();
+        if (spawner != null && spawner.refused() && spawner.covers(entity) && !mod) {
+            event.setCanceled(true);
+            PluginSpawnRefusal.mark(entity);
+            return;
+        }
+        EntitySpawn payload =
+                new EntitySpawn(bridge.entity(entity), false, mod, item, origin(entity, spawner));
         // The saved ride of a joining player: the game would destroy a refused part, contents
         // included, so the plugin is told and its refusal is not honoured.
         int saved = RidingMixinSupport.suspendSavedRide();
@@ -537,6 +572,9 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
                         && entity.getRemovalReason().shouldDestroy();
         if (!mod && (payload.cancelled() || removed) && saved == 0) {
             event.setCanceled(true);
+            if (spawner != null && entity == spawner.root()) {
+                spawner.refuse();
+            }
             if (payload.cancelled()) {
                 PluginSpawnRefusal.mark(entity);
             } else {
@@ -546,6 +584,31 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
                 FinalVerdicts.record(event, FinalVerdicts.CANCEL);
             }
         }
+    }
+
+    /** One per spawn type, so that no spawn allocates its name. */
+    private static final SpawnSource[] ORIGINS =
+            java.util.Arrays.stream(MobSpawnType.values())
+                    .map(type ->
+                            new SpawnSource(
+                                    type.name().toLowerCase(java.util.Locale.ROOT),
+                                    java.util.Optional.empty()))
+                    .toArray(SpawnSource[]::new);
+
+    /** Why the entity spawns (ADR-071), or null when the game does not say. */
+    private static SpawnSource origin(Entity entity, SpawnerSupport.Note spawner) {
+        if (spawner != null && spawner.covers(entity)) {
+            MobSpawnType type = spawner.trial() ? MobSpawnType.TRIAL_SPAWNER : MobSpawnType.SPAWNER;
+            if (entity != spawner.root()) {
+                return ORIGINS[type.ordinal()];
+            }
+            return new SpawnSource(
+                    ORIGINS[type.ordinal()].reason(),
+                    java.util.Optional.of(ErisEntityLifeHooks.ref(spawner.level(), spawner.pos())));
+        }
+        return entity instanceof Mob mob && mob.getSpawnType() != null
+                ? ORIGINS[mob.getSpawnType().ordinal()]
+                : null;
     }
 
     private void onLightning(EntityJoinLevelEvent event, LightningBolt bolt) {

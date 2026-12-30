@@ -292,12 +292,26 @@ public final class FiredEvents {
                     org.bukkit.event.block.MoistureChangeEvent.class,
                     org.bukkit.event.block.FluidLevelChangeEvent.class,
                     org.bukkit.event.block.SpongeAbsorbEvent.class,
-                    org.bukkit.event.block.SculkBloomEvent.class);
+                    org.bukkit.event.block.SculkBloomEvent.class,
+                    // ADR-071 track A3: spawn, tracking and respawn
+                    org.bukkit.event.entity.SpawnerSpawnEvent.class,
+                    org.bukkit.event.entity.TrialSpawnerSpawnEvent.class,
+                    com.destroystokyo.paper.event.entity.EntityAddToWorldEvent.class,
+                    com.destroystokyo.paper.event.entity.EntityRemoveFromWorldEvent.class,
+                    removeEvent(),
+                    io.papermc.paper.event.player.PlayerTrackEntityEvent.class,
+                    io.papermc.paper.event.player.PlayerUntrackEntityEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerPostRespawnEvent.class);
 
     private FiredEvents() {}
 
     /** Every event class Eris fires today. */
     public static List<Class<? extends Event>> types() {
         return TYPES;
+    }
+
+    @SuppressWarnings("removal") // Paper marks it for removal and still fires it
+    private static Class<? extends Event> removeEvent() {
+        return org.bukkit.event.entity.EntityRemoveEvent.class;
     }
 }
