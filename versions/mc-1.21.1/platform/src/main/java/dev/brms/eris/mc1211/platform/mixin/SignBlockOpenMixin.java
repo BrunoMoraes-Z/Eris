@@ -14,7 +14,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** ADR-071: {@code PlayerOpenSignEvent}, for signs, hanging signs and mod signs that keep it. */
+/**
+ * ADR-071: {@code PlayerOpenSignEvent} and {@code PlayerSignOpenEvent}, for signs and hanging
+ * signs. A mod's sign that keeps {@code openTextEdit} reaches the hook too, but its block has no
+ * Bukkit {@code Sign} state, so the binding raises neither event and the editor opens.
+ */
 @Mixin(value = SignBlock.class, priority = ProtectionMixinPriority.VALUE)
 abstract class SignBlockOpenMixin {
 

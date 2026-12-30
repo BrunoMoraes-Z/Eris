@@ -104,6 +104,8 @@ abstract class EntityLeashMixin {
         ItemStack held = player.getItemInHand(hand);
         boolean allowed =
                 handler.leashes(self, player, real, hand == InteractionHand.OFF_HAND)
+                        // A handler may kick: the lead would hang on a player who left.
+                        && !real.hasDisconnected()
                         && self.isAlive()
                         && ((Leashable) self).canHaveALeashAttachedToIt()
                         && player.getItemInHand(hand) == held

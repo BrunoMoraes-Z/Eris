@@ -40,6 +40,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
@@ -503,6 +504,53 @@ public final class SignLeashGameTests {
             require(helper, order.equals(List.of("place", "open")), "accepted: " + order);
         } finally {
             helper.getLevel().setBlockAndUpdate(floor.above(), Blocks.AIR.defaultBlockState());
+            cleanup(helper, at, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPlayerSentAwayWhilePlacingGetsNoEditor(GameTestHelper helper) {
+        BlockPos at = origin(helper);
+        // A height both the overworld and the nether have.
+        BlockPos floor = new BlockPos(at.getX(), 100, at.getZ() - 2);
+        ServerPlayer player = player(helper, floor.above());
+        var nether = helper.getLevel().getServer().getLevel(Level.NETHER);
+        helper.getLevel().setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        nether.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
+        nether.setBlockAndUpdate(floor.above(), Blocks.OAK_SIGN.defaultBlockState());
+        SignBlockEntity other = (SignBlockEntity) nether.getBlockEntity(floor.above());
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.OAK_SIGN, 2));
+        List<SignOpen> opened = new ArrayList<>();
+        try (Subscription places =
+                        bridge(helper)
+                                .blocks()
+                                .hooks()
+                                .placeBlock()
+                                .subscribe(e ->
+                                        player.teleportTo(
+                                                nether,
+                                                floor.getX() + 0.5,
+                                                floor.getY() + 1,
+                                                floor.getZ() + 1.5,
+                                                0,
+                                                0));
+                Subscription opens =
+                        bridge(helper).blocks().hooks().signOpen().subscribe(opened::add)) {
+            player.gameMode.useItemOn(
+                    player,
+                    helper.getLevel(),
+                    player.getMainHandItem(),
+                    InteractionHand.MAIN_HAND,
+                    new BlockHitResult(Vec3.atCenterOf(floor), Direction.UP, floor, false));
+            require(helper, player.level() == nether, "the handler did not move the player");
+            require(helper, opened.isEmpty(), "asked about " + opened.size() + " editors");
+            require(helper, other.getPlayerWhoMayEdit() == null, "editor of the other sign");
+        } finally {
+            for (var level : List.of(helper.getLevel(), nether)) {
+                level.setBlockAndUpdate(floor.above(), Blocks.AIR.defaultBlockState());
+                level.setBlockAndUpdate(floor, Blocks.AIR.defaultBlockState());
+            }
             cleanup(helper, at, player);
         }
         helper.succeed();

@@ -36,7 +36,7 @@ public final class SignMixinSupport {
     }
 
     /** A sign placed by an item whose placement has not been accepted yet. */
-    private record Held(ServerPlayer player, BlockPos pos, boolean front) {}
+    private record Held(ServerPlayer player, Level level, BlockPos pos, boolean front) {}
 
     private static volatile Open open;
     private static volatile Click click;
@@ -102,7 +102,7 @@ public final class SignMixinSupport {
         // While CommonHooks captures the placed blocks, a handler's own block changes would be
         // taken for part of the placement, and a later refusal would undo them.
         if (why == SignOpen.Cause.PLACE && placing > 0 && level.captureBlockSnapshots) {
-            held = new Held(player, sign.getBlockPos().immutable(), front);
+            held = new Held(player, level, sign.getBlockPos().immutable(), front);
             return false;
         }
         return handler.opens(player, sign, front, why);
@@ -124,7 +124,12 @@ public final class SignMixinSupport {
         if (now == null || result == null || !result.consumesAction()) {
             return;
         }
-        Level level = now.player().level();
+        Level level = now.level();
+        // A handler of the placement may have sent the player to another dimension, where another
+        // sign may stand at the same position.
+        if (now.player().level() != level) {
+            return;
+        }
         if (level.getBlockEntity(now.pos()) instanceof SignBlockEntity sign
                 && sign.getBlockState().getBlock() instanceof SignBlock block) {
             SignOpen.Cause before = note(SignOpen.Cause.PLACE);

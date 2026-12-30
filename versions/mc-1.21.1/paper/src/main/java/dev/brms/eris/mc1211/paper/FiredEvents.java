@@ -193,7 +193,6 @@ public final class FiredEvents {
                     com.destroystokyo.paper.event.profile.LookupProfileEvent.class,
                     com.destroystokyo.paper.event.profile.PreFillProfileEvent.class,
                     com.destroystokyo.paper.event.profile.FillProfileEvent.class,
-                    // ADR-070: raids
                     // ADR-071 track B1: signs and leashes.
                     io.papermc.paper.event.player.PlayerOpenSignEvent.class,
                     org.bukkit.event.player.PlayerSignOpenEvent.class,
@@ -201,6 +200,7 @@ public final class FiredEvents {
                     org.bukkit.event.entity.PlayerLeashEntityEvent.class,
                     org.bukkit.event.entity.EntityUnleashEvent.class,
                     org.bukkit.event.player.PlayerUnleashEntityEvent.class,
+                    // ADR-070: raids
                     org.bukkit.event.raid.RaidTriggerEvent.class,
                     org.bukkit.event.raid.RaidSpawnWaveEvent.class,
                     org.bukkit.event.raid.RaidFinishEvent.class,
