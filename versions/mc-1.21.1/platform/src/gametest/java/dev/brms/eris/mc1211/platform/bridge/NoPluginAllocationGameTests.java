@@ -131,6 +131,13 @@ public final class NoPluginAllocationGameTests {
 
     static final long STAND_TICK_BUDGET_BYTES = 0;
 
+    /** ADR-071 B2: the game's own figures, measured with the effect Mixins left out. */
+    static final long EFFECT_TICK_BUDGET_BYTES = 100_000;
+
+    static final long EFFECT_REFRESH_BUDGET_BYTES = 100_000;
+
+    static final long CLOUD_TICK_BUDGET_BYTES = 100_000;
+
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
     private static final int ROUNDS = 5;
@@ -4077,5 +4084,59 @@ public final class NoPluginAllocationGameTests {
         return java.lang.invoke.MethodHandles.privateLookupIn(
                         hooks, java.lang.invoke.MethodHandles.lookup())
                 .findStatic(hooks, name[0], java.lang.invoke.MethodType.methodType(event, event));
+    }
+
+    /**
+     * ADR-071 track B2: the effect tick of a living entity, a refresh of an effect it has (beacons
+     * repeat that) and a tick of a lingering cloud with its victim noted, without plugins. The
+     * budgets are the game's own figures, measured with the effect Mixins left out.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void effectHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        var saved = dev.brms.eris.mc1211.platform.EffectMixinSupport.handler();
+        dev.brms.eris.mc1211.platform.EffectMixinSupport.set(null);
+        var cow = helper.spawn(net.minecraft.world.entity.EntityType.COW, 2, 2, 2);
+        cow.setNoAi(true);
+        var cloud =
+                new net.minecraft.world.entity.AreaEffectCloud(
+                        helper.getLevel(), cow.getX(), cow.getY(), cow.getZ());
+        try {
+            cloud.setRadius(2.0F);
+            cloud.setWaitTime(0);
+            cloud.addEffect(
+                    new net.minecraft.world.effect.MobEffectInstance(
+                            net.minecraft.world.effect.MobEffects.GLOWING, 2_000_000));
+            cloud.tickCount = 5;
+            cow.addEffect(
+                    new net.minecraft.world.effect.MobEffectInstance(
+                            net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED,
+                            net.minecraft.world.effect.MobEffectInstance.INFINITE_DURATION));
+            cloud.tick();
+            var tick = merged(net.minecraft.world.entity.LivingEntity.class, "tickEffects");
+            var refresh =
+                    new net.minecraft.world.effect.MobEffectInstance(
+                            net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED, 100);
+            long ticked =
+                    bytesPerCall(() -> {
+                        try {
+                            tick.invokeExact((net.minecraft.world.entity.LivingEntity) cow);
+                        } catch (Throwable t) {
+                            throw new AssertionError(t);
+                        }
+                    });
+            requireBudget(helper, "effect tick", ticked, EFFECT_TICK_BUDGET_BYTES);
+            requireBudget(
+                    helper,
+                    "effect refresh",
+                    bytesPerCall(() -> booleanSink = cow.addEffect(refresh)),
+                    EFFECT_REFRESH_BUDGET_BYTES);
+            requireBudget(helper, "cloud tick", bytesPerCall(cloud::tick), CLOUD_TICK_BUDGET_BYTES);
+        } finally {
+            dev.brms.eris.mc1211.platform.EffectMixinSupport.set(saved);
+            cloud.discard();
+            cow.discard();
+        }
+        helper.succeed();
     }
 }

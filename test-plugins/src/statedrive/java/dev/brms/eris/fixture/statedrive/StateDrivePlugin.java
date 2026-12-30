@@ -399,6 +399,134 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
         probes.forEach(Entity::remove);
     }
 
+    // ---- potion effects (ADR-071 track B2) ------------------------------------------------
+
+    private boolean refuseCloud;
+    private boolean glowOnExpiry;
+
+    private final class Effects implements Listener {
+
+        @EventHandler
+        public void on(org.bukkit.event.entity.EntityPotionEffectEvent event) {
+            var effect = event.getOldEffect() == null ? event.getNewEffect() : event.getOldEffect();
+            events.add(
+                    event.getEntityType().name()
+                            + " "
+                            + event.getAction()
+                            + " "
+                            + event.getCause()
+                            + " "
+                            + effect.getType().getKey().getKey()
+                            + " override="
+                            + event.isOverride());
+            if (glowOnExpiry
+                    && event.getCause()
+                            == org.bukkit.event.entity.EntityPotionEffectEvent.Cause.EXPIRATION) {
+                glowOnExpiry = false;
+                LivingEntity entity = (LivingEntity) event.getEntity();
+                entity.removePotionEffect(effect.getType());
+                entity.addPotionEffect(
+                        new org.bukkit.potion.PotionEffect(
+                                org.bukkit.potion.PotionEffectType.GLOWING, 600, 0));
+            }
+            if (refuse) {
+                event.setCancelled(true);
+            }
+        }
+
+        @EventHandler
+        public void on(org.bukkit.event.entity.AreaEffectCloudApplyEvent event) {
+            events.add(
+                    "AreaEffectCloudApplyEvent "
+                            + event.getAffectedEntities().stream()
+                                    .map(entity -> entity.getType().name())
+                                    .sorted()
+                                    .toList());
+            if (refuseCloud) {
+                event.setCancelled(true);
+            }
+        }
+    }
+
+    private String effects(LivingEntity entity) {
+        return entity == null
+                ? "-"
+                : entity.getActivePotionEffects().stream()
+                        .map(e -> e.getType().getKey().getKey() + ":" + e.getAmplifier())
+                        .sorted()
+                        .toList()
+                        .toString();
+    }
+
+    private void botRow(String label, boolean refused, int settle, String... commands) {
+        begin(refused);
+        for (String command : commands) {
+            console(command);
+        }
+        then(settle, () -> {});
+        report(label, () -> effects(bot));
+    }
+
+    private void effectRows() {
+        botRow("give", false, 5, "effect give ErisBot minecraft:speed 60 1");
+        botRow("weaker", false, 5, "effect give ErisBot minecraft:speed 30 0");
+        botRow("stronger", false, 5, "effect give ErisBot minecraft:speed 90 2");
+        botRow("clear refused", true, 5, "effect clear ErisBot");
+        botRow("remove refused", true, 5, "effect clear ErisBot minecraft:speed");
+        botRow("clear", false, 5, "effect clear ErisBot");
+        botRow("give refused", true, 5, "effect give ErisBot minecraft:speed 60");
+        botRow("expiry", false, 60, "effect give ErisBot minecraft:haste 2");
+        botRow("expiry refused", true, 60, "effect give ErisBot minecraft:resistance 2");
+        botRow("clear all", false, 5, "effect clear ErisBot");
+        then(1, () -> glowOnExpiry = true);
+        botRow("expiry reentry", false, 60, "effect give ErisBot minecraft:haste 2");
+        botRow("clear glow", false, 5, "effect clear ErisBot");
+        begin(false);
+        then(
+                1,
+                () -> {
+                    bot.addPotionEffect(
+                            new org.bukkit.potion.PotionEffect(
+                                    org.bukkit.potion.PotionEffectType.SPEED, 600, 1));
+                    bot.addPotionEffect(
+                            new org.bukkit.potion.PotionEffect(
+                                    org.bukkit.potion.PotionEffectType.SPEED, 100, 0));
+                    bot.removePotionEffect(org.bukkit.potion.PotionEffectType.SPEED);
+                });
+        report("plugin write", () -> effects(bot));
+        cloudRow("cloud refused", 303, true);
+        cloudRow("cloud", 309, false);
+        pit(315, 210, Material.AIR, 1);
+        summon("minecraft:cow", 315, 210, "{NoAI:1b,PersistenceRequired:1b}");
+        begin(false);
+        console(
+                "summon minecraft:potion 315.5 "
+                        + (Y + 3)
+                        + " 210.5 {Item:{id:\"minecraft:splash_potion\",count:1,components:"
+                        + "{\"minecraft:potion_contents\":{potion:\"minecraft:poison\"}}}}");
+        then(20, () -> {});
+        report("splash", () -> effects((LivingEntity) near(315, 210)));
+        clearMobs();
+    }
+
+    private void cloudRow(String label, int x, boolean refused) {
+        pit(x, 210, Material.AIR, 1);
+        summon("minecraft:cow", x, 210, "{NoAI:1b,PersistenceRequired:1b}");
+        begin(false);
+        then(1, () -> refuseCloud = refused);
+        console(
+                "summon minecraft:area_effect_cloud "
+                        + (x + 0.5)
+                        + " "
+                        + (Y + 1)
+                        + " 210.5 {Radius:0.8f,Duration:30,WaitTime:0,potion_contents:"
+                        + "{potion:\"minecraft:swiftness\"}}");
+        then(40, () -> {});
+        report(label, () -> effects((LivingEntity) near(x, 210)));
+        then(1, () -> refuseCloud = false);
+        clearMobs();
+    }
+
     @SuppressWarnings("deprecation") // getMaxHealth: the attribute API says the same
     private void zap(String label, String mob, int x) {
         then(1, () -> noPlain = true);
@@ -689,6 +817,9 @@ public final class StateDrivePlugin extends JavaPlugin implements Listener {
             all();
         } else if (scenario.equals("targets")) {
             targetRows();
+        } else if (scenario.equals("effects")) {
+            getServer().getPluginManager().registerEvents(new Effects(), this);
+            effectRows();
         } else if (scenario.equals("lure")) {
             lure();
         } else {

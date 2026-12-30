@@ -43,6 +43,25 @@ class EntityStateDifferentialTest {
         "drown refused", "drown control", "cure",
     };
 
+    private static final String[] EFFECTS = {
+        "give",
+        "weaker",
+        "stronger",
+        "clear refused",
+        "remove refused",
+        "clear",
+        "give refused",
+        "expiry",
+        "expiry refused",
+        "clear all",
+        "expiry reentry",
+        "clear glow",
+        "plugin write",
+        "cloud refused",
+        "cloud",
+        "splash",
+    };
+
     private static FixtureScript.Builder drive(String scenario) {
         return FixtureScript.named("state-" + scenario)
                 .plugin(TestEnvironment.stateDrivePlugin())
@@ -133,6 +152,23 @@ class EntityStateDifferentialTest {
                 "zap pig: now=PIG hurt=false",
                 "zap villager: now=VILLAGER hurt=false",
                 "zap creeper: now=CREEPER hurt=true powered=false");
+    }
+
+    @Test
+    void thePotionEffectEventsAreTheSameOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(script(drive("effects"), EFFECTS));
+
+        requireSame(result);
+        requireOnBoth(
+                result,
+                "ADDED COMMAND speed",
+                "CHANGED COMMAND speed override=false",
+                "CLEARED COMMAND speed",
+                "REMOVED EXPIRATION haste",
+                "ADDED PLUGIN speed",
+                "AreaEffectCloudApplyEvent [COW]",
+                "ADDED AREA_EFFECT_CLOUD speed",
+                "ADDED POTION_SPLASH poison");
     }
 
     @Test

@@ -96,6 +96,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     private final ErisItemHooks items;
     private final ErisDeathHooks deaths;
     private final ErisPlayerDeathHook playerDeaths;
+    private final ErisCombatHooks combat;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
     private final Consumer<EntityTeleportEvent> teleportListener = this::onTeleport;
     private final AtomicInteger dropped = new AtomicInteger();
@@ -146,6 +147,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         this.entityState = new ErisEntityStateHooks(bridge, logger);
         this.items = new ErisItemHooks(bridge, logger, spawn);
         this.deaths = new ErisDeathHooks(bridge, logger);
+        this.combat = new ErisCombatHooks(bridge, logger);
         this.playerDeaths = new ErisPlayerDeathHook(bridge, logger, () -> drop("player death"));
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, true, EntityJoinLevelEvent.class, joinListener);
@@ -162,9 +164,15 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         entityState.close();
         items.close();
         deaths.close();
+        combat.close();
         playerDeaths.close();
         NeoForge.EVENT_BUS.unregister(joinListener);
         NeoForge.EVENT_BUS.unregister(teleportListener);
+    }
+
+    @Override
+    public dev.brms.eris.bridge.CombatHooks combat() {
+        return combat;
     }
 
     /** Events dropped because they arrived off the server thread. */

@@ -304,3 +304,16 @@ Binding and facade only; no change to `bridge-api` or the platform. Types checke
 - **Spawn by class** of the new entity types is still refused, so that `spawn(...).setExperience(...)` leaves no stray orb.
 - **Seen by plugins now:** villagers are `InventoryHolder`, `NPC` and `Merchant`; fish are `Fish` (GriefPrevention's bucket rule). `getInventory()` of a villager throws.
 - **Open, needs other modules:** a trade accessor on the entity (`bridge-api`), the value of an orb (`bridge-api`), the inventory of a villager (platform: `containerInventory` answers only for container entities). `MerchantInventory#getHolder()` stays null (Paper: the trader): a holder would offer a `getInventory()` that throws until then.
+
+## Tracks B2 and R1 as implemented
+
+`EntityPotionEffectEvent`, `AreaEffectCloudApplyEvent`, `PlayerCommandSendEvent` and `AsyncPlayerSendCommandsEvent` are fired. No change to `bridge-api`. Checked against the Paper 1.21.1 build 133 jar (`LivingEntity`, `AreaEffectCloud`, `Commands`, `CraftLivingEntity`, the users of `EntityPotionEffectEvent.Cause`) and the NeoForge 21.1.268 sources.
+
+- **Sites.** Additions: the value of `canMobEffectBeApplied` in `addEffect`, before `MobEffectEvent.Added`; the override decides the call of `update`. Removals: the value of `EventHooks#onEffectRemoved` in `removeEffect`, `removeAllEffects` and `removeEffectsCuredBy`, and of `Expired#isCanceled` in `tickEffects`; death: the `clear` of `triggerOnDeathMobEffects` (cancel ignored, as on Paper). `forceAddEffect` raises nothing, as on Paper.
+- **Walks.** NeoForge has no queue like Paper's `effectsToProcess`, so a handler that changed effects inside a walk would break the game's iterator (a crash in the clearing and cure loops). Those three walks only note the effect and keep it; the questions and removals follow the walk. A refused expiry leaves the effect at duration 0 and is asked once per tick, as on Paper.
+- **Causes** are notes of the callers (rule 4), taken only while a plugin listens: cloud, arrows, splash and drunk potions, food, totem, commands, beacon, conduit, wither rose, melee and projectile hits, enchantments, mobs, conversions, plugin writes. The cures give `MILK`, `TOTEM` and, for honey, `FOOD` with action `REMOVED`.
+- **Bridge writes** now match `CraftLivingEntity`: `addEffect` no longer removes the old effect first, so a weaker effect does not replace a stronger one (Bukkit's force flag does nothing since 1.15), and no `REMOVED` event precedes the addition.
+- **Respawn copies** (`ServerPlayer#restoreFrom`) ask nobody. Fake players are not asked about.
+- **Clouds.** While a plugin listens the game's filters run before the question, on the result of the box search; the game then works on the answer, filtering it again. An entity a plugin adds is therefore not reached, and one that `radiusOnUse` shrank away from is skipped.
+- **Command list.** As section 2 of ADR-069: the send is queued once per player with `tell`, labels leave the built copy right before the packet, a resend asked for from inside the event is dropped.
+
