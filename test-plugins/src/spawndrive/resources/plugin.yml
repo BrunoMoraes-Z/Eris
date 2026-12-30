@@ -1,0 +1,8 @@
+name: SpawnDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.spawndrive.SpawnDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that has the game spawn, show and remove entities.
+commands:
+  spawndone:
+    description: The walking test client reports that its step ended.

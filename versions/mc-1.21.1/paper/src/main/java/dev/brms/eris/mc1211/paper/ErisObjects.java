@@ -120,6 +120,19 @@ final class ErisObjects {
         return admit(player);
     }
 
+    /**
+     * As {@link #entity}, but never admits a player: for the reports of ADR-071 A3, which the game
+     * makes while it takes a leaving player out of the world, after the quit hook and while the
+     * player is still in its list. Admitting then would keep the wrapper past the quit.
+     */
+    Entity reported(EntityBridge entity) {
+        if (entity instanceof PlayerBridge player && player.machine().isEmpty()) {
+            Player known = players.get(player.uuid());
+            return known != null ? known : detached(player);
+        }
+        return entity(entity);
+    }
+
     private Player machine(PlayerBridge player, MachineIdentity identity) {
         if (identity.kind() == MachineIdentity.Kind.ACTING) {
             Player online = players.get(identity.uuid());

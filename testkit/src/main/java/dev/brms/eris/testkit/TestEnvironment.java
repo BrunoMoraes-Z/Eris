@@ -246,6 +246,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.blastdrive");
     }
 
+    /** The {@code spawndrive} fixture plugin: spawning, tracking and removal (ADR-071). */
+    public static Path spawnDrivePlugin() {
+        return required("eris.test.fixture.spawndrive");
+    }
+
     /** The {@code leveldrive} fixture plugin: cauldrons, farmland, fluids, sponges (ADR-071). */
     public static Path levelDrivePlugin() {
         return required("eris.test.fixture.leveldrive");

@@ -2,9 +2,15 @@
 
 package dev.brms.eris.mc1211.platform.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import dev.brms.eris.mc1211.platform.EntityLifeSupport;
 import dev.brms.eris.mc1211.platform.TrackerMixinSupport;
+import java.util.Set;
+import net.minecraft.server.level.ServerEntity;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerPlayerConnection;
 import net.minecraft.world.entity.Entity;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,6 +28,27 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class ChunkMapTrackedEntityMixin {
 
     @Shadow private Entity entity;
+
+    @Shadow @Final private Set<ServerPlayerConnection> seenBy;
+
+    /**
+     * ADR-071 track A3, {@code PlayerTrackEntityEvent}. Target: {@code addPairing}, after the
+     * viewer joined {@code seenBy}. Reason: as Paper, a refused viewer stays in the set, so it is
+     * not asked again on every update; it receives nothing. Without a listener the support answers
+     * yes.
+     */
+    @WrapWithCondition(
+            method = "updatePlayer",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/level/ServerEntity;addPairing(Lnet/minecraft/server/level/ServerPlayer;)V"),
+            require = 1)
+    private boolean eris$track(ServerEntity tracker, ServerPlayer viewer) {
+        return EntityLifeSupport.handler() == null
+                || EntityLifeSupport.tracking(this, tracker, seenBy, viewer, entity);
+    }
 
     @Inject(method = "updatePlayer", at = @At("HEAD"), cancellable = true, require = 1)
     private void eris$hidden(ServerPlayer viewer, CallbackInfo ci) {

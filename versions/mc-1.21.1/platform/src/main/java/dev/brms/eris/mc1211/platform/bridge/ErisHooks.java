@@ -123,6 +123,21 @@ final class ErisHooks implements PlayerHooks {
     private final Object loginPoolLock = new Object();
     private ThreadPoolExecutor loginPool;
 
+    @Override
+    public HookPoint<dev.brms.eris.bridge.PlayerRespawned> respawned() {
+        return bridge.entityLife().respawned();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.PlayerTrack> track() {
+        return bridge.entityLife().track();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.PlayerUntrack> untrack() {
+        return bridge.entityLife().untrack();
+    }
+
     ErisHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
         this.logger = logger;

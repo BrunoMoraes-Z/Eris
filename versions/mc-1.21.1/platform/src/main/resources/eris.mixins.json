@@ -393,7 +393,23 @@
     "ServerGamePacketListenerImplInputMixin",
     "ServerPlayerInputMixin",
     "ServerCommonPacketListenerImplPackMixin",
-    "ServerboundInteractPacketAccess"
+    "ServerboundInteractPacketAccess",
+    "EntityLifeSectionManagerMixin",
+    "EntityLifeSectionCallbackMixin",
+    "EntityLifeChunkMapMixin",
+    "EntityRemoveMixin",
+    "ItemEntityRemoveCauseMixin",
+    "ExperienceOrbRemoveCauseMixin",
+    "AbstractArrowRemoveCauseMixin",
+    "MobRemoveCauseMixin",
+    "MobSpawnTypeMixin",
+    "SummonCommandSpawnMixin",
+    "EntityLifeChunkFullMixin",
+    "CreeperRemoveCauseMixin",
+    "BeehiveRemoveCauseMixin",
+    "ProjectileHitRemoveCauseMixin",
+    "BaseSpawnerSpawnMixin",
+    "TrialSpawnerSpawnMixin"
   ],
   "injectors": {
     "defaultRequire": 1

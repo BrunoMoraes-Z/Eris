@@ -11,6 +11,7 @@ import dev.brms.eris.bridge.ChunkCoord;
 import dev.brms.eris.bridge.CloudPotion;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityCategory;
+import dev.brms.eris.bridge.EntityDiscard;
 import dev.brms.eris.bridge.EntityFlag;
 import dev.brms.eris.bridge.EntityKind;
 import dev.brms.eris.bridge.EntityOrigin;
@@ -24,6 +25,7 @@ import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.bridge.WorldBridge;
 import dev.brms.eris.mc1211.platform.DispenserSources;
+import dev.brms.eris.mc1211.platform.EntityLifeSupport;
 import dev.brms.eris.mc1211.platform.EntityOriginData;
 import dev.brms.eris.mc1211.platform.EntityPluginData;
 import dev.brms.eris.mc1211.platform.EntityPluginDataCarrier;
@@ -312,7 +314,12 @@ class McEntity implements EntityBridge {
         bridge.requireMainThread("entity remove");
         Entity entity = live();
         if (entity != null && !(entity instanceof ServerPlayer)) {
-            entity.discard();
+            Object[] outer = EntityLifeSupport.note(entity, EntityDiscard.Cause.PLUGIN);
+            try {
+                entity.discard();
+            } finally {
+                EntityLifeSupport.endNote(outer);
+            }
         }
     }
 

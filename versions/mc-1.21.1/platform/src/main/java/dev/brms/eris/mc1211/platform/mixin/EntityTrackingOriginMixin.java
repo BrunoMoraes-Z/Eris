@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.mixin;
 
+import dev.brms.eris.mc1211.platform.EntityLifeSupport;
 import dev.brms.eris.mc1211.platform.EntityOriginData;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -27,5 +28,7 @@ abstract class EntityTrackingOriginMixin {
             require = 1)
     private void eris$recordOrigin(Entity entity, CallbackInfo ci) {
         EntityOriginData.record(entity);
+        // ADR-071: after the origin, which Paper sets before its EntityAddToWorldEvent.
+        EntityLifeSupport.added(entity);
     }
 }

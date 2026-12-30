@@ -389,6 +389,15 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         bridge.requireMainThread("player kick");
         ServerPlayer player = current();
         if (player != null && player.connection != null) {
+            // A respawned player is added to the level before the game lists it in place of the
+            // dead one. Disconnecting it now would leave a ghost: the game lists it afterwards.
+            ServerPlayer listed = server.getPlayerList().getPlayer(uuid());
+            if (listed != null && listed != player) {
+                server.tell(
+                        new net.minecraft.server.TickTask(
+                                server.getTickCount(), () -> kick(legacyReason)));
+                return;
+            }
             net.minecraft.network.chat.Component reason = Texts.legacy(legacyReason);
             // The kick hook reports a plugin kick as PLUGIN; the game cannot tell from the message.
             LoginFlow.asPluginKick(() -> player.connection.disconnect(reason));
