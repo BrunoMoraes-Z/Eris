@@ -685,7 +685,6 @@ class FiredEventsTest {
                             thrown, impact, new FakeWorlds.FakeCloud(bridge, at)));
 
             // ADR-071 track A2: hits and portals.
-            var adr071 = bridge.blocks.adr071;
             var spot =
                     new dev.brms.eris.bridge.BlockRef(
                             "minecraft:overworld", new dev.brms.eris.bridge.BlockCoord(4, 70, 4));
