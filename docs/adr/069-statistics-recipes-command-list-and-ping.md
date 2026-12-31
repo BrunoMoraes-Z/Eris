@@ -1,6 +1,6 @@
 # ADR-069: Offline statistics, recipe listing, command list, server ping and game events
 
-- Status: Accepted as a design by `eris-architect`; of the Java below only the recipe types of section 2 exist in `bridge-api` (ADR-070 track C); `recipes()` answers an empty directory until track 3, the hooks and payloads of sections 3, 5 and 6 and `BlockBridge#gameEvents()` exist too (ADR-071 track C); section 3 is implemented; the hook and payload of section 4 exist since 2026-12-31. Nothing fires or serves sections 4 to 6 yet, and the method of section 1 is not in `bridge-api`
+- Status: Accepted as a design by `eris-architect`; of the Java below only the recipe types of section 2 exist in `bridge-api` (ADR-070 track C); `recipes()` answers an empty directory until track 3, the hooks and payloads of sections 3, 5 and 6 and `BlockBridge#gameEvents()` exist too (ADR-071 track C); section 3 is implemented; section 4 is implemented since 2026-12-31, see "Track 4 as implemented". Nothing fires or serves sections 5 and 6 yet, and the method of section 1 is not in `bridge-api`
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment G below), ADR-014 (command nodes), ADR-016 (fake players), ADR-022 (workstation menus), ADR-029 (mod materials), ADR-031 (final cancel), ADR-036 (Paper identity), ADR-041 (completion), ADR-067 (server commands)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133 and its API jar, the NeoForge 21.1.268 sources, the decompiled plugin jars of `test-plugins/service-plugins.properties`, or this repository. **[run]** seen on a server. **[scan]** the class files of the 76-mod test pack, nested jars included. **[to verify]** for the implementer
@@ -231,6 +231,15 @@ public record GameEventInfo(String key, int range, int vibrationLevel) {}
 Eris keeps telling WorldEdit that it is not Paper. Completion works without it (finding 1), and the database entry stays as it is. The cost is the "works better if you use Paper" block that WorldEdit logs at start.
 
 The text in `docs/compatibility/plugins.md` was wrong and is corrected with this ADR. The lookup of `op <name>` on an offline-mode server is the game's own behaviour and stays; it is listed as a known difference. A test must make its bot an operator **after** it joined.
+
+## Track 4 as implemented
+
+- **Sites.** `ServerHandshakePacketListenerImplMixin` notes host, port and protocol on the new status listener. `ServerStatusPacketListenerImplMixin` wraps the `send` of `handleStatusRequest` and the whole of `handlePingRequest`. All of it is off (one static read) until a plugin listens. The pool and the edit are in `ErisPingHooks`.
+- **Threads.** The payload is built on the event loop of the connection and fired on the pool; the outcome goes back to that event loop, which alone holds the pending mark and the held ping. No lock.
+- **Unedited** answers are the game's own packet object. An edited one is the game's JSON with the edited members replaced; fields a mod added, inside `players` and `version` too, stay.
+- **Events.** One `PaperServerListPingEvent`; `ServerListPingEvent` listeners hear it through the shared handler list. `Server#getServerIcon` and `loadServerIcon` came with it; the icon file is read at the first call, not at boot.
+- **Differences from Paper.** The count starts from the game's status, up to 5 s old (Paper counts live); iterator removals do not take it below 0. The version name is the game's (`1.21.1`). The legacy (pre-1.7) ping asks no plugin. A `CachedServerIcon` of a plugin's own class is ignored (Paper throws). The host and port of a handshake that arrived while no plugin listened are unknown.
+- **At the stop** plugins are disabled before the bridge closes, so a request still queued then finds no subscriber and gets the game's answer (Amendment G, item 3).
 
 ## Mods of the test pack [scan]
 

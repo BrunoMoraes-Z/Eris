@@ -700,6 +700,12 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> serverHooks.whitelistCheck().subscribe(serverEvents::onWhitelistCheck),
                 com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent.class);
+        // ADR-069 track 4: the server list, on a platform thread. One handler list.
+        var pingEvents = new PingEvents(manager);
+        lazy(
+                () -> server.bridge().serverInfo().ping().subscribe(pingEvents::onPing),
+                com.destroystokyo.paper.event.server.PaperServerListPingEvent.class,
+                org.bukkit.event.server.ServerListPingEvent.class);
         // ADR-070 track N: profile lookups, on the thread that makes them.
         var profileHooks = server.bridge().profiles().hooks();
         var profileEvents = new ProfileEvents(server, manager);

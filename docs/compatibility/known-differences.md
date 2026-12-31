@@ -10,6 +10,14 @@
 - A cancel ends the click; a cancel for water or lava passes it to the block's default interaction, as on Paper.
 - Kept: owner decision.
 
+**Server list ping (ADR-069 track 4, 2026-12-31).**
+
+- `getNumPlayers()` of the ping events starts from the game's answer, which is up to 5 s old; Paper counts live. A player removed through the iterator lowers it, never below 0.
+- The version name is the game's (`1.21.1`), not `Paper 1.21.1`.
+- Clients older than 1.7 get the game's answer: no plugin is asked.
+- A plugin's own `CachedServerIcon` class is ignored; Paper throws. `server-icon.png` is read at the first call, not at boot.
+- Pings still queued when the server stops, after the plugins were disabled, get the game's answer.
+
 **Cancelled and re-entrant item drops (ADR-031 row 17, 2026-12-29).**
 
 - A cancelled `PlayerDropItemEvent` returns the stack to the hand or the inventory, as on Paper build 133. Paper discards what does not fit (`addItem`'s leftover); Eris puts it on the free cursor of the clicked window, and otherwise leaves it in the world for that player only to pick up.

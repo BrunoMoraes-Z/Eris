@@ -271,7 +271,7 @@ Paper fires `AsyncTabCompleteEvent` off the server thread for every completion r
 
 `PlayerHooks#localeChange` and `CommandBridge#selectEntities` passed the contract review.
 
-## Amendment G: the server ping is offered off the server thread (2026-12-28, ruling of `eris-architect`; the contract is in `bridge-api` since 2026-12-31, nothing fires it yet)
+## Amendment G: the server ping is offered off the server thread (2026-12-28, ruling of `eris-architect`; the contract is in `bridge-api` since 2026-12-31 and fired since the same day)
 
 Paper fires `PaperServerListPingEvent` on the network thread, and the API marks the event as always asynchronous **[verified, build 133 and the API jar]**, so it cannot be fired on the server thread.
 
