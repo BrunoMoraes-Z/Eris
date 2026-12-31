@@ -202,6 +202,26 @@ class FiredEventsTest {
                             Optional.empty(),
                             false,
                             true));
+            // ADR-071 track I5: dispensers, vaults and blocks broken by blocks.
+            var machine =
+                    new dev.brms.eris.bridge.BlockRef(
+                            overworld.key(), new dev.brms.eris.bridge.BlockCoord(9, 64, 9));
+            var piece = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:iron_chestplate", 1);
+            var machines = bridge.blocks.adr071;
+            machines.machinesPreDispense.fire(
+                    new dev.brms.eris.bridge.PreDispense(machine, piece, 0));
+            machines.machinesFailedDispense.fire(
+                    new dev.brms.eris.bridge.FailedDispense(machine, true));
+            machines.machinesDispenseArmor.fire(
+                    new dev.brms.eris.bridge.DispenseArmor(machine, piece, leashed));
+            machines.machinesDispenseLoot.fire(
+                    new dev.brms.eris.bridge.DispenseLoot(
+                            machine, Optional.of(player), java.util.List.of(piece)));
+            machines.machinesVaultDisplay.fire(
+                    new dev.brms.eris.bridge.VaultDisplay(machine, piece));
+            machines.blockBreakByBlock.fire(
+                    new dev.brms.eris.bridge.BlockBreakBlock(
+                            machine, machine, java.util.List.of(piece), 0));
             // ADR-071 track B2 and ADR-069 track 2.
             var speed =
                     new dev.brms.eris.bridge.EffectInfo(

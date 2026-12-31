@@ -267,6 +267,13 @@
 - A world without players, forced chunks or plugin chunk tickets stops ticking its entities after 300 ticks, as on official NeoForge; Paper's default keeps every world ticking. A world with a plugin ticket keeps ticking, as on Paper.
 - A plugin chunk ticket asked of a world that is being unloaded is refused (`false`).
 
+**Dispensers, vaults and blocks broken by blocks (ADR-071 track I5).**
+
+- A refused `BlockDispenseArmorEvent` keeps the piece in the dispenser (Paper then drops it, asking again), and a cancelled vault `BlockDispenseLootEvent` keeps the key (Paper has used it).
+- The item of `BlockPreDispenseEvent` is a copy: an edit of its amount does not reach the slot.
+- A mod's dispense behaviour that dresses an entity through the game's helper raises `BlockDispenseEvent` and then `BlockDispenseArmorEvent`.
+- `BlockBreakBlockEvent` is asked after the mods' drop events, and not at all when a mod cancelled them.
+
 ## Material enum extension (stage 2)
 
 - [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.

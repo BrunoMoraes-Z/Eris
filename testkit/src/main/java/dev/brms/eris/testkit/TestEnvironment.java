@@ -266,6 +266,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.signleashdrive");
     }
 
+    /** The {@code dispensedrive} fixture plugin: dispensers and broken blocks (ADR-071). */
+    public static Path dispenseDrivePlugin() {
+        return required("eris.test.fixture.dispensedrive");
+    }
+
     /** The {@code primedrive} fixture plugin: TNT, bells, notes, placements (ADR-071). */
     public static Path primeDrivePlugin() {
         return required("eris.test.fixture.primedrive");

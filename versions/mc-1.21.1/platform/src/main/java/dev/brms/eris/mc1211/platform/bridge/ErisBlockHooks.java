@@ -95,6 +95,8 @@ final class ErisBlockHooks
     private final ErisLevelChangeHooks levels;
     private final ErisSignHooks signs;
     private final ErisBlockActionHooks actions;
+    private final ErisDispenseHooks dispensers;
+    private final ErisMachineBlockHooks machines;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     private final Consumer<ServerTickEvent.Post> tickEndListener =
             event -> PlacementFrames.discard();
@@ -137,6 +139,8 @@ final class ErisBlockHooks
         this.levels = new ErisLevelChangeHooks(bridge, logger);
         this.signs = new ErisSignHooks(bridge, logger);
         this.actions = new ErisBlockActionHooks(bridge, logger);
+        this.dispensers = new ErisDispenseHooks(bridge, logger);
+        this.machines = new ErisMachineBlockHooks(dispensers);
     }
 
     /**
@@ -209,6 +213,7 @@ final class ErisBlockHooks
         levels.close();
         signs.close();
         actions.close();
+        dispensers.close();
         PlacementFrames.close(this);
         if (tickEndOn) {
             NeoForge.EVENT_BUS.unregister(tickEndListener);
@@ -346,7 +351,8 @@ final class ErisBlockHooks
             return null;
         }
         try {
-            if (!source.level().getServer().isSameThread()) {
+            // A mod may run a dispense from its chunk load listener (ADR-071).
+            if (!source.level().getServer().isSameThread() || PromotionGuard.active()) {
                 return null;
             }
             Direction facing = source.state().getValue(DispenserBlock.FACING);
@@ -402,6 +408,16 @@ final class ErisBlockHooks
     @Override
     public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.SignOpen> signOpen() {
         return signs.open();
+    }
+
+    @Override
+    public dev.brms.eris.bridge.MachineBlockHooks machines() {
+        return machines;
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockBreakBlock> breakByBlock() {
+        return dispensers.breakByBlock();
     }
 
     private static boolean realPlayer(Object actor) {

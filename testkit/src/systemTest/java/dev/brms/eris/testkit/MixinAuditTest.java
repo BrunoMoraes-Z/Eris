@@ -78,6 +78,31 @@ class MixinAuditTest {
                 .contains(
                         "RuntimeLevelStructureStartsMixin ->"
                                 + " net.minecraft.world.level.chunk.status.ChunkStatusTasks")
+                // ADR-071 track I5: the numbered behaviour classes, as the production jar names
+                // them.
+                .contains("DispenserMachineMixin -> net.minecraft.world.level.block.DispenserBlock")
+                .contains("DropperMachineMixin -> net.minecraft.world.level.block.DropperBlock")
+                .contains("ArmorItemDispenseMixin -> net.minecraft.world.item.ArmorItem")
+                .contains("WornBehaviourMixin -> net.minecraft.world.item.ArmorItem$1")
+                .contains(
+                        "WornBehaviourMixin -> net.minecraft.core.dispenser.DispenseItemBehavior$11")
+                .contains(
+                        "SaddleDispenseMixin -> net.minecraft.core.dispenser.DispenseItemBehavior$3")
+                .contains(
+                        "HorseArmorDispenseMixin -> net.minecraft.core.dispenser.DispenseItemBehavior$4")
+                .contains(
+                        "HorseChestDispenseMixin -> net.minecraft.core.dispenser.DispenseItemBehavior$5")
+                .contains(
+                        "WitherSkullBehaviourMixin -> net.minecraft.core.dispenser.DispenseItemBehavior$12")
+                .contains(
+                        "PumpkinBehaviourMixin -> net.minecraft.core.dispenser.DispenseItemBehavior$13")
+                .contains(
+                        "ArmadilloBrushDispenseMixin -> net.minecraft.core.dispenser.DispenseItemBehavior$16")
+                .contains(
+                        "PistonBreakBlockMixin -> net.minecraft.world.level.block.piston.PistonBaseBlock")
+                .contains("WaterFluidBreakMixin -> net.minecraft.world.level.material.WaterFluid")
+                .contains(
+                        "FlowingFluidSourceMixin -> net.minecraft.world.level.material.FlowingFluid")
                 // ADR-031: the plugin-cancel-is-final wraps. CommonHooks and EventHooks are
                 // NeoForge
                 // classes in the game layer; this is the proof Mixin can transform them there.
