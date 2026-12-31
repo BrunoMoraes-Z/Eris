@@ -313,6 +313,7 @@ final class ErisPortalHooks
             if (!(level instanceof ServerLevel server)
                     || entity instanceof FakePlayer
                     || !enter.hasSubscribers()
+                    || PromotionGuard.active()
                     || !server.getServer().isSameThread()) {
                 return true;
             }

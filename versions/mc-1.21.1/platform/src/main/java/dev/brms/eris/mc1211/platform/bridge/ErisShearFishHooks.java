@@ -121,7 +121,7 @@ final class ErisShearFishHooks
     public ShearFishMixinSupport.Shear byDispenser(
             BlockSource source, LivingEntity entity, ItemStack shears) {
         try {
-            if (!shearHook.hasSubscribers()) {
+            if (!shearHook.hasSubscribers() || PromotionGuard.active()) {
                 return null;
             }
             BlockPos at = source.pos();

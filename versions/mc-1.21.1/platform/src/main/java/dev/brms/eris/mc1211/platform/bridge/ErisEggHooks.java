@@ -61,6 +61,9 @@ final class ErisEggHooks implements EggMixinSupport.Handler {
 
     @Override
     public boolean hatched(ThrownEgg egg, ServerPlayer owner, int first, int second) {
+        if (PromotionGuard.active()) {
+            return false;
+        }
         try {
             boolean hatching = first == 0;
             int count = !hatching ? 0 : second == 0 ? 4 : 1;

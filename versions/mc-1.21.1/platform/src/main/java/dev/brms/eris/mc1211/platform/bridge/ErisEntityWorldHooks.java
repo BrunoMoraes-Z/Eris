@@ -89,7 +89,7 @@ final class ErisEntityWorldHooks implements EntityWorldHooks, EntityWorldMixinSu
             BlockState newState,
             EntityBlockChange.Kind kind) {
         try {
-            if (!changeHook.hasSubscribers()) {
+            if (!changeHook.hasSubscribers() || PromotionGuard.active()) {
                 return false;
             }
             BlockState before = level.getBlockState(pos);
@@ -112,7 +112,7 @@ final class ErisEntityWorldHooks implements EntityWorldHooks, EntityWorldMixinSu
     @Override
     public boolean useRefused(ServerLevel level, Entity entity, BlockPos pos) {
         try {
-            if (!useHook.hasSubscribers()) {
+            if (!useHook.hasSubscribers() || PromotionGuard.active()) {
                 return false;
             }
             BlockState before = level.getBlockState(pos);
@@ -130,7 +130,7 @@ final class ErisEntityWorldHooks implements EntityWorldHooks, EntityWorldMixinSu
     @Override
     public BlockState formed(ServerLevel level, Entity entity, BlockPos pos, BlockState proposed) {
         try {
-            if (!formHook.hasSubscribers()) {
+            if (!formHook.hasSubscribers() || PromotionGuard.active()) {
                 return proposed;
             }
             BlockState before = level.getBlockState(pos);

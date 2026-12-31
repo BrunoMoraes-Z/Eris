@@ -122,7 +122,7 @@ final class ErisItemHooks
     @Override
     public boolean mergeRefused(ItemEntity item, ItemEntity target) {
         try {
-            if (!mergeHook.hasSubscribers()) {
+            if (!mergeHook.hasSubscribers() || PromotionGuard.active()) {
                 return false;
             }
             ItemMerge payload = new ItemMerge(bridge.entity(item), bridge.entity(target));
@@ -137,7 +137,7 @@ final class ErisItemHooks
     @Override
     public boolean despawnRefused(ItemEntity item) {
         try {
-            if (!despawnHook.hasSubscribers()) {
+            if (!despawnHook.hasSubscribers() || PromotionGuard.active()) {
                 return false;
             }
             ItemDespawn payload = new ItemDespawn(bridge.entity(item));

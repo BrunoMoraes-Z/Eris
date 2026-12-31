@@ -445,8 +445,7 @@ public final class LogoutCloseGameTests {
                         : () -> {};
         ChestBlockEntity chest = chest(helper, 5);
         player.openMenu(chest);
-        Runnable kill =
-                () -> player.hurt(helper.getLevel().damageSources().genericKill(), 10_000);
+        Runnable kill = () -> player.hurt(helper.getLevel().damageSources().genericKill(), 10_000);
         ChunkPromotionHookGameTests.duringPromotion(
                 helper,
                 () -> {

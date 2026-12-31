@@ -697,8 +697,7 @@ final class ErisInventoryHooks
         pickup.fire(payload);
         // An equal stack set on the entity changes nothing: the game's own object goes back, so
         // that nobody who read it before the event is left holding a copy.
-        if (item.getItem() != stack
-                && ItemStack.matches(item.getItem(), stack)) {
+        if (item.getItem() != stack && ItemStack.matches(item.getItem(), stack)) {
             item.setItem(stack);
         }
         int flags = item.getItem() == stack ? 0 : PickupMixinSupport.REPLACED;
@@ -729,8 +728,7 @@ final class ErisInventoryHooks
 
     /** Called by the arrow Mixin once the projectile may be touched; false refuses the pickup. */
     @Override
-    public boolean pickingUp(
-            Player player, AbstractArrow arrow, ItemStack stack) {
+    public boolean pickingUp(Player player, AbstractArrow arrow, ItemStack stack) {
         try {
             return pickingUpImpl(player, arrow, stack);
         } catch (Throwable t) {
@@ -739,8 +737,7 @@ final class ErisInventoryHooks
         }
     }
 
-    private boolean pickingUpImpl(
-            Player player, AbstractArrow arrow, ItemStack stack) {
+    private boolean pickingUpImpl(Player player, AbstractArrow arrow, ItemStack stack) {
         if (!arrowPickup.hasSubscribers()
                 || !(player instanceof ServerPlayer serverPlayer)
                 || player instanceof FakePlayer
@@ -917,8 +914,7 @@ final class ErisInventoryHooks
     }
 
     @Override
-    public boolean creative(
-            ServerPlayer player, int slot, ItemStack stack) {
+    public boolean creative(ServerPlayer player, int slot, ItemStack stack) {
         try {
             if (!creative.hasSubscribers() || !server.isSameThread()) {
                 return false;
