@@ -83,6 +83,7 @@ public final class ErisGameBridge implements GameBridge {
     private final ErisInventoryHooks inventoryHooks;
     private final ItemCodec itemCodec;
     private final McItems items;
+    private final McCraftingRecipes craftingRecipes = new McCraftingRecipes(this);
     private final McBlocks blocks;
     private final ClientStates clientStates = new ClientStates();
     private final Visibility visibility = new Visibility();
@@ -708,6 +709,11 @@ public final class ErisGameBridge implements GameBridge {
 
     ErisInventoryHooks inventoryHooksImpl() {
         return inventoryHooks;
+    }
+
+    @Override
+    public dev.brms.eris.bridge.RecipeDirectory recipes() {
+        return craftingRecipes;
     }
 
     /** The item and component converter; main thread. */

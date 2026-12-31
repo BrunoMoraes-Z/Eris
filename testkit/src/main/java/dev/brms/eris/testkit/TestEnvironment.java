@@ -266,6 +266,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.signleashdrive");
     }
 
+    /** The {@code cookingdrive} fixture plugin: composters, stands, campfires, crafters. */
+    public static Path cookingDrivePlugin() {
+        return required("eris.test.fixture.cookingdrive");
+    }
+
     /** The {@code dispensedrive} fixture plugin: dispensers and broken blocks (ADR-071). */
     public static Path dispenseDrivePlugin() {
         return required("eris.test.fixture.dispensedrive");

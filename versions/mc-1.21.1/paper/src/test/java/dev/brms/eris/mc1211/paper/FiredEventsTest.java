@@ -222,6 +222,44 @@ class FiredEventsTest {
             machines.blockBreakByBlock.fire(
                     new dev.brms.eris.bridge.BlockBreakBlock(
                             machine, machine, java.util.List.of(piece), 0));
+            // ADR-071 track I7: composters, brewing starts, campfires and crafters.
+            var bread = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bread", 1);
+            var campfireRecipe =
+                    new dev.brms.eris.bridge.RecipeInfo.Cooking(
+                            "minecraft:cooked_beef_from_campfire_cooking",
+                            "",
+                            "FOOD",
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:cooked_beef", 1),
+                            dev.brms.eris.bridge.CookingKind.CAMPFIRE,
+                            new dev.brms.eris.bridge.RecipeInfo.Ingredient(
+                                    java.util.List.of(bread), false),
+                            0.1f,
+                            600);
+            machines.machinesCompost.fire(
+                    new dev.brms.eris.bridge.Compost(machine, bread, Optional.of(leashed), true));
+            machines.machinesCompost.fire(
+                    new dev.brms.eris.bridge.Compost(machine, bread, Optional.empty(), true));
+            machines.machinesCookStart.fire(
+                    new dev.brms.eris.bridge.CookStart(
+                            machine,
+                            dev.brms.eris.bridge.CookStart.Kind.BREWING,
+                            bread,
+                            Optional.empty(),
+                            400,
+                            400));
+            machines.machinesCookStart.fire(
+                    new dev.brms.eris.bridge.CookStart(
+                            machine,
+                            dev.brms.eris.bridge.CookStart.Kind.CAMPFIRE,
+                            bread,
+                            Optional.of(campfireRecipe),
+                            600,
+                            600));
+            machines.machinesCampfireCook.fire(
+                    new dev.brms.eris.bridge.CampfireCook(
+                            machine, bread, campfireRecipe, campfireRecipe.result()));
+            machines.machinesCrafter.fire(
+                    new dev.brms.eris.bridge.CrafterCraft(machine, "minecraft:bread", bread));
             // ADR-071 track B2 and ADR-069 track 2.
             var speed =
                     new dev.brms.eris.bridge.EffectInfo(

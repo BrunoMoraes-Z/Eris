@@ -132,6 +132,13 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.FurnaceExtractEvent.class,
                     org.bukkit.event.inventory.BrewingStandFuelEvent.class,
                     org.bukkit.event.inventory.BrewEvent.class,
+                    // ADR-071 track I7
+                    org.bukkit.event.block.BrewingStartEvent.class,
+                    io.papermc.paper.event.block.CompostItemEvent.class,
+                    io.papermc.paper.event.entity.EntityCompostItemEvent.class,
+                    org.bukkit.event.block.CampfireStartEvent.class,
+                    org.bukkit.event.block.BlockCookEvent.class,
+                    org.bukkit.event.block.CrafterCraftEvent.class,
                     org.bukkit.event.inventory.InventoryPickupItemEvent.class,
                     // M3 blocks half
                     org.bukkit.event.block.BlockBreakEvent.class,

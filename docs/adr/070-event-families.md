@@ -261,7 +261,7 @@ Contracts first, in one commit. Then small tracks, each with a platform and a bi
 
 Where the text above was silent or would not compile. The second list is for `eris-architect` to review.
 
-Changed to compile: nested types (`MenuResult.Kind`, `EnchantOffers.Offer`) are public; `GameBridge#recipes()` is a default that answers an empty directory; `RecipeInfo.Smithing#group()` answers an empty string.
+Changed to compile: nested types (`MenuResult.Kind`, `EnchantOffers.Offer`) are public; `GameBridge#recipes()` is a default that answers an empty directory (since ADR-071 track I7 the platform answers `byKey` for crafting recipes); `RecipeInfo.Smithing#group()` answers an empty string.
 
 Chosen here:
 

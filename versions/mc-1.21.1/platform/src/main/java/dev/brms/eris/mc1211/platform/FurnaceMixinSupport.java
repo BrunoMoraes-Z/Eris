@@ -164,7 +164,8 @@ public final class FurnaceMixinSupport {
         return block != removedByPlugin || !block.isRemoved();
     }
 
-    private static void noteRemoved(BlockEntity block) {
+    /** Also for the brew start hook of {@code CookingMixinSupport}. */
+    public static void noteRemoved(BlockEntity block) {
         removedByPlugin = block != null && block.isRemoved() ? block : null;
     }
 
