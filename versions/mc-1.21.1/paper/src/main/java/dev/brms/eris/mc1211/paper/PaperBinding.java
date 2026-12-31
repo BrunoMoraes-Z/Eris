@@ -835,6 +835,27 @@ public final class PaperBinding implements AutoCloseable {
         // ADR-071 track B1: signs and leashes.
         @SuppressWarnings("removal") // Paper still fires it
         Class<?> signOpenEvent = org.bukkit.event.player.PlayerSignOpenEvent.class;
+        // ADR-071 track I4: entities and blocks turned into items.
+        var itemUse = new ItemUseEvents(server, manager);
+        var itemUseHooks = server.bridge().hooks().items();
+        lazy(
+                () -> itemUseHooks.bucketEntity().subscribe(itemUse::onBucketEntity),
+                org.bukkit.event.player.PlayerBucketEntityEvent.class);
+        lazy(
+                () -> itemUseHooks.harvest().subscribe(itemUse::onHarvest),
+                org.bukkit.event.player.PlayerHarvestBlockEvent.class);
+        lazy(
+                () -> itemUseHooks.shearBlock().subscribe(itemUse::onShearBlock),
+                io.papermc.paper.event.block.PlayerShearBlockEvent.class);
+        lazy(
+                () -> itemUseHooks.nameEntity().subscribe(itemUse::onNameEntity),
+                io.papermc.paper.event.player.PlayerNameEntityEvent.class);
+        lazy(
+                () -> itemUseHooks.placeEntity().subscribe(itemUse::onPlaceEntity),
+                org.bukkit.event.entity.EntityPlaceEvent.class);
+        lazy(
+                () -> entityHooks.dropItem().subscribe(itemUse::onDropItem),
+                org.bukkit.event.entity.EntityDropItemEvent.class);
         var signLeash = new SignLeashEvents(server, manager);
         lazy(
                 () -> server.bridge().blocks().hooks().signOpen().subscribe(signLeash::onOpen),

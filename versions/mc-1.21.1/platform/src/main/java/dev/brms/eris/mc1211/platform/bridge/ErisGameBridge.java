@@ -74,6 +74,7 @@ public final class ErisGameBridge implements GameBridge {
     private final ErisPlayerStateHooks playerStates;
     private final ErisPlayerActionHooks playerActions;
     private final ErisShearFishHooks shearFish;
+    private final ErisItemUseHooks itemUse;
     private final ErisEggHooks eggs;
     private final ErisLecternHooks lecterns;
     private final ErisHooks hooks;
@@ -122,6 +123,7 @@ public final class ErisGameBridge implements GameBridge {
         this.playerStates = new ErisPlayerStateHooks(this, logger);
         this.playerActions = new ErisPlayerActionHooks(this, logger);
         this.shearFish = new ErisShearFishHooks(this, logger);
+        this.itemUse = new ErisItemUseHooks(this, logger);
         this.eggs = new ErisEggHooks(this, logger);
         this.lecterns = new ErisLecternHooks(this, logger);
         this.hooks = new ErisHooks(this, logger);
@@ -192,6 +194,7 @@ public final class ErisGameBridge implements GameBridge {
         playerStates.close();
         playerActions.close();
         shearFish.close();
+        itemUse.close();
         eggs.close();
         lecterns.close();
         worldHooks.close();
@@ -582,6 +585,10 @@ public final class ErisGameBridge implements GameBridge {
 
     ErisEggHooks eggs() {
         return eggs;
+    }
+
+    ErisItemUseHooks itemUse() {
+        return itemUse;
     }
 
     ErisShearFishHooks shearFish() {

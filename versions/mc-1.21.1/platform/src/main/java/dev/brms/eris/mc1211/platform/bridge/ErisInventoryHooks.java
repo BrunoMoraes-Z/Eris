@@ -19,6 +19,7 @@ import dev.brms.eris.bridge.InventoryPickup;
 import dev.brms.eris.bridge.ItemDrop;
 import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.SimpleHookPoint;
+import dev.brms.eris.mc1211.platform.ItemUseMixinSupport;
 import dev.brms.eris.mc1211.platform.DropSupport;
 import dev.brms.eris.mc1211.platform.InventoryMixinSupport;
 import dev.brms.eris.mc1211.platform.PickupMixinSupport;
@@ -610,10 +611,11 @@ final class ErisInventoryHooks
             }
             // Not Player#drop: its ItemTossEvent may be cancelled, which hands the stack back.
             if (same) {
-                player.spawnAtLocation(now.split(now.getCount() - before[slot].getCount()));
+                ItemUseMixinSupport.dropUnasked(
+                        player, now.split(now.getCount() - before[slot].getCount()));
             } else {
                 inventory.setItem(slot, ItemStack.EMPTY);
-                player.spawnAtLocation(now);
+                ItemUseMixinSupport.dropUnasked(player, now);
             }
         }
     }

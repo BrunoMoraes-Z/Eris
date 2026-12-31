@@ -345,6 +345,11 @@ final class ErisHooks implements PlayerHooks {
     }
 
     @Override
+    public dev.brms.eris.bridge.ItemUseHooks items() {
+        return bridge.itemUse();
+    }
+
+    @Override
     public dev.brms.eris.bridge.PlayerInputHooks input() {
         return input;
     }
