@@ -359,6 +359,58 @@ public final class DeathCloseGameTests {
     }
 
     /**
+     * A known duplication, asserted so that a change of the rule is seen: a close handler that puts
+     * back an inventory it saved earlier writes a copy of what the drops took, and the copy counts
+     * as the handler's addition. Paper empties the inventory after the close.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCloseHandlerThatRestoresASavedInventoryCopiesIt(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemSnapshot saved = diamondSnapshot(helper, player, 1);
+        player.getInventory().setItem(0, diamonds(player, 1));
+        int[] closes = new int[1];
+        ServerPlayer next;
+        try (Subscription closing =
+                onClose(
+                        helper,
+                        player,
+                        e -> {
+                            closes[0]++;
+                            e.player().inventory().set(0, saved);
+                        })) {
+            player.openMenu(chestWithFive(helper, player));
+            kill(player);
+            next = respawn(helper, player);
+        }
+        require(helper, closes[0] == 1, "closes " + closes[0]);
+        check(helper, next, 2, 0);
+    }
+
+    /** The handler's five fall; the write-back of the removal it causes does not. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlersAdditionFallsBesideAKitWrittenBack(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        player.getInventory().selected = 0;
+        ItemStack kit = diamonds(player, 1);
+        player.setItemInHand(InteractionHand.MAIN_HAND, kit);
+        ItemSnapshot five = diamondSnapshot(helper, player, 5);
+        ServerPlayer next;
+        try (Subscription closing =
+                onClose(
+                        helper,
+                        player,
+                        e -> {
+                            e.player().inventory().set(1, five);
+                            e.player().closeInventory();
+                        })) {
+            player.openMenu(kitMenu(kit));
+            kill(player);
+            next = respawn(helper, player);
+        }
+        check(helper, next, 6, 0);
+    }
+
+    /**
      * One kit in the hand and a menu that writes a copy of it back when it is removed, as Immersive
      * Engineering's maintenance kit does. {@code modTakes} is a mod that moves the kit away in
      * {@code LivingDeathEvent}, {@code pluginTakes} a plugin that takes the drop list. The kit must
