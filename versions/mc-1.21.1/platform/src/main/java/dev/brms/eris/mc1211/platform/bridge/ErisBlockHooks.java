@@ -96,6 +96,7 @@ final class ErisBlockHooks
     private final ErisSignHooks signs;
     private final ErisBlockActionHooks actions;
     private final ErisDispenseHooks dispensers;
+    private final ErisCookingHooks cooking;
     private final ErisMachineBlockHooks machines;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     private final Consumer<ServerTickEvent.Post> tickEndListener =
@@ -140,7 +141,8 @@ final class ErisBlockHooks
         this.signs = new ErisSignHooks(bridge, logger);
         this.actions = new ErisBlockActionHooks(bridge, logger);
         this.dispensers = new ErisDispenseHooks(bridge, logger);
-        this.machines = new ErisMachineBlockHooks(dispensers);
+        this.cooking = new ErisCookingHooks(bridge, logger);
+        this.machines = new ErisMachineBlockHooks(dispensers, cooking);
     }
 
     /**
@@ -214,6 +216,7 @@ final class ErisBlockHooks
         signs.close();
         actions.close();
         dispensers.close();
+        cooking.close();
         PlacementFrames.close(this);
         if (tickEndOn) {
             NeoForge.EVENT_BUS.unregister(tickEndListener);

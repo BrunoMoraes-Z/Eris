@@ -2,6 +2,10 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.CampfireCook;
+import dev.brms.eris.bridge.Compost;
+import dev.brms.eris.bridge.CookStart;
+import dev.brms.eris.bridge.CrafterCraft;
 import dev.brms.eris.bridge.DispenseArmor;
 import dev.brms.eris.bridge.DispenseLoot;
 import dev.brms.eris.bridge.FailedDispense;
@@ -18,8 +22,11 @@ final class ErisMachineBlockHooks implements MachineBlockHooks {
 
     private final ErisDispenseHooks dispense;
 
-    ErisMachineBlockHooks(ErisDispenseHooks dispense) {
+    private final ErisCookingHooks cooking;
+
+    ErisMachineBlockHooks(ErisDispenseHooks dispense, ErisCookingHooks cooking) {
         this.dispense = dispense;
+        this.cooking = cooking;
     }
 
     @Override
@@ -45,5 +52,25 @@ final class ErisMachineBlockHooks implements MachineBlockHooks {
     @Override
     public HookPoint<VaultDisplay> vaultDisplay() {
         return dispense.vaultDisplay();
+    }
+
+    @Override
+    public HookPoint<Compost> compost() {
+        return cooking.compost();
+    }
+
+    @Override
+    public HookPoint<CookStart> cookStart() {
+        return cooking.cookStart();
+    }
+
+    @Override
+    public HookPoint<CampfireCook> campfireCook() {
+        return cooking.campfireCooked();
+    }
+
+    @Override
+    public HookPoint<CrafterCraft> crafter() {
+        return cooking.crafter();
     }
 }

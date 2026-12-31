@@ -7,6 +7,7 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.brms.eris.mc1211.platform.CookingMixinSupport;
 import dev.brms.eris.mc1211.platform.FurnaceMixinSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
@@ -46,6 +47,20 @@ abstract class BrewingStandBlockEntityMixin {
             @Local(ordinal = 0) ItemStack stack,
             @Local(argsOnly = true) BrewingStandBlockEntity stand) {
         return isPowder && FurnaceMixinSupport.takeFuel(stand, stack);
+    }
+
+    /**
+     * Target: the brew time 400 of {@code serverTick}, set when a brew starts. Reason: {@code
+     * BrewingStartEvent} (ADR-071 I7), which cannot be refused and sets the ticks.
+     */
+    @ModifyExpressionValue(
+            method = "serverTick",
+            at = @At(value = "CONSTANT", args = "intValue=400"),
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
+    private static int eris$start(
+            int ticks, @Local(argsOnly = true) BrewingStandBlockEntity stand) {
+        return CookingMixinSupport.brewStart(stand, ticks);
     }
 
     /** Target: the fuel level 20 of {@code serverTick}. Reason: the event's fuel power. */
