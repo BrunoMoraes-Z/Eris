@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3 and I5 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", I5, see "Track I5 as implemented", and X1, see "Track X1 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5 and X1 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -483,4 +483,38 @@ Where Eris differs from Paper:
 - `BlockBreakBlockEvent` comes after the mods' `BlockDropsEvent` and not after a mod cancelled it. A mod fluid that drops a block through the game's helper from `beforeDestroyingBlock` raises it only if it is `WaterFluid`.
 - The mods' own dispensers, vaults and spawners are asked only where they use the game's methods above.
 - **Not covered:** `InventoryMoveItemEvent` of a dropper is still asked inside a chunk promotion (older than this track).
+
+## Track X1 as implemented
+
+The seven events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `ExperienceDifferentialTest`, sums of experience and item damage in `ExperienceGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerPickupExperienceEvent` | NeoForge `PlayerXpEvent.PickupXp`, at `LOWEST`, not after a mod cancelled it |
+| `PlayerExpCooldownChangeEvent` | The 2 ticks written to `takeXpDelay` in `ExperienceOrb#playerTouch` |
+| `PlayerItemMendEvent` | The `Math.min` of `repairPlayerItems`; and `McPlayer#applyMending`, the path of `Player#giveExp` |
+| `PlayerExpChangeEvent` | The argument of `giveExperiencePoints` in `playerTouch`, so before the mods' `XpChange` |
+| `PlayerLevelChangeEvent` | The write of `lastRecordedLevel` in `ServerPlayer#doTick` |
+| `ExperienceOrbMergeEvent` | The `merge` call of `ExperienceOrb#scanForEntities` |
+| `BlockExpEvent` | The award of `AbstractFurnaceBlockEntity#createExperience` when no player takes (a furnace broken, or a take of no items); NeoForge `GrindstoneEvent.OnTakeItem` at `LOWEST` |
+
+- **The appendix is wrong about two sites.** `GrindstoneMenu`'s `onTake` lambda never awards on NeoForge (`CommonHooks#onGrindstoneTake` always answers true), so the NeoForge event is the site. `ServerLevel#addEntity` raises the merge event only for Spigot's `merge-radius.exp`, off by default (-1); Eris has no such merge and raises nothing there.
+- **One event per recipe.** A take raises `FurnaceExtractEvent`, a `BlockExpEvent` subclass; only the rest raises the plain one. A block break never does: `BlockBreakEvent` carries its experience (tested with an ore).
+- **No experience lost or doubled.** A refused mend, one edited to 0, or an item the handler took away leaves all the points to the player. An edit is capped at the item's damage (more would overflow the cost); with nothing to restore (a mod's repair ratio of 0, not tested) an edit is ignored, where the game would divide by zero. A smaller edit is paid in part and the game asks again for the rest, as on Paper. An orb a merge handler removed is not merged, nor one listed after it.
+- **Promotion:** only the furnace's `BlockExpEvent` is reachable from `ChunkEvent.Load`; it is skipped there (`ChunkPromotionHookGameTests`).
+- **Real players only** (ADR-016).
+- **Cost:** without a listener each Mixin reads one static field. The six handlers of `ExperienceOrb` (cooldown, gain, mend, the two around a refusal, merge) allocate 0 B over 100 000 calls (`NoPluginAllocationGameTests#experienceHooksAllocateNothingWithoutPlugins`); the refusal of a mend is a static flag, because a MixinExtras `@Share` would add a reference object to every repair. The level hook runs only on a tick with a change, and its operation boxes there.
+
+Where Eris differs from Paper:
+
+- After a partial mend Paper's `PlayerExpChangeEvent` names, and pays, the orb's whole value; Eris names and pays what the repair left.
+- A repair edited to 0 keeps the points; Paper loses them. In `giveExp` an edited repair is charged in proportion; Paper charges the figure computed before the event.
+- A negative `PlayerExpChangeEvent#setAmount` gives 0 (the contract keeps amounts at 0 or more); Paper takes experience away.
+- Mods' repair ratio (`getXpRepairRatio`) applies, as on NeoForge.
+- `PlayerExpChangeEvent` comes before the mods' `XpChange`, which can still change or refuse the gain.
+
+**Gaps for `eris-architect`:**
+
+- `ExperienceOrb#getExperience`, `setExperience`, `getCount` and `setCount` stay unsupported: nothing on `EntityBridge` carries an orb's value. A handler of the pickup or merge events that reads it throws.
+- `Player#getExpCooldown` and `setExpCooldown` stay unsupported (no bridge accessor), so `PlayerExpCooldownChangeEvent` never has reason `PLUGIN`.
 

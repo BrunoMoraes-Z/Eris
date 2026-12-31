@@ -1,0 +1,9 @@
+name: XpDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.xpdrive.XpDrivePlugin
+api-version: '1.21'
+softdepend: [WorldGuard]
+description: Eris fixture (ADR-071) that has the bot pick up, mend with and merge experience, and breaks a furnace.
+commands:
+  xpwalked:
+    description: What the walking client runs where it arrives.

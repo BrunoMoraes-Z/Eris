@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -276,11 +277,17 @@ public final class FurnaceMixinSupport {
         return previous;
     }
 
-    /** The experience of one recipe; unchanged unless a player is taking it. */
-    public static int experience(int experience) {
-        Extract handler = extract;
+    /**
+     * The experience of one recipe: {@code FurnaceExtractEvent} when a player is taking it, else
+     * {@code BlockExpEvent} (a broken furnace), one of the two and never both.
+     */
+    public static int experience(ServerLevel level, int experience) {
         Taking now = taking;
-        if (handler == null || now == null) {
+        if (now == null) {
+            return ExperienceMixinSupport.furnaceExperience(level, experience);
+        }
+        Extract handler = extract;
+        if (handler == null) {
             return experience;
         }
         // A handler that awards a furnace's experience itself is not asked about that.
