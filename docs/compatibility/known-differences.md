@@ -16,6 +16,11 @@
 - The same holds for a dead or disconnecting player (without `keepInventory` for the dead one). What a creative client made up and cannot be given back is discarded, as on Paper.
 - As on Paper, the cursor is already empty when a drop from a window is asked about, and `/give`'s pickup animation fires no drop event.
 
+**Entities added while a chunk loads (ADR-044, 2026-12-31).**
+
+- An entity a mod adds while a chunk is loading raises no spawn, strike or mount event; EntityAddToWorldEvent follows within about a tick.
+- Paper build 133 does ask about entities added by code during a load.
+
 **Entity visibility in a chunk that was just force-loaded (2026-12-24).**
 
 - NeoForge, and so Eris, promotes such a chunk a few ticks later, so a selector run at once does not find an entity summoned into it; Paper finds it immediately.

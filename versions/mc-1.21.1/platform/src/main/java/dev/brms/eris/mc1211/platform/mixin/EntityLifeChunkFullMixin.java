@@ -12,9 +12,11 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 /**
  * ADR-071 track A3. Target: the task {@code ChunkStatusTasks#full} hands to the main thread.
  * Reason: it loads the block entities, posts NeoForge's {@code ChunkEvent.Load} and adds the
- * chunk's entities; a mod that adds or removes an entity there would have plugins asked inside the
- * chunk system, where a handler that loads a chunk hangs the server. The task's lambda has no
- * stable name, so the supplier is wrapped where it is handed over. One small object a promotion.
+ * chunk's entities; a mod that adds, removes, strikes or mounts an entity there would have plugins
+ * asked inside the chunk system, where a handler that loads a chunk hangs the server. This is the
+ * guard of the whole promotion: entity life reports and tracking wait, and the spawn, lightning and
+ * mount hooks ask nothing while it runs. The task's lambda has no stable name, so the supplier is
+ * wrapped where it is handed over. One small object a promotion.
  */
 @Mixin(value = ChunkStatusTasks.class, priority = ProtectionMixinPriority.VALUE)
 abstract class EntityLifeChunkFullMixin {

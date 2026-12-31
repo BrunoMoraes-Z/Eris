@@ -77,6 +77,13 @@ public final class PluginTicketGameTests {
         require(helper, world.removePluginTicket(2600, 2600, "alpha"), "removed");
         require(helper, !world.removePluginTicket(2600, 2600, "alpha"), "removed twice");
         require(helper, world.pluginTicketRecord().keepsTicking(), "beta still holds");
+        // Entity ticking waits for the neighbours, which generate off the server thread, and the
+        // GameTest server does not pace its ticks: a delay in ticks is no time for them.
+        for (int x = 2598; x <= 2602; x++) {
+            for (int z = 2598; z <= 2602; z++) {
+                level.getChunk(x, z);
+            }
+        }
         helper.runAfterDelay(
                 100,
                 () -> {
