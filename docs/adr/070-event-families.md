@@ -283,7 +283,7 @@ Not covered or open: `StonecutterView` has no contract; the pickup and collision
 - As Paper's `CraftResultInventory` (read in the build 133 jar), the contents, searches and `addItem` of the anvil, smithing table, grindstone, stonecutter, loom and cartography table cover the inputs only; the crafting inventory includes its result, as `CraftInventoryCrafting` does.
 - A station's `holderBlock` is the block it stands on, or where the player stood when a plugin opened it. The fields behind the three state views are access transformer entries, no Mixin.
 - As on Paper (differential), empty slots of a crafting inventory's `getContents` are air stacks, so `firstEmpty` is -1 and `addItem` only tops up stacks; the holder of a crafting window is its player, and of the other block stations a `BlockInventoryHolder` of the block (the player's position for a plugin-opened one), an enchanting table included; a trading window stands where the trading entity does.
-- `MaximumRepairCost` is read as 40 and not written; `StonecutterView` and `LoomView` members and `getRecipe()` with a matching recipe throw.
+- `MaximumRepairCost` is read as 40 and not written; `StonecutterView` and `LoomView` members and `getRecipe()` with a matching recipe throw (the crafting table's answers since track X).
 
 ## Track S as implemented
 
@@ -486,7 +486,7 @@ Where Eris differs from Paper:
 `PrepareItemCraftEvent` and `CraftItemEvent` are fired. Checked against the Paper 1.21.1 build 133 jar (`javap`: `CraftingMenu#slotChangedCraftingGrid`, `CraftEventFactory#callPreCraftEvent`, `handleContainerClick`) and the NeoForge 21.1.268 sources, compared by `CraftingDifferentialTest`. Where the code differs from the tables above, or adds to them:
 
 - **Site.** The end of `CraftingMenu#slotChangedCraftingGrid`, which the crafting table and the own menu share, after the game stored and sent its result (the table above says before). The plugin changes the result in slot 0 and the menu is sent again.
-- **Once per take.** As the station results of track A, the event of a click comes when the game is done with the items, and so does that of a recipe book placement. Paper asks once per item a take or a placement moves. `RecipeBookMenu#handlePlacement` opens the same scope as a click.
+- **Once per take.** As the station results of track A, the event of a click comes when the game is done with the items, and so does that of a recipe book placement. Paper asks once per item a take moves; a placement it asks once at the crafting table and once per change in the own grid (`InventoryMenu#slotsChanged` has no placing check, read with `javap`). `RecipeBookMenu#handlePlacement` opens the same scope as a click.
 - **Shift-click.** It repeats while the grid changes; a grid left as it was ends it (stacks are compared, because a remaining item can keep the number of items).
 - **Own grid.** Asked also while another window is open, as on Paper.
 - **Empty grid.** A result a plugin gives over an empty grid is dropped, as designed; Paper keeps it.
@@ -549,6 +549,6 @@ The view of the player's own screen has the own crafting inventory (5 slots: res
 - `CraftItemEvent` and the crafting events are track X.
 - `InventoryCreativeEvent` is still fired when the packet's stack equals the slot's, which Paper skips.
 - In every other window a click outside has the click type `WINDOW_BORDER_LEFT` or `WINDOW_BORDER_RIGHT` where Paper answers `LEFT` or `RIGHT`. This is older than this track; the own screen answers as Paper.
-- `CraftingInventory#getRecipe` is unsupported while a recipe matches, as at a crafting table.
+- `CraftingInventory#getRecipe` answers since ADR-069 track 3, as at a crafting table.
 
 The click differential is `OwnScreenDifferentialTest`; the item counts across close, quit and respawn are in `OwnGridGameTests`.

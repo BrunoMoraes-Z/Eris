@@ -69,7 +69,7 @@
 
 - The recipe listing shows the game's own recipe classes. A mod's crafting recipe is a `ComplexRecipe`; recipes of mod types, and mod subclasses of cooking, stonecutting and smithing recipes, are left out. `addRecipe`, `removeRecipe`, `clearRecipes`, `resetRecipes`, `Iterator#remove`, `getCraftingRecipe` and `craftItem` are not supported.
 - A crafting grid a plugin wrote into is guarded until it is empty: the recipe book does nothing for it and no item is taken from it outside a click. Paper moves the items back into the inventory unless a plugin cancels the book click, and recipe transfer mods take them.
-- `PrepareItemCraftEvent` comes once per take or recipe book placement, after the items moved (Paper once per item moved). A result a plugin gives over an empty grid is dropped. A shift-click that leaves the grid as it was (a handler refilled it) ends.
+- `PrepareItemCraftEvent` comes once per take or recipe book placement, after the items moved (Paper once per item a take moves, and per change while the recipe book fills the own grid). A result a plugin gives over an empty grid is dropped. While a plugin listens to a prepare event, a shift-click that leaves the grid as it was stops after that craft: a handler that refilled it, and also a mod recipe whose ingredients all remain.
 - Menus of mods (terminals, backpacks) and mod subclasses of the crafting menus are not asked: a plugin that forbids a recipe does not stop it there.
 
 **Enchanting table (ADR-070 track E, 2026-12-29).**
