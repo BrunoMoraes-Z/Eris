@@ -357,6 +357,79 @@ public final class DispenseEventGameTests {
         helper.succeed();
     }
 
+    /** A handler that dresses the target itself keeps its piece; the dispenser keeps its own. */
+    @GameTest(template = "empty", batch = "eris_dispense_events")
+    public static void aTargetDressedByTheHandlerIsNotDressedAgain(GameTestHelper helper) {
+        MachineBlockHooks hooks = machines(helper);
+        for (Item item : List.of(Items.IRON_HELMET, Items.CARVED_PUMPKIN)) {
+            sweep(helper);
+            DispenserBlockEntity entity = load(helper, Blocks.DISPENSER, new ItemStack(item));
+            ArmorStand stand = still(helper, EntityType.ARMOR_STAND);
+            try (Subscription s =
+                    hooks.dispenseArmor()
+                            .subscribe(e ->
+                                    stand.setItemSlot(
+                                            EquipmentSlot.HEAD,
+                                            new ItemStack(Items.GOLDEN_HELMET)))) {
+                trigger(helper);
+            }
+            require(
+                    helper,
+                    stand.getItemBySlot(EquipmentSlot.HEAD).is(Items.GOLDEN_HELMET),
+                    "the handler's piece stays");
+            require(helper, entity.getItem(0).is(item), "the dispenser keeps its own");
+            require(helper, lying(helper, item) == 0, "nothing is dropped");
+        }
+        // A handler that triggers the same dispenser is not asked again from inside.
+        sweep(helper);
+        DispenserBlockEntity entity =
+                load(helper, Blocks.DISPENSER, new ItemStack(Items.CARVED_PUMPKIN, 3));
+        ArmorStand stand = still(helper, EntityType.ARMOR_STAND);
+        AtomicCounter asked = new AtomicCounter();
+        try (Subscription s =
+                hooks.dispenseArmor()
+                        .subscribe(e -> {
+                            asked.count++;
+                            trigger(helper);
+                        })) {
+            trigger(helper);
+        }
+        require(helper, asked.count == 1, "asked " + asked.count);
+        require(helper, entity.getItem(0).getCount() == 2, "one piece left the dispenser");
+        require(
+                helper,
+                stand.getItemBySlot(EquipmentSlot.HEAD).getCount() == 1,
+                "the stand wears one");
+        sweep(helper);
+        helper.succeed();
+    }
+
+    /** NeoForge moves a dropper's item into a container by itself: asked before that. */
+    @GameTest(template = "empty", batch = "eris_dispense_events")
+    public static void aDropperFacingAChestAsksBeforeItMoves(GameTestHelper helper) {
+        MachineBlockHooks hooks = machines(helper);
+        for (boolean cancel : List.of(true, false)) {
+            helper.setBlock(FRONT, Blocks.AIR);
+            DispenserBlockEntity entity =
+                    load(helper, Blocks.DROPPER, new ItemStack(Items.COBBLESTONE, 5));
+            helper.setBlock(FRONT, Blocks.CHEST);
+            net.minecraft.world.level.block.entity.ChestBlockEntity chest =
+                    helper.getBlockEntity(FRONT);
+            try (Subscription s = hooks.preDispense().subscribe(e -> e.cancelled(cancel))) {
+                trigger(helper);
+            }
+            int moved = chest.countItem(Items.COBBLESTONE);
+            require(
+                    helper,
+                    entity.getItem(0).getCount() == (cancel ? 5 : 4) && moved == (cancel ? 0 : 1),
+                    "cancel " + cancel + ": kept " + entity.getItem(0).getCount() + " " + moved);
+            chest.clearContent();
+        }
+        helper.setBlock(FRONT, Blocks.AIR);
+        sweep(helper);
+        helper.succeed();
+    }
+
     private static final class AtomicCounter {
         int count;
     }
@@ -501,7 +574,8 @@ public final class DispenseEventGameTests {
     @GameTest(template = "empty", batch = "eris_dispense_events")
     public static void aVaultKeepsTheKeyWhenRefused(GameTestHelper helper) {
         MachineBlockHooks hooks = machines(helper);
-        for (String answer : List.of("accept", "cancel", "edit", "empty", "removed", "stolen")) {
+        for (String answer :
+                List.of("accept", "cancel", "edit", "huge", "empty", "removed", "stolen")) {
             Player player = keyHolder(helper);
             List<DispenseLoot> asked = new ArrayList<>();
             Consumer<DispenseLoot> handler =
@@ -510,6 +584,7 @@ public final class DispenseEventGameTests {
                         switch (answer) {
                             case "cancel" -> e.cancelled(true);
                             case "edit" -> e.items(List.of(snapshot(Items.DIAMOND, 3)));
+                            case "huge" -> e.items(List.of(snapshot(Items.DIAMOND, 128)));
                             case "empty" -> e.items(List.of());
                             case "removed" -> helper.setBlock(AT, Blocks.AIR);
                             case "stolen" ->
@@ -534,6 +609,8 @@ public final class DispenseEventGameTests {
             String seen = answer + " keys " + keys + " items " + items + " rewarded " + rewarded;
             switch (answer) {
                 case "accept" -> require(helper, keys == 1 && !items.isEmpty() && rewarded, seen);
+                // Over 99 cannot be saved: split.
+                case "huge" -> require(helper, keys == 1 && items.size() == 2, seen);
                 case "edit" ->
                         require(
                                 helper,

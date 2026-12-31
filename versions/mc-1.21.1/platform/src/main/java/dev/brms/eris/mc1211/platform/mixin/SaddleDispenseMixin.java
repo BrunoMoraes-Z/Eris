@@ -62,6 +62,10 @@ abstract class SaddleDispenseMixin implements DressingBehaviour {
                         stack,
                         targets.get(0),
                         (DispenseItemBehavior) (Object) this,
+                        () ->
+                                targets.get(0) instanceof Saddleable saddleable
+                                        && !saddleable.isSaddled()
+                                        && saddleable.isSaddleable(),
                         edited ->
                                 ((Saddleable) targets.get(0))
                                         .equipSaddle(edited, SoundSource.BLOCKS))) {

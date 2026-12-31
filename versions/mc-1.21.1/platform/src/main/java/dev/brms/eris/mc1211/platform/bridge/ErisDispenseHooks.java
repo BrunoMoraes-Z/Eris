@@ -30,6 +30,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -48,6 +49,8 @@ import net.neoforged.neoforge.event.level.BlockDropsEvent;
  * about counts as a refusal. Nothing is asked inside a chunk promotion ({@link PromotionGuard}).
  */
 final class ErisDispenseHooks implements MachineMixinSupport.Handler {
+
+    private static final int MAX_PIECES = 256;
 
     private final ErisGameBridge bridge;
     private final System.Logger logger;
@@ -69,6 +72,7 @@ final class ErisDispenseHooks implements MachineMixinSupport.Handler {
     // same place does not ask again (ADR-070 rule 6).
     private final Set<BlockRef> dispensing = new HashSet<>();
     private final Set<BlockRef> handingOut = new HashSet<>();
+    private final Set<BlockRef> dressing = new HashSet<>();
     // Server thread only: the block now dropping because of another.
     private Broken broken;
     // Guarded by this.
@@ -247,31 +251,73 @@ final class ErisDispenseHooks implements MachineMixinSupport.Handler {
                 return null;
             }
             BlockPos pos = source.pos();
-            DispenserBlockEntity blockEntity = source.blockEntity();
-            BlockState state = level.getBlockState(pos);
-            // A mod may dress from a stack that lies in no slot.
-            int slot = slotOf(blockEntity, stack);
-            ItemSnapshot before = bridge.itemCodec().snapshot(stack.copyWithCount(1));
-            DispenseArmor payload =
-                    new DispenseArmor(
-                            ref(level, pos), before, (LivingEntityBridge) bridge.entity(target));
-            armorHook.fire(payload);
-            if (payload.cancelled()
-                    || !same(level, pos, state, blockEntity)
-                    || (slot >= 0 && blockEntity.getItem(slot) != stack)
-                    || stack.isEmpty()
-                    || !target.isAlive()) {
-                return new MachineMixinSupport.Armor(true, null);
-            }
-            if (before.equals(payload.item())) {
+            BlockRef at = ref(level, pos);
+            // A dispense of this block started from inside the event runs without another question.
+            if (!dressing.add(at)) {
                 return null;
             }
-            ItemStack edited = bridge.itemCodec().toStack(payload.item());
-            // Air dresses nobody and costs nothing.
-            return new MachineMixinSupport.Armor(edited.isEmpty(), edited);
+            try {
+                return askArmor(level, pos, at, source.blockEntity(), stack, target);
+            } finally {
+                dressing.remove(at);
+            }
         } catch (Throwable t) {
             failed("dispenseArmor", t);
             return null;
+        }
+    }
+
+    private MachineMixinSupport.Armor askArmor(
+            ServerLevel level,
+            BlockPos pos,
+            BlockRef at,
+            DispenserBlockEntity blockEntity,
+            ItemStack stack,
+            LivingEntity target) {
+        BlockState state = level.getBlockState(pos);
+        // A mod may dress from a stack that lies in no slot.
+        int slot = slotOf(blockEntity, stack);
+        ItemSnapshot before = bridge.itemCodec().snapshot(stack.copyWithCount(1));
+        DispenseArmor payload =
+                new DispenseArmor(at, before, (LivingEntityBridge) bridge.entity(target));
+        armorHook.fire(payload);
+        if (payload.cancelled()
+                || !same(level, pos, state, blockEntity)
+                || (slot >= 0 && blockEntity.getItem(slot) != stack)
+                || stack.isEmpty()
+                || !target.isAlive()) {
+            return new MachineMixinSupport.Armor(true, null);
+        }
+        if (before.equals(payload.item())) {
+            return null;
+        }
+        ItemStack edited = saveable(bridge.itemCodec().toStack(payload.item()));
+        // Air dresses nobody and costs nothing.
+        return new MachineMixinSupport.Armor(edited.isEmpty(), edited);
+    }
+
+    /** A stack over 99 cannot be saved. */
+    private static ItemStack saveable(ItemStack stack) {
+        if (stack.getCount() > Item.ABSOLUTE_MAX_STACK_SIZE) {
+            stack.setCount(Item.ABSOLUTE_MAX_STACK_SIZE);
+        }
+        return stack;
+    }
+
+    /**
+     * Adds {@code item} as stacks that can be saved. A plugin's stack over 99 becomes several of
+     * its maximum size, at most {@code MAX_PIECES} of them.
+     */
+    private void addStacks(List<ItemStack> into, ItemSnapshot item) {
+        ItemStack stack = bridge.itemCodec().toStack(item);
+        if (stack.getCount() <= Item.ABSOLUTE_MAX_STACK_SIZE) {
+            if (!stack.isEmpty()) {
+                into.add(stack);
+            }
+            return;
+        }
+        for (int i = 0; i < MAX_PIECES && !stack.isEmpty(); i++) {
+            into.add(stack.split(stack.getMaxStackSize()));
         }
     }
 
@@ -292,10 +338,7 @@ final class ErisDispenseHooks implements MachineMixinSupport.Handler {
         }
         List<ItemStack> edited = new ArrayList<>(payload.items().size());
         for (ItemSnapshot item : payload.items()) {
-            ItemStack stack = bridge.itemCodec().toStack(item);
-            if (!stack.isEmpty()) {
-                edited.add(stack);
-            }
+            addStacks(edited, item);
         }
         return edited;
     }
@@ -384,7 +427,7 @@ final class ErisDispenseHooks implements MachineMixinSupport.Handler {
             }
             return before.equals(payload.item())
                     ? item
-                    : bridge.itemCodec().toStack(payload.item());
+                    : saveable(bridge.itemCodec().toStack(payload.item()));
         } catch (Throwable t) {
             failed("vaultDisplay", t);
             return item;
@@ -453,9 +496,13 @@ final class ErisDispenseHooks implements MachineMixinSupport.Handler {
                 kept.add(old.remove(index));
                 continue;
             }
-            ItemStack stack = bridge.itemCodec().toStack(item);
             // As the game's popResource: nothing with tile drops off.
-            if (!stack.isEmpty() && level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) {
+            if (!level.getGameRules().getBoolean(GameRules.RULE_DOBLOCKDROPS)) {
+                continue;
+            }
+            List<ItemStack> stacks = new ArrayList<>(1);
+            addStacks(stacks, item);
+            for (ItemStack stack : stacks) {
                 ItemEntity entity =
                         new ItemEntity(
                                 level,

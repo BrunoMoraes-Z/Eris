@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.brms.eris.mc1211.platform.Dressing;
 import dev.brms.eris.mc1211.platform.MachineMixinSupport;
 import net.minecraft.core.dispenser.BlockSource;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -45,6 +46,7 @@ abstract class ArmorItemDispenseMixin {
                         stack,
                         target,
                         MachineMixinSupport.armorBehaviour(),
+                        () -> Dressing.canWear(stack, target),
                         edited -> {
                             target.setItemSlot(slot, edited);
                             if (target instanceof Mob mob) {

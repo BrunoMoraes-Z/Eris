@@ -59,6 +59,7 @@ abstract class HorseChestDispenseMixin implements DressingBehaviour {
                         stack,
                         horse,
                         (DispenseItemBehavior) (Object) this,
+                        () -> !horse.hasChest(),
                         edited -> horse.getSlot(499).set(edited))) {
             ((OptionalDispenseItemBehavior) (Object) this).setSuccess(true);
             callback.setReturnValue(stack);

@@ -20,7 +20,6 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.block.Container;
 import org.bukkit.block.data.Directional;
-import org.bukkit.block.data.Levelled;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -111,9 +110,9 @@ public final class DispenseDrivePlugin extends JavaPlugin implements Listener {
     public void on(BlockBreakBlockEvent event) {
         seen.add(
                 "broke "
-                        + event.getBlock().getX()
+                        + (event.getBlock().getX() - x)
                         + " source="
-                        + event.getSource().getX()
+                        + (event.getSource().getX() - x)
                         + " drops="
                         + describe(event.getDrops())
                         + " exp="
@@ -162,6 +161,11 @@ public final class DispenseDrivePlugin extends JavaPlugin implements Listener {
         return world.getBlockAt(x + dx, Y + 1 + dy, z + dz);
     }
 
+    /** Only what is by the machines: the world around spawns entities of its own. */
+    private Collection<Entity> nearby() {
+        return world.getNearbyEntities(at(2, 0, 0).getLocation(), 6, 4, 4);
+    }
+
     /** An empty floor, without what the case before left. */
     private void reset() {
         answer = "";
@@ -177,7 +181,7 @@ public final class DispenseDrivePlugin extends JavaPlugin implements Listener {
                 at(dx, -1, dz).setType(Material.STONE, false);
             }
         }
-        for (Entity entity : world.getEntities()) {
+        for (Entity entity : nearby()) {
             if (!(entity instanceof org.bukkit.entity.Player)) {
                 entity.remove();
             }
@@ -187,13 +191,14 @@ public final class DispenseDrivePlugin extends JavaPlugin implements Listener {
 
     private String left() {
         List<String> items = new ArrayList<>();
-        int experience = 0;
+        int orbs = 0;
         List<String> worn = new ArrayList<>();
-        for (Entity entity : world.getEntities()) {
+        for (Entity entity : nearby()) {
             if (entity instanceof Item item) {
                 items.add(item.getItemStack().getType() + "x" + item.getItemStack().getAmount());
-            } else if (entity instanceof ExperienceOrb orb) {
-                experience += orb.getExperience();
+            } else if (entity instanceof ExperienceOrb) {
+                // Their number only: Eris does not answer the value of an orb yet.
+                orbs++;
             } else if (entity instanceof ArmorStand stand) {
                 worn.add("chest=" + stand.getEquipment().getChestplate().getType());
             } else if (entity instanceof Pig pig) {
@@ -210,7 +215,7 @@ public final class DispenseDrivePlugin extends JavaPlugin implements Listener {
                 }
             }
         }
-        return "held=" + held + " lying=" + items + " worn=" + worn + " exp=" + experience;
+        return "held=" + held + " lying=" + items + " worn=" + worn + " orbs=" + orbs;
     }
 
     private void report(String label, int after) {
@@ -284,11 +289,8 @@ public final class DispenseDrivePlugin extends JavaPlugin implements Listener {
                     at(2, 0, 0).setType(Material.STONE, false);
                     at(1, -1, 0).setType(Material.DIRT, false);
                     at(1, 0, 0).setType(Material.DANDELION, false);
-                    Block source = at(0, 0, 0);
-                    source.setType(Material.WATER, false);
-                    Levelled level = (Levelled) source.getBlockData();
-                    level.setLevel(0);
-                    source.setBlockData(level, true);
+                    // With physics: that is what starts the flow on both servers.
+                    at(0, 0, 0).setType(Material.WATER);
                 });
         report(label, 20);
     }

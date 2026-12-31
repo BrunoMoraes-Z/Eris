@@ -62,6 +62,7 @@ abstract class HorseArmorDispenseMixin implements DressingBehaviour {
                         stack,
                         horse,
                         (DispenseItemBehavior) (Object) this,
+                        () -> !horse.isWearingBodyArmor(),
                         horse::setBodyArmorItem)) {
             ((OptionalDispenseItemBehavior) (Object) this).setSuccess(true);
             callback.setReturnValue(stack);

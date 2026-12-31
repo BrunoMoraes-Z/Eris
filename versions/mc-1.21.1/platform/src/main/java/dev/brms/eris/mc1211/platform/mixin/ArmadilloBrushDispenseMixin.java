@@ -52,6 +52,7 @@ abstract class ArmadilloBrushDispenseMixin implements DressingBehaviour {
                         stack,
                         targets.get(0),
                         (DispenseItemBehavior) (Object) this,
+                        () -> true,
                         null)) {
             ((OptionalDispenseItemBehavior) (Object) this).setSuccess(true);
             callback.setReturnValue(stack);

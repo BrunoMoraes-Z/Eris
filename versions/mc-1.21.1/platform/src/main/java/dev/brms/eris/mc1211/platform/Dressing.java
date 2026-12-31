@@ -25,6 +25,12 @@ public final class Dressing {
         return new AABB(front(source));
     }
 
+    /** Whether {@code target} may still be dressed with {@code stack}. */
+    public static boolean canWear(ItemStack stack, LivingEntity target) {
+        return new EntitySelector.MobCanWearArmorEntitySelector(stack).test(target)
+                && stack.canEquip(target.getEquipmentSlotForItem(stack), target);
+    }
+
     /** As {@code ArmorItem#dispenseArmor}: its first target, if the item may go there. */
     public static boolean wears(BlockSource source, ItemStack stack) {
         var targets =
@@ -37,7 +43,6 @@ public final class Dressing {
         if (targets.isEmpty()) {
             return false;
         }
-        LivingEntity first = targets.get(0);
-        return stack.canEquip(first.getEquipmentSlotForItem(stack), first);
+        return canWear(stack, targets.get(0));
     }
 }

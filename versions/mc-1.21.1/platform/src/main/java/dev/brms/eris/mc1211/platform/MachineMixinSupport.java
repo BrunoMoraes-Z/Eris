@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform;
 
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.dispenser.BlockSource;
@@ -183,6 +184,8 @@ public final class MachineMixinSupport {
      * False lets the game's code go on.
      *
      * @param own the behaviour that is running; an edited item with another one goes to that
+     * @param fits whether the site's own test still holds for the target. A handler that dressed it
+     *     itself would otherwise have its piece overwritten and lost
      * @param equip puts an edited stack on the target, or null when the site just goes on
      */
     public static boolean dressed(
@@ -190,18 +193,19 @@ public final class MachineMixinSupport {
             ItemStack stack,
             LivingEntity target,
             DispenseItemBehavior own,
+            BooleanSupplier fits,
             Consumer<ItemStack> equip) {
         Handler handler = armor;
         if (handler == null || DispenseScope.redispatching()) {
             return false;
         }
         Armor verdict = handler.armor(source, stack, target);
-        if (verdict == null) {
-            return false;
-        }
-        if (verdict.refused()) {
+        if (verdict != null && verdict.refused() || !fits.getAsBoolean()) {
             keepSlot = true;
             return true;
+        }
+        if (verdict == null) {
+            return false;
         }
         ItemStack edited = verdict.replacement();
         DispenseItemBehavior other = DispenserBlock.DISPENSER_REGISTRY.get(edited.getItem());
