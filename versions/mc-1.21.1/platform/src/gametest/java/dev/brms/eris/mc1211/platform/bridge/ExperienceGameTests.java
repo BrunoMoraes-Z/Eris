@@ -130,7 +130,8 @@ public final class ExperienceGameTests {
                 List.of(
                         "ExperienceOrbTouchMixin",
                         "ExperienceLevelMixin",
-                        "ExperienceFurnaceMixin")) {
+                        "ExperienceFurnaceMixin",
+                        "ExperienceGrindstoneMixin")) {
             require(helper, MixinAudit.isApplied(mixin), mixin + " was not applied");
         }
         helper.succeed();
@@ -537,6 +538,88 @@ public final class ExperienceGameTests {
             equal(helper, seen, List.of("5>0"), "reports");
         } finally {
             leave(helper, next);
+        }
+        helper.succeed();
+    }
+
+    /** An edit that costs nothing, or little, must not recurse once per point of damage. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSmallerRepairCannotRecurseDeep(GameTestHelper helper) {
+        ExperienceHooks hooks = hooks(helper);
+        ServerPlayer player = player(helper);
+        sweep(helper);
+        try {
+            // {edited repair, questions, repaired, experience for the player} for an orb of 2477.
+            for (int[] test : new int[][] {{1, 1, 1, 2477}, {2, 64, 128, 2477 - 64}}) {
+                ItemStack stack = pickaxe(helper, 0);
+                stack.set(net.minecraft.core.component.DataComponents.MAX_DAMAGE, 100_000);
+                stack.setDamageValue(50_000);
+                player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                player.takeXpDelay = 0;
+                int before = player.totalExperience;
+                List<Integer> asked = new ArrayList<>();
+                try (Subscription s =
+                        hooks.mend()
+                                .subscribe(e -> {
+                                    asked.add(e.repair());
+                                    e.repair(test[0]);
+                                })) {
+                    orb(helper, 2477).playerTouch(player);
+                }
+                equal(helper, asked.size(), test[1], "questions for " + test[0]);
+                equal(helper, 50_000 - stack.getDamageValue(), test[2], "repair " + test[0]);
+                equal(helper, player.totalExperience - before, test[3], "experience " + test[0]);
+                sweep(helper);
+            }
+        } finally {
+            sweep(helper);
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /** Closing the window in the event gives neither the input back nor a second item. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void closingTheGrindstoneInItsEventDuplicatesNothing(GameTestHelper helper) {
+        var hook = bridge(helper).blocks().hooks().experience();
+        ServerPlayer player = player(helper);
+        sweep(helper);
+        try {
+            helper.setBlock(AT, Blocks.GRINDSTONE);
+            for (var click :
+                    List.of(
+                            net.minecraft.world.inventory.ClickType.PICKUP,
+                            net.minecraft.world.inventory.ClickType.QUICK_MOVE)) {
+                player.getInventory().clearContent();
+                GrindstoneMenu menu =
+                        new GrindstoneMenu(
+                                1,
+                                player.getInventory(),
+                                ContainerLevelAccess.create(
+                                        helper.getLevel(), helper.absolutePos(AT)));
+                player.containerMenu = menu;
+                menu.getSlot(0).set(pickaxe(helper, 0));
+                List<String> asked = new ArrayList<>();
+                try (Subscription s =
+                        hook.subscribe(e -> {
+                            asked.add("asked");
+                            player.closeContainer();
+                        })) {
+                    menu.clicked(2, 0, click, player);
+                }
+                equal(helper, asked.size(), 1, "asked on " + click);
+                require(helper, player.containerMenu == player.inventoryMenu, "still open");
+                int pickaxes =
+                        player.getInventory().countItem(Items.DIAMOND_PICKAXE)
+                                + menu.getCarried().getCount()
+                                + menu.getSlot(0).getItem().getCount()
+                                + menu.getSlot(1).getItem().getCount();
+                equal(helper, pickaxes, 1, "pickaxes after " + click);
+                sweep(helper);
+            }
+        } finally {
+            sweep(helper);
+            leave(helper, player);
         }
         helper.succeed();
     }

@@ -7,6 +7,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantedItemInUse;
@@ -71,6 +72,16 @@ public final class ExperienceMixinSupport {
     // Server thread only: the repair in hand was refused. A field, so that the repair allocates
     // nothing: a refusal answers 0, which ends the game's recursion, so one flag is enough.
     private static boolean mendRefused;
+
+    /** The most a handler is asked about one orb's mend, so that an edit cannot recurse deep. */
+    private static final int MEND_QUESTIONS = 64;
+
+    // Server thread only: the questions of the mend in hand, and whether it has to end.
+    private static int mendQuestions;
+    private static boolean mendEnded;
+
+    // Server thread only: the grindstone inputs a take is consuming while its event runs.
+    private static Container consuming;
 
     // Server thread only: the furnace whose stored recipes pay right now.
     private static BlockPos furnace;
@@ -145,6 +156,33 @@ public final class ExperienceMixinSupport {
 
     public static boolean mendRefused() {
         return mendRefused;
+    }
+
+    /** An orb starts to mend: nothing is left over of an earlier one. */
+    public static void newMend() {
+        mendQuestions = 0;
+        mendEnded = false;
+    }
+
+    /** Whether the mend in hand may still ask; counts the question. */
+    public static boolean mayAskMend() {
+        return !mendEnded && ++mendQuestions <= MEND_QUESTIONS;
+    }
+
+    /** The game would go on mending for nothing: the next item is not asked about nor mended. */
+    public static void endMend() {
+        mendEnded = true;
+    }
+
+    /** Marks the inputs a take is consuming; returns the mark that was there. */
+    public static Container consuming(Container inputs) {
+        Container previous = consuming;
+        consuming = inputs;
+        return previous;
+    }
+
+    public static boolean isConsuming(Container inputs) {
+        return inputs == consuming;
     }
 
     public static boolean listensBlock() {

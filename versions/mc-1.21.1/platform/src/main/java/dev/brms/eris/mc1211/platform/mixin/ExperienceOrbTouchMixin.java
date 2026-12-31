@@ -29,6 +29,24 @@ abstract class ExperienceOrbTouchMixin {
     private static final String REPAIR =
             "repairPlayerItems(Lnet/minecraft/server/level/ServerPlayer;I)I";
 
+    /**
+     * Target: the experience {@code playerTouch} hands to {@code repairPlayerItems}. Reason: marks
+     * the start of a mend, whose questions are limited.
+     */
+    @ModifyArg(
+            method = TOUCH,
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/ExperienceOrb;repairPlayerItems(Lnet/minecraft/server/level/ServerPlayer;I)I"),
+            index = 1,
+            require = 1)
+    private int eris$newMend(int experience) {
+        ExperienceMixinSupport.newMend();
+        return experience;
+    }
+
     /** Target: the 2 ticks of {@code takeXpDelay}. Reason: {@code PlayerExpCooldownChangeEvent}. */
     @ModifyExpressionValue(
             method = TOUCH,

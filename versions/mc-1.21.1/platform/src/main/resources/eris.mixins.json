@@ -89,6 +89,7 @@
     "MushroomBlockMixin",
     "GrowFeatureNoteMixin",
     "ExperienceFurnaceMixin",
+    "ExperienceGrindstoneMixin",
     "ExperienceLevelMixin",
     "ExperienceOrbHoldMixin",
     "ArrowAccess",

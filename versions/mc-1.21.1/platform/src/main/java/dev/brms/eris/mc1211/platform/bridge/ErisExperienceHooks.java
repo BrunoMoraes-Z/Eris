@@ -29,6 +29,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantedItemInUse;
 import net.neoforged.bus.api.EventPriority;
@@ -288,7 +290,12 @@ final class ErisExperienceHooks
             if (slot == null || !asked(player)) {
                 return repair;
             }
+            // Past its limit a mend ends, and the player keeps the rest.
+            if (!ExperienceMixinSupport.mayAskMend()) {
+                return -1;
+            }
             EquipmentSlot worn = picked.get().inSlot();
+            ItemStack held = player.getItemBySlot(worn);
             ItemMend payload =
                     new ItemMend(
                             bridge.wrap(player),
@@ -299,7 +306,7 @@ final class ErisExperienceHooks
                             cost(repair, experience, possible));
             mendHook.fire(payload);
             // A handler that took the item away or changed it for another refused the repair.
-            if (payload.cancelled() || stack.isEmpty() || player.getItemBySlot(worn) != stack) {
+            if (payload.cancelled() || stack.isEmpty() || player.getItemBySlot(worn) != held) {
                 return -1;
             }
             int edited = payload.repair();
@@ -311,7 +318,15 @@ final class ErisExperienceHooks
             // More than the damage would overflow the cost, or charge for nothing; nothing at all
             // keeps the experience with the player, as a refusal does.
             int answer = Math.min(edited, stack.getDamageValue());
-            return answer <= 0 ? -1 : answer;
+            if (answer <= 0) {
+                return -1;
+            }
+            // A smaller repair can cost nothing: the game would then mend again with the same
+            // experience, one call deeper for each point of damage.
+            if (cost(answer, experience, possible) == 0) {
+                ExperienceMixinSupport.endMend();
+            }
+            return answer;
         } catch (Throwable t) {
             failed("player.mend", t);
             return repair;
@@ -327,6 +342,7 @@ final class ErisExperienceHooks
         ItemStack stack = picked.itemStack();
         int answer = repair;
         if (ExperienceMixinSupport.mend() != null) {
+            ExperienceMixinSupport.newMend();
             ExperienceOrb orb =
                     net.minecraft.world.entity.EntityType.EXPERIENCE_ORB.create(
                             player.serverLevel());
@@ -394,20 +410,46 @@ final class ErisExperienceHooks
         }
     }
 
+    /**
+     * The game empties the inputs after this event. A handler that closes the window would get them
+     * back first, beside the result: they stay where they are while it is asked.
+     */
     private void onGrindstone(GrindstoneEvent.OnTakeItem event) {
         try {
+            AbstractContainerMenu menu =
+                    event.getPlayer() == null ? null : event.getPlayer().containerMenu;
             event.getContainerAccess()
                     .execute((level, pos) -> {
                         if (level instanceof ServerLevel server) {
                             int given = event.getXp();
-                            int answer = amount(server, pos, given);
+                            int answer = askGrindstone(server, pos, given, menu);
                             if (answer != given) {
                                 event.setXp(answer);
                             }
                         }
                     });
+            if (menu instanceof GrindstoneMenu && event.getPlayer().containerMenu != menu) {
+                // The window is gone: what a mod leaves as new inputs has no slot to go to.
+                event.getPlayer().getInventory().placeItemBackInInventory(event.getNewTopItem());
+                event.getPlayer().getInventory().placeItemBackInInventory(event.getNewBottomItem());
+                event.setNewTopItem(ItemStack.EMPTY);
+                event.setNewBottomItem(ItemStack.EMPTY);
+            }
         } catch (Throwable t) {
             failed("block.experience", t);
+        }
+    }
+
+    private int askGrindstone(
+            ServerLevel level, BlockPos pos, int given, AbstractContainerMenu menu) {
+        if (!(menu instanceof GrindstoneMenu)) {
+            return amount(level, pos, given);
+        }
+        var previous = ExperienceMixinSupport.consuming(menu.getSlot(0).container);
+        try {
+            return amount(level, pos, given);
+        } finally {
+            ExperienceMixinSupport.consuming(previous);
         }
     }
 
