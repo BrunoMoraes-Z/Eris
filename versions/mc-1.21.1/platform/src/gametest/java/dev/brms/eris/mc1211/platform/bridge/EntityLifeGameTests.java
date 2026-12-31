@@ -34,7 +34,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 /**
  * The hooks of ADR-071 track A3 on the real game: entities added, removed, discarded, tracked and
  * untracked, and the origin of a spawn. Handlers change the world from inside on purpose: nothing
- * may hang or break the game's own walks. Each test has a batch of its own, the hooks are global.
+ * may hang or break the game's own walks. Tests have batches of their own, the hooks are global;
+ * those of a chunk promotion share one, their handlers pick their own entities.
  */
 @GameTestHolder(ErisPlatform.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -590,6 +591,224 @@ public final class EntityLifeGameTests {
             stand.discard();
             require(helper, reported.equals(List.of(false)), "inside the load: " + reported);
         });
+    }
+
+    /** Runs {@code mod} as a mod's listener of the promotion of a new chunk, under the watchdog. */
+    private static void duringPromotion(GameTestHelper helper, Runnable mod) {
+        ServerLevel level = helper.getLevel();
+        ChunkPos promoted = farChunk();
+        boolean[] ran = new boolean[1];
+        java.util.function.Consumer<net.neoforged.neoforge.event.level.ChunkEvent.Load> listener =
+                event -> {
+                    if (event.getLevel() == level && event.getChunk().getPos().equals(promoted)) {
+                        ran[0] = true;
+                        mod.run();
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(
+                net.neoforged.neoforge.event.level.ChunkEvent.Load.class, listener);
+        Thread watchdog = watchdog();
+        try {
+            level.getChunk(promoted.x, promoted.z);
+        } finally {
+            watchdog.interrupt();
+            NeoForge.EVENT_BUS.unregister(listener);
+        }
+        require(helper, ran[0], "the chunk was not promoted");
+    }
+
+    /** As a teleport does: a chunk that is not loaded yet. */
+    private static void loadAnotherChunk(ServerLevel level) {
+        ChunkPos other = farChunk();
+        level.getChunk(other.x, other.z);
+    }
+
+    private static Entity stand(GameTestHelper helper) {
+        Entity stand = EntityType.ARMOR_STAND.create(helper.getLevel());
+        stand.setPos(helper.absoluteVec(new Vec3(1.5, 2, 1.5)));
+        return stand;
+    }
+
+    /**
+     * A spawn inside a promotion is not asked about, the entity joins and is reported later; the
+     * next spawn is asked about as usual.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_life_promotion")
+    public static void aSpawnInsideAChunkPromotionIsNotAskedAbout(GameTestHelper helper) {
+        require(
+                helper,
+                dev.brms.eris.mc1211.platform.MixinAudit.isApplied("EntityLifeChunkFullMixin"),
+                "EntityLifeChunkFullMixin was not applied");
+        ServerLevel level = helper.getLevel();
+        Entity inside = stand(helper);
+        Entity after = stand(helper);
+        List<String> asked = new ArrayList<>();
+        boolean[] promoting = new boolean[1];
+        List<Boolean> reported = new ArrayList<>();
+        var hooks = bridge(helper).entityHooks();
+        Subscription added =
+                hooks.added()
+                        .subscribe(report -> {
+                            if (handle(report.entity()) == inside) {
+                                reported.add(promoting[0]);
+                            }
+                        });
+        try (Subscription spawn =
+                hooks.spawn()
+                        .subscribe((EntitySpawn request) -> {
+                            Entity entity = handle(request.entity());
+                            if (entity == inside) {
+                                asked.add("inside");
+                                loadAnotherChunk(level);
+                            } else if (entity == after) {
+                                asked.add("after");
+                                request.cancelled(true);
+                            }
+                        })) {
+            duringPromotion(
+                    helper,
+                    () -> {
+                        promoting[0] = true;
+                        level.addFreshEntity(inside);
+                        promoting[0] = false;
+                    });
+            require(helper, asked.isEmpty(), "asked " + asked);
+            require(helper, level.getEntity(inside.getUUID()) == inside, "not in the world");
+            require(helper, !level.addFreshEntity(after), "the refused spawn was added");
+            require(helper, asked.equals(List.of("after")), "asked " + asked);
+        }
+        helper.succeedWhen(() -> {
+            require(helper, !reported.isEmpty(), "not reported yet");
+            added.close();
+            inside.discard();
+            require(helper, reported.equals(List.of(false)), "inside the load: " + reported);
+        });
+    }
+
+    /** The same for a lightning bolt, which has a hook of its own. */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_life_promotion")
+    public static void aStrikeInsideAChunkPromotionIsNotAskedAbout(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        net.minecraft.world.entity.LightningBolt inside = bolt(helper);
+        net.minecraft.world.entity.LightningBolt after = bolt(helper);
+        List<String> asked = new ArrayList<>();
+        try (Subscription lightning =
+                bridge(helper)
+                        .worldHooks()
+                        .lightning()
+                        .subscribe(strike -> {
+                            Entity entity = handle(strike.bolt());
+                            if (entity == inside) {
+                                asked.add("inside");
+                                loadAnotherChunk(level);
+                            } else if (entity == after) {
+                                asked.add("after");
+                                strike.cancelled(true);
+                            }
+                        })) {
+            duringPromotion(helper, () -> level.addFreshEntity(inside));
+            require(helper, asked.isEmpty(), "asked " + asked);
+            require(helper, level.getEntity(inside.getUUID()) == inside, "not in the world");
+            require(helper, !level.addFreshEntity(after), "the refused strike was added");
+            require(helper, asked.equals(List.of("after")), "asked " + asked);
+        }
+        inside.discard();
+        helper.succeed();
+    }
+
+    private static net.minecraft.world.entity.LightningBolt bolt(GameTestHelper helper) {
+        var bolt = EntityType.LIGHTNING_BOLT.create(helper.getLevel());
+        bolt.moveTo(helper.absoluteVec(new Vec3(1.5, 2, 1.5)));
+        bolt.setVisualOnly(true);
+        return bolt;
+    }
+
+    /** A mod that mounts two entities of the world inside a promotion: no mount is asked about. */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_life_promotion")
+    public static void aMountInsideAChunkPromotionIsNotAskedAbout(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Entity boat = helper.spawn(EntityType.BOAT, new BlockPos(1, 2, 1));
+        Entity pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(1, 2, 1));
+        boat.setNoGravity(true);
+        List<String> asked = new ArrayList<>();
+        boolean[] promoting = new boolean[1];
+        boolean[] mounted = new boolean[1];
+        try (Subscription mount =
+                bridge(helper)
+                        .entityHooks()
+                        .vehicles()
+                        .mount()
+                        .subscribe(request -> {
+                            if (handle(request.rider()) != pig) {
+                                return;
+                            }
+                            if (promoting[0]) {
+                                asked.add("inside");
+                                loadAnotherChunk(level);
+                            } else {
+                                asked.add("after");
+                                request.cancelled(true);
+                            }
+                        })) {
+            duringPromotion(
+                    helper,
+                    () -> {
+                        promoting[0] = true;
+                        mounted[0] = pig.startRiding(boat, true);
+                        promoting[0] = false;
+                    });
+            require(helper, mounted[0] && pig.getVehicle() == boat, "not mounted");
+            require(helper, asked.isEmpty(), "asked " + asked);
+            pig.stopRiding();
+            require(helper, !pig.startRiding(boat, true), "the refused mount started");
+            require(helper, asked.equals(List.of("after")), "asked " + asked);
+        }
+        pig.discard();
+        boat.discard();
+        helper.succeed();
+    }
+
+    /**
+     * A player's action that loads a chunk and then spawns there: the promotion is over by then, so
+     * the spawn is asked about and can be refused.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_life_promotion")
+    public static void aSpawnAfterAnActionLoadedItsChunkIsAsked(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ChunkPos far = farChunk();
+        BlockPos at = new BlockPos(far.getMinBlockX() + 8, 200, far.getMinBlockZ() + 8);
+        ItemStack egg = new ItemStack(Items.COW_SPAWN_EGG, 2);
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, egg);
+        List<Entity> asked = new ArrayList<>();
+        require(helper, !level.hasChunk(far.x, far.z), "the chunk is loaded already");
+        try (Subscription spawn =
+                bridge(helper)
+                        .entityHooks()
+                        .spawn()
+                        .subscribe((EntitySpawn request) -> {
+                            Entity entity = handle(request.entity());
+                            if (entity.getType() == EntityType.COW
+                                    && entity.blockPosition().equals(at)) {
+                                asked.add(entity);
+                                request.cancelled(true);
+                            }
+                        })) {
+            egg.useOn(
+                    new net.minecraft.world.item.context.UseOnContext(
+                            player,
+                            net.minecraft.world.InteractionHand.MAIN_HAND,
+                            new net.minecraft.world.phys.BlockHitResult(
+                                    Vec3.atCenterOf(at),
+                                    net.minecraft.core.Direction.UP,
+                                    at,
+                                    false)));
+        }
+        require(helper, level.hasChunk(far.x, far.z), "the action loaded no chunk");
+        require(helper, asked.size() == 1, "asked " + asked.size());
+        require(helper, level.getEntity(asked.get(0).getUUID()) == null, "the cow was added");
+        require(helper, egg.getCount() == 2, "the egg was used");
+        helper.succeed();
     }
 
     /** Halts the run, with the stack of the server thread, unless interrupted within 30 s. */

@@ -152,6 +152,12 @@ public final class RaidGameTests {
 
     // --- trigger ------------------------------------------------------------------------------
 
+    private static ListTag savedRaids(ServerLevel level) {
+        return level.getRaids()
+                .save(new CompoundTag(), level.registryAccess())
+                .getList("Raids", 10);
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void aRefusedTriggerLeavesNoRaidAndNoOmen(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -160,6 +166,8 @@ public final class RaidGameTests {
         ServerPlayer player = player(helper);
         List<RaidTrigger> seen = new ArrayList<>();
         Raid raid = null;
+        // Other tests of the batch may leave stopped raids that no raid tick has swept yet.
+        ListTag before = savedRaids(level);
         try (Subscription trigger =
                 hooks(helper)
                         .trigger()
@@ -173,11 +181,8 @@ public final class RaidGameTests {
             require(helper, seen.size() == 1, "asked " + seen.size() + " times");
             require(helper, seen.get(0).player().uuid().equals(player.getUUID()), "player");
             require(helper, !player.hasEffect(MobEffects.RAID_OMEN), "the omen stayed");
-            ListTag saved =
-                    level.getRaids()
-                            .save(new CompoundTag(), level.registryAccess())
-                            .getList("Raids", 10);
-            require(helper, saved.isEmpty(), "saved raids: " + saved);
+            ListTag saved = savedRaids(level);
+            require(helper, saved.equals(before), "saved raids: " + saved);
             require(helper, level.getRaidAt(bed) == null, "a raid at the village");
         } finally {
             if (raid != null) {

@@ -51,7 +51,8 @@ public final class RidingMixinSupport {
     // Server thread only. Above 0 while the entities of a saved ride are loaded into the world.
     private static int loading;
 
-    // Server thread only. Above 0 while the entities a chunk brings are added.
+    // Server thread only, all levels together. Above 0 while a chunk is promoted to full or its
+    // entities are added. No safe point resets it.
     private static int chunkLoads;
 
     // Server thread only. Above 0 while dismount handlers run.
@@ -93,17 +94,18 @@ public final class RidingMixinSupport {
     }
 
     /**
-     * Around the addition of the entities a loading chunk brings, their rides included. Nothing
-     * suspends it, unlike the saved ride: the load is still on the stack while a mod's join
-     * listener runs, so what that listener mounts or spawns is not asked about either.
+     * Around the whole promotion of a chunk to full, and around the addition of the entities a
+     * chunk brings, their rides included. Nothing suspends it, unlike the saved ride: the load is
+     * still on the stack while a mod's listener runs, so what that listener mounts or spawns is not
+     * asked about either.
      */
     public static void loadingChunk(int delta) {
         chunkLoads += delta;
     }
 
     /**
-     * Whether a loading chunk is adding its entities now: no plugin handler may run, one that loads
-     * a chunk would wait for itself. Server thread.
+     * Whether a chunk is being promoted or is adding its entities now: no plugin handler may run,
+     * one that loads a chunk would wait for itself. Server thread.
      */
     public static boolean chunkLoading() {
         return chunkLoads > 0;

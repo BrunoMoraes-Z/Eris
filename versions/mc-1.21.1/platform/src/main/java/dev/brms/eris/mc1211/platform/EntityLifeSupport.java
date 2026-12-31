@@ -87,8 +87,6 @@ public final class EntityLifeSupport {
     private static volatile Handler handler;
     // Server thread only.
     private static int depth;
-    // Chunk promotions running; a safe point does not reset it.
-    private static int loading;
     private static int delivering;
     private static Entity discarding;
     private static Entity noted;
@@ -125,8 +123,9 @@ public final class EntityLifeSupport {
     }
 
     /**
-     * Before a chunk is promoted to full: nothing is delivered until {@link #exitLoading}, since a
-     * handler that loads a chunk there waits for itself.
+     * Before a chunk is promoted to full: until {@link #exitLoading} nothing is delivered and no
+     * spawn, lightning strike or mount is asked about, since a handler that loads a chunk there
+     * waits for itself. Counted in {@link RidingMixinSupport#loadingChunk}.
      *
      * @return whether it counted, which {@link #exitLoading} must then undo
      */
@@ -134,13 +133,13 @@ public final class EntityLifeSupport {
         if (!RidingMixinSupport.onServerThread()) {
             return false;
         }
-        loading++;
+        RidingMixinSupport.loadingChunk(1);
         return true;
     }
 
     /** After the promotion; what it queued waits for the next entity manager tick. */
     public static void exitLoading() {
-        loading--;
+        RidingMixinSupport.loadingChunk(-1);
     }
 
     /** After a walk that may deliver what it queued. */
@@ -180,7 +179,6 @@ public final class EntityLifeSupport {
     /** Delivers what waits, unless a walk runs, a chunk is loading or deliveries nest too deep. */
     public static void flush() {
         if (depth != 0
-                || loading != 0
                 || delivering >= MAX_NESTING
                 || RidingMixinSupport.chunkLoading()
                 || !RidingMixinSupport.onServerThread()) {
@@ -332,10 +330,7 @@ public final class EntityLifeSupport {
         if (current == null || !current.wantsTrack() || !RidingMixinSupport.onServerThread()) {
             return true;
         }
-        if (depth == 0
-                && loading == 0
-                && !RidingMixinSupport.chunkLoading()
-                && delivering < MAX_NESTING) {
+        if (depth == 0 && !RidingMixinSupport.chunkLoading() && delivering < MAX_NESTING) {
             delivering++;
             try {
                 return current.mayTrack(viewer, entity)
