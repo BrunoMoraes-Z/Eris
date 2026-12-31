@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Set;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.MerchantResultSlot;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.Slot;
@@ -32,9 +33,13 @@ final class WindowContents {
     }
 
     private final List<Kind> kinds = new ArrayList<>();
+    // A read failed: whatever is compared with this, nothing falls.
+    private boolean unreadable;
 
-    static WindowContents empty() {
-        return new WindowContents();
+    static WindowContents unreadable() {
+        WindowContents contents = new WindowContents();
+        contents.unreadable = true;
+        return contents;
     }
 
     static WindowContents of(ServerPlayer player, AbstractContainerMenu menu) {
@@ -47,9 +52,11 @@ final class WindowContents {
             seen.add(inventory.getItem(slot));
         }
         for (Slot slot : menu.slots) {
+            // The loom keeps its result in a plain container.
             if (slot.container == inventory
                     || slot.container instanceof ResultContainer
-                    || slot instanceof MerchantResultSlot) {
+                    || slot instanceof MerchantResultSlot
+                    || menu instanceof LoomMenu loom && slot == loom.getResultSlot()) {
                 continue;
             }
             ItemStack stack = slot.getItem();
@@ -66,6 +73,7 @@ final class WindowContents {
 
     /** Adds what {@code after} holds over {@code before}, a negative number for what it lost. */
     void shift(WindowContents before, WindowContents after) {
+        unreadable |= before.unreadable || after.unreadable;
         for (Kind kind : after.kinds) {
             add(kind.like, kind.count);
         }
@@ -83,6 +91,9 @@ final class WindowContents {
 
     /** Takes up to {@code wanted} items like {@code stack}; returns how many there were. */
     int take(ItemStack stack, int wanted) {
+        if (unreadable) {
+            return 0;
+        }
         for (Kind kind : kinds) {
             if (ItemStack.isSameItemSameComponents(kind.like, stack)) {
                 int taken = Math.max(0, Math.min(kind.count, wanted));

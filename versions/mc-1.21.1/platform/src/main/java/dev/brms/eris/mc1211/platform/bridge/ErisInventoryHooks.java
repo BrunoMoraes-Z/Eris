@@ -523,13 +523,13 @@ final class ErisInventoryHooks
         }
     }
 
-    /** Empty, so that nothing falls, when a mod's slot throws while it is read. */
+    /** Unreadable, so that nothing falls, when a mod's slot throws while it is read. */
     private WindowContents windowOf(ServerPlayer player, AbstractContainerMenu menu) {
         try {
             return WindowContents.of(player, menu);
         } catch (Throwable t) {
             failed("windowContents", t);
-            return WindowContents.empty();
+            return WindowContents.unreadable();
         }
     }
 

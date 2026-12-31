@@ -199,6 +199,33 @@ public final class DeathCloseGameTests {
         check(helper, respawn(helper, player), 5, 0);
     }
 
+    /** A result is not paid for: taking it out of the window lets nothing fall. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aResultTakenFromALoomAtTheDeathDoesNotFall(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ServerPlayer next;
+        try (Subscription closing = onClose(helper, player, DeathCloseGameTests::takeLoomResult)) {
+            require(
+                    helper,
+                    bridge(helper).wrap(player).openWorkstation("minecraft:loom", "Station"),
+                    "not opened");
+            // Without a dye the loom computes no result, so the one written stays.
+            player.containerMenu.getSlot(0).set(diamonds(player, 1));
+            player.containerMenu.getSlot(2).set(diamonds(player, 1));
+            player.containerMenu.getSlot(3).set(diamonds(player, 4));
+            require(helper, player.containerMenu.getSlot(3).getItem().getCount() == 4, "result");
+            kill(player);
+            next = respawn(helper, player);
+        }
+        check(helper, next, 2, 0);
+    }
+
+    private static void takeLoomResult(InventoryClose closed) {
+        InventoryBridge top = closed.top().orElseThrow();
+        closed.player().inventory().set(0, top.get(3));
+        top.set(3, NONE);
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void aPlacedWorkbenchDropsItsGridAndCursorOnce(GameTestHelper helper) {
         workbench(helper, false, false);
