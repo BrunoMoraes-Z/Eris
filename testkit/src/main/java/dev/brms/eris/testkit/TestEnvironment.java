@@ -266,6 +266,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.signleashdrive");
     }
 
+    /** The {@code itemusedrive} fixture plugin: buckets, berries, shears, tags, placements. */
+    public static Path itemUseDrivePlugin() {
+        return required("eris.test.fixture.itemusedrive");
+    }
+
     /** The {@code cookingdrive} fixture plugin: composters, stands, campfires, crafters. */
     public static Path cookingDrivePlugin() {
         return required("eris.test.fixture.cookingdrive");
