@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
+import dev.brms.eris.mc1211.platform.RidingMixinSupport;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
 import java.util.List;
@@ -222,6 +223,171 @@ public final class LogoutCloseGameTests {
                     helper,
                     removedAtClose.equals(List.of(!listening)),
                     "listening " + listening + ": removed at close " + removedAtClose);
+        }
+        helper.succeed();
+    }
+
+    // --- a close inside a chunk promotion (ADR-071) -------------------------------------------
+
+    /** Records each close of {@code player}; loads a chunk, which hangs inside a promotion. */
+    private static Subscription recordClose(
+            GameTestHelper helper,
+            ServerPlayer player,
+            List<String> seen,
+            Consumer<InventoryClose> act) {
+        return onClose(
+                helper,
+                player,
+                e -> {
+                    seen.add(RidingMixinSupport.chunkLoading() ? "close inside" : "close");
+                    var far = ChunkPromotionHookGameTests.farChunk();
+                    helper.getLevel().getChunk(far.x, far.z);
+                    act.accept(e);
+                });
+    }
+
+    /** Opens a chest with five diamonds, which a mod then closes inside a promotion. */
+    private static void closeInAPromotion(GameTestHelper helper, ServerPlayer player) {
+        player.openMenu(chest(helper, 5));
+        ChunkPromotionHookGameTests.duringPromotion(helper, player::closeContainer);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCloseInsideAPromotionIsDeliveredOnceAfterIt(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        List<String> seen = new ArrayList<>();
+        List<String> read = new ArrayList<>();
+        Subscription closing =
+                recordClose(
+                        helper,
+                        player,
+                        seen,
+                        e -> {
+                            read.add(e.top().orElseThrow().get(0).typeKey());
+                            // As a plugin may: the screen is closed already, nothing comes again.
+                            e.player().closeInventory();
+                        });
+        closeInAPromotion(helper, player);
+        require(helper, seen.isEmpty(), "heard inside the promotion " + seen);
+        Thread watchdog = ChunkPromotionHookGameTests.watchdog();
+        long closedAt = helper.getTick();
+        helper.succeedWhen(() -> {
+            require(helper, helper.getTick() > closedAt + 3, "waiting");
+            watchdog.interrupt();
+            require(helper, seen.equals(List.of("close")), "closes " + seen);
+            require(helper, read.equals(List.of("minecraft:diamond")), "read " + read);
+            closing.close();
+            logOut(helper, player);
+        });
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aDeferredCloseComesBeforeTheNextOpen(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        List<String> seen = new ArrayList<>();
+        try (Subscription opening =
+                        bridge(helper)
+                                .inventoryHooks()
+                                .open()
+                                .subscribe(e -> {
+                                    if (e.player().uuid().equals(player.getUUID())) {
+                                        seen.add("open");
+                                    }
+                                });
+                Subscription closing = recordClose(helper, player, seen, e -> {})) {
+            closeInAPromotion(helper, player);
+            player.openMenu(chest(helper, 0));
+            require(helper, seen.equals(List.of("open", "close", "open")), "order " + seen);
+            logOut(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The handler of a deferred close opens a menu while another one is closing: that other menu is
+     * still removed, so nothing in it is lost.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aMenuOpenedByADeferredCloseDoesNotReplaceTheClosingOne(
+            GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        InventoryBridge gui = bridge(helper).items().createContainer(9);
+        List<String> seen = new ArrayList<>();
+        int[] removed = new int[1];
+        try (Subscription closing =
+                recordClose(
+                        helper,
+                        player,
+                        seen,
+                        e -> {
+                            if (seen.size() == 1) {
+                                e.player().open(gui, "Again");
+                            }
+                        })) {
+            closeInAPromotion(helper, player);
+            player.openMenu(
+                    new SimpleMenuProvider(
+                            (id, inventory, opener) ->
+                                    new ChestMenu(
+                                            MenuType.GENERIC_9x1,
+                                            id,
+                                            inventory,
+                                            new SimpleContainer(9),
+                                            1) {
+                                        @Override
+                                        public void removed(Player closer) {
+                                            removed[0]++;
+                                            super.removed(closer);
+                                        }
+                                    },
+                            Component.literal("next")));
+            player.closeContainer();
+            require(helper, removed[0] == 1, "the closing menu was removed " + removed[0]);
+            require(helper, player.containerMenu == player.inventoryMenu, "a menu stayed open");
+            require(helper, seen.equals(List.of("close", "close")), "closes " + seen);
+            logOut(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPlayerLeavingAfterAPromotionIsSavedAfterTheClose(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemSnapshot five = snapshot(helper, 5);
+        List<String> seen = new ArrayList<>();
+        try (Subscription closing =
+                        recordClose(
+                                helper, player, seen, e -> e.player().inventory().set(0, five));
+                Subscription quitting =
+                        bridge(helper)
+                                .hooks()
+                                .quit()
+                                .subscribe(e -> {
+                                    if (e.player().uuid().equals(player.getUUID())) {
+                                        seen.add("quit");
+                                    }
+                                })) {
+            closeInAPromotion(helper, player);
+            logOut(helper, player);
+        }
+        require(helper, seen.equals(List.of("close", "quit")), "order " + seen);
+        int saved = saved(helper, player);
+        require(helper, saved == 5, "saved with the player: " + saved);
+        helper.succeed();
+    }
+
+    /** What the plugin service calls when the server stops, before it disables the plugins. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aStoppingServerDeliversAWaitingClose(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        List<String> seen = new ArrayList<>();
+        try (Subscription closing = recordClose(helper, player, seen, e -> {})) {
+            closeInAPromotion(helper, player);
+            require(helper, seen.isEmpty(), "heard inside the promotion " + seen);
+            bridge(helper).deliverDeferredCloses();
+            bridge(helper).deliverDeferredCloses();
+            require(helper, seen.equals(List.of("close")), "closes " + seen);
+            logOut(helper, player);
         }
         helper.succeed();
     }

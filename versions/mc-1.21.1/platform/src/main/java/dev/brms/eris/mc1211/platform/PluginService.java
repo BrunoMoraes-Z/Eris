@@ -598,6 +598,7 @@ public final class PluginService {
             FacadeLoader facade) {
         if (bridge != null) {
             bridge.stopAsyncReads();
+            bridge.deliverDeferredCloses();
         }
         try {
             if (binding != null) {

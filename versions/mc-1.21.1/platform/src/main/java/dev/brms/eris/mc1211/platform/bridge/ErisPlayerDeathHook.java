@@ -79,7 +79,7 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
 
     @Override
     public void died(ServerPlayer player, DamageSource source) {
-        if (!hook.hasSubscribers() || PromotionGuard.active()) {
+        if (!hook.hasSubscribers()) {
             return;
         }
         // Off the server thread the inventory cannot be read safely (ADR-009).
@@ -94,6 +94,10 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
         // question must not put anything back.
         if (asking.contains(player)) {
             diedAgain.add(player);
+            return;
+        }
+        // Only now: a death inside a promotion still counts as the repeat of one being asked about.
+        if (PromotionGuard.active()) {
             return;
         }
         asking.add(player);

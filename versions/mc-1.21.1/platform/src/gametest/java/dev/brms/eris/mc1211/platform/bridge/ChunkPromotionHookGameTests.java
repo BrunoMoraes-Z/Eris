@@ -366,13 +366,13 @@ public final class ChunkPromotionHookGameTests {
         }
     }
 
-    private static ChunkPos farChunk() {
+    static ChunkPos farChunk() {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         return new ChunkPos(random.nextInt(2_000, 500_000), random.nextInt(2_000, 500_000));
     }
 
     /** Runs {@code mod} as a mod's listener of the promotion of a new chunk, under a watchdog. */
-    private static void duringPromotion(GameTestHelper helper, Runnable mod) {
+    static void duringPromotion(GameTestHelper helper, Runnable mod) {
         ServerLevel level = helper.getLevel();
         ChunkPos promoted = farChunk();
         boolean[] ran = new boolean[1];
@@ -384,6 +384,18 @@ public final class ChunkPromotionHookGameTests {
                     }
                 };
         NeoForge.EVENT_BUS.addListener(ChunkEvent.Load.class, listener);
+        Thread watchdog = watchdog();
+        try {
+            level.getChunk(promoted.x, promoted.z);
+        } finally {
+            watchdog.interrupt();
+            NeoForge.EVENT_BUS.unregister(listener);
+        }
+        require(helper, ran[0], "the chunk was not promoted");
+    }
+
+    /** Halts the run, with the stack of the server thread, unless interrupted within 30 s. */
+    static Thread watchdog() {
         Thread server = Thread.currentThread();
         Thread watchdog =
                 new Thread(() -> {
@@ -401,13 +413,7 @@ public final class ChunkPromotionHookGameTests {
                 });
         watchdog.setDaemon(true);
         watchdog.start();
-        try {
-            level.getChunk(promoted.x, promoted.z);
-        } finally {
-            watchdog.interrupt();
-            NeoForge.EVENT_BUS.unregister(listener);
-        }
-        require(helper, ran[0], "the chunk was not promoted");
+        return watchdog;
     }
 
     private static void require(GameTestHelper helper, boolean condition, String message) {
