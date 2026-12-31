@@ -55,10 +55,16 @@ public final class ChunkPromotionHookGameTests {
                     "blocks.gameplay.damage",
                     "blocks.gameplay.explosion",
                     "blocks.hooks.bell",
+                    "blocks.hooks.breakByBlock",
                     "blocks.hooks.destroy",
+                    "blocks.hooks.dispense",
                     "blocks.hooks.flow",
                     "blocks.hooks.form",
                     "blocks.hooks.ignite",
+                    "blocks.hooks.machines.dispenseArmor",
+                    "blocks.hooks.machines.dispenseLoot",
+                    "blocks.hooks.machines.failedDispense",
+                    "blocks.hooks.machines.preDispense",
                     "blocks.hooks.sponge",
                     "blocks.hooks.tntPrime",
                     "entityHooks.combat.effect",
@@ -236,6 +242,7 @@ public final class ChunkPromotionHookGameTests {
         helper.setBlock(new BlockPos(7, 2, 1), Blocks.DIRT);
         level.destroyBlock(helper.absolutePos(new BlockPos(7, 2, 1)), true);
 
+        machines(helper);
         var cow = helper.spawn(EntityType.COW, new BlockPos(3, 2, 3));
         cow.hurt(level.damageSources().generic(), 1);
         cow.setHealth(5);
@@ -297,6 +304,56 @@ public final class ChunkPromotionHookGameTests {
         player.hurt(level.damageSources().genericKill(), 10_000);
         effects.put("the player died", player.isDeadOrDying());
         return cow;
+    }
+
+    /** A mod that runs machines itself: dispensers, a trial spawner and water on a flower. */
+    private static void machines(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        dispense(
+                helper,
+                new BlockPos(0, 2, 7),
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE));
+        dispense(helper, new BlockPos(2, 2, 7), net.minecraft.world.item.ItemStack.EMPTY);
+        var stand = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(5, 2, 7));
+        dispense(
+                helper,
+                new BlockPos(4, 2, 7),
+                new net.minecraft.world.item.ItemStack(
+                        net.minecraft.world.item.Items.IRON_CHESTPLATE));
+        stand.discard();
+        BlockPos spawner = new BlockPos(7, 2, 7);
+        helper.setBlock(spawner, Blocks.TRIAL_SPAWNER);
+        net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity trial =
+                helper.getBlockEntity(spawner);
+        trial.getTrialSpawner()
+                .ejectReward(
+                        level,
+                        helper.absolutePos(spawner),
+                        net.minecraft.resources.ResourceKey.create(
+                                net.minecraft.core.registries.Registries.LOOT_TABLE,
+                                net.minecraft.resources.ResourceLocation.withDefaultNamespace(
+                                        "spawners/trial_chamber/key")));
+        helper.setBlock(new BlockPos(6, 1, 3), Blocks.DIRT);
+        helper.setBlock(new BlockPos(6, 2, 3), Blocks.DANDELION);
+        helper.setBlock(new BlockPos(5, 2, 3), Blocks.WATER);
+        BlockPos water = helper.absolutePos(new BlockPos(5, 2, 3));
+        level.getFluidState(water).tick(level, water);
+    }
+
+    private static void dispense(
+            GameTestHelper helper, BlockPos at, net.minecraft.world.item.ItemStack stack) {
+        helper.setBlock(
+                at,
+                Blocks.DISPENSER
+                        .defaultBlockState()
+                        .setValue(
+                                net.minecraft.world.level.block.DispenserBlock.FACING,
+                                Direction.EAST));
+        net.minecraft.world.level.block.entity.DispenserBlockEntity entity =
+                helper.getBlockEntity(at);
+        entity.setItem(0, stack);
+        BlockPos pos = helper.absolutePos(at);
+        helper.getLevel().getBlockState(pos).tick(helper.getLevel(), pos, helper.getLevel().random);
     }
 
     private static net.minecraft.world.level.block.state.BlockState at(

@@ -94,6 +94,13 @@ public final class DispenserMixinSupport {
         if (DispenseScope.active()) {
             return null;
         }
+        // A dressing behaviour with someone to dress raises BlockDispenseArmorEvent instead, which
+        // listeners of BlockDispenseEvent receive too (ADR-071 I5): one dispense, one event.
+        if (behavior instanceof DressingBehaviour dressing
+                && MachineMixinSupport.armorAsks()
+                && dressing.eris$dresses(source, stack)) {
+            return null;
+        }
         Verdict verdict = handler.fire(source, stack);
         if (verdict == null) {
             return null;
@@ -115,11 +122,11 @@ public final class DispenserMixinSupport {
                             ? other.getClass() == DefaultDispenseItemBehavior.class
                             : other == behavior;
             if (other != DispenseItemBehavior.NOOP && !own) {
-                DispenseScope.enter(null, null);
+                DispenseScope.enterRedispatch();
                 try {
                     other.dispense(source, edited);
                 } finally {
-                    DispenseScope.exit();
+                    DispenseScope.exitRedispatch();
                 }
                 return stack;
             }

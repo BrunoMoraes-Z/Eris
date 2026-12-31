@@ -926,6 +926,23 @@ public final class PaperBinding implements AutoCloseable {
             org.bukkit.event.block.BellResonateEvent.class,
             io.papermc.paper.event.block.BellRevealRaiderEvent.class
         };
+        var dispensing = new DispenseEvents(server, manager);
+        var machines = blockHooks.machines();
+        lazy(
+                () -> machines.preDispense().subscribe(dispensing::onPreDispense),
+                io.papermc.paper.event.block.BlockPreDispenseEvent.class);
+        lazy(
+                () -> machines.failedDispense().subscribe(dispensing::onFailedDispense),
+                io.papermc.paper.event.block.BlockFailedDispenseEvent.class);
+        lazy(
+                () -> machines.dispenseLoot().subscribe(dispensing::onDispenseLoot),
+                org.bukkit.event.block.BlockDispenseLootEvent.class);
+        lazy(
+                () -> machines.vaultDisplay().subscribe(dispensing::onVaultDisplay),
+                org.bukkit.event.block.VaultDisplayItemEvent.class);
+        lazy(
+                () -> blockHooks.breakByBlock().subscribe(dispensing::onBreakByBlock),
+                io.papermc.paper.event.block.BlockBreakBlockEvent.class);
         var blockActions = new BlockActionEvents(server, manager);
         lazy(
                 () -> blockHooks.tntPrime().subscribe(blockActions::onTnt),
@@ -1373,6 +1390,15 @@ public final class PaperBinding implements AutoCloseable {
                                                 manager.hasCancelAwareListeners(
                                                         org.bukkit.event.block.BlockDispenseEvent
                                                                 .class)));
+        // Its handler list is BlockDispenseEvent's, so a listener of either wants this hook.
+        var armorEvents = new DispenseEvents(server, manager);
+        follow(
+                org.bukkit.event.block.BlockDispenseArmorEvent.class,
+                () ->
+                        blockHooks
+                                .machines()
+                                .dispenseArmor()
+                                .subscribe(armorEvents::onDispenseArmor));
         // ADR-039: one hook per event, so a plugin that only listens to ignition pays for no
         // spread or burn payload.
         follow(

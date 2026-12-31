@@ -136,6 +136,13 @@ public final class FiredEvents {
                     // Shares the handler list of BlockPlaceEvent (ADR-022 Amendment I).
                     org.bukkit.event.block.BlockMultiPlaceEvent.class,
                     org.bukkit.event.block.BlockDispenseEvent.class,
+                    // ADR-071 track I5: dispensers, vaults and blocks broken by blocks
+                    org.bukkit.event.block.BlockDispenseArmorEvent.class,
+                    io.papermc.paper.event.block.BlockPreDispenseEvent.class,
+                    io.papermc.paper.event.block.BlockFailedDispenseEvent.class,
+                    org.bukkit.event.block.BlockDispenseLootEvent.class,
+                    org.bukkit.event.block.VaultDisplayItemEvent.class,
+                    io.papermc.paper.event.block.BlockBreakBlockEvent.class,
                     org.bukkit.event.block.BlockDropItemEvent.class,
                     // ADR-039: fire
                     org.bukkit.event.block.BlockIgniteEvent.class,

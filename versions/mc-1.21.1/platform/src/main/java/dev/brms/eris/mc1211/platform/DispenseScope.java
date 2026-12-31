@@ -18,6 +18,7 @@ public final class DispenseScope {
     private static int depth;
     private static ItemStack item;
     private static Vec3 velocity;
+    private static int redispatch;
 
     private DispenseScope() {}
 
@@ -30,6 +31,24 @@ public final class DispenseScope {
         depth++;
         item = editedItem;
         velocity = editedVelocity;
+    }
+
+    /**
+     * Whether an edited item is being dispensed by its own behaviour, which asks nothing again
+     * (Paper's {@code eventFired}; ADR-071 I5, the armour event).
+     */
+    static boolean redispatching() {
+        return redispatch > 0;
+    }
+
+    static void enterRedispatch() {
+        redispatch++;
+        enter(null, null);
+    }
+
+    static void exitRedispatch() {
+        exit();
+        redispatch--;
     }
 
     static void exit() {
