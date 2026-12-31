@@ -61,6 +61,10 @@ public final class ChunkPromotionHookGameTests {
                     "blocks.hooks.flow",
                     "blocks.hooks.form",
                     "blocks.hooks.ignite",
+                    "blocks.hooks.machines.campfireCook",
+                    "blocks.hooks.machines.compost",
+                    "blocks.hooks.machines.cookStart",
+                    "blocks.hooks.machines.crafter",
                     "blocks.hooks.machines.dispenseArmor",
                     "blocks.hooks.machines.dispenseLoot",
                     "blocks.hooks.machines.failedDispense",
@@ -244,6 +248,7 @@ public final class ChunkPromotionHookGameTests {
 
         machines(helper);
         var cow = helper.spawn(EntityType.COW, new BlockPos(3, 2, 3));
+        cooking(helper, cow);
         cow.hurt(level.damageSources().generic(), 1);
         cow.setHealth(5);
         cow.heal(2);
@@ -304,6 +309,57 @@ public final class ChunkPromotionHookGameTests {
         player.hurt(level.damageSources().genericKill(), 10_000);
         effects.put("the player died", player.isDeadOrDying());
         return cow;
+    }
+
+    /** A mod that composts, brews, cooks and crafts itself. */
+    private static void cooking(GameTestHelper helper, LivingEntity entity) {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = new BlockPos(1, 3, 7);
+        BlockPos pos = helper.absolutePos(at);
+        helper.setBlock(at, Blocks.COMPOSTER);
+        net.minecraft.world.level.block.ComposterBlock.insertItem(
+                entity,
+                helper.getBlockState(at),
+                level,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.PUMPKIN_PIE),
+                pos);
+        helper.setBlock(at, Blocks.BREWING_STAND);
+        net.minecraft.world.level.block.entity.BrewingStandBlockEntity stand =
+                helper.getBlockEntity(at);
+        stand.setItem(
+                0,
+                net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+                        net.minecraft.world.item.Items.POTION,
+                        net.minecraft.world.item.alchemy.Potions.WATER));
+        stand.setItem(
+                3,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHER_WART));
+        stand.setItem(
+                4,
+                new net.minecraft.world.item.ItemStack(
+                        net.minecraft.world.item.Items.BLAZE_POWDER));
+        net.minecraft.world.level.block.entity.BrewingStandBlockEntity.serverTick(
+                level, pos, level.getBlockState(pos), stand);
+        helper.setBlock(at, Blocks.CAMPFIRE);
+        net.minecraft.world.level.block.entity.CampfireBlockEntity campfire =
+                helper.getBlockEntity(at);
+        campfire.placeFood(
+                null,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BEEF),
+                1);
+        net.minecraft.world.level.block.entity.CampfireBlockEntity.cookTick(
+                level, pos, level.getBlockState(pos), campfire);
+        helper.setBlock(at, Blocks.CRAFTER);
+        net.minecraft.world.level.block.entity.CrafterBlockEntity crafter =
+                helper.getBlockEntity(at);
+        for (int slot : new int[] {0, 3}) {
+            crafter.setItem(
+                    slot,
+                    new net.minecraft.world.item.ItemStack(
+                            net.minecraft.world.item.Items.OAK_PLANKS));
+        }
+        level.getBlockState(pos).tick(level, pos, level.random);
+        helper.setBlock(at, Blocks.AIR);
     }
 
     /** A mod that runs machines itself: dispensers, a trial spawner and water on a flower. */
