@@ -1,0 +1,7 @@
+name: DeathCloseDrive
+version: '1.0'
+main: dev.brms.eris.fixture.deathclosedrive.DeathCloseDrivePlugin
+api-version: '1.21'
+commands:
+  deathclose:
+    description: Kills a player with a plugin window open.

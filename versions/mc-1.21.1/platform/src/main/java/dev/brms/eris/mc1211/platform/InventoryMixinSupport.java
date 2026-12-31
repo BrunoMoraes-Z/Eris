@@ -52,6 +52,18 @@ public final class InventoryMixinSupport {
          * the game takes the drops. Never throws.
          */
         void dying(ServerPlayer player);
+
+        /**
+         * {@code player} died and the game took the drops: the menu still open is closed. Never
+         * throws.
+         */
+        void atDeath(ServerPlayer player);
+
+        /**
+         * Runs {@code close}, which removes the open menu of {@code player}. What the removal
+         * writes into the inventory is the game's or a mod's doing and not a close handler's.
+         */
+        void removing(ServerPlayer player, Runnable close);
     }
 
     private static volatile Handler handler;
