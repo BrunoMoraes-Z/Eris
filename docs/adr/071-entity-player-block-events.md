@@ -491,7 +491,7 @@ The six events fire; no change to `bridge-api`. Sites read with `javap` in the P
 
 | Event | Site in Eris |
 |---|---|
-| `BrewingStartEvent` | The 400 that `BrewingStandBlockEntity#serverTick` writes to `brewTime`, after the fuel level is taken, as on Paper |
+| `BrewingStartEvent` | The `fuel > 0` test of `BrewingStandBlockEntity#serverTick`, before the fuel level is taken; the time replaces the 400 written to `brewTime` |
 | `CompostItemEvent`, `EntityCompostItemEvent` | `ComposterBlock`: the first `isClientSide` of `useItemOn` (players), the `getValue` of `insertItem` (villagers), and the `getValue` of `addItem`, which hoppers only pass. The answer's "raises" decides the chance `addItem` rolls with |
 | `CampfireStartEvent` | A wrap of `CampfireBlockEntity#placeFood`, before the item leaves the hand |
 | `BlockCookEvent` | The `isItemEnabled` test of `cookTick`; the result is replaced at its `Containers.dropItemStack` |
@@ -508,7 +508,8 @@ Where Eris differs from Paper:
 
 - A refused player compost consumes the click: Paper goes on to use the item on the composter, so a block item may be placed there.
 - A refused campfire finish lets the other places of the fire go on; Paper leaves the whole tick.
-- `BrewingStartEvent#setRecipeBrewTime` is ignored: the client's progress bar stays on 400 ticks. A brew set to take longer shows a bar that starts late.
+- Not implemented: `BrewingStartEvent#setRecipeBrewTime` is accepted and ignored (`CookStart#recipeTotal` is never read), so the client's progress bar stays on 400 ticks. A brew set to take longer shows a bar that starts late.
+- A brew start is asked before the fuel level is taken (rule 1), so a handler sees the level before the decrement, and one that removed the stand or changed its ingredient or bottles costs no fuel. Paper asks after.
 - A `BlockCookEvent` without a campfire recipe (the input comes back as it is) is not raised, and neither is `CampfireStartEvent` for an item nothing cooks: the payloads require a recipe (contract gap).
 - A handler that removes a brewing stand keeps it removed, and a removed composter stays removed (Paper writes the block back).
 - `CrafterCraftEvent#getRecipe()` of a mod's recipe class is a `ComplexRecipe`.

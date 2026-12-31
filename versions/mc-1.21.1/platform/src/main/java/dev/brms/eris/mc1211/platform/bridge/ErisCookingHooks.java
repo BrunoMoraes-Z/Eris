@@ -15,6 +15,7 @@ import dev.brms.eris.bridge.RecipeInfo;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.CookingMixinSupport;
 import dev.brms.eris.mc1211.platform.FurnaceMixinSupport;
+import dev.brms.eris.mc1211.platform.mixin.BrewingStandAccess;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -23,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Containers;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
@@ -33,7 +35,6 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
-import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.level.block.entity.CampfireBlockEntity;
@@ -52,6 +53,8 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 final class ErisCookingHooks implements CookingMixinSupport.Handler {
 
     private static final int BREW_INGREDIENT = 3;
+    // The time the game starts a brew with.
+    private static final int BREW_TICKS = 400;
 
     private final ErisGameBridge bridge;
     private final SimpleHookPoint<Compost> compostHook;
@@ -248,7 +251,8 @@ final class ErisCookingHooks implements CookingMixinSupport.Handler {
                 compostHook.fire(payload);
                 if (level.getBlockState(pos) != current) {
                     // The hopper has given the item up: it lies where the composter was.
-                    Block.popResource(level, pos, one);
+                    // Not popResource, which drops nothing with doTileDrops off.
+                    Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), one);
                     return -1;
                 }
                 return payload.raises() ? 2 : -1;
@@ -264,10 +268,16 @@ final class ErisCookingHooks implements CookingMixinSupport.Handler {
     // --- brewing and campfire -------------------------------------------------------------
 
     @Override
-    public int brewStart(BrewingStandBlockEntity stand, int ticks) {
+    public int brewStart(BrewingStandBlockEntity stand, int fuel) {
+        boolean asked = false;
         try {
             if (!(stand.getLevel() instanceof ServerLevel level) || !asks(startHook, level)) {
-                return ticks;
+                return fuel;
+            }
+            // Ingredient and bottles as the game read them.
+            ItemStack[] copies = new ItemStack[BREW_INGREDIENT + 1];
+            for (int i = 0; i < copies.length; i++) {
+                copies[i] = stand.getItem(i).copy();
             }
             CookStart payload =
                     new CookStart(
@@ -275,15 +285,28 @@ final class ErisCookingHooks implements CookingMixinSupport.Handler {
                             CookStart.Kind.BREWING,
                             bridge.itemCodec().snapshot(stand.getItem(BREW_INGREDIENT)),
                             Optional.empty(),
-                            ticks,
-                            ticks);
+                            BREW_TICKS,
+                            BREW_TICKS);
+            asked = true;
             startHook.fire(payload);
             // The tick writes the stand's block state later: not of a stand a plugin removed.
             FurnaceMixinSupport.noteRemoved(stand);
-            return payload.total();
+            if (stand.isRemoved()) {
+                return 0;
+            }
+            for (int i = 0; i < copies.length; i++) {
+                if (!ItemStack.matches(stand.getItem(i), copies[i])) {
+                    return 0;
+                }
+            }
+            int left = ((BrewingStandAccess) stand).eris$fuel();
+            if (left > 0) {
+                CookingMixinSupport.brewTimeAnswered(payload.total());
+            }
+            return left;
         } catch (Throwable t) {
             failed("cookStart", t);
-            return ticks;
+            return asked ? 0 : fuel;
         }
     }
 

@@ -29,6 +29,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ComposterBlock;
@@ -255,8 +256,13 @@ public final class CookingEventGameTests {
         require(helper, hopper.getItem(0).getCount() == 4, "no raise: one taken");
 
         hopper = hopper(helper, 5);
+        var drops = helper.getLevel().getGameRules().getRule(GameRules.RULE_DOBLOCKDROPS);
+        boolean before = drops.get();
+        drops.set(false, helper.getLevel().getServer());
         try (Subscription s = hooks.compost().subscribe(e -> helper.setBlock(AT, Blocks.AIR))) {
             push(helper, hopper);
+        } finally {
+            drops.set(before, helper.getLevel().getServer());
         }
         helper.assertBlockPresent(Blocks.AIR, AT);
         require(helper, hopper.getItem(0).getCount() == 4, "removed: hopper");
@@ -318,6 +324,32 @@ public final class CookingEventGameTests {
         require(helper, lying(helper, Items.NETHER_WART) == 2, "removed: its own drops");
         require(helper, lying(helper, Items.POTION) == 3, "removed: bottles");
         require(helper, MixinAudit.isApplied("BrewingStandBlockEntityMixin"), "mixin");
+        sweep(helper);
+        helper.succeed();
+    }
+
+    private static int fuel(GameTestHelper helper, BrewingStandBlockEntity stand) {
+        CompoundTag tag = stand.saveWithoutMetadata(helper.getLevel().registryAccess());
+        return tag.getByte("Fuel");
+    }
+
+    @GameTest(template = "empty", batch = "eris_cooking_events")
+    public static void aBrewStartThatLosesItsIngredientTakesNoFuel(GameTestHelper helper) {
+        MachineBlockHooks hooks = machines(helper);
+        for (ItemStack swapped : List.of(ItemStack.EMPTY, new ItemStack(Items.DIRT, 4))) {
+            BrewingStandBlockEntity stand = stand(helper);
+            try (Subscription s =
+                    hooks.cookStart().subscribe(e -> stand.setItem(3, swapped.copy()))) {
+                brewTick(helper, stand);
+            }
+            require(helper, fuel(helper, stand) == 20, "fuel " + fuel(helper, stand));
+            require(helper, brewTime(helper, stand) == 0, "time " + brewTime(helper, stand));
+        }
+        BrewingStandBlockEntity stand = stand(helper);
+        try (Subscription s = hooks.cookStart().subscribe(e -> {})) {
+            brewTick(helper, stand);
+        }
+        require(helper, fuel(helper, stand) == 19, "accept: fuel " + fuel(helper, stand));
         sweep(helper);
         helper.succeed();
     }

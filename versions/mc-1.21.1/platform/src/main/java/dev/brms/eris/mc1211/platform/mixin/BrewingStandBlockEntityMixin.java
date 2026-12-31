@@ -16,6 +16,7 @@ import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import org.objectweb.asm.Opcodes;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -50,17 +51,33 @@ abstract class BrewingStandBlockEntityMixin {
     }
 
     /**
-     * Target: the brew time 400 of {@code serverTick}, set when a brew starts. Reason: {@code
-     * BrewingStartEvent} (ADR-071 I7), which cannot be refused and sets the ticks.
+     * Target: the second read of {@code fuel} in {@code serverTick}, the test before a brew starts.
+     * Reason: {@code BrewingStartEvent} (ADR-071 I7), asked before the fuel level is taken; 0 is
+     * the game's own "no fuel".
      */
+    @ModifyExpressionValue(
+            method = "serverTick",
+            at =
+                    @At(
+                            value = "FIELD",
+                            target =
+                                    "Lnet/minecraft/world/level/block/entity/BrewingStandBlockEntity;fuel:I",
+                            opcode = Opcodes.GETFIELD,
+                            ordinal = 1),
+            require = 1,
+            order = ProtectionMixinPriority.VALUE_ORDER)
+    private static int eris$start(int fuel, @Local(argsOnly = true) BrewingStandBlockEntity stand) {
+        return CookingMixinSupport.brewFuel(stand, fuel);
+    }
+
+    /** Target: the brew time 400 of {@code serverTick}. Reason: the event's brewing time. */
     @ModifyExpressionValue(
             method = "serverTick",
             at = @At(value = "CONSTANT", args = "intValue=400"),
             require = 1,
             order = ProtectionMixinPriority.VALUE_ORDER)
-    private static int eris$start(
-            int ticks, @Local(argsOnly = true) BrewingStandBlockEntity stand) {
-        return CookingMixinSupport.brewStart(stand, ticks);
+    private static int eris$brewTime(int ticks) {
+        return CookingMixinSupport.brewTime(ticks);
     }
 
     /** Target: the fuel level 20 of {@code serverTick}. Reason: the event's fuel power. */

@@ -47,8 +47,12 @@ public final class CookingMixinSupport {
                 Entity entity,
                 float chance);
 
-        /** A brewing stand starts a brew of {@code ticks}; returns the ticks it takes. */
-        int brewStart(BrewingStandBlockEntity stand, int ticks);
+        /**
+         * A brewing stand with {@code fuel} is about to start a brew of {@code ticks}. Returns the
+         * fuel level the game is to test, 0 when nothing may start, and passes the ticks to {@link
+         * CookingMixinSupport#brewTimeAnswered}.
+         */
+        int brewStart(BrewingStandBlockEntity stand, int fuel);
 
         /**
          * {@code stack} is about to be put on a campfire for {@code ticks}. Returns the ticks, or a
@@ -83,6 +87,7 @@ public final class CookingMixinSupport {
     // Server thread only.
     private static Decided decided;
     private static ItemStack cooked;
+    private static int brewTime;
     private static boolean silentCraft;
 
     private CookingMixinSupport() {}
@@ -111,6 +116,7 @@ public final class CookingMixinSupport {
         }
         decided = null;
         cooked = null;
+        brewTime = 0;
         silentCraft = false;
     }
 
@@ -184,9 +190,23 @@ public final class CookingMixinSupport {
 
     // --- brewing and campfire -------------------------------------------------------------
 
-    public static int brewStart(BrewingStandBlockEntity stand, int ticks) {
+    public static int brewFuel(BrewingStandBlockEntity stand, int fuel) {
         Handler handler = cookStart;
-        return handler == null ? ticks : handler.brewStart(stand, ticks);
+        return handler == null || fuel <= 0 ? fuel : handler.brewStart(stand, fuel);
+    }
+
+    /** The answer for the brew {@link #brewFuel} is letting start. */
+    public static void brewTimeAnswered(int ticks) {
+        brewTime = ticks;
+    }
+
+    public static int brewTime(int ticks) {
+        int answer = brewTime;
+        if (answer == 0) {
+            return ticks;
+        }
+        brewTime = 0;
+        return answer;
     }
 
     /** Whether a plugin listens to what is put on a campfire. */
