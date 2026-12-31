@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3 and I5 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5 and I7 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -484,3 +484,33 @@ Where Eris differs from Paper:
 - The mods' own dispensers, vaults and spawners are asked only where they use the game's methods above.
 - **Not covered:** `InventoryMoveItemEvent` of a dropper is still asked inside a chunk promotion (older than this track).
 
+
+## Track I7 as implemented
+
+The six events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `CookingEventDifferentialTest`, item counts in `CookingEventGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `BrewingStartEvent` | The 400 that `BrewingStandBlockEntity#serverTick` writes to `brewTime`, after the fuel level is taken, as on Paper |
+| `CompostItemEvent`, `EntityCompostItemEvent` | `ComposterBlock`: the first `isClientSide` of `useItemOn` (players), the `getValue` of `insertItem` (villagers), and the `getValue` of `addItem`, which hoppers only pass. The answer's "raises" decides the chance `addItem` rolls with |
+| `CampfireStartEvent` | A wrap of `CampfireBlockEntity#placeFood`, before the item leaves the hand |
+| `BlockCookEvent` | The `isItemEnabled` test of `cookTick`; the result is replaced at its `Containers.dropItemStack` |
+| `CrafterCraftEvent` | The value of `assemble` in `CrafterBlock#dispenseFrom` |
+
+- **Recipe of the crafter event.** `CrafterCraft` carries only the key, so `GameBridge#recipes()` now answers `byKey` for crafting recipes (shaped, shapeless, and every other class as a special one). `all()` stays empty: the listing and the other types are still ADR-069 track 3.
+- **A handler that changes what was asked about refuses it:** the block, its block entity, the stack in the hand or in the slot, the crafter's grid, the player gone. A hopper cannot be refused: when its handler removed the composter, the item it had already given up drops there, and no composter is written back. A villager's loop is not asked again about a composter that is gone.
+- **Times.** A brew or campfire time a plugin sets is at least 1.
+- **Promotion.** Nothing is asked inside a chunk promotion (`ChunkPromotionHookGameTests`).
+- **Performance:** without a listener each site reads one volatile field; the per tick sites (`cookTick`, `serverTick`) change a value or an argument. `placeFood` is wrapped, which runs only for an item put on a campfire. The idle brewing stand tick allocates 0 B; the campfire and crafter sites have no allocation measurement.
+- **NeoForge's composter handler** reads the block anew at every call and throws on anything but a composter, so a plugin that removed the composter while a hopper or dropper was inserting crashed the server (seen in the differential). While a plugin listens to composting, `ComposterBlock#getContainer` answers the empty container for another block.
+
+Where Eris differs from Paper:
+
+- A refused player compost consumes the click: Paper goes on to use the item on the composter, so a block item may be placed there.
+- A refused campfire finish lets the other places of the fire go on; Paper leaves the whole tick.
+- `BrewingStartEvent#setRecipeBrewTime` is ignored: the client's progress bar stays on 400 ticks. A brew set to take longer shows a bar that starts late.
+- A `BlockCookEvent` without a campfire recipe (the input comes back as it is) is not raised, and neither is `CampfireStartEvent` for an item nothing cooks: the payloads require a recipe (contract gap).
+- A handler that removes a brewing stand keeps it removed, and a removed composter stays removed (Paper writes the block back).
+- `CrafterCraftEvent#getRecipe()` of a mod's recipe class is a `ComplexRecipe`.
+- **Not covered:** `EntityChangeBlockEvent` when an entity fills or empties a composter. A mod's composter, campfire or crafter is asked only where it uses the game's methods above. A machine player is asked with no entity, so it cannot be refused.
+- **Not compared with Paper:** villagers at a composter, a campfire of several items, a crafter that feeds a container (GameTests cover the first two).
