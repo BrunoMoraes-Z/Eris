@@ -20,7 +20,7 @@
 
 - An entity a mod adds while a chunk is loading raises no spawn, strike, mount or dismount event; EntityAddToWorldEvent follows within about a tick.
 - Paper build 133 does ask about entities added by code during a load.
-- The same holds for what else a mod does from `ChunkEvent.Load`: no event is raised for the block it forms, ignites, destroys or primes, the fluid it makes flow, its explosion, damage, death (entity or player), effect, healing, fire, conversion, target change, teleport, hit on a hanging, vehicle or object, game mode change, inventory open, close or drop, portal, weather, world spawn or border change. The change goes through as if no plugin listened and is not reported later, so a plugin cannot refuse it (ADR-071). Player actions are asked about as usual. Whether Paper raises these is not compared **[to verify]**.
+- The same holds for what else a mod does from `ChunkEvent.Load`: no event is raised for the block it forms, ignites, destroys or primes, the fluid it makes flow, its explosion, damage, death (entity or player), effect, healing, fire, conversion, target change, teleport, hit on a hanging, vehicle or object, game mode change, inventory open, close or drop, portal, weather, world spawn or border change. Nor is the spawn place of a player joined from there asked. The change goes through as if no plugin listened and is not reported later, so a plugin cannot refuse it (ADR-071). Player actions are asked about as usual. Whether Paper raises these is not compared **[to verify]**.
 
 **Entity visibility in a chunk that was just force-loaded (2026-12-24).**
 

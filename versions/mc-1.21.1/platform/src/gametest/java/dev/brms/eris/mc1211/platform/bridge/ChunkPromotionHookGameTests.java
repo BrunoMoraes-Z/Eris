@@ -118,9 +118,21 @@ public final class ChunkPromotionHookGameTests {
         // Joining asks where to spawn, and no player joins from a chunk load: join before.
         ServerPlayer first = helper.makeMockServerPlayerInLevel();
         ServerPlayer second = helper.makeMockServerPlayerInLevel();
+        // A death is recorded and reported later in the tick: skipped means never reported.
+        Entity[] victim = new Entity[1];
+        List<String> late = new ArrayList<>();
+        Subscription deaths =
+                PluginService.bridge()
+                        .entityHooks()
+                        .death()
+                        .subscribe(death -> {
+                            if (((McEntity) death.entity()).handle() == victim[0]) {
+                                late.add("reported");
+                            }
+                        });
         try {
             Map<String, Boolean> effects = new LinkedHashMap<>();
-            duringPromotion(helper, () -> act(helper, 0, first, effects));
+            duringPromotion(helper, () -> victim[0] = act(helper, 0, first, effects));
             require(helper, inside.isEmpty(), "asked inside a promotion: " + inside);
             require(helper, !effects.containsValue(false), "the mod's action: " + effects);
             outside.clear();
@@ -140,6 +152,41 @@ public final class ChunkPromotionHookGameTests {
         }
         refusedAfterThePromotion(helper);
         clear(helper);
+        helper.runAfterDelay(
+                3,
+                () -> {
+                    deaths.close();
+                    require(helper, late.isEmpty(), "the skipped death was reported later");
+                    helper.succeed();
+                });
+    }
+
+    /**
+     * Joining asks where to spawn. No player joins from a chunk load, so only this hook is guarded:
+     * the join and quit reports stay, a plugin that missed them would lose track of the player.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_promotion_hooks")
+    public static void theSpawnPlaceIsNotAskedInsideAChunkPromotion(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        List<String> asked = new ArrayList<>();
+        ServerPlayer[] joined = new ServerPlayer[1];
+        try (Subscription place =
+                PluginService.bridge()
+                        .hooks()
+                        .spawnLocation()
+                        .subscribe(event -> {
+                            asked.add("asked");
+                            if (RidingMixinSupport.chunkLoading()) {
+                                ChunkPos other = farChunk();
+                                level.getChunk(other.x, other.z);
+                            }
+                        })) {
+            duringPromotion(helper, () -> joined[0] = helper.makeMockServerPlayerInLevel());
+            level.getServer().getPlayerList().remove(joined[0]);
+            require(helper, asked.isEmpty(), "asked inside a promotion");
+            level.getServer().getPlayerList().remove(helper.makeMockServerPlayerInLevel());
+            require(helper, asked.size() == 1, "asked " + asked.size() + " times after it");
+        }
         helper.succeed();
     }
 
@@ -162,7 +209,7 @@ public final class ChunkPromotionHookGameTests {
     }
 
     /** The changes a mod might make; {@code pass} keeps the second run from being a no-op. */
-    private static void act(
+    private static Entity act(
             GameTestHelper helper, int pass, ServerPlayer player, Map<String, Boolean> effects) {
         ServerLevel level = helper.getLevel();
         clear(helper);
@@ -249,6 +296,7 @@ public final class ChunkPromotionHookGameTests {
         player.closeContainer();
         player.hurt(level.damageSources().genericKill(), 10_000);
         effects.put("the player died", player.isDeadOrDying());
+        return cow;
     }
 
     private static net.minecraft.world.level.block.state.BlockState at(

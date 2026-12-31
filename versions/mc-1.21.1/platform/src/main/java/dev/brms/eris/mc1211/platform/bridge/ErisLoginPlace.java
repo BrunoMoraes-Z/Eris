@@ -60,7 +60,8 @@ final class ErisLoginPlace implements LoginPlaceMixinSupport.Place {
     public ServerLevel place(ServerPlayer player, ServerLevel level) {
         if (!hook.hasSubscribers()
                 || player instanceof FakePlayer
-                || !bridge.server().isSameThread()) {
+                || !bridge.server().isSameThread()
+                || PromotionGuard.active()) {
             return level;
         }
         try {
