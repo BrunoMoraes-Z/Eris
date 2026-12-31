@@ -176,7 +176,7 @@ final class ErisGrowthHooks
     @Override
     public BlockState grown(ServerLevel level, BlockPos pos, BlockState state) {
         try {
-            if (!growHook.hasSubscribers()) {
+            if (!growHook.hasSubscribers() || PromotionGuard.active()) {
                 return state;
             }
             BlockGrow payload =
@@ -219,7 +219,7 @@ final class ErisGrowthHooks
     @Override
     public boolean fadeRefused(ServerLevel level, BlockPos pos, BlockState newState) {
         try {
-            if (!fadeHook.hasSubscribers()) {
+            if (!fadeHook.hasSubscribers() || PromotionGuard.active()) {
                 return false;
             }
             BlockFade payload =
@@ -240,7 +240,7 @@ final class ErisGrowthHooks
     @Override
     public boolean decayRefused(ServerLevel level, BlockPos pos) {
         try {
-            if (!decayHook.hasSubscribers()) {
+            if (!decayHook.hasSubscribers() || PromotionGuard.active()) {
                 return false;
             }
             LeavesDecay payload = new LeavesDecay(worldKey(level), coord(pos));
@@ -256,8 +256,10 @@ final class ErisGrowthHooks
 
     @Override
     public boolean wants(boolean grew, boolean fertilizing) {
-        return grew && structureHook.hasSubscribers()
-                || fertilizing && fertilizeHook.hasSubscribers();
+        // Inside a chunk promotion nothing is captured either (PromotionGuard).
+        return (grew && structureHook.hasSubscribers()
+                        || fertilizing && fertilizeHook.hasSubscribers())
+                && !PromotionGuard.active();
     }
 
     /** What the plugins left of a change: nothing when refused. */

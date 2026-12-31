@@ -221,7 +221,7 @@ final class ErisVehicleHooks
     @Override
     public boolean collisionRefused(Entity vehicle, Entity other) {
         try {
-            if (!hitEntityHook.hasSubscribers()) {
+            if (!hitEntityHook.hasSubscribers() || PromotionGuard.active()) {
                 return false;
             }
             var level = vehicle.level();
@@ -247,7 +247,9 @@ final class ErisVehicleHooks
     @Override
     public void hitBlock(Entity vehicle, Vec3 original, Vec3 wanted, Vec3 collided) {
         try {
-            if (!hitBlockHook.hasSubscribers() || !(vehicle.level() instanceof ServerLevel level)) {
+            if (!hitBlockHook.hasSubscribers()
+                    || PromotionGuard.active()
+                    || !(vehicle.level() instanceof ServerLevel level)) {
                 return;
             }
             BlockPos at = vehicle.blockPosition();

@@ -296,7 +296,7 @@ final class ErisBlockActionHooks
     @Override
     public boolean refused(ServerLevel level, BlockPos pos, NoteBlockEvent.Play event) {
         try {
-            if (!noteHook.hasSubscribers()) {
+            if (!noteHook.hasSubscribers() || PromotionGuard.active()) {
                 return false;
             }
             NoteBlockInstrument instrument = event.getInstrument();
@@ -341,7 +341,7 @@ final class ErisBlockActionHooks
             InteractionHand hand,
             boolean buildable) {
         try {
-            if (!canBuildHook.hasSubscribers()) {
+            if (!canBuildHook.hasSubscribers() || PromotionGuard.active()) {
                 return buildable;
             }
             BlockCanBuild payload =
@@ -372,6 +372,7 @@ final class ErisBlockActionHooks
             Entity breaker = level.getEntity(breakerId);
             // The game also uses ids of no entity (machines); Paper stays silent for those.
             if (!progressHook.hasSubscribers()
+                    || PromotionGuard.active()
                     || breaker == null
                     || breaker instanceof FakePlayer) {
                 return;

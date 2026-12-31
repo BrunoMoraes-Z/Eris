@@ -29,7 +29,9 @@
 - An entity a mod adds while a chunk is loading raises no spawn, strike, mount or dismount event; EntityAddToWorldEvent follows within about a tick.
 - Paper build 133 does ask about entities added by code during a load.
 - The same holds for what else a mod does from `ChunkEvent.Load`: no event is raised for the block it forms, ignites, destroys or primes, the fluid it makes flow, its explosion, damage, death (entity or player), effect, healing, fire, conversion, target change, teleport, hit on a hanging, vehicle or object, game mode change, inventory open or drop, portal, weather, world spawn or border change. Nor is the spawn place of a player joined from there asked. The change goes through as if no plugin listened and is not reported later, so a plugin cannot refuse it (ADR-071). Player actions are asked about as usual. Whether Paper raises these is not compared **[to verify]**.
-- `InventoryCloseEvent` is raised, after the load: the menu is already removed, so what a crafting grid or station held is back with the player, and a menu without a container reads as the player's own screen. If a mod removes or kills the player during that same load, or kills them right after it, the event comes too late: items the handler gives the player are lost, and items it takes from a removed player's inventory are still in the save.
+- Nor is an event raised for what a mod does by running a block or entity tick or rolling a loot table there: fire, growth and decay, pistons, note blocks, dispensers, furnaces, brewing stands, hoppers, container loot, item merge and despawn, projectiles, fireworks, fishing bobbers, and what mobs do to blocks; nor for moving the world border. Flows that the post-processing of a new chunk starts are asked about.
+- `InventoryCloseEvent` is raised, after the load: the menu is already removed, so what a crafting grid or station held is back with the player, and a menu without a container reads as the player's own screen. It comes before the player's death and `PlayerDeathEvent`. If a mod kills the player during that same load, before or after closing the menu, the event comes after the death: what a handler gives the player falls where the player lies, and `PlayerDeathEvent` has not listed it. If a mod removes the player during that load, items the handler gives are lost, and items it takes from the player's inventory are still in the save.
+- A handler that causes another such close each time is heard once a tick, not in a loop.
 
 **Entity visibility in a chunk that was just force-loaded (2026-12-24).**
 
@@ -59,6 +61,7 @@
 
 - The menu runs at the player's position, not at the `Location` given to `openWorkbench`, `openAnvil` and the others: an anvil opened over a real anvil does not wear it.
 - A player who dies with such a window open drops its contents when the player respawns or quits; Paper drops them, and fires `InventoryCloseEvent`, at the death.
+- With any menu open, not only these: if the close is heard after the death took the drops (at the respawn or the quit), what an `InventoryCloseEvent` handler gives the player goes to the dead inventory and is lost at the respawn, unless `keepInventory` is on.
 - There is no `openEnchanting`.
 
 **Station inventories and views (ADR-070 P1, 2026-12-28).**

@@ -347,7 +347,7 @@ final class ErisBlockHooks
     @Override
     public dev.brms.eris.mc1211.platform.DispenserMixinSupport.Verdict fire(
             BlockSource source, ItemStack stack) {
-        if (!dispenseHook.hasSubscribers()) {
+        if (!dispenseHook.hasSubscribers() || PromotionGuard.active()) {
             return null;
         }
         try {

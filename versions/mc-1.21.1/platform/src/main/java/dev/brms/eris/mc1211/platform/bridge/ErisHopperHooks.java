@@ -506,7 +506,10 @@ final class ErisHopperHooks implements HopperMixinSupport.Move, HopperMixinSuppo
     // --- endpoints -----------------------------------------------------------------------
 
     private static ServerLevel serverLevel(Level level) {
-        return level == null ? null : FireMixinSupport.serverLevel(level);
+        // Nothing is asked inside a chunk promotion (PromotionGuard).
+        return level == null || PromotionGuard.active()
+                ? null
+                : FireMixinSupport.serverLevel(level);
     }
 
     private static Level levelOf(Object end) {

@@ -27,6 +27,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.MenuType;
@@ -35,6 +36,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
@@ -393,6 +395,206 @@ public final class LogoutCloseGameTests {
             logOut(helper, player);
         }
         helper.succeed();
+    }
+
+    // --- a death with a close still waiting (ADR-071) -----------------------------------------
+
+    @GameTest(template = "empty", batch = DEFERRED_BATCH)
+    public static void aDeathAfterAPromotionDropsWhatTheCloseHandlerGives(GameTestHelper helper) {
+        deathWithAWaitingClose(helper, false, false, false);
+    }
+
+    @GameTest(template = "empty", batch = DEFERRED_BATCH)
+    public static void aDeathEventListsWhatTheWaitingCloseGives(GameTestHelper helper) {
+        deathWithAWaitingClose(helper, false, true, false);
+    }
+
+    @GameTest(template = "empty", batch = DEFERRED_BATCH)
+    public static void aDeathInsideThePromotionDropsWhatTheCloseHandlerGives(
+            GameTestHelper helper) {
+        deathWithAWaitingClose(helper, true, false, false);
+    }
+
+    @GameTest(template = "empty", batch = DEFERRED_BATCH)
+    public static void aKillBeforeTheCloseInAPromotionDropsWhatTheCloseHandlerGives(
+            GameTestHelper helper) {
+        deathWithAWaitingClose(helper, true, false, true);
+    }
+
+    /** The handler moves five diamonds from the chest to the player, who dies before hearing it. */
+    private static void deathWithAWaitingClose(
+            GameTestHelper helper, boolean inside, boolean deathListener, boolean killFirst) {
+        ServerPlayer player = join(helper);
+        ItemSnapshot five = snapshot(helper, 5);
+        int[] listed = new int[] {-1};
+        int[] closes = new int[1];
+        Subscription closing =
+                recordClose(
+                        helper,
+                        player,
+                        new ArrayList<>(),
+                        e -> {
+                            closes[0]++;
+                            e.player().inventory().set(0, five);
+                            e.top().orElseThrow().set(0, NONE);
+                        });
+        Subscription death =
+                deathListener
+                        ? bridge(helper)
+                                .entityHooks()
+                                .playerDeath()
+                                .subscribe(e -> {
+                                    if (e.player().uuid().equals(player.getUUID())) {
+                                        listed[0] = e.drops().size();
+                                    }
+                                })
+                        : () -> {};
+        ChestBlockEntity chest = chest(helper, 5);
+        player.openMenu(chest);
+        Runnable kill = () -> player.hurt(helper.getLevel().damageSources().genericKill(), 10_000);
+        ChunkPromotionHookGameTests.duringPromotion(
+                helper,
+                () -> {
+                    if (killFirst) {
+                        kill.run();
+                    }
+                    player.closeContainer();
+                    if (inside && !killFirst) {
+                        kill.run();
+                    }
+                });
+        if (!inside) {
+            kill.run();
+        }
+        Thread watchdog = ChunkPromotionHookGameTests.watchdog();
+        long diedAt = helper.getTick();
+        helper.succeedWhen(() -> {
+            require(helper, helper.getTick() > diedAt + 3, "waiting");
+            watchdog.interrupt();
+            int fallen = fallen(helper);
+            int kept = player.getInventory().countItem(Items.DIAMOND);
+            int left = chest.countItem(Items.DIAMOND);
+            require(helper, closes[0] == 1, "closes " + closes[0]);
+            require(
+                    helper,
+                    fallen == 5 && kept == 0 && left == 0,
+                    "fallen " + fallen + ", in the dead player " + kept + ", in the chest " + left);
+            require(helper, !deathListener || listed[0] == 1, "stacks listed " + listed[0]);
+            closing.close();
+            death.close();
+            discardItems(helper);
+            logOut(helper, player);
+        });
+    }
+
+    // --- a handler that causes another deferred close (ADR-071) --------------------------------
+
+    private static final int CHAIN = 20;
+
+    /**
+     * Gives a diamond per close and, {@code CHAIN} times, opens a menu that a mod closes inside
+     * another promotion; {@code after} then runs, still in the handler.
+     */
+    private static Subscription chain(
+            GameTestHelper helper, ServerPlayer player, int[] closes, Runnable after) {
+        InventoryBridge gui = bridge(helper).items().createContainer(9);
+        return onClose(
+                helper,
+                player,
+                e -> {
+                    closes[0]++;
+                    player.getInventory().add(new ItemStack(Items.DIAMOND));
+                    if (closes[0] <= CHAIN) {
+                        e.player().open(gui, "Again");
+                        ChunkPromotionHookGameTests.duringPromotion(helper, player::closeContainer);
+                        after.run();
+                    }
+                });
+    }
+
+    // A batch of its own: any open or close delivers what waits, so other tests would disturb it.
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "logout_close_chain")
+    public static void aChainOfDeferredClosesIsDeliveredATickAtATime(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        int[] closes = new int[1];
+        Subscription closing = chain(helper, player, closes, () -> {});
+        closeInAPromotion(helper, player);
+        int[] seen = new int[1];
+        int[] most = new int[1];
+        helper.onEachTick(() -> {
+            most[0] = Math.max(most[0], closes[0] - seen[0]);
+            seen[0] = closes[0];
+        });
+        helper.succeedWhen(() -> {
+            require(helper, closes[0] == CHAIN + 1, "closes " + closes[0]);
+            // The posted task and the tick listener at most.
+            require(helper, most[0] <= 2, "delivered in one tick: " + most[0]);
+            int kept = player.getInventory().countItem(Items.DIAMOND);
+            require(helper, kept == CHAIN + 1, "diamonds " + kept);
+            closing.close();
+            logOut(helper, player);
+        });
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "logout_close_nested")
+    public static void deliveriesNestedInDeliveriesAreBounded(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        int[] closes = new int[1];
+        int[] depth = new int[2];
+        ChestBlockEntity chest = chest(helper, 0);
+        Subscription opening = bridge(helper).inventoryHooks().open().subscribe(e -> {});
+        // Opening a menu delivers what waits: from inside a delivery that nests.
+        Subscription closing =
+                chain(
+                        helper,
+                        player,
+                        closes,
+                        () -> {
+                            depth[1] = Math.max(depth[1], ++depth[0]);
+                            player.openMenu(chest);
+                            depth[0]--;
+                        });
+        closeInAPromotion(helper, player);
+        helper.succeedWhen(() -> {
+            require(helper, closes[0] >= CHAIN + 1, "closes " + closes[0]);
+            require(helper, depth[1] <= 10, "nested " + depth[1] + " deep");
+            int kept = player.getInventory().countItem(Items.DIAMOND);
+            require(helper, kept == closes[0], "diamonds " + kept + " for " + closes[0]);
+            closing.close();
+            opening.close();
+            logOut(helper, player);
+        });
+    }
+
+    @GameTest(template = "empty", batch = DEFERRED_BATCH)
+    public static void aLogoutSavesWhatAWholeChainOfClosesGives(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        int[] closes = new int[1];
+        try (Subscription closing = chain(helper, player, closes, () -> {})) {
+            closeInAPromotion(helper, player);
+            logOut(helper, player);
+        }
+        require(helper, closes[0] == CHAIN + 1, "closes " + closes[0]);
+        int saved = saved(helper, player);
+        require(helper, saved == CHAIN + 1, "saved with the player: " + saved);
+        helper.succeed();
+    }
+
+    private static int fallen(GameTestHelper helper) {
+        return items(helper).stream()
+                .filter(item -> item.getItem().is(Items.DIAMOND))
+                .mapToInt(item -> item.getItem().getCount())
+                .sum();
+    }
+
+    private static void discardItems(GameTestHelper helper) {
+        items(helper).forEach(ItemEntity::discard);
+    }
+
+    private static List<ItemEntity> items(GameTestHelper helper) {
+        return helper.getLevel()
+                .getEntitiesOfClass(
+                        ItemEntity.class, new AABB(helper.absolutePos(CHEST.above())).inflate(8));
     }
 
     private static Subscription onClose(

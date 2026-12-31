@@ -648,7 +648,8 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
         try {
             // ADR-028: a mod-cancelled move reaches plugins only while one asked for it.
             boolean mod = event.isCanceled();
-            if (mod ? !piston.wantsCancelled() : !piston.hasSubscribers()) {
+            if ((mod ? !piston.wantsCancelled() : !piston.hasSubscribers())
+                    || PromotionGuard.active()) {
                 return;
             }
             if (!(event.getLevel() instanceof ServerLevel level)

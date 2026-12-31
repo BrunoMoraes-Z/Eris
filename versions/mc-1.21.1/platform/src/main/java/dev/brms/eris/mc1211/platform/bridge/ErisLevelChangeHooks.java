@@ -171,7 +171,7 @@ final class ErisLevelChangeHooks
         boolean capturing = level.captureBlockSnapshots;
         level.captureBlockSnapshots = false;
         try {
-            hook.fire(payload);
+            PromotionGuard.fire(hook, payload);
         } finally {
             level.captureBlockSnapshots = capturing;
         }
@@ -319,9 +319,7 @@ final class ErisLevelChangeHooks
             boolean cancelled = false;
             try {
                 SpongeAbsorb payload = new SpongeAbsorb(at, changes);
-                if (!PromotionGuard.active()) {
-                    fire(level, spongeHook, payload);
-                }
+                fire(level, spongeHook, payload);
                 cancelled = payload.cancelled();
             } catch (Throwable t) {
                 failed("sponge", t);

@@ -150,7 +150,7 @@ final class ErisBlastHooks
     @Override
     public boolean refused(Entity rocket) {
         try {
-            if (!fireworkHook.hasSubscribers() || !asking.add(rocket)) {
+            if (!fireworkHook.hasSubscribers() || PromotionGuard.active() || !asking.add(rocket)) {
                 return false;
             }
             try {
