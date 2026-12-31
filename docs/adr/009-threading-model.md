@@ -271,14 +271,15 @@ Paper fires `AsyncTabCompleteEvent` off the server thread for every completion r
 
 `PlayerHooks#localeChange` and `CommandBridge#selectEntities` passed the contract review.
 
-## Amendment G: the server ping is offered off the server thread (2026-12-28, ruling of `eris-architect`, not implemented)
+## Amendment G: the server ping is offered off the server thread (2026-12-28, ruling of `eris-architect`; the contract is in `bridge-api` since 2026-12-31, nothing fires it yet)
 
 Paper fires `PaperServerListPingEvent` on the network thread, and the API marks the event as always asynchronous **[verified, build 133 and the API jar]**, so it cannot be fired on the server thread.
 
-1. `ServerInfoBridge#ping` becomes the third hook off the server thread (ADR-069 section 4). `ThreadContractTest` lists it when it is added. Its payload is confined to the firing thread.
+1. `ServerInfoBridge#ping` becomes the third hook off the server thread (ADR-069 section 4). `ThreadContractTest` lists it. Its payload is confined to the firing thread.
 2. It runs on a pool of its own: 2 threads and a queue of 64, a first choice to be measured. No limit per address: behind a proxy every ping has the same one.
 3. A request over a limit, or one still queued when the bridge closes, is closed unanswered. Requests queued when the last subscriber leaves get the game's answer. A failure of the hook machinery also gives the game's answer.
 4. Threads are daemons, created on first use, and time out when idle.
+5. The game answers the ping packet that follows with a pong and closes the connection (`ServerStatusPacketListenerImpl#handlePingRequest` **[read, 21.1.268]**). A client may send both requests at once, so a ping packet that arrives while the status is still on the pool waits for it.
 
 ## Amendment H: profile lookups are offered on the thread that makes them (2026-12-28, ruling of `eris-architect`, not implemented)
 

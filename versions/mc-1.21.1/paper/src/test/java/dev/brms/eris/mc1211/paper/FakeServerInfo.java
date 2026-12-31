@@ -22,6 +22,12 @@ final class FakeServerInfo implements ServerInfoBridge {
         return game.serverHooks;
     }
 
+    /** Fires on the calling thread; a test that needs the real one calls it from another. */
+    @Override
+    public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.ServerPing> ping() {
+        return game.serverPing;
+    }
+
     @Override
     public int spawnProtectionRadius() {
         return spawnProtection;

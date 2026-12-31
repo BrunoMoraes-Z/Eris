@@ -466,6 +466,33 @@ class ThreadContractTest {
                 .containsExactlyInAnyOrder("lookup", "fill");
     }
 
+    /**
+     * ADR-009 Amendment G: the server ping fires on a pool of its own. It is the only hook directly
+     * on {@code ServerInfoBridge}; those of {@link ServerHooks} fire on the main thread, and that
+     * set is closed too.
+     */
+    @Test
+    void theServerPingIsTheOnlyServerHookOffTheMainThread() throws Exception {
+        assertThat(
+                        java.util.Arrays.stream(ServerInfoBridge.class.getDeclaredMethods())
+                                .filter(m -> HookPoint.class == m.getReturnType())
+                                .map(Method::getName))
+                .containsExactly("ping");
+        assertThat(ServerInfoBridge.class.getMethod("ping").isAnnotationPresent(AnyThread.class))
+                .isTrue();
+        assertThat(
+                        java.util.Arrays.stream(ServerHooks.class.getDeclaredMethods())
+                                .filter(m -> HookPoint.class == m.getReturnType())
+                                .map(Method::getName))
+                .containsExactlyInAnyOrder(
+                        "tickStart",
+                        "tickEnd",
+                        "reloaded",
+                        "whitelistToggle",
+                        "whitelistEntry",
+                        "whitelistCheck");
+    }
+
     /** ADR-070: what the new hooks hand out can only be used on the main thread. */
     @Test
     void theViewsOfAdr070AreMainThreadAndTheHookAccessorsAnyThread() throws Exception {
