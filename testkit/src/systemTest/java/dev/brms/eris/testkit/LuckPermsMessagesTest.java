@@ -8,11 +8,11 @@ import dev.brms.eris.testkit.DifferentialRun.Result;
 import org.junit.jupiter.api.Test;
 
 /**
- * What the real LuckPerms 5.5.96 says to players, on Paper build 133 and on Eris. LuckPerms renders
- * every message to a player in the player's language ({@code Player#locale()}), and after a change
- * it notifies the online staff before it saves: an exception while it does loses the change. So an
- * operator stays online while the console makes a batch of changes, the changes are read back after
- * a server restart, {@code /lp} is typed by an operator and by a non-operator who holds the
+ * What the real LuckPerms 5.5.106 says to players, on Paper build 133 and on Eris. LuckPerms
+ * renders every message to a player in the player's language ({@code Player#locale()}), and after a
+ * change it notifies the online staff before it saves: an exception while it does loses the change.
+ * So an operator stays online while the console makes a batch of changes, the changes are read back
+ * after a server restart, {@code /lp} is typed by an operator and by a non-operator who holds the
  * permission, and the replies must reach the client.
  */
 class LuckPermsMessagesTest {

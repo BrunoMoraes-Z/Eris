@@ -15,7 +15,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Acceptance of LuckPerms 5.5.96 (Bukkit loader jar, roadmap F5 target list), used as a black box
+ * Acceptance of LuckPerms 5.5.106 (Bukkit loader jar, roadmap F5 target list), used as a black box
  * with its default configuration (H2 storage, no messaging service): the real plugin enables on
  * Paper build 133 and on Eris, the player {@code ErisBot} joins, and the {@code lpdrive} fixture
  * runs {@code /lp} commands from the console while it probes {@code Player#hasPermission} and
@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>LuckPerms downloads its own libraries (H2, HikariCP, caffeine, commodore and more, about 15
  * MB) on its first start from Maven Central. The first run of this test fetches them on the Paper
- * server and keeps them in {@code local/cache/luckperms-libs-5.5.96}; every later server of this
+ * server and keeps them in {@code local/cache/luckperms-libs-5.5.106}; every later server of this
  * test is seeded from there, so the Eris run and later runs need no network.
  */
 class LuckPermsDifferentialTest {
@@ -58,7 +58,7 @@ class LuckPermsDifferentialTest {
         return Path.of(System.getProperty("eris.test.work"))
                 .getParent()
                 .resolve("cache")
-                .resolve("luckperms-libs-5.5.96");
+                .resolve("luckperms-libs-5.5.106");
     }
 
     static FixtureScript.Builder base(String name) {
