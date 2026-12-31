@@ -302,6 +302,8 @@ public final class ChunkPromotionHookGameTests {
                         net.minecraft.network.chat.Component.literal("crafting")));
         var grid = player.containerMenu.getSlot(1);
         grid.set(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG));
+        // Asked here, still inside the promotion when there is one.
+        dev.brms.eris.mc1211.platform.MenuMixinSupport.settle();
         grid.set(net.minecraft.world.item.ItemStack.EMPTY);
         player.closeContainer();
         player.hurt(level.damageSources().genericKill(), 10_000);

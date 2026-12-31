@@ -200,6 +200,8 @@ class StationTypeTest {
         // A recipe Bukkit cannot show reads as none.
         window.top().recipeKey = "minecraft:oak_planks";
         assertThat(top.getRecipe()).isNull();
+        window.top().recipeKey = "Not A Key";
+        assertThat(top.getRecipe()).isNull();
         top.clear();
         assertThat(window.top().slots().get(0).isEmpty()).isTrue();
     }

@@ -45,6 +45,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class RecipeGameTests {
 
+    private static final List<ServerPlayer> JOINED = new ArrayList<>();
     private static final String BATCH = "eris_recipes";
 
     private RecipeGameTests() {}
@@ -186,68 +187,77 @@ public final class RecipeGameTests {
      */
     @GameTest(template = "empty", batch = BATCH)
     public static void aRecipeBookClickLeavesAWrittenGrid(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        for (boolean own : new boolean[] {false, true}) {
-            for (boolean written : new boolean[] {false, true}) {
-                InventoryBridge grid = open(helper, player, own);
-                if (written) {
-                    grid.set(1, snapshot(helper, new ItemStack(Items.DIAMOND, 3)));
-                } else {
-                    player.containerMenu.getSlot(1).set(new ItemStack(Items.DIAMOND, 3));
+        try {
+            ServerPlayer player = join(helper);
+            for (boolean own : new boolean[] {false, true}) {
+                for (boolean written : new boolean[] {false, true}) {
+                    InventoryBridge grid = open(helper, player, own);
+                    if (written) {
+                        grid.set(1, snapshot(helper, new ItemStack(Items.DIAMOND, 3)));
+                    } else {
+                        player.containerMenu.getSlot(1).set(new ItemStack(Items.DIAMOND, 3));
+                    }
+                    player.getInventory().setItem(9, new ItemStack(Items.OAK_LOG));
+                    RecipeHolder<?> planks = recipe(helper, "minecraft:oak_planks");
+                    player.getRecipeBook().add(planks);
+                    player.connection.handlePlaceRecipe(
+                            new ServerboundPlaceRecipePacket(
+                                    player.containerMenu.containerId, planks, false));
+                    int inGrid = count(player.containerMenu.getSlot(1).getItem(), Items.DIAMOND);
+                    String where = (own ? "own" : "table") + " written=" + written;
+                    require(
+                            helper,
+                            inGrid == (written ? 3 : 0),
+                            where + ": " + inGrid + " in grid");
+                    require(helper, items(player, Items.DIAMOND) == 3, where + ": diamonds");
+                    require(helper, items(player, Items.OAK_LOG) == 1, where + ": logs");
+                    close(player);
                 }
-                player.getInventory().setItem(9, new ItemStack(Items.OAK_LOG));
-                RecipeHolder<?> planks = recipe(helper, "minecraft:oak_planks");
-                player.getRecipeBook().add(planks);
-                player.connection.handlePlaceRecipe(
-                        new ServerboundPlaceRecipePacket(
-                                player.containerMenu.containerId, planks, false));
-                int inGrid = count(player.containerMenu.getSlot(1).getItem(), Items.DIAMOND);
-                String where = (own ? "own" : "table") + " written=" + written;
-                require(helper, inGrid == (written ? 3 : 0), where + ": " + inGrid + " in grid");
-                require(helper, items(player, Items.DIAMOND) == 3, where + ": diamonds");
-                require(helper, items(player, Items.OAK_LOG) == 1, where + ": logs");
-                close(player);
             }
+        } finally {
+            leaveAll(helper);
         }
-        leave(helper, player);
         helper.succeed();
     }
 
     /** What a recipe viewer's transfer does, against what a click does. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aWrittenGridIsTakenByClickOnly(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        for (boolean own : new boolean[] {false, true}) {
-            InventoryBridge grid = open(helper, player, own);
-            grid.set(1, snapshot(helper, new ItemStack(Items.DIAMOND, 5)));
-            Slot slot = player.containerMenu.getSlot(1);
-            String where = own ? "own " : "table ";
-            require(helper, !slot.mayPickup(player), where + "mayPickup outside a click");
-            require(helper, slot.tryRemove(1, 64, player).isEmpty(), where + "removed");
-            require(helper, slot.safeTake(1, 64, player).isEmpty(), where + "taken");
-            require(helper, slot.getItem().getCount() == 5, where + "count changed");
-            // Half by click: the rest stays held.
-            player.containerMenu.clicked(1, 1, ClickType.PICKUP, player);
-            require(
-                    helper,
-                    player.containerMenu.getCarried().getCount() == 3,
-                    where + "a click did not take it");
-            require(helper, !slot.mayPickup(player), where + "the note ended with items left");
-            player.containerMenu.clicked(1, 0, ClickType.QUICK_MOVE, player);
-            require(helper, slot.mayPickup(player), where + "the note stayed on an empty grid");
-            slot.set(new ItemStack(Items.DIAMOND));
-            require(helper, slot.mayPickup(player), where + "the player's own item is held");
-            slot.set(ItemStack.EMPTY);
-            // What is on the cursor goes back into the inventory to be counted.
-            player.getInventory().add(player.containerMenu.getCarried());
-            player.containerMenu.setCarried(ItemStack.EMPTY);
-            require(
-                    helper,
-                    items(player, Items.DIAMOND) == 5,
-                    where + "diamonds " + items(player, Items.DIAMOND));
-            close(player);
+        try {
+            ServerPlayer player = join(helper);
+            for (boolean own : new boolean[] {false, true}) {
+                InventoryBridge grid = open(helper, player, own);
+                grid.set(1, snapshot(helper, new ItemStack(Items.DIAMOND, 5)));
+                Slot slot = player.containerMenu.getSlot(1);
+                String where = own ? "own " : "table ";
+                require(helper, !slot.mayPickup(player), where + "mayPickup outside a click");
+                require(helper, slot.tryRemove(1, 64, player).isEmpty(), where + "removed");
+                require(helper, slot.safeTake(1, 64, player).isEmpty(), where + "taken");
+                require(helper, slot.getItem().getCount() == 5, where + "count changed");
+                // Half by click: the rest stays held.
+                player.containerMenu.clicked(1, 1, ClickType.PICKUP, player);
+                require(
+                        helper,
+                        player.containerMenu.getCarried().getCount() == 3,
+                        where + "a click did not take it");
+                require(helper, !slot.mayPickup(player), where + "the note ended with items left");
+                player.containerMenu.clicked(1, 0, ClickType.QUICK_MOVE, player);
+                require(helper, slot.mayPickup(player), where + "the note stayed on an empty grid");
+                slot.set(new ItemStack(Items.DIAMOND));
+                require(helper, slot.mayPickup(player), where + "the player's own item is held");
+                slot.set(ItemStack.EMPTY);
+                // What is on the cursor goes back into the inventory to be counted.
+                player.getInventory().add(player.containerMenu.getCarried());
+                player.containerMenu.setCarried(ItemStack.EMPTY);
+                require(
+                        helper,
+                        items(player, Items.DIAMOND) == 5,
+                        where + "diamonds " + items(player, Items.DIAMOND));
+                close(player);
+            }
+        } finally {
+            leaveAll(helper);
         }
-        leave(helper, player);
         helper.succeed();
     }
 
@@ -257,85 +267,99 @@ public final class RecipeGameTests {
      */
     @GameTest(template = "empty", batch = BATCH)
     public static void theNoteEndsWhenTheGridIsEmptied(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        RecipeHolder<?> planks = recipe(helper, "minecraft:oak_planks");
-        player.getRecipeBook().add(planks);
-        for (boolean byClose : new boolean[] {false, true}) {
-            String where = byClose ? "close" : "click";
-            InventoryBridge grid = open(helper, player, true);
-            grid.set(1, snapshot(helper, new ItemStack(Items.DIAMOND, 3)));
-            if (byClose) {
-                player.doCloseContainer();
-            } else {
-                player.inventoryMenu.clicked(1, 0, ClickType.QUICK_MOVE, player);
+        try {
+            ServerPlayer player = join(helper);
+            RecipeHolder<?> planks = recipe(helper, "minecraft:oak_planks");
+            player.getRecipeBook().add(planks);
+            for (boolean byClose : new boolean[] {false, true}) {
+                String where = byClose ? "close" : "click";
+                InventoryBridge grid = open(helper, player, true);
+                grid.set(1, snapshot(helper, new ItemStack(Items.DIAMOND, 3)));
+                if (byClose) {
+                    player.doCloseContainer();
+                } else {
+                    player.inventoryMenu.clicked(1, 0, ClickType.QUICK_MOVE, player);
+                }
+                require(
+                        helper,
+                        !player.inventoryMenu.getSlot(1).hasItem(),
+                        where + " kept the item");
+                player.inventoryMenu.getSlot(1).set(new ItemStack(Items.EMERALD, 2));
+                require(
+                        helper,
+                        player.inventoryMenu.getSlot(1).mayPickup(player),
+                        where + ": the player's own item is held");
+                player.getInventory().setItem(9, new ItemStack(Items.OAK_LOG));
+                player.connection.handlePlaceRecipe(
+                        new ServerboundPlaceRecipePacket(
+                                player.inventoryMenu.containerId, planks, false));
+                require(
+                        helper,
+                        player.inventoryMenu.getSlot(1).getItem().is(Items.OAK_LOG)
+                                && items(player, Items.EMERALD) == 2,
+                        where + ": the recipe book is refused on the player's own items");
+                close(player);
             }
-            require(helper, !player.inventoryMenu.getSlot(1).hasItem(), where + " kept the item");
-            player.inventoryMenu.getSlot(1).set(new ItemStack(Items.EMERALD, 2));
-            require(
-                    helper,
-                    player.inventoryMenu.getSlot(1).mayPickup(player),
-                    where + ": the player's own item is held");
-            player.getInventory().setItem(9, new ItemStack(Items.OAK_LOG));
-            player.connection.handlePlaceRecipe(
-                    new ServerboundPlaceRecipePacket(
-                            player.inventoryMenu.containerId, planks, false));
-            require(
-                    helper,
-                    player.inventoryMenu.getSlot(1).getItem().is(Items.OAK_LOG)
-                            && items(player, Items.EMERALD) == 2,
-                    where + ": the recipe book is refused on the player's own items");
-            close(player);
+        } finally {
+            leaveAll(helper);
         }
-        leave(helper, player);
         helper.succeed();
     }
 
     /** Shift-click and drag move a written grid as any other. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aWrittenGridIsShiftClickedAndDragged(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        for (boolean own : new boolean[] {false, true}) {
-            String where = own ? "own" : "table";
-            InventoryBridge grid = open(helper, player, own);
-            grid.set(1, snapshot(helper, new ItemStack(Items.DIAMOND, 5)));
-            var menu = player.containerMenu;
-            menu.setCarried(new ItemStack(Items.DIAMOND, 6));
-            menu.clicked(-999, 0, ClickType.QUICK_CRAFT, player);
-            menu.clicked(2, 1, ClickType.QUICK_CRAFT, player);
-            menu.clicked(3, 1, ClickType.QUICK_CRAFT, player);
-            menu.clicked(-999, 2, ClickType.QUICK_CRAFT, player);
-            require(helper, menu.getSlot(2).getItem().getCount() == 3, where + " drag");
-            require(helper, items(player, Items.DIAMOND) == 11, where + " drag count");
-            menu.clicked(1, 0, ClickType.QUICK_MOVE, player);
-            require(helper, !menu.getSlot(1).hasItem(), where + " shift-click");
-            require(helper, items(player, Items.DIAMOND) == 11, where + " shift count");
-            close(player);
+        try {
+            ServerPlayer player = join(helper);
+            for (boolean own : new boolean[] {false, true}) {
+                String where = own ? "own" : "table";
+                InventoryBridge grid = open(helper, player, own);
+                grid.set(1, snapshot(helper, new ItemStack(Items.DIAMOND, 5)));
+                var menu = player.containerMenu;
+                menu.setCarried(new ItemStack(Items.DIAMOND, 6));
+                menu.clicked(-999, 0, ClickType.QUICK_CRAFT, player);
+                menu.clicked(2, 1, ClickType.QUICK_CRAFT, player);
+                menu.clicked(3, 1, ClickType.QUICK_CRAFT, player);
+                menu.clicked(-999, 2, ClickType.QUICK_CRAFT, player);
+                require(helper, menu.getSlot(2).getItem().getCount() == 3, where + " drag");
+                require(helper, items(player, Items.DIAMOND) == 11, where + " drag count");
+                menu.clicked(1, 0, ClickType.QUICK_MOVE, player);
+                require(helper, !menu.getSlot(1).hasItem(), where + " shift-click");
+                require(helper, items(player, Items.DIAMOND) == 11, where + " shift count");
+                close(player);
+            }
+        } finally {
+            leaveAll(helper);
         }
-        leave(helper, player);
         helper.succeed();
     }
 
     /** Close, death and disconnect give a written grid back exactly once. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aWrittenGridIsGivenBackOnce(GameTestHelper helper) {
-        for (int way = 0; way < 3; way++) {
-            ServerPlayer player = join(helper);
-            InventoryBridge grid = open(helper, player, false);
-            grid.set(1, snapshot(helper, new ItemStack(Items.DIAMOND, 5)));
-            if (way == 0) {
-                player.closeContainer();
-            } else if (way == 1) {
-                player.die(player.damageSources().generic());
-                // The window of a dead player closes on the next tick or when he respawns.
-                player.closeContainer();
-            } else {
+        try {
+            for (int way = 0; way < 3; way++) {
+                ServerPlayer player = join(helper);
+                InventoryBridge grid = open(helper, player, false);
+                grid.set(1, snapshot(helper, new ItemStack(Items.DIAMOND, 5)));
+                if (way == 0) {
+                    player.closeContainer();
+                } else if (way == 1) {
+                    player.die(player.damageSources().generic());
+                    // The window of a dead player closes on the next tick or when he respawns.
+                    player.closeContainer();
+                } else {
+                    leave(helper, player);
+                }
+                int found =
+                        items(player, Items.DIAMOND) + onTheGround(helper, player, Items.DIAMOND);
+                require(helper, found == 5, "way " + way + ": " + found);
+                clearGround(helper, player);
+                player.getInventory().clearContent();
                 leave(helper, player);
             }
-            int found = items(player, Items.DIAMOND) + onTheGround(helper, player, Items.DIAMOND);
-            require(helper, found == 5, "way " + way + ": " + found);
-            clearGround(helper, player);
-            player.getInventory().clearContent();
-            leave(helper, player);
+        } finally {
+            leaveAll(helper);
         }
         helper.succeed();
     }
@@ -428,11 +452,18 @@ public final class RecipeGameTests {
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
         helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        JOINED.add(player);
         player.setGameMode(GameType.SURVIVAL);
         player.getInventory().clearContent();
         player.moveTo(
                 Vec3.atCenterOf(helper.absolutePos(new net.minecraft.core.BlockPos(1, 2, 1))));
         return player;
+    }
+
+    /** Takes every player this class brought online off again. */
+    private static void leaveAll(GameTestHelper helper) {
+        JOINED.forEach(player -> leave(helper, player));
+        JOINED.clear();
     }
 
     private static void leave(GameTestHelper helper, ServerPlayer player) {

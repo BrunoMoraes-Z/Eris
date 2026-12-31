@@ -80,7 +80,7 @@ abstract class MenuClickScopeMixin {
             return true;
         }
         AbstractContainerMenu open = player.containerMenu;
-        if (!MenuMixinSupport.flush(menu) || player.containerMenu == open) {
+        if (!MenuMixinSupport.flush(menu) || player.containerMenu == open && player.isAlive()) {
             return true;
         }
         // The client may have predicted the click into the window it no longer has.
@@ -123,11 +123,18 @@ abstract class MenuClickScopeMixin {
             AbstractContainerMenu menu, Player player, int slot, Operation<ItemStack> original) {
         MenuMixinSupport.Unspent before = MenuMixinSupport.unspent(menu, slot);
         ItemStack moved = original.call(menu, player, slot);
+        // A dead player takes nothing more: what a repeat moved would stay with him past the
+        // death drops. The game's death does not close the window.
+        if (MenuMixinSupport.followsClicks() && !player.isAlive()) {
+            MenuMixinSupport.flush(menu);
+            return ItemStack.EMPTY;
+        }
         // A window a handler closed ends the shift-click: a repeat would move into a dead menu.
         // So does a handler that put back what the move took: the game would move it again and ask
         // again, without end.
         if (MenuMixinSupport.flush(menu)
                 && (player.containerMenu != menu
+                        || !player.isAlive()
                         || before != null && MenuMixinSupport.nothingUsed(before, menu, slot))) {
             return ItemStack.EMPTY;
         }

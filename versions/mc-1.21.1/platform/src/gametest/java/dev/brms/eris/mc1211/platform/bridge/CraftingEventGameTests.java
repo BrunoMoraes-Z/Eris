@@ -7,6 +7,7 @@ import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.MenuResult;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
+import dev.brms.eris.mc1211.platform.MenuMixinSupport;
 import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
@@ -45,6 +46,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @SuppressWarnings("try") // a subscription is held open, not called
 public final class CraftingEventGameTests {
 
+    private static final List<ServerPlayer> JOINED = new ArrayList<>();
     private static final String BATCH = "eris_crafting_events";
     private static final ItemSnapshot NONE = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
 
@@ -74,96 +76,112 @@ public final class CraftingEventGameTests {
 
     @GameTest(template = "empty", batch = BATCH)
     public static void bothGridsAskWithTheRecipeThatMatchesNow(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        for (boolean own : new boolean[] {false, true}) {
-            List<String> seen = new ArrayList<>();
-            try (Subscription listening =
-                    listen(
+        try {
+            ServerPlayer player = join(helper);
+            for (boolean own : new boolean[] {false, true}) {
+                List<String> seen = new ArrayList<>();
+                try (Subscription listening =
+                        listen(
+                                helper,
+                                player,
+                                r -> {
+                                    require(helper, r.kind() == MenuResult.Kind.CRAFTING, "kind");
+                                    require(helper, r.resultSlot() == 0, "slot " + r.resultSlot());
+                                    require(
+                                            helper,
+                                            r.station().size() == (own ? 5 : 10),
+                                            "size " + r.station().size());
+                                    require(helper, r.view().top().isEmpty() == own, "top");
+                                    seen.add(
+                                            r.recipeKey().orElse("-")
+                                                    + " "
+                                                    + r.repair()
+                                                    + " "
+                                                    + r.station().get(0).count());
+                                })) {
+                    open(player, own);
+                    player.containerMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG));
+                    MenuMixinSupport.settle();
+                    require(
                             helper,
-                            player,
-                            r -> {
-                                require(helper, r.kind() == MenuResult.Kind.CRAFTING, "kind");
-                                require(helper, r.resultSlot() == 0, "slot " + r.resultSlot());
-                                require(
-                                        helper,
-                                        r.station().size() == (own ? 5 : 10),
-                                        "size " + r.station().size());
-                                require(helper, r.view().top().isEmpty() == own, "top");
-                                seen.add(
-                                        r.recipeKey().orElse("-")
-                                                + " "
-                                                + r.repair()
-                                                + " "
-                                                + r.station().get(0).count());
-                            })) {
-                open(player, own);
-                player.containerMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG));
-                require(
-                        helper,
-                        seen.equals(List.of("minecraft:oak_planks false 4")),
-                        own + " asked " + seen);
-                seen.clear();
-                player.containerMenu.getSlot(1).set(damaged(Items.WOODEN_PICKAXE));
-                player.containerMenu.getSlot(2).set(damaged(Items.WOODEN_PICKAXE));
-                require(helper, seen.getLast().contains(" true 1"), own + " repair " + seen);
-                seen.clear();
-                player.containerMenu.getSlot(1).set(ItemStack.EMPTY);
-                player.containerMenu.getSlot(2).set(ItemStack.EMPTY);
-                require(helper, seen.getLast().equals("- false 0"), own + " empty " + seen);
+                            seen.equals(List.of("minecraft:oak_planks false 4")),
+                            own + " asked " + seen);
+                    seen.clear();
+                    player.containerMenu.getSlot(1).set(damaged(Items.WOODEN_PICKAXE));
+                    player.containerMenu.getSlot(2).set(damaged(Items.WOODEN_PICKAXE));
+                    MenuMixinSupport.settle();
+                    require(helper, seen.getLast().contains(" true 1"), own + " repair " + seen);
+                    seen.clear();
+                    player.containerMenu.getSlot(1).set(ItemStack.EMPTY);
+                    player.containerMenu.getSlot(2).set(ItemStack.EMPTY);
+                    MenuMixinSupport.settle();
+                    require(helper, seen.getLast().equals("- false 0"), own + " empty " + seen);
+                }
+                reset(helper, player);
             }
-            reset(helper, player);
+        } finally {
+            leaveAll(helper);
         }
-        leave(helper, player);
         helper.succeed();
     }
 
     /** Listening changes nothing: every way out gives the same items as without a listener. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aListenerThatEditsNothingChangesNoCount(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        for (Craft craft : crafts()) {
-            for (boolean own : new boolean[] {false, true}) {
-                if (own && !craft.name().equals("planks") && !craft.name().equals("honey")) {
-                    continue;
-                }
-                for (Take take : Take.values()) {
-                    String where = craft.name() + " own=" + own + " " + take;
-                    Map<String, Integer> without = run(helper, player, craft, own, take);
-                    player = rejoinIfGone(helper, player);
-                    int[] asked = {0};
-                    Map<String, Integer> with;
-                    try (Subscription listening = listen(helper, player, r -> asked[0]++)) {
-                        with = run(helper, player, craft, own, take);
+        try {
+            ServerPlayer player = join(helper);
+            for (Craft craft : crafts()) {
+                for (boolean own : new boolean[] {false, true}) {
+                    if (own && !craft.name().equals("planks") && !craft.name().equals("honey")) {
+                        continue;
                     }
-                    player = rejoinIfGone(helper, player);
-                    require(helper, asked[0] > 0, where + " was not asked");
-                    require(helper, without.equals(with), where + ": " + without + " / " + with);
+                    for (Take take : Take.values()) {
+                        String where = craft.name() + " own=" + own + " " + take;
+                        Map<String, Integer> without = run(helper, player, craft, own, take);
+                        player = rejoinIfGone(helper, player);
+                        int[] asked = {0};
+                        Map<String, Integer> with;
+                        try (Subscription listening = listen(helper, player, r -> asked[0]++)) {
+                            with = run(helper, player, craft, own, take);
+                        }
+                        player = rejoinIfGone(helper, player);
+                        require(helper, asked[0] > 0, where + " was not asked");
+                        require(
+                                helper,
+                                without.equals(with),
+                                where + ": " + without + " / " + with);
+                    }
                 }
             }
+        } finally {
+            leaveAll(helper);
         }
-        leave(helper, player);
         helper.succeed();
     }
 
     @GameTest(template = "empty", batch = BATCH)
     public static void aRefusedCraftCannotBeTakenAnyWay(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        for (boolean own : new boolean[] {false, true}) {
-            try (Subscription listening = listen(helper, player, r -> r.station().set(0, NONE))) {
-                for (Take take : Take.values()) {
-                    if (take.type == null) {
-                        continue;
+        try {
+            ServerPlayer player = join(helper);
+            for (boolean own : new boolean[] {false, true}) {
+                try (Subscription listening =
+                        listen(helper, player, r -> r.station().set(0, NONE))) {
+                    for (Take take : Take.values()) {
+                        if (take.type == null) {
+                            continue;
+                        }
+                        Craft craft = crafts().get(0);
+                        Map<String, Integer> got = run(helper, player, craft, own, take);
+                        require(
+                                helper,
+                                got.equals(Map.of("minecraft:oak_log", 5)),
+                                own + " " + take + " " + got);
                     }
-                    Craft craft = crafts().get(0);
-                    Map<String, Integer> got = run(helper, player, craft, own, take);
-                    require(
-                            helper,
-                            got.equals(Map.of("minecraft:oak_log", 5)),
-                            own + " " + take + " " + got);
                 }
             }
+        } finally {
+            leaveAll(helper);
         }
-        leave(helper, player);
         helper.succeed();
     }
 
@@ -173,132 +191,154 @@ public final class CraftingEventGameTests {
      */
     @GameTest(template = "empty", batch = BATCH)
     public static void aPluginResultWithoutARecipeIsPaidFromTheGrid(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        ItemSnapshot emerald = snapshot(helper, new ItemStack(Items.EMERALD));
-        Craft dirt = new Craft("dirt", null, Map.of(1, new ItemStack(Items.DIRT, 16)));
-        for (boolean own : new boolean[] {false, true}) {
-            try (Subscription listening =
-                    listen(
-                            helper,
-                            player,
-                            r -> {
-                                if (!r.station().get(1).isEmpty()) {
-                                    r.station().set(0, emerald);
-                                }
-                            })) {
-                for (Take take : new Take[] {Take.CLICK, Take.NUMBER_KEY, Take.DROP}) {
-                    Map<String, Integer> got = run(helper, player, dirt, own, take);
+        try {
+            ServerPlayer player = join(helper);
+            ItemSnapshot emerald = snapshot(helper, new ItemStack(Items.EMERALD));
+            Craft dirt = new Craft("dirt", null, Map.of(1, new ItemStack(Items.DIRT, 16)));
+            for (boolean own : new boolean[] {false, true}) {
+                try (Subscription listening =
+                        listen(
+                                helper,
+                                player,
+                                r -> {
+                                    if (!r.station().get(1).isEmpty()) {
+                                        r.station().set(0, emerald);
+                                    }
+                                })) {
+                    for (Take take : new Take[] {Take.CLICK, Take.NUMBER_KEY, Take.DROP}) {
+                        Map<String, Integer> got = run(helper, player, dirt, own, take);
+                        require(
+                                helper,
+                                got.equals(Map.of("minecraft:dirt", 15, "minecraft:emerald", 1)),
+                                own + " " + take + " " + got);
+                    }
+                    Map<String, Integer> all = run(helper, player, dirt, own, Take.SHIFT);
                     require(
                             helper,
-                            got.equals(Map.of("minecraft:dirt", 15, "minecraft:emerald", 1)),
-                            own + " " + take + " " + got);
+                            all.equals(Map.of("minecraft:emerald", 16)),
+                            own + " shift " + all);
                 }
-                Map<String, Integer> all = run(helper, player, dirt, own, Take.SHIFT);
-                require(helper, all.equals(Map.of("minecraft:emerald", 16)), own + " shift " + all);
             }
+        } finally {
+            leaveAll(helper);
         }
-        leave(helper, player);
         helper.succeed();
     }
 
     @GameTest(template = "empty", batch = BATCH)
     public static void aResultOverAnEmptyGridIsDropped(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        ItemSnapshot emerald = snapshot(helper, new ItemStack(Items.EMERALD));
-        try (Subscription listening = listen(helper, player, r -> r.station().set(0, emerald))) {
-            for (boolean own : new boolean[] {false, true}) {
-                open(player, own);
-                player.containerMenu.getSlot(1).set(new ItemStack(Items.DIRT));
-                require(helper, player.containerMenu.getSlot(0).hasItem(), "no result");
-                player.containerMenu.getSlot(1).set(ItemStack.EMPTY);
-                require(helper, !player.containerMenu.getSlot(0).hasItem(), own + " free result");
-                reset(helper, player);
+        try {
+            ServerPlayer player = join(helper);
+            ItemSnapshot emerald = snapshot(helper, new ItemStack(Items.EMERALD));
+            try (Subscription listening =
+                    listen(helper, player, r -> r.station().set(0, emerald))) {
+                for (boolean own : new boolean[] {false, true}) {
+                    open(player, own);
+                    player.containerMenu.getSlot(1).set(new ItemStack(Items.DIRT));
+                    MenuMixinSupport.settle();
+                    require(helper, player.containerMenu.getSlot(0).hasItem(), "no result");
+                    player.containerMenu.getSlot(1).set(ItemStack.EMPTY);
+                    MenuMixinSupport.settle();
+                    require(
+                            helper,
+                            !player.containerMenu.getSlot(0).hasItem(),
+                            own + " free result");
+                    reset(helper, player);
+                }
             }
+        } finally {
+            leaveAll(helper);
         }
-        leave(helper, player);
         helper.succeed();
     }
 
     /** A handler that closes the window at any moment of a take or a placement. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aCloseFromTheHandlerLosesAndCopiesNothing(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        for (Take take : new Take[] {Take.CLICK, Take.SHIFT, Take.NUMBER_KEY, Take.DROP}) {
-            boolean[] armed = {false};
+        try {
+            ServerPlayer player = join(helper);
+            for (Take take : new Take[] {Take.CLICK, Take.SHIFT, Take.NUMBER_KEY, Take.DROP}) {
+                boolean[] armed = {false};
+                try (Subscription listening =
+                        listen(
+                                helper,
+                                player,
+                                r -> {
+                                    if (armed[0]) {
+                                        player.closeContainer();
+                                    }
+                                })) {
+                    open(player, false);
+                    player.containerMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 5));
+                    MenuMixinSupport.settle();
+                    armed[0] = true;
+                    click(player, 0, take.button, take.type);
+                    Map<String, Integer> got = count(helper, player);
+                    require(
+                            helper,
+                            got.equals(Map.of("minecraft:oak_log", 4, "minecraft:oak_planks", 4)),
+                            take + " " + got);
+                    armed[0] = false;
+                    reset(helper, player);
+                }
+            }
+            // A recipe book placement: the handler is asked when the items are placed.
+            int[] asked = {0};
             try (Subscription listening =
                     listen(
                             helper,
                             player,
                             r -> {
-                                if (armed[0]) {
-                                    player.closeContainer();
-                                }
+                                asked[0]++;
+                                player.closeContainer();
                             })) {
                 open(player, false);
-                player.containerMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 5));
-                armed[0] = true;
-                click(player, 0, take.button, take.type);
+                player.getInventory().setItem(9, new ItemStack(Items.OAK_LOG, 3));
+                RecipeHolder<?> planks =
+                        helper.getLevel()
+                                .getRecipeManager()
+                                .byKey(ResourceLocation.parse("minecraft:oak_planks"))
+                                .orElseThrow();
+                player.getRecipeBook().add(planks);
+                player.connection.handlePlaceRecipe(
+                        new ServerboundPlaceRecipePacket(
+                                player.containerMenu.containerId, planks, false));
                 Map<String, Integer> got = count(helper, player);
-                require(
-                        helper,
-                        got.equals(Map.of("minecraft:oak_log", 4, "minecraft:oak_planks", 4)),
-                        take + " " + got);
-                armed[0] = false;
-                reset(helper, player);
+                require(helper, got.equals(Map.of("minecraft:oak_log", 3)), "placement " + got);
+                require(helper, asked[0] == 1, "placement asked " + asked[0]);
             }
+            reset(helper, player);
+        } finally {
+            leaveAll(helper);
         }
-        // A recipe book placement: the handler is asked when the items are placed.
-        int[] asked = {0};
-        try (Subscription listening =
-                listen(
-                        helper,
-                        player,
-                        r -> {
-                            asked[0]++;
-                            player.closeContainer();
-                        })) {
-            open(player, false);
-            player.getInventory().setItem(9, new ItemStack(Items.OAK_LOG, 3));
-            RecipeHolder<?> planks =
-                    helper.getLevel()
-                            .getRecipeManager()
-                            .byKey(ResourceLocation.parse("minecraft:oak_planks"))
-                            .orElseThrow();
-            player.getRecipeBook().add(planks);
-            player.connection.handlePlaceRecipe(
-                    new ServerboundPlaceRecipePacket(
-                            player.containerMenu.containerId, planks, false));
-            Map<String, Integer> got = count(helper, player);
-            require(helper, got.equals(Map.of("minecraft:oak_log", 3)), "placement " + got);
-            require(helper, asked[0] == 1, "placement asked " + asked[0]);
-        }
-        reset(helper, player);
-        leave(helper, player);
         helper.succeed();
     }
 
     /** A result the plugin made up stays with the grid: no way out of the window hands it out. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aMadeUpResultIsNotHandedOutByLeaving(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        ItemSnapshot emerald = snapshot(helper, new ItemStack(Items.EMERALD));
-        Craft dirt = new Craft("dirt", null, Map.of(1, new ItemStack(Items.DIRT, 16)));
-        for (Take take : new Take[] {Take.CLOSE, Take.DISCONNECT, Take.DEATH}) {
-            try (Subscription listening =
-                    listen(
-                            helper,
-                            player,
-                            r -> {
-                                if (!r.station().get(1).isEmpty()) {
-                                    r.station().set(0, emerald);
-                                }
-                            })) {
-                Map<String, Integer> got = run(helper, player, dirt, false, take);
-                require(helper, got.equals(Map.of("minecraft:dirt", 16)), take + " " + got);
+        try {
+            ServerPlayer player = join(helper);
+            ItemSnapshot emerald = snapshot(helper, new ItemStack(Items.EMERALD));
+            Craft dirt = new Craft("dirt", null, Map.of(1, new ItemStack(Items.DIRT, 16)));
+            for (Take take : new Take[] {Take.CLOSE, Take.DISCONNECT, Take.DEATH}) {
+                try (Subscription listening =
+                        listen(
+                                helper,
+                                player,
+                                r -> {
+                                    if (!r.station().get(1).isEmpty()) {
+                                        r.station().set(0, emerald);
+                                    }
+                                })) {
+                    Map<String, Integer> got = run(helper, player, dirt, false, take);
+                    require(helper, got.equals(Map.of("minecraft:dirt", 16)), take + " " + got);
+                }
+                player = rejoinIfGone(helper, player);
             }
-            player = rejoinIfGone(helper, player);
+        } finally {
+            leaveAll(helper);
         }
-        leave(helper, player);
         helper.succeed();
     }
 
@@ -308,46 +348,191 @@ public final class CraftingEventGameTests {
      */
     @GameTest(template = "empty", batch = BATCH)
     public static void aCloseOfTheOwnScreenFromTheHandlerCopiesNothing(GameTestHelper helper) {
-        ServerPlayer player = join(helper);
-        for (Take take : new Take[] {Take.CLICK, Take.SHIFT, Take.NUMBER_KEY, Take.DROP}) {
-            boolean[] armed = {false};
-            try (Subscription listening =
-                    listen(
+        try {
+            ServerPlayer player = join(helper);
+            for (Take take : new Take[] {Take.CLICK, Take.SHIFT, Take.NUMBER_KEY, Take.DROP}) {
+                boolean[] armed = {false};
+                try (Subscription listening =
+                        listen(
+                                helper,
+                                player,
+                                r -> {
+                                    if (armed[0]) {
+                                        player.doCloseContainer();
+                                    }
+                                })) {
+                    player.inventoryMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 5));
+                    MenuMixinSupport.settle();
+                    armed[0] = true;
+                    click(player, 0, take.button, take.type);
+                    Map<String, Integer> got = count(helper, player);
+                    require(
                             helper,
-                            player,
-                            r -> {
-                                if (armed[0]) {
-                                    player.doCloseContainer();
-                                }
-                            })) {
-                player.inventoryMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 5));
-                armed[0] = true;
-                click(player, 0, take.button, take.type);
+                            got.equals(Map.of("minecraft:oak_log", 4, "minecraft:oak_planks", 4)),
+                            take + " " + got);
+                    armed[0] = false;
+                    reset(helper, player);
+                }
+            }
+            try (Subscription listening = listen(helper, player, r -> player.doCloseContainer())) {
+                player.getInventory().setItem(9, new ItemStack(Items.OAK_LOG, 3));
+                RecipeHolder<?> planks =
+                        helper.getLevel()
+                                .getRecipeManager()
+                                .byKey(ResourceLocation.parse("minecraft:oak_planks"))
+                                .orElseThrow();
+                player.getRecipeBook().add(planks);
+                player.connection.handlePlaceRecipe(
+                        new ServerboundPlaceRecipePacket(
+                                player.inventoryMenu.containerId, planks, false));
                 Map<String, Integer> got = count(helper, player);
-                require(
-                        helper,
-                        got.equals(Map.of("minecraft:oak_log", 4, "minecraft:oak_planks", 4)),
-                        take + " " + got);
-                armed[0] = false;
+                require(helper, got.equals(Map.of("minecraft:oak_log", 3)), "placement " + got);
+            }
+            reset(helper, player);
+        } finally {
+            leaveAll(helper);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A mod's transfer takes the ingredients first and inserts them slot by slot: nothing is asked
+     * until it is done, and until then the result cannot be picked up.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModsTransferIsAskedAboutWhenItIsDone(GameTestHelper helper) {
+        try {
+            ServerPlayer player = join(helper);
+            for (boolean own : new boolean[] {false, true}) {
+                for (boolean reopen : new boolean[] {false, true}) {
+                    open(player, own);
+                    var menu = player.containerMenu;
+                    int[] asked = {0};
+                    try (Subscription listening =
+                            listen(
+                                    helper,
+                                    player,
+                                    r -> {
+                                        asked[0]++;
+                                        if (own) {
+                                            player.doCloseContainer();
+                                        } else {
+                                            player.closeContainer();
+                                        }
+                                        if (reopen) {
+                                            open(player, own);
+                                        }
+                                    })) {
+                        ItemStack held = new ItemStack(Items.WHEAT, 3);
+                        for (int slot = 1; slot <= (own ? 2 : 3); slot++) {
+                            menu.getSlot(slot).safeInsert(held.split(1));
+                        }
+                        require(helper, asked[0] == 0, "asked during the transfer");
+                        require(
+                                helper,
+                                !menu.getSlot(0).mayPickup(player),
+                                "a result nobody was asked about can be picked up");
+                        MenuMixinSupport.settle();
+                        require(helper, asked[0] == 1, "asked " + asked[0]);
+                        Map<String, Integer> got = count(helper, player);
+                        int wheat = got.getOrDefault("minecraft:wheat", 0) + held.getCount();
+                        require(helper, wheat == 3, own + " reopen=" + reopen + ": " + wheat);
+                    }
+                    reset(helper, player);
+                }
+            }
+        } finally {
+            leaveAll(helper);
+        }
+        helper.succeed();
+    }
+
+    /** A click that comes before the server task asks first, so a refusal holds. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aClickAsksWhatIsStillOwed(GameTestHelper helper) {
+        try {
+            ServerPlayer player = join(helper);
+            for (boolean own : new boolean[] {false, true}) {
+                try (Subscription listening =
+                        listen(helper, player, r -> r.station().set(0, NONE))) {
+                    open(player, own);
+                    player.containerMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 2));
+                    require(helper, player.containerMenu.getSlot(0).hasItem(), "no result yet");
+                    click(player, 0, 0, ClickType.PICKUP);
+                    Map<String, Integer> got = count(helper, player);
+                    require(helper, got.equals(Map.of("minecraft:oak_log", 2)), own + " " + got);
+                }
                 reset(helper, player);
             }
+        } finally {
+            leaveAll(helper);
         }
-        try (Subscription listening = listen(helper, player, r -> player.doCloseContainer())) {
-            player.getInventory().setItem(9, new ItemStack(Items.OAK_LOG, 3));
-            RecipeHolder<?> planks =
-                    helper.getLevel()
-                            .getRecipeManager()
-                            .byKey(ResourceLocation.parse("minecraft:oak_planks"))
-                            .orElseThrow();
-            player.getRecipeBook().add(planks);
-            player.connection.handlePlaceRecipe(
-                    new ServerboundPlaceRecipePacket(
-                            player.inventoryMenu.containerId, planks, false));
-            Map<String, Integer> got = count(helper, player);
-            require(helper, got.equals(Map.of("minecraft:oak_log", 3)), "placement " + got);
+        helper.succeed();
+    }
+
+    /** Without a click, the server asks when the task that changed the grid is done. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theServerAsksWhatIsOwed(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        int[] asked = {0};
+        Subscription listening = listen(helper, player, r -> asked[0]++);
+        open(player, false);
+        player.containerMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG));
+        int atOnce = asked[0];
+        helper.runAfterDelay(
+                5,
+                () -> {
+                    try {
+                        require(helper, atOnce == 0 && asked[0] == 1, atOnce + " " + asked[0]);
+                        helper.succeed();
+                    } finally {
+                        listening.close();
+                        leave(helper, player);
+                    }
+                });
+    }
+
+    /** A handler that kills the player on the first ask ends the shift-click. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aDeadPlayerCraftsNothingMore(GameTestHelper helper) {
+        try {
+            for (boolean own : new boolean[] {false, true}) {
+                ServerPlayer player = join(helper);
+                boolean[] armed = {false};
+                int[] asked = {0};
+                try (Subscription listening =
+                        listen(
+                                helper,
+                                player,
+                                r -> {
+                                    if (armed[0] && asked[0]++ == 0) {
+                                        player.kill();
+                                    }
+                                })) {
+                    open(player, own);
+                    player.containerMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 20));
+                    MenuMixinSupport.settle();
+                    armed[0] = true;
+                    click(player, 0, 0, ClickType.QUICK_MOVE);
+                }
+                require(helper, asked[0] == 1, own + " asked " + asked[0]);
+                require(
+                        helper,
+                        player.getInventory().isEmpty(),
+                        own + ": the dead player got " + count(helper, player));
+                int planks =
+                        ground(helper, player).stream()
+                                .filter(e -> e.getItem().is(Items.OAK_PLANKS))
+                                .mapToInt(e -> e.getItem().getCount())
+                                .sum();
+                require(helper, planks == 4, own + ": " + planks + " planks dropped");
+                player.containerMenu.setCarried(ItemStack.EMPTY);
+                clear(helper, player);
+                leave(helper, player);
+            }
+        } finally {
+            leaveAll(helper);
         }
-        reset(helper, player);
-        leave(helper, player);
         helper.succeed();
     }
 
@@ -381,6 +566,7 @@ public final class CraftingEventGameTests {
         craft.grid().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .forEach(e -> player.containerMenu.getSlot(e.getKey()).set(e.getValue().copy()));
+        MenuMixinSupport.settle();
         switch (take) {
             case CLOSE -> player.closeContainer();
             case DISCONNECT -> {
@@ -498,11 +684,18 @@ public final class CraftingEventGameTests {
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         new EmbeddedChannel(connection);
         helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        JOINED.add(player);
         player.setGameMode(GameType.SURVIVAL);
         player.getInventory().clearContent();
         player.moveTo(
                 Vec3.atCenterOf(helper.absolutePos(new net.minecraft.core.BlockPos(1, 2, 1))));
         return player;
+    }
+
+    /** Takes every player this class brought online off again. */
+    private static void leaveAll(GameTestHelper helper) {
+        JOINED.forEach(player -> leave(helper, player));
+        JOINED.clear();
     }
 
     private static void leave(GameTestHelper helper, ServerPlayer player) {

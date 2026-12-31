@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.mc1211.platform.CraftGridSupport;
+import dev.brms.eris.mc1211.platform.MenuMixinSupport;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.Container;
@@ -129,7 +130,12 @@ final class MenuTopContainer implements Container {
             if (!stack.isEmpty()) {
                 CraftGridSupport.written(slot.container);
             }
-            slot.container.setItem(slot.getContainerSlot(), stack);
+            MenuMixinSupport.beginPluginWrite();
+            try {
+                slot.container.setItem(slot.getContainerSlot(), stack);
+            } finally {
+                MenuMixinSupport.endPluginWrite();
+            }
         }
     }
 

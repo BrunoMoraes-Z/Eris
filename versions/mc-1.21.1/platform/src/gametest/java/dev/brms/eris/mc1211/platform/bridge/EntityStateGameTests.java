@@ -466,6 +466,9 @@ public final class EntityStateGameTests {
         ZombieVillager cured = add(helper, EntityType.ZOMBIE_VILLAGER);
         zombie.setInvulnerable(true);
         cured.setInvulnerable(true);
+        // A player another test left online would otherwise despawn them.
+        zombie.setPersistenceRequired();
+        cured.setPersistenceRequired();
         CompoundTag drowning = new CompoundTag();
         drowning.putInt("DrownedConversionTime", 2);
         zombie.readAdditionalSaveData(drowning);

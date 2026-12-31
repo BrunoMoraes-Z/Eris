@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.BlastingRecipe;
@@ -51,6 +52,19 @@ final class BukkitRecipes {
                 server.getLogger()
                         .warning("The recipe " + info.key() + " cannot be shown to plugins: " + e);
             }
+            return null;
+        }
+    }
+
+    /**
+     * The server's recipe of that key, or null. Public for the inventories of the facade. A key the
+     * API refuses reads as none, for the same reason as in {@link #recipe}.
+     */
+    public static Recipe matching(String key) {
+        try {
+            NamespacedKey parsed = NamespacedKey.fromString(key);
+            return parsed == null ? null : Bukkit.getRecipe(parsed);
+        } catch (IllegalArgumentException e) {
             return null;
         }
     }
