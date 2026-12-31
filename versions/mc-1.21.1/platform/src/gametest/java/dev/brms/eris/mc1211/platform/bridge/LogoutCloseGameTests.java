@@ -52,6 +52,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class LogoutCloseGameTests {
 
     private static final String BATCH = "logout_close";
+    // A test that keeps its close listener over several ticks: the listener is global, and other
+    // tests of the batch expect none.
+    private static final String DEFERRED_BATCH = "logout_close_deferred";
     private static final BlockPos CHEST = new BlockPos(1, 2, 1);
     private static final ItemSnapshot NONE = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
 
@@ -252,7 +255,7 @@ public final class LogoutCloseGameTests {
         ChunkPromotionHookGameTests.duringPromotion(helper, player::closeContainer);
     }
 
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = DEFERRED_BATCH)
     public static void aCloseInsideAPromotionIsDeliveredOnceAfterIt(GameTestHelper helper) {
         ServerPlayer player = join(helper);
         List<String> seen = new ArrayList<>();

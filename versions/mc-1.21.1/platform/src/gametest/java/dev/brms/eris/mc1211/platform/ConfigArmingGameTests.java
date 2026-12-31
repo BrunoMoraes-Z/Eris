@@ -168,6 +168,7 @@ public final class ConfigArmingGameTests {
         Saved saved = Saved.take();
         boolean stopLoop = PlatformHooks.STOP_LOOP.active();
         boolean domestication = PlatformHooks.DOMESTICATION.active();
+        boolean craftRemainder = PlatformHooks.CRAFT_REMAINDER.active();
         boolean flag;
         ConfigurationOrderPort port;
         try {
@@ -183,6 +184,7 @@ public final class ConfigArmingGameTests {
             saved.restore();
             PlatformHooks.STOP_LOOP.setActive(stopLoop);
             PlatformHooks.DOMESTICATION.setActive(domestication);
+            PlatformHooks.CRAFT_REMAINDER.setActive(craftRemainder);
         }
         require(helper, !flag, "still armed");
         require(helper, port == null, "the pong port stayed");
