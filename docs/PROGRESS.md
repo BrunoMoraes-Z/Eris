@@ -1,6 +1,6 @@
 # 📊 Eris compatibility progress
 
-![Updated](https://img.shields.io/badge/updated-2026--12--29-blue) ![Source](https://img.shields.io/badge/numbers-paperCoverageReport-informational)
+![Updated](https://img.shields.io/badge/updated-2026--12--31-blue) ![Source](https://img.shields.io/badge/numbers-paperCoverageReport-informational)
 
 Where Eris stands against each target. Numbers come from a test or a generated report, never from an estimate.
 Coverage and events: `paperCoverageReport` with the block entity data states. Test results are carried over from the runs that recorded them.
@@ -11,10 +11,10 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
-| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **32.5%** | 1528 | 4696 | 3168 |
-| ⚡ Events | `████████████░░░░░░░░` | **59.6%** | 240 | 403 | 163 |
+| 🧩 API methods | `██████░░░░░░░░░░░░░░` | **32.6%** | 1531 | 4696 | 3165 |
+| ⚡ Events | `████████████░░░░░░░░` | **60.0%** | 242 | 403 | 161 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **12.3%** | 89 | 721 | 632 |
-| 🔭 API types a plugin can reach today | `████████░░░░░░░░░░░░` | **38.7%** | 279 | 721 | 442 |
+| 🔭 API types a plugin can reach today | `████████░░░░░░░░░░░░` | **39.0%** | 281 | 721 | 440 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
 | 🔧 CraftBukkit classes present by name | `██░░░░░░░░░░░░░░░░░░` | **12.1%** | 95 | 784 | 689 |
 
@@ -25,8 +25,8 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 | Goal | Status | Where it stands |
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
-| 🪣 Bukkit API | 🟡 | 34.1% of the methods |
-| 📜 Paper API | 🟡 | 32.5% of the whole API, 59.6% of the events |
+| 🪣 Bukkit API | 🟡 | 34.5% of the methods |
+| 📜 Paper API | 🟡 | 32.6% of the whole API, 60.0% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 95 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
@@ -44,9 +44,9 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | API layer | Methods | Events |
 |---|---|---|
-| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1484 / 4315 (34.4%) | 191 / 261 |
+| 🪣 **Bukkit** (`org.bukkit`)¹ | `██████░░░░░░░░░░░░░░` 1487 / 4315 (34.5%) | 192 / 261 |
 | 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 22 / 68 |
-| 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 26 / 73 |
+| 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 27 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `████████████████████` 37 / 37 (100%) | 1 / 1 |
 
 ¹ Includes the members Paper added to Bukkit interfaces. These rows also credit members implemented through a subtype, so they add up to the total; the higher Bukkit and Paper figures than before come from that change of counting.
@@ -76,7 +76,7 @@ Details: [Paper API](compatibility/paper-api.md) · [Plugin roadmap](PLUGIN-ROAD
 | Area | Progress | % | Done / Total |
 |---|---|---:|---:|
 | 🐾 Entities | `█████░░░░░░░░░░░░░░░` | 24.7% | 381 / 1542 |
-| 🌍 Core (`Server`, `World`, `Bukkit`) | `██████████░░░░░░░░░░` | 51.1% | 381 / 745 |
+| 🌍 Core (`Server`, `World`, `Bukkit`) | `██████████░░░░░░░░░░` | 51.5% | 384 / 745 |
 | 🎒 Inventories and items | `███████░░░░░░░░░░░░░` | 32.8% | 209 / 637 |
 | 🧊 Blocks | `█████░░░░░░░░░░░░░░░` | 24.1% | 141 / 585 |
 | 🏆 Scoreboards | `████████████████████` | 100.0% | 113 / 113 |
@@ -106,7 +106,7 @@ The rows add up to 1345, not 1515: methods implemented only through a subtype ar
 | 🧊 Block | `█████████████░░░░░░░` | 63.9% | 39 / 61 |
 | 🎒 Inventory | `███████████████░░░░░` | 76.0% | 19 / 25 |
 | 🌍 World and border | `████████████████░░░░` | 81.8% | 18 / 22 |
-| 🖥️ Server | `████████████████░░░░` | 80.0% | 16 / 20 |
+| 🖥️ Server | `██████████████████░░` | 90.0% | 18 / 20 |
 | 🚤 Vehicle | `████████████████████` | 100.0% | 9 / 9 |
 | 👤 Profile | `████████████████████` | 100.0% | 5 / 5 |
 | ⚔️ Raid | `████████████████████` | 100.0% | 4 / 4 |
