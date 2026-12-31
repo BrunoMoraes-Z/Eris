@@ -46,6 +46,12 @@ public final class InventoryMixinSupport {
     public interface Closing {
         /** Fires the close; never throws. {@code menu} is still the player's open menu. */
         void closing(ServerPlayer player, AbstractContainerMenu menu);
+
+        /**
+         * {@code player} is about to die: a close still waiting for its player is heard now, before
+         * the game takes the drops. Never throws.
+         */
+        void dying(ServerPlayer player);
     }
 
     private static volatile Handler handler;
