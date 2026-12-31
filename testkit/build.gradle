@@ -68,6 +68,7 @@ def hopperdriveFixtureJar = project(':test-plugins').tasks.named('hopperdriveJar
 def weatherdriveFixtureJar = project(':test-plugins').tasks.named('weatherdriveJar').flatMap { it.archiveFile }
 def worlddriveFixtureJar = project(':test-plugins').tasks.named('worlddriveJar').flatMap { it.archiveFile }
 def cmdevdriveFixtureJar = project(':test-plugins').tasks.named('cmdevdriveJar').flatMap { it.archiveFile }
+def pingdriveFixtureJar = project(':test-plugins').tasks.named('pingdriveJar').flatMap { it.archiveFile }
 def ticketdriveFixtureJar = project(':test-plugins').tasks.named('ticketdriveJar').flatMap { it.archiveFile }
 def raiddriveFixtureJar = project(':test-plugins').tasks.named('raiddriveJar').flatMap { it.archiveFile }
 def profiledriveFixtureJar = project(':test-plugins').tasks.named('profiledriveJar').flatMap { it.archiveFile }
@@ -98,6 +99,7 @@ configurations.create('sparkJarFiles') {
     canBeResolved = true
 }
 dependencies {
+    systemTestImplementation libs.gson
     sparkJarFiles project(path: ':third-party:spark', configuration: 'sparkJar')
 }
 def sparkJarFile = configurations.sparkJarFiles.singleFile
@@ -269,6 +271,8 @@ tasks.named('test') {
         systemProperty 'eris.test.fixture.vehiclelifedrive', vehiclelifedriveFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:cmdevdriveJar'
         systemProperty 'eris.test.fixture.cmdevdrive', cmdevdriveFixtureJar.get().asFile.absolutePath
+        dependsOn ':test-plugins:pingdriveJar'
+        systemProperty 'eris.test.fixture.pingdrive', pingdriveFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:serverdriveJar'
         systemProperty 'eris.test.fixture.serverdrive', serverdriveFixtureJar.get().asFile.absolutePath
         dependsOn ':test-plugins:reflectJar', ':test-plugins:configprobeJar', ':test-plugins:joinmsgJar', ':test-plugins:msgprobeJar', ':test-plugins:skindriveJar', ':test-plugins:dispatchdriveJar', ':test-plugins:dropsdriveJar', ':test-plugins:lpdriveJar'

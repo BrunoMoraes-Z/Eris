@@ -1,0 +1,5 @@
+name: PingDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.pingdrive.PingDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-069) for the server list ping.

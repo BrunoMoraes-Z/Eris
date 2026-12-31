@@ -67,6 +67,9 @@ public final class FiredEvents {
                     com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent.class,
                     com.destroystokyo.paper.event.server.ServerExceptionEvent.class,
                     org.bukkit.event.server.BroadcastMessageEvent.class,
+                    // ADR-069 track 4: the server list; the two share a handler list.
+                    com.destroystokyo.paper.event.server.PaperServerListPingEvent.class,
+                    org.bukkit.event.server.ServerListPingEvent.class,
                     // M2: worlds, entities, teleports
                     org.bukkit.event.world.WorldInitEvent.class,
                     WorldLoadEvent.class,

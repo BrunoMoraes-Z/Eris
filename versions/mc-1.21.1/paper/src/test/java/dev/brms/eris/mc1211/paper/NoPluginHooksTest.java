@@ -79,6 +79,7 @@ class NoPluginHooksTest {
                                     bridge.raidsHooks.wave,
                                     bridge.raidsHooks.finish,
                                     bridge.raidsHooks.stop,
+                                    bridge.serverPing,
                                     bridge.serverHooks.tickStart,
                                     bridge.serverHooks.tickEnd,
                                     bridge.serverHooks.reloaded,

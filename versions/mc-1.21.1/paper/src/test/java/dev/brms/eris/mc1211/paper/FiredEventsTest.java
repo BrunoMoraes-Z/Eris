@@ -132,6 +132,24 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.BorderSize(worldBridge, false, 100, 50, 0));
             bridge.bordersHooks.finish.fire(
                     new dev.brms.eris.bridge.BorderFinish(worldBridge, 100, 50, 1000));
+            // ADR-069 track 4: the server list, which fires off the main thread.
+            java.util.concurrent.CompletableFuture.runAsync(() ->
+                            bridge.serverPing.fire(
+                                    new dev.brms.eris.bridge.ServerPing(
+                                            null,
+                                            "localhost",
+                                            25565,
+                                            767,
+                                            new dev.brms.eris.bridge.ServerPing.Answer(
+                                                    "\"motd\"",
+                                                    1,
+                                                    20,
+                                                    false,
+                                                    java.util.List.of(),
+                                                    "1.21.1",
+                                                    767,
+                                                    null))))
+                    .get();
             // ADR-070: profile lookups and fills.
             var named =
                     new dev.brms.eris.bridge.ProfileData(

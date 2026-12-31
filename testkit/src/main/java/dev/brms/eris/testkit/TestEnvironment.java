@@ -236,6 +236,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.cmdevdrive");
     }
 
+    /** The {@code pingdrive} fixture plugin: the server list ping (ADR-069). */
+    public static Path pingdrivePlugin() {
+        return required("eris.test.fixture.pingdrive");
+    }
+
     /** The {@code raiddrive} fixture plugin: drives the raid events (ADR-070). */
     public static Path raidDrivePlugin() {
         return required("eris.test.fixture.raiddrive");

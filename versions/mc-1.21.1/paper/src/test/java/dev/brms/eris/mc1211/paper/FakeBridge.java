@@ -869,6 +869,7 @@ final class FakeBridge implements GameBridge {
     final FakeEventContracts.FakeBorderHooks bordersHooks =
             new FakeEventContracts.FakeBorderHooks();
     final FakeEventContracts.FakeRaidHooks raidsHooks = new FakeEventContracts.FakeRaidHooks();
+    final FakeHook<dev.brms.eris.bridge.ServerPing> serverPing = new FakeHook<>();
     final FakeEventContracts.FakeServerHooks serverHooks = new FakeEventContracts.FakeServerHooks();
     final FakeEventContracts.FakeProfilesHooks profilesHooks =
             new FakeEventContracts.FakeProfilesHooks();
