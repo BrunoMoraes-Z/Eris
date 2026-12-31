@@ -121,6 +121,9 @@ class FluidProtectionDifferentialTest {
         "snow onto snow"
     };
 
+    /** A pour through the outer side of a cauldron on the claim's edge. */
+    private static final String FROM_OUTSIDE = "stranger cauldron snow onto snow from outside";
+
     static FixtureScript griefPrevention() {
         List<String> labels = worldLabels();
         for (String area : new String[] {"stranger", "member", "outside"}) {
@@ -130,6 +133,8 @@ class FluidProtectionDifferentialTest {
                 labels.add("events " + label);
             }
         }
+        labels.add(FROM_OUTSIDE);
+        labels.add("events " + FROM_OUTSIDE);
         return script(
                 drive("griefprevention").plugin(TestEnvironment.griefPreventionPlugin()), labels);
     }
@@ -262,8 +267,24 @@ class FluidProtectionDifferentialTest {
                                 + " to=powder_snow_cauldron[level=3] reason=BUCKET_EMPTY"
                                 + " afterBucket=false cancelled=false .",
                         "events stranger_cauldron_snow_onto_snow: stranger empty"
-                                + " block=273,208,203 clicked=273,208,203 face=UP"
+                                + " block=273,208,203 clicked=273,208,203 face=SELF"
                                 + " bucket=POWDER_SNOW_BUCKET item=BUCKETx1 hand=HAND"
+                                + " main=POWDER_SNOW_BUCKETx1 cancelled=true ."));
+        known.add(
+                new Known(
+                        FROM_OUTSIDE + ": pit=powder_snow_cauldron[level=3] above=. main=BUCKETx1",
+                        FROM_OUTSIDE
+                                + ": pit=powder_snow_cauldron[level=1] above=."
+                                + " main=POWDER_SNOW_BUCKETx1"));
+        String outsideRow = "events " + FROM_OUTSIDE.replace(' ', '_') + ": ";
+        known.add(
+                new Known(
+                        outsideRow
+                                + "stranger cauldron to=powder_snow_cauldron[level=3]"
+                                + " reason=BUCKET_EMPTY afterBucket=false cancelled=false .",
+                        outsideRow
+                                + "stranger empty block=270,208,202 clicked=270,208,202"
+                                + " face=SELF bucket=POWDER_SNOW_BUCKET item=BUCKETx1 hand=HAND"
                                 + " main=POWDER_SNOW_BUCKETx1 cancelled=true ."));
         for (String area : new String[] {"member", "outside"}) {
             String block = area.equals("member") ? "304,208,204" : "340,208,204";
@@ -273,7 +294,7 @@ class FluidProtectionDifferentialTest {
                             + block
                             + " clicked="
                             + block
-                            + " face=UP bucket=POWDER_SNOW_BUCKET item=BUCKETx1 hand=HAND"
+                            + " face=SELF bucket=POWDER_SNOW_BUCKET item=BUCKETx1 hand=HAND"
                             + " main=POWDER_SNOW_BUCKETx1 cancelled=false";
             String fill =
                     area
@@ -415,8 +436,11 @@ class FluidProtectionDifferentialTest {
     void griefPreventionProtectsFluidsAndBucketsAlikeOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(griefPrevention());
 
-        // The stranger is told twice more than on Paper: once per refused powder snow use.
-        requireSame(result, List.of(REFUSED_MESSAGE, REFUSED_MESSAGE), powderSnowCauldron());
+        // The stranger is told once more than on Paper for each refused powder snow use.
+        requireSame(
+                result,
+                List.of(REFUSED_MESSAGE, REFUSED_MESSAGE, REFUSED_MESSAGE),
+                powderSnowCauldron());
         requireQuiet(result);
         requireOnBoth(result, BUCKETS_PROTECTED);
         // The bucket events of a cauldron come before its level event, as far as Paper fires them.

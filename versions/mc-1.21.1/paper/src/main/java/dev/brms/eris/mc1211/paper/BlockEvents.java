@@ -477,7 +477,12 @@ final class BlockEvents {
         Player player = server.objects().player(hook.player());
         Block block = block(world, hook.position());
         Block clicked = block(world, hook.clicked());
-        BlockFace face = FACES[hook.face().ordinal()];
+        // ADR-071: a claim plugin judges a pour at getBlockClicked().getRelative(face). Powder snow
+        // is only poured into a cauldron, so SELF names the cauldron whichever side was clicked.
+        BlockFace face =
+                !fill && hook.bucketKey().equals("minecraft:powder_snow_bucket")
+                        ? BlockFace.SELF
+                        : FACES[hook.face().ordinal()];
         Material bucket = server.items().materialOf(hook.bucketKey());
         boolean nothing = ItemSnapshot.EMPTY_KEY.equals(hook.resultKey());
         ItemSnapshot result = ItemSnapshot.of(hook.resultKey(), nothing ? 0 : 1);

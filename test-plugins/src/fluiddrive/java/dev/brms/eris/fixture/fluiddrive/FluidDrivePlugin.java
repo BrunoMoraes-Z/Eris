@@ -423,6 +423,24 @@ public final class FluidDrivePlugin extends JavaPlugin implements Listener {
             double aimY,
             boolean offHand,
             boolean places) {
+        click(label, x, z, pit, mode, main, off, offAmount, clickY, aimY, offHand, places, 1);
+    }
+
+    /** As the other {@code click}, naming the side a placing click hits. */
+    private void click(
+            String label,
+            int x,
+            int z,
+            String pit,
+            GameMode mode,
+            Material main,
+            Material off,
+            int offAmount,
+            int clickY,
+            double aimY,
+            boolean offHand,
+            boolean places,
+            int face) {
         then(
                 5,
                 () -> {
@@ -451,7 +469,8 @@ public final class FluidDrivePlugin extends JavaPlugin implements Listener {
                                                 + clickY
                                                 + " "
                                                 + z
-                                                + " 1"
+                                                + " "
+                                                + face
                                                 + (offHand ? " off" : "")
                                         : "wg: bucket "
                                                 + x
@@ -782,6 +801,7 @@ public final class FluidDrivePlugin extends JavaPlugin implements Listener {
         worldStages();
         bucketStages();
         cauldrons("stranger", 273, 203);
+        cauldronFromOutside(270, 202);
         cauldrons("member", 304, 204);
         cauldrons("outside", 340, 204);
         safeSpot();
@@ -803,6 +823,35 @@ public final class FluidDrivePlugin extends JavaPlugin implements Listener {
                 "snow onto snow",
                 "powder_snow_cauldron[level=1]",
                 "POWDER_SNOW_BUCKET");
+        then(
+                10,
+                () -> {
+                    block(x, Y, z).setType(Material.STONE);
+                    bot.getInventory().clear();
+                });
+    }
+
+    /**
+     * The outer side of a cauldron on the claim's west edge, clicked from outside it: a pour is
+     * judged by the neighbour on that side unless the event names none.
+     */
+    private void cauldronFromOutside(int x, int z) {
+        String label = "stranger cauldron snow onto snow from outside";
+        click(
+                label,
+                x,
+                z,
+                "powder_snow_cauldron[level=1]",
+                GameMode.SURVIVAL,
+                Material.POWDER_SNOW_BUCKET,
+                null,
+                0,
+                Y,
+                Y + 0.5,
+                false,
+                true,
+                4);
+        dump(label, "bucket,cauldron", "stranger");
         then(
                 10,
                 () -> {

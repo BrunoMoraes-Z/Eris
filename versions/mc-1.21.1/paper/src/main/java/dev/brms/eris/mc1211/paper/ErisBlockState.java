@@ -158,7 +158,8 @@ public class ErisBlockState extends UnsupportedBlockState {
             return true;
         }
         // Paper's CraftBlockState#update: unless forced, a block that changed type is left alone.
-        if (!force && block.getType() != getType()) {
+        // The type that is there, not getType(), which may report something else (ADR-071).
+        if (!force && Blocks.materialOfState(block.stateString()) != getType()) {
             return false;
         }
         SnapshotItems items = copied ? null : snapshotItems();

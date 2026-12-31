@@ -4,7 +4,7 @@
 
 **Powder snow at cauldrons is protectable (ADR-071, 2026-12-30).**
 
-- Deliberate difference. Paper 1.21.1 build 133 raises no `PlayerBucketFillEvent` or `PlayerBucketEmptyEvent` for powder snow at a cauldron, so a stranger can scoop it from a cauldron in a GriefPrevention claim, or pour more onto it. Eris raises both events and GriefPrevention refuses. Open: a pour onto powder snow from outside the claim, clicking the outer side of a cauldron on its edge, is not refused yet (ADR-071, condition 2).
+- Deliberate difference. Paper 1.21.1 build 133 raises no `PlayerBucketFillEvent` or `PlayerBucketEmptyEvent` for powder snow at a cauldron, so a stranger can scoop it from a cauldron in a GriefPrevention claim, or pour more onto it. Eris raises both events and GriefPrevention refuses. The pour event of powder snow carries `BlockFace.SELF`, so that the cauldron is judged whichever side was clicked.
 - Scooping: while the event is being handled, `getBlockClicked().getType()` answers `POWDER_SNOW`, not `POWDER_SNOW_CAULDRON`, because GriefPrevention 16.18.5 never refuses a fill from a solid block. Everything else about that block, and `getBlock()`, is the cauldron.
 - A cancel ends the click; a cancel for water or lava passes it to the block's default interaction, as on Paper.
 - Kept: owner decision.

@@ -111,13 +111,18 @@ public class ErisBlock extends UnsupportedBlock {
 
     @Override
     public Material getType() {
-        return reportedType != null ? reportedType : Blocks.materialOfState(stateString());
+        Material there = Blocks.materialOfState(stateString());
+        // Only while it is what was reported on: a handler that changed it reads its own change.
+        return reportedType != null && there == Material.POWDER_SNOW_CAULDRON
+                ? reportedType
+                : there;
     }
 
     /**
-     * Makes {@link #getType()}, and nothing else, answer {@code type}: every other read and every
-     * write is of the block that is there. Only while one event is being handled, then reset with
-     * null (ADR-071, {@code getBlockClicked} of a powder snow scoop).
+     * Makes {@link #getType()}, and nothing else, answer {@code type} while this is a powder snow
+     * cauldron: every other read, Eris's own included, and every write is of the block that is
+     * there. Only while one event is being handled, then reset with null (ADR-071, {@code
+     * getBlockClicked} of a powder snow scoop).
      */
     final void reportType(Material type) {
         reportedType = type;

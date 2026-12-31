@@ -298,6 +298,70 @@ class FluidEventsTest {
     }
 
     @Test
+    void insideAScoopHandlerTheStateUpdatesAndAChangedBlockReadsAsItIs() {
+        Block cauldron =
+                Bukkit.getWorlds().get(0).getBlockAt(CLICKED.x(), CLICKED.y(), CLICKED.z());
+        Material before = cauldron.getType();
+        cauldron.setType(Material.POWDER_SNOW_CAULDRON, false);
+        List<Boolean> updated = new ArrayList<>();
+        List<Material> types = new ArrayList<>();
+        on(
+                PlayerBucketFillEvent.class,
+                EventPriority.NORMAL,
+                e -> {
+                    Block clicked = e.getBlockClicked();
+                    updated.add(clicked.getState().update());
+                    types.add(clicked.getType());
+                    clicked.setType(Material.STONE, false);
+                    types.add(clicked.getType());
+                });
+        try {
+            bridge.bucket.fire(
+                    new PlayerBucket(
+                            player(),
+                            PlayerBucket.Kind.FILL,
+                            WORLD,
+                            CLICKED,
+                            CLICKED,
+                            BlockSide.UP,
+                            "minecraft:bucket",
+                            "minecraft:powder_snow_bucket",
+                            false));
+
+            assertThat(updated).containsExactly(true);
+            assertThat(types).containsExactly(Material.POWDER_SNOW, Material.STONE);
+        } finally {
+            cauldron.setType(before, false);
+        }
+    }
+
+    @Test
+    void aPowderSnowPourNamesNoSideAndOtherPoursTheClickedOne() {
+        List<PlayerBucketEmptyEvent> seen = record(PlayerBucketEmptyEvent.class);
+
+        for (String held : List.of("minecraft:powder_snow_bucket", "minecraft:water_bucket")) {
+            PlayerBucket hook =
+                    new PlayerBucket(
+                            player(),
+                            PlayerBucket.Kind.EMPTY,
+                            WORLD,
+                            CLICKED,
+                            CLICKED,
+                            BlockSide.WEST,
+                            held,
+                            "minecraft:bucket",
+                            false);
+            bridge.bucket.fire(hook);
+            assertThat(hook.face()).isEqualTo(BlockSide.WEST);
+        }
+
+        assertThat(seen)
+                .extracting(PlayerBucketEmptyEvent::getBlockFace)
+                .containsExactly(BlockFace.SELF, BlockFace.WEST);
+        at(seen.get(0).getBlockClicked().getRelative(seen.get(0).getBlockFace()), CLICKED);
+    }
+
+    @Test
     void aPickupThatGivesNothingHasAnEmptyItem() {
         List<PlayerBucketFillEvent> fills = record(PlayerBucketFillEvent.class);
 
