@@ -12,6 +12,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.bukkit.Bukkit;
@@ -27,13 +28,14 @@ class PingEventsTest {
 
     private static final String MOTD = "\"\u00a7aGreen\"";
 
-    private static ServerPing ping(int online, String host, int port) {
+    private static ServerPing ping(int online, String host, int port, ServerPing.Listed... sample) {
         return new ServerPing(
                 null,
                 host,
                 port,
                 767,
-                new ServerPing.Answer(MOTD, online, 20, false, List.of(), "1.21.1", 767, null));
+                new ServerPing.Answer(
+                        MOTD, online, 20, false, List.of(sample), "1.21.1", 767, null));
     }
 
     /** Off the main thread, as the platform's pool does. */
@@ -58,7 +60,11 @@ class PingEventsTest {
                         plugins,
                         System.getLogger("eris-test"))) {
             binding.start();
-            bridge.online.add(new FakeBridge.FakePlayer("Vanished"));
+            FakeBridge.FakePlayer player = new FakeBridge.FakePlayer("Vanished");
+            bridge.online.add(player);
+            // Off the main thread the list is the one the joins built.
+            bridge.join.fire(new dev.brms.eris.bridge.PlayerJoin(player));
+            var listed = new ServerPing.Listed(player.uuid(), "Vanished");
             AtomicReference<Consumer<PaperServerListPingEvent>> act = new AtomicReference<>();
             Bukkit.getPluginManager()
                     .registerEvent(
@@ -74,18 +80,27 @@ class PingEventsTest {
 
             // The game's count is older than the player: removing him does not go below 0.
             int[] seen = {Integer.MIN_VALUE};
+            List<String> gone = new CopyOnWriteArrayList<>();
             act.set(event -> {
                 Iterator<Player> players = event.iterator();
                 while (players.hasNext()) {
-                    players.next();
+                    gone.add(players.next().getName());
                     players.remove();
                 }
                 seen[0] = event.getNumPlayers();
             });
-            ServerPing removed = fire(bridge, ping(0, "host", 1));
+            ServerPing removed = fire(bridge, ping(0, "host", 1, listed));
+            assertThat(gone).containsExactly("Vanished");
             assertThat(seen[0]).isZero();
             assertThat(removed.online()).isZero();
-            assertThat(removed.edited()).isFalse();
+            assertThat(removed.edited(ServerPing.Member.ONLINE)).isFalse();
+            // Out of the list too.
+            assertThat(removed.sample()).isEmpty();
+            assertThat(removed.edited(ServerPing.Member.SAMPLE)).isTrue();
+
+            ServerPing counted = fire(bridge, ping(1, "host", 1, listed));
+            assertThat(counted.online()).isZero();
+            assertThat(counted.edited(ServerPing.Member.ONLINE)).isTrue();
 
             act.set(event -> event.setHidePlayers(true));
             ServerPing hidden = fire(bridge, ping(3, "host", 1));

@@ -239,7 +239,7 @@ The text in `docs/compatibility/plugins.md` was wrong and is corrected with this
 - **Unedited** answers are the game's own packet object. An edited one is the game's JSON with the edited members replaced; fields a mod added, inside `players` and `version` too, stay.
 - **Events.** One `PaperServerListPingEvent`; `ServerListPingEvent` listeners hear it through the shared handler list. `Server#getServerIcon` and `loadServerIcon` came with it; the icon file is read at the first call, not at boot.
 - **Differences from Paper.** The count starts from the game's status, up to 5 s old (Paper counts live); iterator removals do not take it below 0. The version name is the game's (`1.21.1`). The legacy (pre-1.7) ping asks no plugin. A `CachedServerIcon` of a plugin's own class is ignored (Paper throws). The host and port of a handshake that arrived while no plugin listened are unknown.
-- **At the stop** plugins are disabled before the bridge closes, so a request still queued then finds no subscriber and gets the game's answer (Amendment G, item 3).
+- **At the stop** plugins are disabled before the bridge closes, so a queued request that a pool thread takes up in between finds no subscriber and gets the game's answer (Amendment G, item 3). One still queued when the bridge closes, both threads being busy, is closed unanswered.
 
 ## Mods of the test pack [scan]
 

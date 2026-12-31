@@ -16,7 +16,7 @@
 - The version name is the game's (`1.21.1`), not `Paper 1.21.1`.
 - Clients older than 1.7 get the game's answer: no plugin is asked.
 - A plugin's own `CachedServerIcon` class is ignored; Paper throws. `server-icon.png` is read at the first call, not at boot.
-- Pings still queued when the server stops, after the plugins were disabled, get the game's answer.
+- At a stop, a queued ping that a pool thread takes up after the plugins were disabled gets the game's answer; one still queued when the bridge closes is closed unanswered.
 
 **Cancelled and re-entrant item drops (ADR-031 row 17, 2026-12-29).**
 
