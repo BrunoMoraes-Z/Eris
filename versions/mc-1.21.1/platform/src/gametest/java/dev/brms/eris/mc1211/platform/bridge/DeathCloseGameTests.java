@@ -59,6 +59,8 @@ public final class DeathCloseGameTests {
     private static final String BATCH = "death_close";
     // A batch of its own: any open or close delivers what waits, so other tests would disturb it.
     private static final String DEFERRED_BATCH = "death_close_deferred";
+    private static final String RESPAWN_BATCH = "death_close_respawn";
+    private static final String RESPAWN_KEEP_BATCH = "death_close_respawn_keep";
     private static final BlockPos STAND = new BlockPos(1, 2, 1);
     private static final ItemSnapshot NONE = ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0);
 
@@ -232,6 +234,91 @@ public final class DeathCloseGameTests {
         }
         require(helper, chest.countItem(Items.DIAMOND) == 5, "chest changed");
         check(helper, respawn(helper, player), 0, 0);
+    }
+
+    /**
+     * A known loss, as on Paper 1.21.1 build 133 (read from {@code ServerPlayer#die}, not run
+     * there): a close a death handler makes is heard before the drops, and what goes into the
+     * inventory during the death event is cleared with everything the event's list does not name.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void whatACloseInsideTheDeathEventAddsIsDiscarded(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        int[] closes = new int[1];
+        ChestBlockEntity chest = chestWithFive(helper, player);
+        try (Subscription closing =
+                        onClose(
+                                helper,
+                                player,
+                                e -> {
+                                    closes[0]++;
+                                    takeFive(e);
+                                });
+                Subscription death = onDeath(helper, player, e -> e.player().closeInventory())) {
+            player.openMenu(chest);
+            kill(player);
+            require(helper, closes[0] == 1, "closes " + closes[0]);
+        }
+        require(helper, chest.countItem(Items.DIAMOND) == 0, "left in the chest");
+        check(helper, respawn(helper, player), 0, 0);
+    }
+
+    @GameTest(template = "empty", batch = RESPAWN_BATCH)
+    public static void aCloseHandlerThatRespawnsLosesNothing(GameTestHelper helper) {
+        respawnFromTheClose(helper, false);
+    }
+
+    // A batch of its own: the game rule must hold until the postponed respawn has run.
+    @GameTest(template = "empty", batch = RESPAWN_KEEP_BATCH)
+    public static void aCloseHandlerThatRespawnsKeepsEverythingOnce(GameTestHelper helper) {
+        respawnFromTheClose(helper, true);
+    }
+
+    /** Two diamonds in the inventory, five in the chest; the close handler also respawns. */
+    private static void respawnFromTheClose(GameTestHelper helper, boolean keep) {
+        GameRules.BooleanValue rule =
+                helper.getLevel().getGameRules().getRule(GameRules.RULE_KEEPINVENTORY);
+        boolean before = rule.get();
+        rule.set(keep, helper.getLevel().getServer());
+        ServerPlayer player = join(helper);
+        player.getInventory().setItem(5, diamonds(player, 2));
+        int[] closes = new int[1];
+        ChestBlockEntity chest = chestWithFive(helper, player);
+        Subscription closing =
+                onClose(
+                        helper,
+                        player,
+                        e -> {
+                            closes[0]++;
+                            takeFive(e);
+                            e.player().respawn();
+                        });
+        player.openMenu(chest);
+        kill(player);
+        long diedAt = helper.getTick();
+        helper.succeedWhen(() -> {
+            require(helper, helper.getTick() > diedAt + 3, "waiting");
+            ServerPlayer next =
+                    helper.getLevel().getServer().getPlayerList().getPlayer(player.getUUID());
+            require(helper, next != player, "not respawned");
+            closing.close();
+            rule.set(before, helper.getLevel().getServer());
+            int down = dropped(helper, player);
+            int has = held(next);
+            int left = chest.countItem(Items.DIAMOND);
+            require(
+                    helper,
+                    closes[0] == 1 && left == 0 && down == (keep ? 0 : 7) && has == (keep ? 7 : 0),
+                    "closes "
+                            + closes[0]
+                            + ", fallen "
+                            + down
+                            + ", held "
+                            + has
+                            + ", in the chest "
+                            + left);
+            leave(helper, next);
+        });
     }
 
     /** Without a close listener the menu stays open over the death, as on NeoForge. */
