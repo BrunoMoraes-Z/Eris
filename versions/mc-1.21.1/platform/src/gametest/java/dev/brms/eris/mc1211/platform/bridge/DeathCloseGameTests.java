@@ -48,8 +48,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A player who dies with a menu open while a plugin listens for the close: the menu closes at the
- * death, after {@code PlayerDeathEvent} and the drops, and what the handler adds falls, so that
- * nothing a handler gives the player is left in the dead inventory. Every assertion counts the
+ * death, after {@code PlayerDeathEvent} and the drops, and what the handler moves out of the window
+ * falls, so that nothing taken from it is left in the dead inventory. Every assertion counts the
  * diamonds of one test by their unique name, wherever they are.
  */
 @GameTestHolder(ErisPlatform.MOD_ID)
@@ -159,6 +159,9 @@ public final class DeathCloseGameTests {
                 });
     }
 
+    /**
+     * The cursor is part of the window; what the handler makes itself is discarded, as on Paper.
+     */
     @GameTest(template = "empty", batch = BATCH)
     public static void aMenuWithoutAContainerClosesAtTheDeath(GameTestHelper helper) {
         ServerPlayer player = join(helper);
@@ -169,7 +172,9 @@ public final class DeathCloseGameTests {
                         player,
                         e -> {
                             seen.add(e);
-                            e.player().inventory().set(0, diamondSnapshot(helper, player, 5));
+                            e.player().inventory().set(0, e.player().cursorItem());
+                            e.player().setCursorItem(NONE);
+                            e.player().inventory().set(1, diamondSnapshot(helper, player, 3));
                         })) {
             player.openMenu(
                     new SimpleMenuProvider(
@@ -186,6 +191,7 @@ public final class DeathCloseGameTests {
                                         }
                                     },
                             Component.literal("Mod")));
+            player.containerMenu.setCarried(diamonds(player, 5));
             kill(player);
             require(helper, seen.size() == 1, "closes " + seen.size());
             require(helper, player.containerMenu == player.inventoryMenu, "still open");
@@ -358,17 +364,28 @@ public final class DeathCloseGameTests {
         kitDeath(helper, false, false, e -> {});
     }
 
+    /** Nothing left the window, so a saved inventory written back copies nothing. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCloseHandlerThatRestoresASavedInventoryCopiesNothing(
+            GameTestHelper helper) {
+        restore(helper, false);
+    }
+
     /**
-     * A known duplication, asserted so that a change of the rule is seen: a close handler that puts
-     * back an inventory it saved earlier writes a copy of what the drops took, and the copy counts
-     * as the handler's addition. Paper empties the inventory after the close.
+     * The five moved from the chest fall; the restored diamond, equal to them, does not add one.
      */
     @GameTest(template = "empty", batch = BATCH)
-    public static void aCloseHandlerThatRestoresASavedInventoryCopiesIt(GameTestHelper helper) {
+    public static void aRestoreBesideAMoveFromTheChestLetsOnlyTheMovedCountFall(
+            GameTestHelper helper) {
+        restore(helper, true);
+    }
+
+    private static void restore(GameTestHelper helper, boolean move) {
         ServerPlayer player = join(helper);
         ItemSnapshot saved = diamondSnapshot(helper, player, 1);
         player.getInventory().setItem(0, diamonds(player, 1));
         int[] closes = new int[1];
+        ChestBlockEntity chest = chestWithFive(helper, player);
         ServerPlayer next;
         try (Subscription closing =
                 onClose(
@@ -377,13 +394,48 @@ public final class DeathCloseGameTests {
                         e -> {
                             closes[0]++;
                             e.player().inventory().set(0, saved);
+                            if (move) {
+                                InventoryBridge top = e.top().orElseThrow();
+                                e.player().inventory().set(1, top.get(0));
+                                top.set(0, NONE);
+                            }
                         })) {
-            player.openMenu(chestWithFive(helper, player));
+            player.openMenu(chest);
             kill(player);
             next = respawn(helper, player);
         }
         require(helper, closes[0] == 1, "closes " + closes[0]);
-        check(helper, next, 2, 0);
+        require(helper, chest.countItem(Items.DIAMOND) == (move ? 0 : 5), "chest");
+        check(helper, next, move ? 6 : 1, 0);
+    }
+
+    /**
+     * The grid a removal drops did not leave the window by the handler: copies of it do not fall.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRestoreAfterAGridDroppedByACloseCopiesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemSnapshot nine = diamondSnapshot(helper, player, 9);
+        ServerPlayer next;
+        try (Subscription closing =
+                onClose(
+                        helper,
+                        player,
+                        e -> {
+                            e.player().closeInventory();
+                            e.player().inventory().set(0, nine);
+                        })) {
+            require(
+                    helper,
+                    bridge(helper).wrap(player).openWorkstation("minecraft:crafting", "Station"),
+                    "not opened");
+            for (int slot = 1; slot <= 9; slot++) {
+                player.containerMenu.getSlot(slot).set(diamonds(player, 1));
+            }
+            kill(player);
+            next = respawn(helper, player);
+        }
+        check(helper, next, 9, 0);
     }
 
     /** The handler's five fall; the write-back of the removal it causes does not. */
@@ -393,17 +445,18 @@ public final class DeathCloseGameTests {
         player.getInventory().selected = 0;
         ItemStack kit = diamonds(player, 1);
         player.setItemInHand(InteractionHand.MAIN_HAND, kit);
-        ItemSnapshot five = diamondSnapshot(helper, player, 5);
         ServerPlayer next;
         try (Subscription closing =
                 onClose(
                         helper,
                         player,
                         e -> {
-                            e.player().inventory().set(1, five);
+                            e.player().inventory().set(1, e.player().cursorItem());
+                            e.player().setCursorItem(NONE);
                             e.player().closeInventory();
                         })) {
             player.openMenu(kitMenu(kit));
+            player.containerMenu.setCarried(diamonds(player, 5));
             kill(player);
             next = respawn(helper, player);
         }
