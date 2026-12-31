@@ -33,6 +33,7 @@ public class ErisBlock extends UnsupportedBlock {
     private final int x;
     private final int y;
     private final int z;
+    private Material reportedType;
 
     protected ErisBlock(ErisServer server, ErisWorld world, int x, int y, int z) {
         this.server = server;
@@ -110,7 +111,16 @@ public class ErisBlock extends UnsupportedBlock {
 
     @Override
     public Material getType() {
-        return Blocks.materialOfState(stateString());
+        return reportedType != null ? reportedType : Blocks.materialOfState(stateString());
+    }
+
+    /**
+     * Makes {@link #getType()}, and nothing else, answer {@code type}: every other read and every
+     * write is of the block that is there. Only while one event is being handled, then reset with
+     * null (ADR-071, {@code getBlockClicked} of a powder snow scoop).
+     */
+    final void reportType(Material type) {
+        reportedType = type;
     }
 
     @Override

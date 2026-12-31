@@ -25,9 +25,11 @@ import org.spongepowered.asm.mixin.Mixin;
  * those mods add call, and unlike the interaction lambdas their names are the same in every build.
  * Asked before the hand, the statistics or the block change: first {@code PlayerBucketFillEvent} or
  * {@code PlayerBucketEmptyEvent}, then {@code CauldronLevelChangeEvent}, in Paper's order. Paper
- * 1.21.1 fires no bucket event when powder snow goes in or out, and neither does Eris. A refused
- * level change answers success, so the bucket is not then used on the world beside the cauldron; a
- * cancelled bucket event passes to the default interaction, as Paper.
+ * 1.21.1 fires no bucket event when powder snow goes in or out; Eris does (a deliberate difference,
+ * ADR-071), so that a claim plugin can refuse a stranger. A refused level change answers success,
+ * so the bucket is not then used on the world beside the cauldron; a cancelled bucket event passes
+ * to the default interaction, as Paper, except for powder snow, whose bucket places a block when
+ * used and therefore ends the click too.
  */
 @Mixin(value = CauldronInteraction.class, priority = ProtectionMixinPriority.VALUE)
 interface CauldronInteractionMixin {
@@ -45,13 +47,17 @@ interface CauldronInteractionMixin {
             Predicate<BlockState> canFill,
             SoundEvent sound,
             Operation<ItemInteractionResult> original) {
-        if (FluidMixinSupport.bucket() != null
-                && !level.isClientSide
-                && !state.is(Blocks.POWDER_SNOW_CAULDRON)
-                && canFill.test(state)) {
+        if (FluidMixinSupport.bucket() != null && !level.isClientSide && canFill.test(state)) {
             ItemInteractionResult refused =
                     FluidMixinSupport.cauldronBucket(
-                            level, pos, player, hand, stack, filled.getItem(), true);
+                            level,
+                            pos,
+                            player,
+                            hand,
+                            stack,
+                            filled.getItem(),
+                            true,
+                            state.is(Blocks.POWDER_SNOW_CAULDRON));
             if (refused != null) {
                 return refused;
             }
@@ -95,12 +101,17 @@ interface CauldronInteractionMixin {
             BlockState filled,
             SoundEvent sound,
             Operation<ItemInteractionResult> original) {
-        if (FluidMixinSupport.bucket() != null
-                && !level.isClientSide
-                && !filled.is(Blocks.POWDER_SNOW_CAULDRON)) {
+        if (FluidMixinSupport.bucket() != null && !level.isClientSide) {
             ItemInteractionResult refused =
                     FluidMixinSupport.cauldronBucket(
-                            level, pos, player, hand, stack, Items.BUCKET, false);
+                            level,
+                            pos,
+                            player,
+                            hand,
+                            stack,
+                            Items.BUCKET,
+                            false,
+                            filled.is(Blocks.POWDER_SNOW_CAULDRON));
             if (refused != null) {
                 return refused;
             }

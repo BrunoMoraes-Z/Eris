@@ -796,6 +796,13 @@ public final class FluidDrivePlugin extends JavaPlugin implements Listener {
         cauldron(area, x, z, "fill from lava", "lava_cauldron", "BUCKET");
         cauldron(area, x, z, "snow into cauldron", "cauldron", "POWDER_SNOW_BUCKET");
         cauldron(area, x, z, "fill from snow", "powder_snow_cauldron[level=3]", "BUCKET");
+        cauldron(
+                area,
+                x,
+                z,
+                "snow onto snow",
+                "powder_snow_cauldron[level=1]",
+                "POWDER_SNOW_BUCKET");
         then(
                 10,
                 () -> {

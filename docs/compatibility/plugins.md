@@ -49,7 +49,7 @@
 - The pet step found that `hasPlayedBefore` of a brand-new online player was `true` (Paper decides it at join; GriefPrevention's fresh-spawn PvP protection depends on it); fixed.
 - ADR-027 (Paper binding, track 1): `Mob#getTarget`/`setTarget`, `setAI`/`hasAI`, the leash members (`PaperLeashable` shapes), a dispenser-fired projectile's `BlockProjectileSource` and `BlockDispenseEvent` (cancel, item, velocity) are bound over the bridge and unit-tested against a fake bridge (`MobAiLeashDispenseTest`); the platform side exists (dispenser Mixins, `DispenserAndTargetGameTests`), the differential steps are pending.
 - `Chunk#getChunkSnapshot`, `World#getBiome`/`Block#getBiome` and the pending loot of containers (`Lootable`) are bound over the bridge and unit-tested (`ChunkSnapshotTest`).
-- Fluids and buckets (2026-12-22, `FluidProtectionDifferentialTest`): the scripted stages end as on Paper.
+- Fluids and buckets (2026-12-22, `FluidProtectionDifferentialTest`): the scripted stages end as on Paper, except powder snow at a cauldron, which Eris protects and Paper does not (2026-12-30, [known differences](known-differences.md)).
 - This needed two fixes without which the plugin let a stranger through: `Waterlogged` block data and `BlockType#getItemType`.
 - Hoppers (2026-12-23, `HopperProtectionDifferentialTest`): a hopper leaves an item alone that carries the lock GriefPrevention puts on death drops, as on Paper.
 - A real death locks its drops (ADR-044, `ItemProtectionDifferentialTest`: merges, hoppers, a stranger and the owner behave as on Paper).

@@ -252,6 +252,52 @@ class FluidEventsTest {
     }
 
     @Test
+    void aPowderSnowScoopNamesTheContentsAsTheClickedBlockOnly() {
+        List<PlayerBucketFillEvent> fills = record(PlayerBucketFillEvent.class);
+        Block cauldron =
+                Bukkit.getWorlds().get(0).getBlockAt(CLICKED.x(), CLICKED.y(), CLICKED.z());
+        Material before = cauldron.getType();
+        cauldron.setType(Material.POWDER_SNOW_CAULDRON, false);
+        List<Material> types = new ArrayList<>();
+        List<Boolean> solid = new ArrayList<>();
+        on(
+                PlayerBucketFillEvent.class,
+                EventPriority.NORMAL,
+                e -> {
+                    types.add(e.getBlockClicked().getType());
+                    solid.add(e.getBlockClicked().getType().isSolid());
+                });
+        try {
+            bridge.bucket.fire(
+                    new PlayerBucket(
+                            player(),
+                            PlayerBucket.Kind.FILL,
+                            WORLD,
+                            CLICKED,
+                            CLICKED,
+                            BlockSide.UP,
+                            "minecraft:bucket",
+                            "minecraft:powder_snow_bucket",
+                            false));
+
+            Block clicked = fills.get(0).getBlockClicked();
+            // GriefPrevention refuses a fill only when the clicked block is not solid.
+            assertThat(types).containsExactly(Material.POWDER_SNOW);
+            assertThat(solid).containsExactly(false);
+            // A plugin that keeps the block reads what is there.
+            assertThat(clicked.getType()).isEqualTo(Material.POWDER_SNOW_CAULDRON);
+            assertThat(clicked).isEqualTo(cauldron);
+            assertThat(clicked.getBlockData().getMaterial())
+                    .isEqualTo(Material.POWDER_SNOW_CAULDRON);
+            assertThat(clicked.getState().getType()).isEqualTo(Material.POWDER_SNOW_CAULDRON);
+            assertThat(fills.get(0).getBlock().getType()).isEqualTo(Material.POWDER_SNOW_CAULDRON);
+            assertThat(cauldron.getType()).isEqualTo(Material.POWDER_SNOW_CAULDRON);
+        } finally {
+            cauldron.setType(before, false);
+        }
+    }
+
+    @Test
     void aPickupThatGivesNothingHasAnEmptyItem() {
         List<PlayerBucketFillEvent> fills = record(PlayerBucketFillEvent.class);
 

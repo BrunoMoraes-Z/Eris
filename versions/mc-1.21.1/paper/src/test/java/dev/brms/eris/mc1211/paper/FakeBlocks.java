@@ -156,6 +156,15 @@ final class FakeBlocks implements BlockBridge {
         add("furnace", Map.of(), false, true, true, true, "minecraft:furnace");
         add("brewing_stand", Map.of(), false, false, true, true, "minecraft:brewing_stand");
         add("end_gateway", Map.of(), false, false, false, true, "minecraft:air");
+        add(
+                "powder_snow_cauldron",
+                Map.of("level", List.of("1", "2", "3")),
+                false,
+                true,
+                false,
+                false,
+                "minecraft:air");
+        add("powder_snow", Map.of(), false, false, false, false, "minecraft:powder_snow_bucket");
     }
 
     private static List<String> range(int from, int to) {

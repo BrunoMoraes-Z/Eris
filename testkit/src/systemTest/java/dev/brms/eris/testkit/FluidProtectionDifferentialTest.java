@@ -117,7 +117,8 @@ class FluidProtectionDifferentialTest {
         "fill from water",
         "fill from lava",
         "snow into cauldron",
-        "fill from snow"
+        "fill from snow",
+        "snow onto snow"
     };
 
     static FixtureScript griefPrevention() {
@@ -224,6 +225,81 @@ class FluidProtectionDifferentialTest {
                         + " cancelled=true .");
     }
 
+    /** What GriefPrevention tells a player it refuses, as the harness records it. */
+    private static final String REFUSED_MESSAGE =
+            "heard by ErisBot: You don't have an administrator's permission to build here.";
+
+    /**
+     * ADR-071, a deliberate difference from Paper: powder snow at a cauldron raises the bucket
+     * events on Eris. A stranger keeps nothing of it, where on Paper the snow is scooped out or
+     * poured on in the claim; for a member and in the wilderness only the events differ.
+     */
+    private static Known[] powderSnowCauldron() {
+        List<Known> known = new ArrayList<>();
+        known.add(
+                new Known(
+                        "stranger cauldron fill from snow: pit=cauldron above=."
+                                + " main=POWDER_SNOW_BUCKETx1",
+                        "stranger cauldron fill from snow: pit=powder_snow_cauldron[level=3]"
+                                + " above=. main=BUCKETx1"));
+        known.add(
+                new Known(
+                        "stranger cauldron snow onto snow: pit=powder_snow_cauldron[level=3]"
+                                + " above=. main=BUCKETx1",
+                        "stranger cauldron snow onto snow: pit=powder_snow_cauldron[level=1]"
+                                + " above=. main=POWDER_SNOW_BUCKETx1"));
+        known.add(
+                new Known(
+                        "events stranger_cauldron_fill_from_snow: stranger cauldron to=cauldron"
+                                + " reason=BUCKET_FILL afterBucket=false cancelled=false .",
+                        "events stranger_cauldron_fill_from_snow: stranger fill block=273,208,203"
+                                + " clicked=273,208,203 face=UP bucket=BUCKET"
+                                + " item=POWDER_SNOW_BUCKETx1 hand=HAND main=BUCKETx1"
+                                + " cancelled=true ."));
+        known.add(
+                new Known(
+                        "events stranger_cauldron_snow_onto_snow: stranger cauldron"
+                                + " to=powder_snow_cauldron[level=3] reason=BUCKET_EMPTY"
+                                + " afterBucket=false cancelled=false .",
+                        "events stranger_cauldron_snow_onto_snow: stranger empty"
+                                + " block=273,208,203 clicked=273,208,203 face=UP"
+                                + " bucket=POWDER_SNOW_BUCKET item=BUCKETx1 hand=HAND"
+                                + " main=POWDER_SNOW_BUCKETx1 cancelled=true ."));
+        for (String area : new String[] {"member", "outside"}) {
+            String block = area.equals("member") ? "304,208,204" : "340,208,204";
+            String pour =
+                    area
+                            + " empty block="
+                            + block
+                            + " clicked="
+                            + block
+                            + " face=UP bucket=POWDER_SNOW_BUCKET item=BUCKETx1 hand=HAND"
+                            + " main=POWDER_SNOW_BUCKETx1 cancelled=false";
+            String fill =
+                    area
+                            + " fill block="
+                            + block
+                            + " clicked="
+                            + block
+                            + " face=UP bucket=BUCKET item=POWDER_SNOW_BUCKETx1 hand=HAND"
+                            + " main=BUCKETx1 cancelled=false";
+            known.add(allowed(area, "snow_into_cauldron", "BUCKET_EMPTY", pour));
+            known.add(allowed(area, "fill_from_snow", "BUCKET_FILL", fill));
+            known.add(allowed(area, "snow_onto_snow", "BUCKET_EMPTY", pour));
+        }
+        return known.toArray(Known[]::new);
+    }
+
+    /** An allowed use: the bucket event Paper does not raise, before the level event. */
+    private static Known allowed(String area, String action, String reason, String bucketEvent) {
+        String row = "events " + area + "_cauldron_" + action + ": " + area + " cauldron to=";
+        String to = reason.equals("BUCKET_FILL") ? "cauldron" : "powder_snow_cauldron[level=3]";
+        String level = row + to + " reason=" + reason;
+        return new Known(
+                level + " afterBucket=false cancelled=false .",
+                level + " afterBucket=true cancelled=false ; " + bucketEvent + " .");
+    }
+
     /** A text of a Paper row and what the same row reads on Eris. */
     private record Known(String paper, String eris) {}
 
@@ -232,10 +308,22 @@ class FluidProtectionDifferentialTest {
      * each of which must be found exactly once.
      */
     private static void requireSame(Result result, Known... known) throws java.io.IOException {
+        requireSame(result, List.of(), known);
+    }
+
+    /** As {@link #requireSame(Result, Known...)}; Eris also has each of {@code erisOnly} once. */
+    private static void requireSame(Result result, List<String> erisOnly, Known... known)
+            throws java.io.IOException {
         System.out.println(result.markdown());
         assertThat(result.failures()).isEmpty();
         List<String> paper = rows(result.reference());
         List<String> eris = new ArrayList<>(rows(result.eris()));
+        for (String extra : erisOnly) {
+            // The last one: what only Eris has happens at the end, in the cauldron steps.
+            int last = eris.lastIndexOf(extra);
+            assertThat(last).as("Eris only: %s", extra).isNotNegative();
+            eris.remove(last);
+        }
         for (Known difference : known) {
             List<Integer> found = new ArrayList<>();
             for (int i = 0; i < eris.size() && i < paper.size(); i++) {
@@ -327,7 +415,8 @@ class FluidProtectionDifferentialTest {
     void griefPreventionProtectsFluidsAndBucketsAlikeOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(griefPrevention());
 
-        requireSame(result);
+        // The stranger is told twice more than on Paper: once per refused powder snow use.
+        requireSame(result, List.of(REFUSED_MESSAGE, REFUSED_MESSAGE), powderSnowCauldron());
         requireQuiet(result);
         requireOnBoth(result, BUCKETS_PROTECTED);
         // The bucket events of a cauldron come before its level event, as far as Paper fires them.

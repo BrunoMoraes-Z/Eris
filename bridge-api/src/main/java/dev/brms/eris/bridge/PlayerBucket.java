@@ -6,9 +6,13 @@ package dev.brms.eris.bridge;
  * A real player is about to fill or empty a bucket in the world or at a cauldron, fired on the main
  * thread before anything changes (ADR-039; Bukkit {@code PlayerBucketFillEvent} and {@code
  * PlayerBucketEmptyEvent}). Mod buckets that use the game's bucket item class are included. A
- * cancel leaves the block and the item alone and the platform resends both to the client. Powder
- * snow in or out of a cauldron (as in Paper 1.21.1), milking and dispensers do not come through
- * here.
+ * cancel leaves the block and the item alone and the platform resends both to the client. Milking
+ * and dispensers do not come through here.
+ *
+ * <p>Powder snow in or out of a cauldron comes through here too (ADR-071), a deliberate difference
+ * from Paper 1.21.1, which raises no bucket event for it: {@link #bucketKey()} or {@link
+ * #resultKey()} is then {@code minecraft:powder_snow_bucket}. A cancel of it ends the click, while
+ * a cancel of water or lava at a cauldron passes it to the block's default interaction.
  *
  * <p>At a cauldron (ADR-071, track B4) {@link #position()} and {@link #clicked()} are both the
  * cauldron, and this comes before {@link CauldronChange}, which is not fired after a cancel, or
