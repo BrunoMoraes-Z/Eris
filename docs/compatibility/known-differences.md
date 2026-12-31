@@ -18,7 +18,7 @@
 
 **Entities added while a chunk loads (ADR-044, 2026-12-31).**
 
-- An entity a mod adds while a chunk is loading raises no spawn, strike or mount event; EntityAddToWorldEvent follows within about a tick.
+- An entity a mod adds while a chunk is loading raises no spawn, strike, mount or dismount event; EntityAddToWorldEvent follows within about a tick.
 - Paper build 133 does ask about entities added by code during a load.
 
 **Entity visibility in a chunk that was just force-loaded (2026-12-24).**
