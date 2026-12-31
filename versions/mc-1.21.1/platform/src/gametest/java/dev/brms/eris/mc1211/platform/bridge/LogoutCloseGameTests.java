@@ -401,23 +401,29 @@ public final class LogoutCloseGameTests {
 
     @GameTest(template = "empty", batch = DEFERRED_BATCH)
     public static void aDeathAfterAPromotionDropsWhatTheCloseHandlerGives(GameTestHelper helper) {
-        deathWithAWaitingClose(helper, false, false);
+        deathWithAWaitingClose(helper, false, false, false);
     }
 
     @GameTest(template = "empty", batch = DEFERRED_BATCH)
     public static void aDeathEventListsWhatTheWaitingCloseGives(GameTestHelper helper) {
-        deathWithAWaitingClose(helper, false, true);
+        deathWithAWaitingClose(helper, false, true, false);
     }
 
     @GameTest(template = "empty", batch = DEFERRED_BATCH)
     public static void aDeathInsideThePromotionDropsWhatTheCloseHandlerGives(
             GameTestHelper helper) {
-        deathWithAWaitingClose(helper, true, false);
+        deathWithAWaitingClose(helper, true, false, false);
+    }
+
+    @GameTest(template = "empty", batch = DEFERRED_BATCH)
+    public static void aKillBeforeTheCloseInAPromotionDropsWhatTheCloseHandlerGives(
+            GameTestHelper helper) {
+        deathWithAWaitingClose(helper, true, false, true);
     }
 
     /** The handler moves five diamonds from the chest to the player, who dies before hearing it. */
     private static void deathWithAWaitingClose(
-            GameTestHelper helper, boolean inside, boolean deathListener) {
+            GameTestHelper helper, boolean inside, boolean deathListener, boolean killFirst) {
         ServerPlayer player = join(helper);
         ItemSnapshot five = snapshot(helper, 5);
         int[] listed = new int[] {-1};
@@ -449,8 +455,11 @@ public final class LogoutCloseGameTests {
         ChunkPromotionHookGameTests.duringPromotion(
                 helper,
                 () -> {
+                    if (killFirst) {
+                        kill.run();
+                    }
                     player.closeContainer();
-                    if (inside) {
+                    if (inside && !killFirst) {
                         kill.run();
                     }
                 });

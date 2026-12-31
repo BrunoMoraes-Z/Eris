@@ -457,6 +457,10 @@ final class ErisInventoryHooks
             if (PromotionGuard.active()) {
                 // Close cannot be refused and plugin GUIs save on it: later, never dropped.
                 deferred.add(new DeferredClose(player, closeOf(player, menu)));
+                // Killed earlier in this promotion: the game has taken the drops already.
+                if (player.isDeadOrDying()) {
+                    diedWaiting.add(player);
+                }
                 // Not execute, which runs a task at once on the server thread. A close caused by a
                 // delivery waits for the next tick instead, or a chain of them would hold this one.
                 if (depth == 0) {
