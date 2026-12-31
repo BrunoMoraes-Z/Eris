@@ -1364,18 +1364,24 @@ public class ErisServer extends UnsupportedServer {
                 .orElse(null);
     }
 
+    /** Only the recipes of the asked material are built: /condense asks once per kind of item. */
     @Override
     public java.util.List<org.bukkit.inventory.Recipe> getRecipesFor(
             org.bukkit.inventory.ItemStack result) {
         Preconditions.checkArgument(result != null, "ItemStack cannot be null");
         java.util.List<org.bukkit.inventory.Recipe> found = new java.util.ArrayList<>();
-        java.util.Iterator<org.bukkit.inventory.Recipe> recipes = recipeIterator();
-        while (recipes.hasNext()) {
-            org.bukkit.inventory.Recipe recipe = recipes.next();
-            org.bukkit.inventory.ItemStack made = recipe.getResult();
-            if (made.getType() == result.getType()
+        for (dev.brms.eris.bridge.RecipeInfo info : bridge.recipes().all()) {
+            org.bukkit.Material made =
+                    info.result().isEmpty()
+                            ? org.bukkit.Material.AIR
+                            : items().materialOf(info.result().typeKey());
+            if (made != result.getType()) {
+                continue;
+            }
+            org.bukkit.inventory.Recipe recipe = BukkitRecipes.recipe(this, info);
+            if (recipe != null
                     && (result.getDurability() == -1
-                            || result.getDurability() == made.getDurability())) {
+                            || result.getDurability() == recipe.getResult().getDurability())) {
                 found.add(recipe);
             }
         }
@@ -1385,24 +1391,10 @@ public class ErisServer extends UnsupportedServer {
     /** Converted on each step; removing is not supported yet. */
     @Override
     public java.util.Iterator<org.bukkit.inventory.Recipe> recipeIterator() {
-        java.util.Iterator<dev.brms.eris.bridge.RecipeInfo> recipes =
-                bridge.recipes().all().iterator();
-        return new java.util.Iterator<>() {
-            @Override
-            public boolean hasNext() {
-                return recipes.hasNext();
-            }
-
-            @Override
-            public org.bukkit.inventory.Recipe next() {
-                return BukkitRecipes.recipe(ErisServer.this, recipes.next());
-            }
-
-            @Override
-            public void remove() {
-                throw Unsupported.method("Iterator<Recipe>#remove()");
-            }
-        };
+        return bridge.recipes().all().stream()
+                .map(info -> BukkitRecipes.recipe(this, info))
+                .filter(java.util.Objects::nonNull)
+                .iterator();
     }
 
     // Paper is not Folia: its TickThread#isTickThreadFor answers isTickThread for every region.

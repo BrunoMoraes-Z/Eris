@@ -230,16 +230,16 @@ final class McRecipes implements RecipeDirectory {
 
     /**
      * A simple ingredient is its items; any other (components, a mod's own test) keeps the full
-     * stacks and is exact. One whose own test lists nothing cannot be described: it would read as
-     * an empty place.
+     * stacks and is exact. One that is not an empty place and lists no item, an empty tag included,
+     * cannot be described: NeoForge lists a named barrier for such a tag.
      */
     @Nullable
     private RecipeInfo.Ingredient ingredient(Ingredient ingredient) {
         boolean exact = !ingredient.isSimple();
-        ItemStack[] items = ingredient.getItems();
-        if (exact && items.length == 0) {
+        if (!ingredient.isEmpty() && ingredient.hasNoItems()) {
             return null;
         }
+        ItemStack[] items = ingredient.getItems();
         List<ItemSnapshot> choices = new ArrayList<>(items.length);
         for (ItemStack item : items) {
             choices.add(bridge.itemCodec().snapshot(item));

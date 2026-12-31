@@ -165,7 +165,7 @@ class MenuEventsTest {
      * the parent alone has to arm the hook and be called.
      */
     @Test
-    @SuppressWarnings("removal")
+    @SuppressWarnings({"deprecation", "removal"})
     void aListenerOfAParentPrepareEventAloneIsCalled() {
         for (Class<? extends Event> parent :
                 List.<Class<? extends Event>>of(
@@ -180,6 +180,58 @@ class MenuEventsTest {
                     .as(parent.getName())
                     .singleElement()
                     .isInstanceOf(PrepareGrindstoneEvent.class);
+        }
+    }
+
+    /** One recipe the API refuses breaks neither the listing nor the click on its result. */
+    @Test
+    void aRecipeTheApiRefusesIsLeftOut() {
+        var log =
+                new dev.brms.eris.bridge.RecipeInfo.Ingredient(
+                        List.of(ItemSnapshot.of("minecraft:oak_log", 1)), false);
+        var planks = ItemSnapshot.of("minecraft:oak_planks", 4);
+        game.recipes.recipes.add(
+                new dev.brms.eris.bridge.RecipeInfo.Shapeless(
+                        "eris_test:too_many",
+                        "",
+                        "MISC",
+                        planks,
+                        java.util.Collections.nCopies(10, log)));
+        game.recipes.recipes.add(
+                new dev.brms.eris.bridge.RecipeInfo.Shapeless(
+                        "eris_test:fine", "", "MISC", planks, List.of(log)));
+        try {
+            List<org.bukkit.inventory.Recipe> listed = new ArrayList<>();
+            Bukkit.recipeIterator().forEachRemaining(listed::add);
+            assertThat(listed).hasSize(1);
+            assertThat(Bukkit.getRecipesFor(listed.get(0).getResult())).hasSize(1);
+            assertThat(Bukkit.getRecipe(org.bukkit.NamespacedKey.fromString("eris_test:too_many")))
+                    .isNull();
+
+            listen(InventoryClickEvent.class);
+            FakeBridge.FakePlayer fake = game.connect("Recipe" + players++);
+            FakeItems.FakeInventory top =
+                    new FakeItems.FakeInventory(game, 10, "minecraft:crafting");
+            fake.view = new OpenView(Optional.of(top), "Crafting", "minecraft:crafting");
+            top.recipeKey = "eris_test:too_many";
+            top.slots().set(0, planks);
+            ((FakeItems.FakeInventoryHooks) game.inventoryHooks())
+                    .click.fire(
+                            new InventoryClick(
+                                    fake,
+                                    top,
+                                    0,
+                                    ClickKind.LEFT,
+                                    -1,
+                                    ItemSnapshot.of("minecraft:air", 0),
+                                    planks,
+                                    false));
+            assertThat(seen)
+                    .singleElement()
+                    .extracting(Object::getClass)
+                    .isEqualTo(InventoryClickEvent.class);
+        } finally {
+            game.recipes.recipes.clear();
         }
     }
 

@@ -103,7 +103,8 @@ public final class CraftDrivePlugin extends JavaPlugin implements Listener {
                         stack(Material.WHEAT, 2),
                         stack(Material.WHEAT, 2),
                         stack(Material.WHEAT, 2));
-        List<ItemStack> dirt = grid(stack(Material.DIRT, 3));
+        // One item: with more and no recipe, Paper duplicates the grid (ADR-070) and Eris does not.
+        List<ItemStack> dirt = grid(stack(Material.DIRT, 1));
         for (boolean table : new boolean[] {true, false}) {
             String at = table ? "table-" : "own-";
             add(at + "click", table, logs, Answer.NONE, "0 0 0");
@@ -272,7 +273,10 @@ public final class CraftDrivePlugin extends JavaPlugin implements Listener {
             return "none";
         }
         StringBuilder out =
-                new StringBuilder(recipe.getClass().getSimpleName().replace("Craft", ""))
+                new StringBuilder(
+                                recipe instanceof org.bukkit.inventory.ComplexRecipe
+                                        ? "ComplexRecipe"
+                                        : recipe.getClass().getSimpleName().replace("Craft", ""))
                         .append(' ')
                         .append(text(recipe.getResult()));
         if (recipe instanceof ShapedRecipe shaped) {

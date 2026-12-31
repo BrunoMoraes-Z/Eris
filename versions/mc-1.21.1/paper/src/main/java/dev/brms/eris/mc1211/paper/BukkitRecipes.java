@@ -7,6 +7,8 @@ import dev.brms.eris.bridge.RecipeInfo;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.BlastingRecipe;
@@ -33,9 +35,27 @@ import org.bukkit.inventory.recipe.CraftingBookCategory;
  */
 final class BukkitRecipes {
 
+    private static final Set<String> FAILURES = ConcurrentHashMap.newKeySet();
+
     private BukkitRecipes() {}
 
+    /**
+     * Null for a recipe the API refuses to build (its constructors check what they are given), so
+     * that one odd recipe breaks neither the listing nor the click of a player.
+     */
     static Recipe recipe(ErisServer server, RecipeInfo info) {
+        try {
+            return build(server, info);
+        } catch (RuntimeException e) {
+            if (FAILURES.add(info.key())) {
+                server.getLogger()
+                        .warning("The recipe " + info.key() + " cannot be shown to plugins: " + e);
+            }
+            return null;
+        }
+    }
+
+    private static Recipe build(ErisServer server, RecipeInfo info) {
         NamespacedKey key = key(info.key());
         return switch (info) {
             case RecipeInfo.Shaped shaped -> shaped(server, key, shaped);

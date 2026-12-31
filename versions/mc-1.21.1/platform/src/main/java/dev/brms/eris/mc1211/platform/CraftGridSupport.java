@@ -67,13 +67,6 @@ public final class CraftGridSupport {
     }
 
     private static boolean guarded(Container container) {
-        if (!(container instanceof Grid grid) || !grid.eris$written()) {
-            return false;
-        }
-        if (container.isEmpty()) {
-            grid.eris$written(false);
-            return false;
-        }
-        return true;
+        return container instanceof Grid grid && grid.eris$written();
     }
 }

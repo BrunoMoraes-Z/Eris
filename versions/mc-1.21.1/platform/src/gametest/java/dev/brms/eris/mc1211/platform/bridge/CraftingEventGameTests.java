@@ -146,7 +146,7 @@ public final class CraftingEventGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void aRefusedResultCannotBeTakenAnyWay(GameTestHelper helper) {
+    public static void aRefusedCraftCannotBeTakenAnyWay(GameTestHelper helper) {
         ServerPlayer player = join(helper);
         for (boolean own : new boolean[] {false, true}) {
             try (Subscription listening = listen(helper, player, r -> r.station().set(0, NONE))) {
@@ -271,6 +271,80 @@ public final class CraftingEventGameTests {
             Map<String, Integer> got = count(helper, player);
             require(helper, got.equals(Map.of("minecraft:oak_log", 3)), "placement " + got);
             require(helper, asked[0] == 1, "placement asked " + asked[0]);
+        }
+        reset(helper, player);
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** A result the plugin made up stays with the grid: no way out of the window hands it out. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aMadeUpResultIsNotHandedOutByLeaving(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemSnapshot emerald = snapshot(helper, new ItemStack(Items.EMERALD));
+        Craft dirt = new Craft("dirt", null, Map.of(1, new ItemStack(Items.DIRT, 16)));
+        for (Take take : new Take[] {Take.CLOSE, Take.DISCONNECT, Take.DEATH}) {
+            try (Subscription listening =
+                    listen(
+                            helper,
+                            player,
+                            r -> {
+                                if (!r.station().get(1).isEmpty()) {
+                                    r.station().set(0, emerald);
+                                }
+                            })) {
+                Map<String, Integer> got = run(helper, player, dirt, false, take);
+                require(helper, got.equals(Map.of("minecraft:dirt", 16)), take + " " + got);
+            }
+            player = rejoinIfGone(helper, player);
+        }
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /**
+     * A handler that closes the player's own screen, which stays the open menu: the game gives the
+     * grid back in the middle of the take.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCloseOfTheOwnScreenFromTheHandlerCopiesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        for (Take take : new Take[] {Take.CLICK, Take.SHIFT, Take.NUMBER_KEY, Take.DROP}) {
+            boolean[] armed = {false};
+            try (Subscription listening =
+                    listen(
+                            helper,
+                            player,
+                            r -> {
+                                if (armed[0]) {
+                                    player.doCloseContainer();
+                                }
+                            })) {
+                player.inventoryMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 5));
+                armed[0] = true;
+                click(player, 0, take.button, take.type);
+                Map<String, Integer> got = count(helper, player);
+                require(
+                        helper,
+                        got.equals(Map.of("minecraft:oak_log", 4, "minecraft:oak_planks", 4)),
+                        take + " " + got);
+                armed[0] = false;
+                reset(helper, player);
+            }
+        }
+        try (Subscription listening = listen(helper, player, r -> player.doCloseContainer())) {
+            player.getInventory().setItem(9, new ItemStack(Items.OAK_LOG, 3));
+            RecipeHolder<?> planks =
+                    helper.getLevel()
+                            .getRecipeManager()
+                            .byKey(ResourceLocation.parse("minecraft:oak_planks"))
+                            .orElseThrow();
+            player.getRecipeBook().add(planks);
+            player.connection.handlePlaceRecipe(
+                    new ServerboundPlaceRecipePacket(
+                            player.inventoryMenu.containerId, planks, false));
+            Map<String, Integer> got = count(helper, player);
+            require(helper, got.equals(Map.of("minecraft:oak_log", 3)), "placement " + got);
         }
         reset(helper, player);
         leave(helper, player);
