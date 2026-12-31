@@ -12,9 +12,9 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
 | 🧩 API methods | `██████░░░░░░░░░░░░░░` | **32.6%** | 1531 | 4696 | 3165 |
-| ⚡ Events | `█████████████░░░░░░░` | **63.0%** | 254 | 403 | 149 |
+| ⚡ Events | `█████████████░░░░░░░` | **64.8%** | 261 | 403 | 142 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **12.3%** | 89 | 721 | 632 |
-| 🔭 API types a plugin can reach today | `████████░░░░░░░░░░░░` | **39.0%** | 281 | 721 | 440 |
+| 🔭 API types a plugin can reach today | `████████░░░░░░░░░░░░` | **39.1%** | 282 | 721 | 439 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
 | 🔧 CraftBukkit classes present by name | `██░░░░░░░░░░░░░░░░░░` | **12.1%** | 95 | 784 | 689 |
 
@@ -26,7 +26,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 34.5% of the methods |
-| 📜 Paper API | 🟡 | 32.6% of the whole API, 63.0% of the events |
+| 📜 Paper API | 🟡 | 32.6% of the whole API, 64.8% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 95 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
@@ -102,7 +102,7 @@ The rows add up to 1345, not 1515: methods implemented only through a subtype ar
 | Area | Progress | % | Done / Total |
 |---|---|---:|---:|
 | 🐾 Entity | `██████████░░░░░░░░░░` | 49.2% | 61 / 124 |
-| 🧑 Player | `██████████░░░░░░░░░░` | 48.3% | 57 / 118 |
+| 🧑 Player | `██████████░░░░░░░░░░` | 52.5% | 62 / 118 |
 | 🧊 Block | `████████████████░░░░` | 82.0% | 50 / 61 |
 | 🎒 Inventory | `███████████████░░░░░` | 76.0% | 19 / 25 |
 | 🌍 World and border | `████████████████░░░░` | 81.8% | 18 / 22 |

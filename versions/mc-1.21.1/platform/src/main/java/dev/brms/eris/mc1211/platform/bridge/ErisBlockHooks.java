@@ -419,6 +419,11 @@ final class ErisBlockHooks
     }
 
     @Override
+    public HookPoint<dev.brms.eris.bridge.BlockExperience> experience() {
+        return bridge.playerHooks().experience().blockExperience();
+    }
+
+    @Override
     public HookPoint<dev.brms.eris.bridge.BlockBreakBlock> breakByBlock() {
         return dispensers.breakByBlock();
     }

@@ -884,6 +884,27 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> growth.leavesDecay().subscribe(growthEvents::onLeavesDecay),
                 org.bukkit.event.block.LeavesDecayEvent.class);
+        // ADR-071 track X1: experience.
+        var experience = hooks.experience();
+        var experienceEvents = new ExperienceEvents(server, manager);
+        lazy(
+                () -> experience.pickup().subscribe(experienceEvents::onPickup),
+                com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent.class);
+        lazy(
+                () -> experience.gain().subscribe(experienceEvents::onGain),
+                org.bukkit.event.player.PlayerExpChangeEvent.class);
+        lazy(
+                () -> experience.level().subscribe(experienceEvents::onLevel),
+                org.bukkit.event.player.PlayerLevelChangeEvent.class);
+        lazy(
+                () -> experience.cooldown().subscribe(experienceEvents::onCooldown),
+                org.bukkit.event.player.PlayerExpCooldownChangeEvent.class);
+        lazy(
+                () -> experience.mend().subscribe(experienceEvents::onMend),
+                org.bukkit.event.player.PlayerItemMendEvent.class);
+        lazy(
+                () -> experience.orbMerge().subscribe(experienceEvents::onOrbMerge),
+                com.destroystokyo.paper.event.entity.ExperienceOrbMergeEvent.class);
         // ADR-071 track B4: cauldrons, farmland, fluid levels, sponges and sculk.
         var blockHooks = server.bridge().blocks().hooks();
         var levelChanges = new LevelChangeEvents(server, manager);
@@ -1592,6 +1613,11 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.inventory.FurnaceExtractEvent.class,
                 () -> furnaces.extract().subscribe(furnaceEvents::onExtract));
+        // ADR-071 track X1: the same list as FurnaceExtractEvent and BlockBreakEvent.
+        var blockExperience = new ExperienceEvents(server, manager);
+        follow(
+                org.bukkit.event.block.BlockExpEvent.class,
+                () -> blockHooks.experience().subscribe(blockExperience::onBlockExperience));
         follow(
                 org.bukkit.event.inventory.BrewingStandFuelEvent.class,
                 () -> furnaces.brewFuel().subscribe(furnaceEvents::onBrewFuel));

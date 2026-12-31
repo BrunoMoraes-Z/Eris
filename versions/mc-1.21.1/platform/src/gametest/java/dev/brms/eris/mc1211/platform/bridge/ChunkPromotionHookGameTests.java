@@ -62,6 +62,7 @@ public final class ChunkPromotionHookGameTests {
                     "blocks.hooks.breakByBlock",
                     "blocks.hooks.destroy",
                     "blocks.hooks.dispense",
+                    "blocks.hooks.experience",
                     "blocks.hooks.flow",
                     "blocks.hooks.form",
                     "blocks.hooks.ignite",
@@ -517,6 +518,7 @@ public final class ChunkPromotionHookGameTests {
                 new net.minecraft.world.item.ItemStack(
                         net.minecraft.world.item.Items.IRON_CHESTPLATE));
         stand.discard();
+        brokenFurnace(helper);
         BlockPos spawner = new BlockPos(7, 2, 7);
         helper.setBlock(spawner, Blocks.TRIAL_SPAWNER);
         net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity trial =
@@ -534,6 +536,22 @@ public final class ChunkPromotionHookGameTests {
         helper.setBlock(new BlockPos(5, 2, 3), Blocks.WATER);
         BlockPos water = helper.absolutePos(new BlockPos(5, 2, 3));
         level.getFluidState(water).tick(level, water);
+    }
+
+    /** A mod that removes a furnace with stored recipes: its experience drops. */
+    private static void brokenFurnace(GameTestHelper helper) {
+        BlockPos at = new BlockPos(6, 2, 7);
+        helper.setBlock(at, Blocks.FURNACE);
+        net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity furnace =
+                helper.getBlockEntity(at);
+        furnace.setRecipeUsed(
+                helper.getLevel()
+                        .getRecipeManager()
+                        .byKey(
+                                net.minecraft.resources.ResourceLocation.withDefaultNamespace(
+                                        "gold_ingot_from_smelting_raw_gold"))
+                        .orElseThrow());
+        helper.setBlock(at, Blocks.AIR);
     }
 
     private static void dispense(

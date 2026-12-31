@@ -260,6 +260,36 @@ class FiredEventsTest {
                             machine, bread, campfireRecipe, campfireRecipe.result()));
             machines.machinesCrafter.fire(
                     new dev.brms.eris.bridge.CrafterCraft(machine, "minecraft:bread", bread));
+            // ADR-071 track X1: experience.
+            var experience = bridge.blocks.adr071;
+            var orb =
+                    new FakeWorlds.FakeEntity(
+                            bridge,
+                            "minecraft:experience_orb",
+                            new LocationRecord(overworld.key(), 1, 65, 1, 0, 0));
+            experience.experiencePickup.fire(
+                    new dev.brms.eris.bridge.ExperiencePickup(player, orb));
+            experience.experienceGain.fire(new dev.brms.eris.bridge.ExperienceGain(player, orb, 3));
+            experience.experienceLevel.fire(new dev.brms.eris.bridge.LevelChange(player, 0, 1));
+            experience.experienceCooldown.fire(
+                    new dev.brms.eris.bridge.ExperienceCooldown(
+                            player, dev.brms.eris.bridge.ExperienceCooldown.Reason.PICKUP_ORB, 2));
+            experience.experienceMend.fire(
+                    new dev.brms.eris.bridge.ItemMend(
+                            player,
+                            orb,
+                            new FakeLiveStack(
+                                    bridge,
+                                    null,
+                                    0,
+                                    new FakeStack(
+                                            dev.brms.eris.bridge.ItemSnapshot.of(
+                                                    "minecraft:iron_pickaxe", 1))),
+                            dev.brms.eris.bridge.EquipmentSlotKind.MAIN_HAND,
+                            2,
+                            1));
+            experience.experienceOrbMerge.fire(new dev.brms.eris.bridge.OrbMerge(orb, orb));
+            experience.blockExperience.fire(new dev.brms.eris.bridge.BlockExperience(machine, 4));
             // ADR-071 track B2 and ADR-069 track 2.
             var speed =
                     new dev.brms.eris.bridge.EffectInfo(

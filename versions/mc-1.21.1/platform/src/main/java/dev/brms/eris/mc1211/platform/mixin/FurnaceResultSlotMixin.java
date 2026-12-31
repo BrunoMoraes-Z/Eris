@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.mixin;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import dev.brms.eris.mc1211.platform.ExperienceMixinSupport;
 import dev.brms.eris.mc1211.platform.FurnaceMixinSupport;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.FurnaceResultSlot;
@@ -38,7 +39,8 @@ abstract class FurnaceResultSlotMixin {
             ServerPlayer player,
             Operation<Void> original,
             @Local(argsOnly = true) ItemStack stack) {
-        if (!FurnaceMixinSupport.listensExtract()) {
+        // Also noted for the block experience alone, so a take is never mistaken for a break.
+        if (!FurnaceMixinSupport.listensExtract() && !ExperienceMixinSupport.listensBlock()) {
             original.call(furnace, player);
             return;
         }

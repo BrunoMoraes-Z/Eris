@@ -271,6 +271,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.cookingdrive");
     }
 
+    /** The {@code xpdrive} fixture plugin: drives the experience events (ADR-071). */
+    public static Path xpDrivePlugin() {
+        return required("eris.test.fixture.xpdrive");
+    }
+
     /** The {@code dispensedrive} fixture plugin: dispensers and broken blocks (ADR-071). */
     public static Path dispenseDrivePlugin() {
         return required("eris.test.fixture.dispensedrive");
