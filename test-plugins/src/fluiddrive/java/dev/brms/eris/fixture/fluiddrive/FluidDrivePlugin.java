@@ -801,7 +801,9 @@ public final class FluidDrivePlugin extends JavaPlugin implements Listener {
         worldStages();
         bucketStages();
         cauldrons("stranger", 273, 203);
-        cauldronFromOutside(270, 202);
+        cauldronFromOutside("snow onto snow", "POWDER_SNOW_BUCKET");
+        cauldronFromOutside("water on snow", "WATER_BUCKET");
+        cauldronFromOutside("lava on snow", "LAVA_BUCKET");
         cauldrons("member", 304, 204);
         cauldrons("outside", 340, 204);
         safeSpot();
@@ -835,15 +837,17 @@ public final class FluidDrivePlugin extends JavaPlugin implements Listener {
      * The outer side of a cauldron on the claim's west edge, clicked from outside it: a pour is
      * judged by the neighbour on that side unless the event names none.
      */
-    private void cauldronFromOutside(int x, int z) {
-        String label = "stranger cauldron snow onto snow from outside";
+    private void cauldronFromOutside(String name, String held) {
+        int x = 270;
+        int z = 202;
+        String label = "stranger cauldron " + name + " from outside";
         click(
                 label,
                 x,
                 z,
                 "powder_snow_cauldron[level=1]",
                 GameMode.SURVIVAL,
-                Material.POWDER_SNOW_BUCKET,
+                Material.valueOf(held),
                 null,
                 0,
                 Y,

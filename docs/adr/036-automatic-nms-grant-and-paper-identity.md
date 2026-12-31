@@ -217,7 +217,7 @@ A newer plugin release does not force an Eris release; it works as assumed until
 3. If the verdict changed (a new NMS need, a new Paper probe), add a **new** entry for the new build with its own `tested`, and keep the old one only while its jar stays pinned. The highest-`tested` rule makes the new entry cover newer versions and the old one cover only the span below it, so no `until` is needed. Use `until` on an old entry only for a break found by a user report on a version nobody pinned.
 4. A report that an assumed version breaks is handled as a verdict change: reproduce, pin, add the entry or an `until`, and record it here.
 
-Plugins with no entry stay outside this mechanism until a jar is pinned and a differential passes. LuckPerms 5.5.106 has its entry (item 9), so 5.5.97 and later in the 5.x line are assumed (same name, same main class `me.lucko.luckperms.bukkit.loader.BukkitLoaderPlugin`).
+Plugins with no entry stay outside this mechanism until a jar is pinned and a differential passes. LuckPerms 5.5.106 has its entry (item 9), so 5.5.107 and later in the 5.x line are assumed, and older builds get no grant (same name, same main class `me.lucko.luckperms.bukkit.loader.BukkitLoaderPlugin`).
 
 ### A8. Impact
 

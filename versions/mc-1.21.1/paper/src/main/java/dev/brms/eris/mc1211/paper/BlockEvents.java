@@ -477,10 +477,8 @@ final class BlockEvents {
         Player player = server.objects().player(hook.player());
         Block block = block(world, hook.position());
         Block clicked = block(world, hook.clicked());
-        // ADR-071: a claim plugin judges a pour at getBlockClicked().getRelative(face). Powder snow
-        // is only poured into a cauldron, so SELF names the cauldron whichever side was clicked.
         BlockFace face =
-                !fill && hook.bucketKey().equals("minecraft:powder_snow_bucket")
+                !fill && pouredIntoProtectedCauldron(hook, clicked)
                         ? BlockFace.SELF
                         : FACES[hook.face().ordinal()];
         Material bucket = server.items().materialOf(hook.bucketKey());
@@ -505,6 +503,19 @@ final class BlockEvents {
         } else if (changed(event.getItemStack(), result)) {
             warnReplacedBucketItem(null);
         }
+    }
+
+    /**
+     * ADR-071: a claim plugin judges a pour at {@code getBlockClicked().getRelative(face)}, so a
+     * pour that changes a cauldron with powder snow, or brings powder snow into one, names no side.
+     * The pour must go into the clicked block: a bucket that pours beside a cauldron is judged
+     * where it pours.
+     */
+    private static boolean pouredIntoProtectedCauldron(PlayerBucket hook, Block clicked) {
+        // Powder snow is only poured into a cauldron; placing it is a block placement.
+        return hook.bucketKey().equals("minecraft:powder_snow_bucket")
+                || (hook.position().equals(hook.clicked())
+                        && clicked.getType() == Material.POWDER_SNOW_CAULDRON);
     }
 
     /**

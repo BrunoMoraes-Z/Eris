@@ -362,6 +362,37 @@ class FluidEventsTest {
     }
 
     @Test
+    void aPourIntoAPowderSnowCauldronNamesNoSideAndOneBesideItTheClickedOne() {
+        Block cauldron =
+                Bukkit.getWorlds().get(0).getBlockAt(CLICKED.x(), CLICKED.y(), CLICKED.z());
+        Material before = cauldron.getType();
+        cauldron.setType(Material.POWDER_SNOW_CAULDRON, false);
+        List<PlayerBucketEmptyEvent> seen = record(PlayerBucketEmptyEvent.class);
+        BlockCoord beside = new BlockCoord(CLICKED.x() - 1, CLICKED.y(), CLICKED.z());
+        try {
+            for (BlockCoord into : List.of(CLICKED, beside)) {
+                bridge.bucket.fire(
+                        new PlayerBucket(
+                                player(),
+                                PlayerBucket.Kind.EMPTY,
+                                WORLD,
+                                into,
+                                CLICKED,
+                                BlockSide.WEST,
+                                "minecraft:water_bucket",
+                                "minecraft:bucket",
+                                false));
+            }
+
+            assertThat(seen)
+                    .extracting(PlayerBucketEmptyEvent::getBlockFace)
+                    .containsExactly(BlockFace.SELF, BlockFace.WEST);
+        } finally {
+            cauldron.setType(before, false);
+        }
+    }
+
+    @Test
     void aPickupThatGivesNothingHasAnEmptyItem() {
         List<PlayerBucketFillEvent> fills = record(PlayerBucketFillEvent.class);
 

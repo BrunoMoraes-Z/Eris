@@ -7,7 +7,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import dev.brms.eris.testkit.DifferentialRun.Result;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -124,6 +126,12 @@ class FluidProtectionDifferentialTest {
     /** A pour through the outer side of a cauldron on the claim's edge. */
     private static final String FROM_OUTSIDE = "stranger cauldron snow onto snow from outside";
 
+    private static final String[] ALL_FROM_OUTSIDE = {
+        FROM_OUTSIDE,
+        "stranger cauldron water on snow from outside",
+        "stranger cauldron lava on snow from outside"
+    };
+
     static FixtureScript griefPrevention() {
         List<String> labels = worldLabels();
         for (String area : new String[] {"stranger", "member", "outside"}) {
@@ -133,8 +141,10 @@ class FluidProtectionDifferentialTest {
                 labels.add("events " + label);
             }
         }
-        labels.add(FROM_OUTSIDE);
-        labels.add("events " + FROM_OUTSIDE);
+        for (String label : ALL_FROM_OUTSIDE) {
+            labels.add(label);
+            labels.add("events " + label);
+        }
         return script(
                 drive("griefprevention").plugin(TestEnvironment.griefPreventionPlugin()), labels);
     }
@@ -286,6 +296,67 @@ class FluidProtectionDifferentialTest {
                                 + "stranger empty block=270,208,202 clicked=270,208,202"
                                 + " face=SELF bucket=POWDER_SNOW_BUCKET item=BUCKETx1 hand=HAND"
                                 + " main=POWDER_SNOW_BUCKETx1 cancelled=true ."));
+        for (String fluid : new String[] {"water", "lava"}) {
+            String bucket = fluid.toUpperCase(Locale.ROOT) + "_BUCKET";
+            // A pour that destroys the snow names no side either. Inside the claim only the
+            // event differs.
+            for (String area : new String[] {"stranger", "member", "outside"}) {
+                String block =
+                        switch (area) {
+                            case "stranger" -> "273,208,203";
+                            case "member" -> "304,208,204";
+                            default -> "340,208,204";
+                        };
+                String start = "events " + area + "_cauldron_" + fluid + "_on_snow: ";
+                String paperFirst =
+                        area.equals("stranger")
+                                ? ""
+                                : area
+                                        + " cauldron to="
+                                        + (fluid.equals("water")
+                                                ? "water_cauldron[level=3]"
+                                                : "lava_cauldron")
+                                        + " reason=BUCKET_EMPTY afterBucket=true cancelled=false ; ";
+                String head = area + " empty block=" + block + " clicked=" + block + " face=";
+                String tail =
+                        " bucket="
+                                + bucket
+                                + " item=BUCKETx1 hand=HAND main="
+                                + bucket
+                                + "x1 cancelled="
+                                + area.equals("stranger")
+                                + " .";
+                known.add(
+                        new Known(
+                                start + paperFirst + head + "UP" + tail,
+                                start + paperFirst + head + "SELF" + tail));
+            }
+            // Through the outer side of the cauldron on the claim's edge Paper lets the pour in.
+            String label = "stranger cauldron " + fluid + " on snow from outside";
+            String poured = fluid.equals("water") ? "water_cauldron[level=3]" : "lava_cauldron";
+            known.add(
+                    new Known(
+                            label + ": pit=" + poured + " above=. main=BUCKETx1",
+                            label
+                                    + ": pit=powder_snow_cauldron[level=1] above=. main="
+                                    + bucket
+                                    + "x1"));
+            String row = "events " + label.replace(' ', '_') + ": ";
+            String event =
+                    "stranger empty block=270,208,202 clicked=270,208,202 face=%s bucket="
+                            + bucket
+                            + " item=BUCKETx1 hand=HAND main="
+                            + bucket
+                            + "x1 cancelled=%s .";
+            known.add(
+                    new Known(
+                            row
+                                    + "stranger cauldron to="
+                                    + poured
+                                    + " reason=BUCKET_EMPTY afterBucket=true cancelled=false ; "
+                                    + event.formatted("WEST", false),
+                            row + event.formatted("SELF", true)));
+        }
         for (String area : new String[] {"member", "outside"}) {
             String block = area.equals("member") ? "304,208,204" : "340,208,204";
             String pour =
@@ -436,11 +507,9 @@ class FluidProtectionDifferentialTest {
     void griefPreventionProtectsFluidsAndBucketsAlikeOnPaperAndOnEris() throws Exception {
         Result result = DifferentialRun.both(griefPrevention());
 
-        // The stranger is told once more than on Paper for each refused powder snow use.
-        requireSame(
-                result,
-                List.of(REFUSED_MESSAGE, REFUSED_MESSAGE, REFUSED_MESSAGE),
-                powderSnowCauldron());
+        // The stranger is told once more than on Paper for each use only Eris refuses: three of
+        // powder snow and the water and lava pours from outside.
+        requireSame(result, Collections.nCopies(5, REFUSED_MESSAGE), powderSnowCauldron());
         requireQuiet(result);
         requireOnBoth(result, BUCKETS_PROTECTED);
         // The bucket events of a cauldron come before its level event, as far as Paper fires them.
