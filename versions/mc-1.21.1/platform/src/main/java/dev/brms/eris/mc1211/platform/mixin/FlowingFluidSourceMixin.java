@@ -38,8 +38,6 @@ abstract class FlowingFluidSourceMixin {
             BlockState state,
             Operation<Void> original,
             @Local(argsOnly = true) Direction direction) {
-        System.out.println(
-                "DBG spread " + pos + " " + state + " " + MachineMixinSupport.breaking());
         if (MachineMixinSupport.breaking() == null || !(level instanceof ServerLevel)) {
             original.call(fluid, level, pos, state);
             return;
