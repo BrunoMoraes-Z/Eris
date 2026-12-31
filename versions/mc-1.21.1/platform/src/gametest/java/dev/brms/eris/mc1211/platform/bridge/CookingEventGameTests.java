@@ -36,6 +36,7 @@ import net.minecraft.world.level.block.ComposterBlock;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.level.block.entity.CampfireBlockEntity;
 import net.minecraft.world.level.block.entity.CrafterBlockEntity;
+import net.minecraft.world.level.block.entity.DropperBlockEntity;
 import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -267,6 +268,77 @@ public final class CookingEventGameTests {
         helper.assertBlockPresent(Blocks.AIR, AT);
         require(helper, hopper.getItem(0).getCount() == 4, "removed: hopper");
         require(helper, lying(helper, Items.PUMPKIN_PIE) == 1, "removed: the item lies there");
+        sweep(helper);
+        helper.succeed();
+    }
+
+    /**
+     * A move listener alone, none of composting, removes the composter: NeoForge's item handler
+     * then meets another block.
+     */
+    @GameTest(template = "empty", batch = "eris_cooking_events")
+    public static void aMoveListenerMayRemoveTheComposter(GameTestHelper helper) {
+        var moves = PluginService.bridge().inventoryHooks().moveItem();
+        for (boolean cancel : new boolean[] {false, true}) {
+            int[] asked = new int[1];
+            HopperBlockEntity hopper = hopper(helper, 5);
+            try (Subscription s =
+                    moves.subscribe(e -> {
+                        asked[0]++;
+                        helper.setBlock(AT, Blocks.AIR);
+                        e.cancelled(cancel);
+                    })) {
+                push(helper, hopper);
+            }
+            require(helper, asked[0] == 1, "push: asked " + asked[0]);
+            require(helper, hopper.getItem(0).getCount() == 5, "push: the hopper keeps all");
+            require(helper, lying(helper, Items.PUMPKIN_PIE) == 0, "push: none lying");
+
+            reset(helper, Blocks.COMPOSTER.defaultBlockState());
+            helper.setBlock(
+                    AT.above(),
+                    Blocks.DROPPER
+                            .defaultBlockState()
+                            .setValue(BlockStateProperties.FACING, Direction.DOWN));
+            DropperBlockEntity dropper = helper.getBlockEntity(AT.above());
+            dropper.setItem(0, pies(5));
+            asked[0] = 0;
+            try (Subscription s =
+                    moves.subscribe(e -> {
+                        asked[0]++;
+                        helper.setBlock(AT, Blocks.AIR);
+                        e.cancelled(cancel);
+                    })) {
+                BlockPos above = helper.absolutePos(AT.above());
+                helper.getLevel()
+                        .getBlockState(above)
+                        .tick(helper.getLevel(), above, helper.getLevel().random);
+            }
+            require(helper, asked[0] == 1, "dropper: asked " + asked[0]);
+            require(helper, dropper.getItem(0).getCount() == 5, "dropper: keeps all");
+            require(helper, lying(helper, Items.PUMPKIN_PIE) == 0, "dropper: none lying");
+
+            reset(helper, Blocks.HOPPER.defaultBlockState());
+            helper.setBlock(
+                    AT.above(),
+                    Blocks.COMPOSTER
+                            .defaultBlockState()
+                            .setValue(ComposterBlock.LEVEL, ComposterBlock.READY));
+            HopperBlockEntity below = helper.getBlockEntity(AT);
+            asked[0] = 0;
+            try (Subscription s =
+                    moves.subscribe(e -> {
+                        asked[0]++;
+                        helper.setBlock(AT.above(), Blocks.AIR);
+                        e.cancelled(cancel);
+                    })) {
+                HopperBlockEntity.suckInItems(helper.getLevel(), below);
+            }
+            require(helper, asked[0] == 1, "pull: asked " + asked[0]);
+            helper.assertBlockPresent(Blocks.AIR, AT.above());
+            require(helper, below.countItem(Items.BONE_MEAL) == 0, "pull: nothing taken");
+            require(helper, lying(helper, Items.BONE_MEAL) == 0, "pull: nothing lying");
+        }
         sweep(helper);
         helper.succeed();
     }

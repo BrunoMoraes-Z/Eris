@@ -122,10 +122,6 @@ public final class CookingMixinSupport {
 
     // --- composter ------------------------------------------------------------------------
 
-    public static boolean listensCompost() {
-        return compost != null;
-    }
-
     /**
      * A player is about to compost, asked at the client side test of {@code useItemOn}. True skips
      * what that branch does: nothing is composted or consumed.
@@ -191,6 +187,8 @@ public final class CookingMixinSupport {
     // --- brewing and campfire -------------------------------------------------------------
 
     public static int brewFuel(BrewingStandBlockEntity stand, int fuel) {
+        // An answer a failed tick left behind belongs to no later brew.
+        brewTime = 0;
         Handler handler = cookStart;
         return handler == null || fuel <= 0 ? fuel : handler.brewStart(stand, fuel);
     }

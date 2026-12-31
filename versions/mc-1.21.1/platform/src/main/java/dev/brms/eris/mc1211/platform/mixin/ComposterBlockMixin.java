@@ -33,13 +33,14 @@ abstract class ComposterBlockMixin {
 
     /**
      * Target: the state argument of {@code getContainer}. Reason: NeoForge's composter item handler
-     * reads the block anew at every call and passes whatever is there. A plugin's handler may
-     * remove the composter while an item goes in, and the next call would throw. A level of 7 is
-     * the game's own "takes nothing". Only while a plugin listens to composting.
+     * reads the block anew at every call and passes whatever is there. A plugin's handler, also of
+     * an inventory move, may remove the composter while an item moves, and the next call would
+     * throw. A level of 7 is the game's own "takes nothing". Acts only on a state without a
+     * composter level, where the game would throw.
      */
     @ModifyVariable(method = "getContainer", at = @At("HEAD"), argsOnly = true, require = 1)
     private BlockState eris$gone(BlockState state) {
-        if (!CookingMixinSupport.listensCompost() || state.is((Block) (Object) this)) {
+        if (state.hasProperty(ComposterBlock.LEVEL)) {
             return state;
         }
         return ((Block) (Object) this)

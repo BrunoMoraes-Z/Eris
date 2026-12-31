@@ -502,7 +502,7 @@ The six events fire; no change to `bridge-api`. Sites read with `javap` in the P
 - **Times.** A brew or campfire time a plugin sets is at least 1.
 - **Promotion.** Nothing is asked inside a chunk promotion (`ChunkPromotionHookGameTests`).
 - **Performance:** without a listener each site reads one volatile field; the per tick sites (`cookTick`, `serverTick`) change a value or an argument. `placeFood` is wrapped, which runs only for an item put on a campfire. The idle brewing stand tick allocates 0 B; the campfire and crafter sites have no allocation measurement.
-- **NeoForge's composter handler** reads the block anew at every call and throws on anything but a composter, so a plugin that removed the composter while a hopper or dropper was inserting crashed the server (seen in the differential). While a plugin listens to composting, `ComposterBlock#getContainer` answers the empty container for another block.
+- **NeoForge's composter handler** reads the block anew at every call and throws on anything but a composter, so a plugin that removed the composter while a hopper or dropper was inserting crashed the server (seen in the differential). The same holds for a handler of `InventoryMoveItemEvent`, with no composting listener. So `ComposterBlock#getContainer` always answers the empty container for a state without a composter level, the case in which the game would throw; a mod's composter subclass keeps its own states.
 
 Where Eris differs from Paper:
 
