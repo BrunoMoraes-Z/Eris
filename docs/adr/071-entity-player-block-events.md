@@ -500,10 +500,11 @@ The seven events fire; no change to `bridge-api`. Sites read with `javap` in the
 
 - **The appendix is wrong about two sites.** `GrindstoneMenu`'s `onTake` lambda never awards on NeoForge (`CommonHooks#onGrindstoneTake` always answers true), so the NeoForge event is the site. `ServerLevel#addEntity` raises the merge event only for Spigot's `merge-radius.exp`, off by default (-1); Eris has no such merge and raises nothing there.
 - **One event per recipe.** A take raises `FurnaceExtractEvent`, a `BlockExpEvent` subclass; only the rest raises the plain one. A block break never does: `BlockBreakEvent` carries its experience (tested with an ore).
+- **Respawn.** Paper keeps the player object, and with it the level last reported, so a level lost by dying is reported (`respawn` in build 133). The new object here takes the level of the replaced one at NeoForge's `PlayerEvent.Clone`.
 - **No experience lost or doubled.** A refused mend, one edited to 0, or an item the handler took away leaves all the points to the player. An edit is capped at the item's damage (more would overflow the cost); with nothing to restore (a mod's repair ratio of 0, not tested) an edit is ignored, where the game would divide by zero. A smaller edit is paid in part and the game asks again for the rest, as on Paper. An orb a merge handler removed is not merged, nor one listed after it.
 - **Promotion:** only the furnace's `BlockExpEvent` is reachable from `ChunkEvent.Load`; it is skipped there (`ChunkPromotionHookGameTests`).
 - **Real players only** (ADR-016).
-- **Cost:** without a listener each Mixin reads one static field. The six handlers of `ExperienceOrb` (cooldown, gain, mend, the two around a refusal, merge) allocate 0 B over 100 000 calls (`NoPluginAllocationGameTests#experienceHooksAllocateNothingWithoutPlugins`); the refusal of a mend is a static flag, because a MixinExtras `@Share` would add a reference object to every repair. The level hook runs only on a tick with a change, and its operation boxes there.
+- **Cost:** without a listener each Mixin reads one static field. The six handlers of `ExperienceOrb` (cooldown, gain, mend, the two around a refusal, merge) allocate 0 B over 100 000 calls (`NoPluginAllocationGameTests#experienceHooksAllocateNothingWithoutPlugins`); the refusal of a mend is a static flag. The level hook runs only on a tick with a change, and its operation boxes there.
 
 Where Eris differs from Paper:
 

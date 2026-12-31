@@ -45,6 +45,9 @@ public final class ExperienceMixinSupport {
     }
 
     public interface Level {
+        /**
+         * @param oldLevel {@code Integer.MIN_VALUE} on the first record of a player object
+         */
         void changed(ServerPlayer player, int oldLevel, int newLevel);
     }
 

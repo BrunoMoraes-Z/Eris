@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import com.google.common.collect.MapMaker;
 import dev.brms.eris.bridge.BlockCoord;
 import dev.brms.eris.bridge.BlockExperience;
 import dev.brms.eris.bridge.BlockRef;
@@ -17,6 +18,7 @@ import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.bridge.OrbMerge;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.ExperienceMixinSupport;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -33,6 +35,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.GrindstoneEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerXpEvent;
 
 /**
@@ -67,10 +70,14 @@ final class ErisExperienceHooks
     private final ActivatingHookPoint<BlockExperience> blockActive;
     private final Consumer<PlayerXpEvent.PickupXp> pickupListener = this::onPickup;
     private final Consumer<GrindstoneEvent.OnTakeItem> grindstoneListener = this::onGrindstone;
+    private final Consumer<PlayerEvent.Clone> cloneListener = this::onClone;
     private final Set<String> failures = ConcurrentHashMap.newKeySet();
+    // By identity: a respawned player has the id, and so the equality, of the one it replaces.
+    private final Map<ServerPlayer, Integer> replaced = new MapMaker().weakKeys().makeMap();
     // Guarded by this.
     private boolean pickupOn;
     private boolean grindstoneOn;
+    private boolean cloneOn;
     private boolean closed;
 
     ErisExperienceHooks(ErisGameBridge bridge, System.Logger logger) {
@@ -147,6 +154,16 @@ final class ErisExperienceHooks
                 NeoForge.EVENT_BUS.unregister(pickupListener);
             }
         }
+        boolean wantClone = levelHook.hasSubscribers();
+        if (wantClone != cloneOn) {
+            cloneOn = wantClone;
+            if (wantClone) {
+                NeoForge.EVENT_BUS.addListener(PlayerEvent.Clone.class, cloneListener);
+            } else {
+                NeoForge.EVENT_BUS.unregister(cloneListener);
+                replaced.clear();
+            }
+        }
         boolean wantGrindstone = blockHook.hasSubscribers();
         if (wantGrindstone != grindstoneOn) {
             grindstoneOn = wantGrindstone;
@@ -168,6 +185,10 @@ final class ErisExperienceHooks
         if (pickupOn) {
             pickupOn = false;
             NeoForge.EVENT_BUS.unregister(pickupListener);
+        }
+        if (cloneOn) {
+            cloneOn = false;
+            NeoForge.EVENT_BUS.unregister(cloneListener);
         }
         if (grindstoneOn) {
             grindstoneOn = false;
@@ -227,11 +248,26 @@ final class ErisExperienceHooks
         }
     }
 
+    /**
+     * Paper keeps the player object over a respawn, and with it the level it last reported; the new
+     * object here starts from the level of the one it replaces.
+     */
+    private void onClone(PlayerEvent.Clone event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            replaced.put(player, event.getOriginal().experienceLevel);
+        }
+    }
+
     @Override
     public void changed(ServerPlayer player, int oldLevel, int newLevel) {
         try {
-            if (asked(player)) {
-                levelHook.fire(new LevelChange(bridge.wrap(player), oldLevel, newLevel));
+            int previous = oldLevel;
+            if (previous == Integer.MIN_VALUE) {
+                Integer before = replaced.remove(player);
+                previous = before == null ? newLevel : before;
+            }
+            if (previous != newLevel && asked(player)) {
+                levelHook.fire(new LevelChange(bridge.wrap(player), previous, newLevel));
             }
         } catch (Throwable t) {
             failed("player.level", t);

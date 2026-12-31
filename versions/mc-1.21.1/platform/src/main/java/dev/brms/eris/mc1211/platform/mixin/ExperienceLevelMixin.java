@@ -19,7 +19,7 @@ abstract class ExperienceLevelMixin {
     /**
      * Target: the write of {@code lastRecordedLevel} in {@code doTick}. Reason: {@code
      * PlayerLevelChangeEvent}; runs only on a tick where the level changed. The first record of a
-     * player is no change.
+     * player object is Integer.MIN_VALUE.
      */
     @WrapOperation(
             method = "doTick",
@@ -34,7 +34,7 @@ abstract class ExperienceLevelMixin {
         int previous = lastRecordedLevel;
         original.call(player, level);
         ExperienceMixinSupport.Level handler = ExperienceMixinSupport.level();
-        if (handler != null && previous != Integer.MIN_VALUE) {
+        if (handler != null) {
             handler.changed(player, previous, level);
             // As Paper: a level set by the handler is not reported again.
             lastRecordedLevel = player.experienceLevel;

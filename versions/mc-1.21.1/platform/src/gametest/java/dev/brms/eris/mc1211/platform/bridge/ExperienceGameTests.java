@@ -510,4 +510,34 @@ public final class ExperienceGameTests {
         }
         helper.succeed();
     }
+
+    /** Paper keeps the player object over a respawn, so a lost level is reported. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theLevelLostByDyingIsReported(GameTestHelper helper) {
+        ExperienceHooks hooks = hooks(helper);
+        ServerPlayer player = player(helper);
+        ServerPlayer next = player;
+        try {
+            List<String> seen = new ArrayList<>();
+            try (Subscription s =
+                    hooks.level().subscribe(e -> seen.add(e.oldLevel() + ">" + e.newLevel()))) {
+                player.giveExperienceLevels(5);
+                player.doTick();
+                next =
+                        helper.getLevel()
+                                .getServer()
+                                .getPlayerList()
+                                .respawn(
+                                        player,
+                                        false,
+                                        net.minecraft.world.entity.Entity.RemovalReason.KILLED);
+                next.doTick();
+                next.doTick();
+            }
+            equal(helper, seen, List.of("5>0"), "reports");
+        } finally {
+            leave(helper, next);
+        }
+        helper.succeed();
+    }
 }
