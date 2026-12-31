@@ -934,6 +934,15 @@ public final class PaperBinding implements AutoCloseable {
         };
         var dispensing = new DispenseEvents(server, manager);
         var machines = blockHooks.machines();
+        // ADR-071 track I7. The entity compost event has the list of CompostItemEvent.
+        var cooking = new CookingEvents(server, manager);
+        lazy(
+                () -> machines.compost().subscribe(cooking::onCompost),
+                io.papermc.paper.event.block.CompostItemEvent.class,
+                io.papermc.paper.event.entity.EntityCompostItemEvent.class);
+        lazy(
+                () -> machines.crafter().subscribe(cooking::onCrafter),
+                org.bukkit.event.block.CrafterCraftEvent.class);
         lazy(
                 () -> machines.preDispense().subscribe(dispensing::onPreDispense),
                 io.papermc.paper.event.block.BlockPreDispenseEvent.class);
@@ -1589,6 +1598,19 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.inventory.BrewEvent.class,
                 () -> furnaces.brew().subscribe(furnaceEvents::onBrew));
+        // ADR-071 track I7: BrewingStartEvent and CampfireStartEvent are in the list of
+        // InventoryBlockStartEvent, the campfire's BlockCookEvent in the list of that class.
+        var cookingEvents = new CookingEvents(server, manager);
+        follow(
+                org.bukkit.event.block.CampfireStartEvent.class,
+                () -> blockHooks.machines().cookStart().subscribe(cookingEvents::onCookStart));
+        follow(
+                org.bukkit.event.block.BlockCookEvent.class,
+                () ->
+                        blockHooks
+                                .machines()
+                                .campfireCook()
+                                .subscribe(cookingEvents::onCampfireCook));
         // ADR-062: one hook each, the vehicle event and the entity event.
         followAny(
                 dev.brms.eris.bridge.EntityMount.class,
