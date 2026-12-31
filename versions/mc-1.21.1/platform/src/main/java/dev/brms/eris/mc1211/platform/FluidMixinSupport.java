@@ -55,8 +55,8 @@ public final class FluidMixinSupport {
                 boolean clickedHoldsIt);
 
         /**
-         * A water or lava bucket is about to be emptied into the cauldron at {@code pos}, or an
-         * empty one filled from it, before anything changed (ADR-071).
+         * A water, lava or powder snow bucket is about to be emptied into the cauldron at {@code
+         * pos}, or an empty one filled from it, before anything changed (ADR-071).
          *
          * @param result the bucket that results
          * @return true when a plugin refused it
@@ -133,8 +133,10 @@ public final class FluidMixinSupport {
      * what the helper answers instead. Only for the player, cauldron and click noted by {@link
      * #noteCauldronClick}: a caller of the helpers without a click has no face, as Paper's
      * overloads without a direction, and gets no event. A cancel passes to the block's default
-     * interaction, as Paper; a handler that changed the cauldron or what is about to be consumed
-     * ends the click.
+     * interaction, as Paper, except when powder snow goes in or out ({@code powderSnow}, which
+     * Paper does not ask about): a powder snow bucket places a block when used, so the click ends
+     * there. A handler that changed the cauldron or what is about to be consumed ends the click
+     * too.
      */
     public static ItemInteractionResult cauldronBucket(
             Level level,
@@ -143,7 +145,8 @@ public final class FluidMixinSupport {
             InteractionHand hand,
             ItemStack stack,
             Item result,
-            boolean fill) {
+            boolean fill,
+            boolean powderSnow) {
         Bucket handler = bucket;
         CauldronClick click = cauldronClick;
         if (handler == null
@@ -179,7 +182,7 @@ public final class FluidMixinSupport {
             return null;
         }
         LevelChangeMixinSupport.resend(server, pos, player);
-        return refused
+        return refused && !powderSnow
                 ? ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION
                 : ItemInteractionResult.SUCCESS;
     }

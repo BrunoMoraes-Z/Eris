@@ -462,6 +462,7 @@ final class BlockEvents {
     /**
      * {@code PlayerBucketFillEvent} and {@code PlayerBucketEmptyEvent} as Paper builds them: the
      * material is the item in the hand, the item is the bucket that results, a fresh stack of one.
+     * Powder snow in or out of a cauldron fires them too, which Paper does not do (ADR-071).
      */
     void onBucket(PlayerBucket hook) {
         boolean fill = hook.kind() == PlayerBucket.Kind.FILL;
@@ -476,7 +477,10 @@ final class BlockEvents {
         Player player = server.objects().player(hook.player());
         Block block = block(world, hook.position());
         Block clicked = block(world, hook.clicked());
-        BlockFace face = FACES[hook.face().ordinal()];
+        BlockFace face =
+                !fill && pouredIntoProtectedCauldron(hook, clicked)
+                        ? BlockFace.SELF
+                        : FACES[hook.face().ordinal()];
         Material bucket = server.items().materialOf(hook.bucketKey());
         boolean nothing = ItemSnapshot.EMPTY_KEY.equals(hook.resultKey());
         ItemSnapshot result = ItemSnapshot.of(hook.resultKey(), nothing ? 0 : 1);
@@ -486,12 +490,50 @@ final class BlockEvents {
                 fill
                         ? new FillEvent(player, block, clicked, face, bucket, item, hand)
                         : new EmptyEvent(player, block, clicked, face, bucket, item, hand);
-        manager.callEvent(event);
+        ErisBlock reporting = fill ? reportScoopedSnow(clicked, hook.resultKey()) : null;
+        try {
+            manager.callEvent(event);
+        } finally {
+            if (reporting != null) {
+                reporting.reportType(null);
+            }
+        }
         if (event.isCancelled()) {
             hook.cancelled(true);
         } else if (changed(event.getItemStack(), result)) {
             warnReplacedBucketItem(null);
         }
+    }
+
+    /**
+     * ADR-071: a claim plugin judges a pour at {@code getBlockClicked().getRelative(face)}, so a
+     * pour that changes a cauldron with powder snow, or brings powder snow into one, names no side.
+     * The pour must go into the clicked block: a bucket that pours beside a cauldron is judged
+     * where it pours.
+     */
+    private static boolean pouredIntoProtectedCauldron(PlayerBucket hook, Block clicked) {
+        // Powder snow is only poured into a cauldron; placing it is a block placement.
+        return hook.bucketKey().equals("minecraft:powder_snow_bucket")
+                || (hook.position().equals(hook.clicked())
+                        && clicked.getType() == Material.POWDER_SNOW_CAULDRON);
+    }
+
+    /**
+     * ADR-071: at a powder snow cauldron, {@code getBlockClicked} answers {@code getType} with the
+     * contents while the event is being handled. GriefPrevention 16.18.5 does not refuse a fill
+     * whose clicked block is solid ({@code PlayerEventHandler#onPlayerBucketFill}), and no other
+     * event of a cauldron click reaches it for powder snow. {@code getBlock} stays the cauldron.
+     *
+     * @return the block that now reports the contents, to be reset after the event, or null
+     */
+    private static ErisBlock reportScoopedSnow(Block clicked, String resultKey) {
+        if (!resultKey.equals("minecraft:powder_snow_bucket")
+                || clicked.getType() != Material.POWDER_SNOW_CAULDRON) {
+            return null;
+        }
+        ErisBlock block = (ErisBlock) clicked;
+        block.reportType(Material.POWDER_SNOW);
+        return block;
     }
 
     private boolean changed(ItemStack now, ItemSnapshot result) {

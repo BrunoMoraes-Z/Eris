@@ -114,7 +114,7 @@ Every hook changes one boolean or number **the game already tests**, so a refusa
   - With `[plugins.veto] blocks = false`, a later mod can let a refused placement through; the bucket is then used up and the empty one handed out by the same rule.
   - A plugin that places a second block with the same bucket from inside the event gets two blocks for one bucket, as on Paper. One empty bucket comes back.
   - Real players only, and only for a plugin's refusal. When a *mod* cancels the placement the bucket is still lost, as on official NeoForge.
-- Not covered: milking (the click is refusable through `PlayerInteract`), and mod tanks that place fluid themselves. Cauldrons are covered by ADR-071: water and lava fire the bucket events there, powder snow does not, as on Paper.
+- Not covered: milking (the click is refusable through `PlayerInteract`), and mod tanks that place fluid themselves. Cauldrons are covered by ADR-071: water, lava and powder snow fire the bucket events there. For powder snow that is a deliberate difference from Paper.
 - **Found by the differential (T2b).** Paper reuses the result of a refused block click for the item use that follows **[verified: `handleUseItem`, build 133]**, so no bucket event is built; Eris builds it, and a refusal made only at `PlayerInteract` would not stop the bucket **[inferred]**. Lily pads and frogspawn post no NeoForge place event, so `BlockPlace` does not report them. Both are open.
 
 ### 4. Hoppers (T3)

@@ -49,7 +49,7 @@
 - The pet step found that `hasPlayedBefore` of a brand-new online player was `true` (Paper decides it at join; GriefPrevention's fresh-spawn PvP protection depends on it); fixed.
 - ADR-027 (Paper binding, track 1): `Mob#getTarget`/`setTarget`, `setAI`/`hasAI`, the leash members (`PaperLeashable` shapes), a dispenser-fired projectile's `BlockProjectileSource` and `BlockDispenseEvent` (cancel, item, velocity) are bound over the bridge and unit-tested against a fake bridge (`MobAiLeashDispenseTest`); the platform side exists (dispenser Mixins, `DispenserAndTargetGameTests`), the differential steps are pending.
 - `Chunk#getChunkSnapshot`, `World#getBiome`/`Block#getBiome` and the pending loot of containers (`Lootable`) are bound over the bridge and unit-tested (`ChunkSnapshotTest`).
-- Fluids and buckets (2026-12-22, `FluidProtectionDifferentialTest`): the scripted stages end as on Paper.
+- Fluids and buckets (2026-12-22, `FluidProtectionDifferentialTest`): the scripted stages end as on Paper, except powder snow at a cauldron, which Eris protects and Paper does not (2026-12-30, [known differences](known-differences.md)).
 - This needed two fixes without which the plugin let a stranger through: `Waterlogged` block data and `BlockType#getItemType`.
 - Hoppers (2026-12-23, `HopperProtectionDifferentialTest`): a hopper leaves an item alone that carries the lock GriefPrevention puts on death drops, as on Paper.
 - A real death locks its drops (ADR-044, `ItemProtectionDifferentialTest`: merges, hoppers, a stranger and the owner behave as on Paper).
@@ -129,12 +129,12 @@
 - Not working: `/mv create`, `import`, `clone` and `unload` (no `Server#createWorld`), portal and advancement settings (events not fired).
 - The scoreboard API (ADR-058 T3) answers as Paper does in `ScoreboardDifferentialTest`; scoreboard packets are not compared with Paper
 
-## LuckPerms 5.5.96
+## LuckPerms 5.5.106
 
 **Needs:** N1 (facade-only tier, ADR-036 item 5)
 
-- Matches Paper build 133 with 0 differences in 25 compared steps, with no configuration (`LuckPermsDifferentialTest`): enable (H2 storage, its libraries downloaded or seeded from `local/cache/luckperms-libs-5.5.96`), then, with `ErisBot` online, `/lp user ... permission set` and `unset`, a denial, a wildcard, a group chain with inheritance (`staff`, `admin`, `parent add` and `remove`), `/lp sync` and the H2 file, each followed by `Player#hasPermission` and `isPermissionSet`; no ERROR line on either server.
-- The compatibility database gives LuckPerms the facade-only tier: it sees the CraftBukkit facade (it reflects on `CraftHumanEntity#perm`, the only CraftBukkit name in the jar) but not Minecraft, gets no NMS shim and no remap, so no mappings download; identity off.
+- Matches Paper build 133 with 0 differences in 25 compared steps, with no configuration (`LuckPermsDifferentialTest`): enable (H2 storage, its libraries downloaded or seeded from `local/cache/luckperms-libs-5.5.106`), then, with `ErisBot` online, `/lp user ... permission set` and `unset`, a denial, a wildcard, a group chain with inheritance (`staff`, `admin`, `parent add` and `remove`), `/lp sync` and the H2 file, each followed by `Player#hasPermission` and `isPermissionSet`; no ERROR line on either server.
+- The compatibility database gives LuckPerms the facade-only tier: it sees the CraftBukkit facade (it reflects on `CraftHumanEntity#perm`, the only CraftBukkit name in the jar) but not Minecraft, gets no NMS shim and no remap, so no mappings download; identity off. The verdict starts at 5.5.106: the 5.5.96 download is gone, and an older LuckPerms gets no automatic grant, so update the plugin or force the grant (nms-plugins).
 - A second test (Eris only) checks ADR-014 with the real plugin: a `command.gamemode` node granted by `/lp` while the player stays online lets the player's own vanilla `/gamemode` run, and the revoke takes it back without a rejoin.
 - Found by this test: the bridge looked up the owner of a replaced permissible through the class's own loader, but LuckPerms defines its classes in a jar-in-jar child loader, so the bridge never asked it and mod-side checks saw nothing; the lookup now walks up the parent chain to the plugin loader (`ErisPermissions#owningLoader`).
 - Known differences: Paper registers LuckPerms' Brigadier tab-completion data through `AsyncPlayerSendCommandsEvent`, which Eris does not fire; the facade is on server-wide while LuckPerms is installed (one WARN names it).

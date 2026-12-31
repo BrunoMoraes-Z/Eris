@@ -134,7 +134,7 @@ The rows add up to 1345, not 1515: methods implemented only through a subtype ar
 | FastAsyncWorldEdit 2.16.3 ➕ | ⬜ | Refused cleanly; needs the NMS adapter |
 | SkinsRestorer 15.12.7 | 🟡 | Applies skins, 2 documented differences (offline) |
 | ProtocolLib 5.3.0 | 🟡 | Listeners and rewrites match; no real NeoForge client yet |
-| LuckPerms 5.5.96 ➕ | ✅ | 0 differences in the scripted run |
+| LuckPerms 5.5.106 ➕ | ✅ | 0 differences in the scripted run |
 | Multiverse-Core 5.9.0 ➕ | 🟡 | Loads and lists worlds; cannot create or import them |
 
 ➕ not one of the nine target plugins.

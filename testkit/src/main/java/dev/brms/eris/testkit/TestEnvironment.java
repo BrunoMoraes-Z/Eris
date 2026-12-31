@@ -206,7 +206,7 @@ public final class TestEnvironment {
         return required("eris.test.service.skinsrestorer");
     }
 
-    /** The pinned LuckPerms 5.5.96 Bukkit jar (black box, ADR-011 tier C). */
+    /** The pinned LuckPerms 5.5.106 Bukkit jar (black box, ADR-011 tier C). */
     public static Path luckPermsPlugin() {
         return required("eris.test.service.luckperms");
     }
