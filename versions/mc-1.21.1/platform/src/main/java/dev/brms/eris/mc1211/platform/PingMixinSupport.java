@@ -21,8 +21,8 @@ public final class PingMixinSupport {
     public interface Handler {
         /**
          * Takes over the answer to a status request. {@code done} runs exactly once on the event
-         * loop of {@code connection}, unless that loop has stopped: with the packet to send, or with
-         * null to close the connection unanswered. Called on that event loop.
+         * loop of {@code connection}, unless that loop has stopped: with the packet to send, or
+         * with null to close the connection unanswered. Called on that event loop.
          */
         void answer(
                 Connection connection,

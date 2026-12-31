@@ -99,6 +99,7 @@ configurations.create('sparkJarFiles') {
     canBeResolved = true
 }
 dependencies {
+    systemTestImplementation libs.gson
     sparkJarFiles project(path: ':third-party:spark', configuration: 'sparkJar')
 }
 def sparkJarFile = configurations.sparkJarFiles.singleFile

@@ -294,8 +294,7 @@ final class ErisPingHooks implements PingMixinSupport.Handler {
             if (icon == null) {
                 tree.remove("favicon");
             } else {
-                tree.addProperty(
-                        "favicon", ICON_PREFIX + Base64.getEncoder().encodeToString(icon));
+                tree.addProperty("favicon", ICON_PREFIX + Base64.getEncoder().encodeToString(icon));
             }
             changed = true;
         }

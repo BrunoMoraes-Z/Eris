@@ -27,6 +27,8 @@ spotless = "8.12.0"
 moddevgradle = "2.0.151"
 google-java-format = "2.0.0"
 jmh = "1.37"
+# The version Minecraft 1.21.1 ships, for system tests that compare JSON.
+gson = "2.10.1"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
@@ -36,6 +38,7 @@ assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 archunit = { module = "com.tngtech.archunit:archunit", version.ref = "archunit" }
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
 asm = { module = "org.ow2.asm:asm", version.ref = "asm" }
+gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
 asm-commons = { module = "org.ow2.asm:asm-commons", version.ref = "asm" }
 log4j-api = { module = "org.apache.logging.log4j:log4j-api", version.ref = "log4j" }
 asm-tree = { module = "org.ow2.asm:asm-tree", version.ref = "asm" }

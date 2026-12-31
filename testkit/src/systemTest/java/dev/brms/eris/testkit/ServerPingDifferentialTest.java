@@ -4,6 +4,7 @@ package dev.brms.eris.testkit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -41,11 +42,10 @@ class ServerPingDifferentialTest {
             description = description.getAsJsonObject().get("text");
         }
         JsonObject version = status.getAsJsonObject("version");
-        JsonElement players = status.get("players");
-        String favicon =
-                status.has("favicon") ? status.get("favicon").getAsString() : "none";
+        JsonElement players = status.has("players") ? sorted(status.get("players")) : null;
+        String favicon = status.has("favicon") ? status.get("favicon").getAsString() : "none";
         return "description="
-                + description
+                + sorted(description)
                 + " players="
                 + players
                 + " version="
@@ -56,6 +56,24 @@ class ServerPingDifferentialTest {
                 + favicon;
     }
 
+    /** The same JSON with its keys in one order: two codecs write them differently. */
+    private static JsonElement sorted(JsonElement json) {
+        if (json instanceof JsonObject object) {
+            JsonObject ordered = new JsonObject();
+            object.keySet().stream()
+                    .sorted()
+                    .forEach(key -> ordered.add(key, sorted(object.get(key))));
+            return ordered;
+        }
+        if (json instanceof JsonArray array) {
+            JsonArray ordered = new JsonArray();
+            array.forEach(element -> ordered.add(sorted(element)));
+            return ordered;
+        }
+        return json;
+    }
+
+    @SuppressWarnings("try") // the bot only has to be online
     private static List<String> drive(int port) throws Exception {
         try (PermissionBot bot = PermissionBot.join(port, BOT)) {
             // The game refreshes its answer every five seconds; Paper counts live.
@@ -76,7 +94,8 @@ class ServerPingDifferentialTest {
                                 .plugin(TestEnvironment.pingdrivePlugin())
                                 .awaitConsole("drive enabled", ".*pingdrive-enabled.*")
                                 .client("pings", ServerPingDifferentialTest::drive)
-                                .collectConsole("pingdrive-(plain|vanish|edit|hide|cancel|bukkit) .*")
+                                .collectConsole(
+                                        "pingdrive-(plain|vanish|edit|hide|cancel|bukkit) .*")
                                 .stop()
                                 .build());
 

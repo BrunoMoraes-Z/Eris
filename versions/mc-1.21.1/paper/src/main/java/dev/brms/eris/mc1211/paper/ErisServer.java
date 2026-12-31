@@ -995,9 +995,7 @@ public class ErisServer extends UnsupportedServer {
     public org.bukkit.util.CachedServerIcon getServerIcon() {
         ErisServerIcon icon = serverIcon;
         if (icon == null) {
-            icon =
-                    ErisServerIcon.ofDirectory(
-                            bridge.serverInfo().worldContainer(), getLogger());
+            icon = ErisServerIcon.ofDirectory(bridge.serverInfo().worldContainer(), getLogger());
             serverIcon = icon;
         }
         return icon;

@@ -72,8 +72,7 @@ final class PingEvents {
         return component;
     }
 
-    private record Client(
-            InetSocketAddress address, int protocol, InetSocketAddress virtualHost)
+    private record Client(InetSocketAddress address, int protocol, InetSocketAddress virtualHost)
             implements StatusClient {
         @Override
         public InetSocketAddress getAddress() {
@@ -123,6 +122,16 @@ final class PingEvents {
             }
         }
 
+        /**
+         * The iterator may remove a player the game's older count never had: the count does not go
+         * below 0, and never reads as the -1 of hidden players.
+         */
+        @Override
+        public int getNumPlayers() {
+            int count = super.getNumPlayers();
+            return countSet || shouldHidePlayers() ? count : Math.max(0, count);
+        }
+
         @Override
         public void setNumPlayers(int numPlayers) {
             // While hidden the getter answers -1, which is not the value to compare with.
@@ -138,8 +147,7 @@ final class PingEvents {
             ping.hidePlayers(shouldHidePlayers());
             // Hidden counts answer -1 and are never written back.
             if (!shouldHidePlayers()) {
-                // The game's count is some seconds old, the players the iterator removes are not.
-                ping.online(countSet ? getNumPlayers() : Math.max(0, getNumPlayers()));
+                ping.online(getNumPlayers());
                 ping.max(getMaxPlayers());
                 List<ServerPing.Listed> sample = new ArrayList<>();
                 for (ListedPlayerInfo listed : getListedPlayers()) {

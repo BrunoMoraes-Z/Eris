@@ -14,12 +14,13 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.server.ServerListPingEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** Reports the server list ping and changes it as the host the client sent asks. */
-@SuppressWarnings("deprecation") // getMotd and getHostname, as plugins still call them
+@SuppressWarnings({"deprecation", "removal"}) // what plugins still call
 public final class PingDrivePlugin extends JavaPlugin implements Listener {
 
     @Override
@@ -28,9 +29,9 @@ public final class PingDrivePlugin extends JavaPlugin implements Listener {
         getLogger().info("pingdrive-enabled");
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onBukkitPing(ServerListPingEvent event) {
-        getLogger().info("pingdrive-bukkit " + event.getClass().getSuperclass().getSimpleName());
+        getLogger().info("pingdrive-bukkit paper=" + (event instanceof PaperServerListPingEvent));
     }
 
     @EventHandler
@@ -53,23 +54,43 @@ public final class PingDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void report(String mode, PaperServerListPingEvent event) {
-        log(mode, "async=" + event.isAsynchronous()
-                + " hostname='" + event.getHostname() + "'"
-                + " address=" + event.getAddress().getHostAddress()
-                + " virtual=" + event.getClient().getVirtualHost().getHostString()
-                + " protocol=" + event.getClient().getProtocolVersion()
-                + "/" + event.getProtocolVersion()
-                + " version=" + event.getVersion().replace("Paper ", "")
-                + " motd='" + event.getMotd() + "'"
-                + " players=" + event.getNumPlayers() + "/" + event.getMaxPlayers()
-                + " sample=" + event.getListedPlayers().stream()
-                        .map(PaperServerListPingEvent.ListedPlayerInfo::name)
-                        .sorted()
-                        .toList()
-                + " profiles=" + event.getPlayerSample().size()
-                + " hidden=" + event.shouldHidePlayers()
-                + " icon=" + (event.getServerIcon() != null)
-                + " serverIcon=" + (Bukkit.getServerIcon().getData() != null));
+        log(
+                mode,
+                "async="
+                        + event.isAsynchronous()
+                        + " hostname='"
+                        + event.getHostname()
+                        + "'"
+                        + " address="
+                        + event.getAddress().getHostAddress()
+                        + " virtual="
+                        + event.getClient().getVirtualHost().getHostString()
+                        + " protocol="
+                        + event.getClient().getProtocolVersion()
+                        + "/"
+                        + event.getProtocolVersion()
+                        + " version="
+                        + event.getVersion().replace("Paper ", "")
+                        + " motd='"
+                        + event.getMotd()
+                        + "'"
+                        + " players="
+                        + event.getNumPlayers()
+                        + "/"
+                        + event.getMaxPlayers()
+                        + " sample="
+                        + event.getListedPlayers().stream()
+                                .map(PaperServerListPingEvent.ListedPlayerInfo::name)
+                                .sorted()
+                                .toList()
+                        + " profiles="
+                        + event.getPlayerSample().size()
+                        + " hidden="
+                        + event.shouldHidePlayers()
+                        + " icon="
+                        + (event.getServerIcon() != null)
+                        + " serverIcon="
+                        + (Bukkit.getServerIcon().getData() != null));
     }
 
     private void vanish(PaperServerListPingEvent event) {
@@ -103,9 +124,10 @@ public final class PingDrivePlugin extends JavaPlugin implements Listener {
         } catch (Exception e) {
             log("edit", "icon failed " + e);
         }
-        for (BufferedImage wrong : List.of(
-                new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB),
-                new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB))) {
+        for (BufferedImage wrong :
+                List.of(
+                        new BufferedImage(32, 64, BufferedImage.TYPE_INT_ARGB),
+                        new BufferedImage(64, 32, BufferedImage.TYPE_INT_ARGB))) {
             try {
                 Bukkit.loadServerIcon(wrong);
             } catch (Exception e) {

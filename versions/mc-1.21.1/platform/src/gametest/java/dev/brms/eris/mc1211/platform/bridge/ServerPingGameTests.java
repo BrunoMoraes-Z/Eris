@@ -58,13 +58,14 @@ public final class ServerPingGameTests {
             require(MixinAudit.isApplied("ServerHandshakePacketListenerImplMixin"), "handshake");
             List<ServerPing> seen = new CopyOnWriteArrayList<>();
             try (Subscription subscription =
-                    hooks.ping().subscribe(ping -> {
-                        seen.add(ping);
-                        // Writing an equal value is no edit.
-                        ping.max(ping.max());
-                        ping.motdJson(ping.motdJson());
-                        ping.sample(ping.sample());
-                    })) {
+                    hooks.ping()
+                            .subscribe(ping -> {
+                                seen.add(ping);
+                                // Writing an equal value is no edit.
+                                ping.max(ping.max());
+                                ping.motdJson(ping.motdJson());
+                                ping.sample(ping.sample());
+                            })) {
                 byte[] asked = status(helper);
                 require(java.util.Arrays.equals(games, asked), "bytes differ");
             }
@@ -87,32 +88,45 @@ public final class ServerPingGameTests {
         ErisPingHooks hooks = hooks();
         try {
             JsonObject games = json(status(helper));
-            Consumer<ServerPing> edit = ping -> {
-                ping.motdJson("{\"text\":\"edited\"}");
-                ping.max(ping.max() + 7);
-                ping.versionName("Eris test");
-                ping.sample(List.of(new ServerPing.Listed(new UUID(1, 2), "Listed")));
-            };
+            Consumer<ServerPing> edit =
+                    ping -> {
+                        ping.motdJson("{\"text\":\"edited\"}");
+                        ping.max(ping.max() + 7);
+                        ping.versionName("Eris test");
+                        ping.sample(List.of(new ServerPing.Listed(new UUID(1, 2), "Listed")));
+                    };
             JsonObject edited;
             try (Subscription subscription = hooks.ping().subscribe(edit)) {
                 edited = json(status(helper));
             }
             require(edited.get("isModded").getAsBoolean(), "isModded lost: " + edited);
-            require(edited.getAsJsonObject("description").get("text").getAsString()
-                    .equals("edited"), "motd");
+            require(
+                    edited.getAsJsonObject("description")
+                            .get("text")
+                            .getAsString()
+                            .equals("edited"),
+                    "motd");
             JsonObject players = edited.getAsJsonObject("players");
-            require(players.get("max").getAsInt()
-                    == games.getAsJsonObject("players").get("max").getAsInt() + 7, "max");
+            require(
+                    players.get("max").getAsInt()
+                            == games.getAsJsonObject("players").get("max").getAsInt() + 7,
+                    "max");
             require(players.getAsJsonArray("sample").size() == 1, "sample");
-            require(edited.getAsJsonObject("version").get("name").getAsString()
-                    .equals("Eris test"), "version name");
-            require(edited.getAsJsonObject("version").get("protocol")
-                    .equals(games.getAsJsonObject("version").get("protocol")), "protocol");
+            require(
+                    edited.getAsJsonObject("version").get("name").getAsString().equals("Eris test"),
+                    "version name");
+            require(
+                    edited.getAsJsonObject("version")
+                            .get("protocol")
+                            .equals(games.getAsJsonObject("version").get("protocol")),
+                    "protocol");
             require(edited.keySet().containsAll(games.keySet()), "members lost: " + edited);
             try (Subscription subscription =
                     hooks.ping().subscribe(ping -> ping.motdJson("{not a component"))) {
                 JsonObject invalid = json(status(helper));
-                require(java.util.Objects.equals(invalid.get("description"), games.get("description")),
+                require(
+                        java.util.Objects.equals(
+                                invalid.get("description"), games.get("description")),
                         "an invalid MOTD replaced the game's");
             }
         } finally {
@@ -180,10 +194,11 @@ public final class ServerPingGameTests {
     public static void serverPingPongWaitsForTheStatus(GameTestHelper helper) {
         ErisPingHooks hooks = hooks();
         try (Subscription subscription =
-                hooks.ping().subscribe(ping -> {
-                    sleep(250);
-                    ping.max(123);
-                })) {
+                hooks.ping()
+                        .subscribe(ping -> {
+                            sleep(250);
+                            ping.max(123);
+                        })) {
             try (Client client = connect(helper)) {
                 // Handshake, status request and ping request in one write.
                 client.status(true);
@@ -252,8 +267,9 @@ public final class ServerPingGameTests {
             blocked.release.countDown();
             Client queued = clients.get(clients.size() - 1);
             JsonObject answer = json(queued.read(0));
-            require(answer.getAsJsonObject("players").get("max").getAsInt()
-                    != Blocked.MAX, "the queued request was edited");
+            require(
+                    answer.getAsJsonObject("players").get("max").getAsInt() != Blocked.MAX,
+                    "the queued request was edited");
         } finally {
             blocked.release.countDown();
             clients.forEach(Client::close);
@@ -273,15 +289,16 @@ public final class ServerPingGameTests {
         Blocked(ErisPingHooks hooks) {
             this.hooks = hooks;
             this.subscription =
-                    hooks.ping().subscribe(ping -> {
-                        running.countDown();
-                        try {
-                            release.await(30, TimeUnit.SECONDS);
-                        } catch (InterruptedException closing) {
-                            Thread.currentThread().interrupt();
-                        }
-                        ping.max(MAX);
-                    });
+                    hooks.ping()
+                            .subscribe(ping -> {
+                                running.countDown();
+                                try {
+                                    release.await(30, TimeUnit.SECONDS);
+                                } catch (InterruptedException closing) {
+                                    Thread.currentThread().interrupt();
+                                }
+                                ping.max(MAX);
+                            });
         }
 
         void fill(GameTestHelper helper, List<Client> clients, int queued) {
@@ -418,7 +435,8 @@ public final class ServerPingGameTests {
         if (port == 0) {
             try {
                 int free;
-                try (ServerSocket probe = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+                try (ServerSocket probe =
+                        new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
                     free = probe.getLocalPort();
                 }
                 server.getConnection()
