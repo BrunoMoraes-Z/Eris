@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
+import com.google.common.base.Preconditions;
 import dev.brms.eris.bridge.BanEntry;
 import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.GameBridge;
@@ -1350,6 +1351,58 @@ public class ErisServer extends UnsupportedServer {
             return org.bukkit.Registry.MEMORY_MODULE_TYPE;
         }
         throw Unsupported.method("Server#getRegistry(" + type.getSimpleName() + ".class)");
+    }
+
+    // ---- Recipes (ADR-069 section 2), with the filters of Paper's CraftServer. ----
+
+    @Override
+    public org.bukkit.inventory.Recipe getRecipe(org.bukkit.NamespacedKey recipeKey) {
+        Preconditions.checkArgument(recipeKey != null, "NamespacedKey recipeKey cannot be null");
+        return bridge.recipes()
+                .byKey(recipeKey.toString())
+                .map(info -> BukkitRecipes.recipe(this, info))
+                .orElse(null);
+    }
+
+    @Override
+    public java.util.List<org.bukkit.inventory.Recipe> getRecipesFor(
+            org.bukkit.inventory.ItemStack result) {
+        Preconditions.checkArgument(result != null, "ItemStack cannot be null");
+        java.util.List<org.bukkit.inventory.Recipe> found = new java.util.ArrayList<>();
+        java.util.Iterator<org.bukkit.inventory.Recipe> recipes = recipeIterator();
+        while (recipes.hasNext()) {
+            org.bukkit.inventory.Recipe recipe = recipes.next();
+            org.bukkit.inventory.ItemStack made = recipe.getResult();
+            if (made.getType() == result.getType()
+                    && (result.getDurability() == -1
+                            || result.getDurability() == made.getDurability())) {
+                found.add(recipe);
+            }
+        }
+        return found;
+    }
+
+    /** Converted on each step; removing is not supported yet. */
+    @Override
+    public java.util.Iterator<org.bukkit.inventory.Recipe> recipeIterator() {
+        java.util.Iterator<dev.brms.eris.bridge.RecipeInfo> recipes =
+                bridge.recipes().all().iterator();
+        return new java.util.Iterator<>() {
+            @Override
+            public boolean hasNext() {
+                return recipes.hasNext();
+            }
+
+            @Override
+            public org.bukkit.inventory.Recipe next() {
+                return BukkitRecipes.recipe(ErisServer.this, recipes.next());
+            }
+
+            @Override
+            public void remove() {
+                throw Unsupported.method("Iterator<Recipe>#remove()");
+            }
+        };
     }
 
     // Paper is not Folia: its TickThread#isTickThreadFor answers isTickThread for every region.

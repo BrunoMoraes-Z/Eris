@@ -92,6 +92,7 @@ public final class ErisGameBridge implements GameBridge {
     private final McProfiles profiles;
     private final McServerInfo serverInfo;
     private final McWorlds worlds;
+    private final McRecipes recipes = new McRecipes(this);
     private final ErisWorldLifecycle worldLifecycle;
     private final ChunkLoads chunkLoads;
     private final McPluginMessaging pluginMessaging;
@@ -664,6 +665,11 @@ public final class ErisGameBridge implements GameBridge {
     @Override
     public dev.brms.eris.bridge.PluginMessagingBridge pluginMessaging() {
         return pluginMessaging;
+    }
+
+    @Override
+    public dev.brms.eris.bridge.RecipeDirectory recipes() {
+        return recipes;
     }
 
     @Override

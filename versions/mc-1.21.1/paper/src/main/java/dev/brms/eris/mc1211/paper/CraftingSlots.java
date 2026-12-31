@@ -4,6 +4,8 @@ package dev.brms.eris.mc1211.paper;
 
 import com.google.common.base.Preconditions;
 import dev.brms.eris.bridge.InventoryBridge;
+import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Recipe;
@@ -45,12 +47,12 @@ public interface CraftingSlots extends CraftingInventory {
         }
     }
 
-    /** Null without a recipe; Eris has no Bukkit view of the game's recipes yet. */
+    /** The recipe that matches the grid now; null without one, or one Bukkit cannot show. */
     @Override
     default Recipe getRecipe() {
-        if (bridge().recipeKey().isEmpty()) {
-            return null;
-        }
-        throw Unsupported.method("CraftingInventory#getRecipe()");
+        return bridge().recipeKey()
+                .map(NamespacedKey::fromString)
+                .map(Bukkit::getRecipe)
+                .orElse(null);
     }
 }

@@ -6,6 +6,7 @@ import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import dev.brms.eris.mc1211.platform.CraftGridSupport;
 import dev.brms.eris.mc1211.platform.MenuMixinSupport;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -20,7 +21,8 @@ import org.spongepowered.asm.mixin.injection.At;
  * Target: {@code AbstractContainerMenu#clicked}, its call of {@code doClick}, and the {@code
  * quickMoveStack} and {@code canTakeItemForPickAll} calls of {@code doClick}. Reason: the prepare
  * events of the stations and the enchanting table (ADR-070) are asked when the game is done with
- * the items of a click, not from the middle of a take. With no handler both return at once.
+ * the items of a click, not from the middle of a take. With no handler both return at once. The
+ * scope also tells the crafting grid guard (ADR-069) that a take comes from a click.
  */
 @Mixin(value = AbstractContainerMenu.class, priority = 1100)
 abstract class MenuClickScopeMixin {
@@ -28,7 +30,22 @@ abstract class MenuClickScopeMixin {
     @WrapMethod(method = "clicked")
     private void eris$scope(
             int slot, int button, ClickType type, Player player, Operation<Void> original) {
-        if (!MenuMixinSupport.followsClicks() || !(player instanceof ServerPlayer)) {
+        if (!(player instanceof ServerPlayer)) {
+            original.call(slot, button, type, player);
+            return;
+        }
+        // Counted even before any grid is guarded: a click handler may write the first one.
+        CraftGridSupport.enterClick();
+        try {
+            eris$follow(slot, button, type, player, original);
+        } finally {
+            CraftGridSupport.leaveClick();
+        }
+    }
+
+    private void eris$follow(
+            int slot, int button, ClickType type, Player player, Operation<Void> original) {
+        if (!MenuMixinSupport.followsClicks()) {
             original.call(slot, button, type, player);
             return;
         }
