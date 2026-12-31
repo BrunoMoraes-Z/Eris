@@ -160,6 +160,29 @@ class MenuEventsTest {
         }
     }
 
+    /**
+     * Paper creates only the subclasses of these two, which share the handler list: a listener of
+     * the parent alone has to arm the hook and be called.
+     */
+    @Test
+    @SuppressWarnings("removal")
+    void aListenerOfAParentPrepareEventAloneIsCalled() {
+        for (Class<? extends Event> parent :
+                List.<Class<? extends Event>>of(
+                        com.destroystokyo.paper.event.inventory.PrepareGrindstoneEvent.class,
+                        org.bukkit.event.inventory.PrepareInventoryResultEvent.class)) {
+            forgetListeners();
+            listen(parent);
+
+            prepare(station(MenuResult.Kind.GRINDSTONE));
+
+            assertThat(seen)
+                    .as(parent.getName())
+                    .singleElement()
+                    .isInstanceOf(PrepareGrindstoneEvent.class);
+        }
+    }
+
     @Test
     void aNulledResultEmptiesTheSlotAndAnEditInPlaceSticks() {
         listen(PrepareResultEvent.class);
