@@ -200,7 +200,7 @@ final class ErisCombatHooks implements CombatHooks, EffectMixinSupport.Handler {
         asking.add(type);
         int note = EffectMixinSupport.suspend();
         try {
-            effect.fire(change);
+            PromotionGuard.fire(effect, change);
         } finally {
             EffectMixinSupport.end(note);
             while (asking.size() > depth) {

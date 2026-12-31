@@ -79,7 +79,7 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
 
     @Override
     public void died(ServerPlayer player, DamageSource source) {
-        if (!hook.hasSubscribers()) {
+        if (!hook.hasSubscribers() || PromotionGuard.active()) {
             return;
         }
         // Off the server thread the inventory cannot be read safely (ADR-009).

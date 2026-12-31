@@ -127,7 +127,7 @@ final class ErisHangingHooks
                 return false;
             }
             HangingBreak payload = new HangingBreak(bridge.entity(entity), cause, wrap(remover));
-            breakHook.fire(payload);
+            PromotionGuard.fire(breakHook, payload);
             // A listener that removed the entity itself leaves the game nothing to break.
             return payload.cancelled() || entity.isRemoved();
         } catch (Throwable t) {
@@ -152,7 +152,7 @@ final class ErisHangingHooks
                             wrap(source.getDirectEntity()),
                             wrap(source.getEntity()),
                             amount);
-            damageHook.fire(payload);
+            PromotionGuard.fire(damageHook, payload);
             return payload.cancelled() || victim.isRemoved();
         } catch (Throwable t) {
             failed("damage", t);

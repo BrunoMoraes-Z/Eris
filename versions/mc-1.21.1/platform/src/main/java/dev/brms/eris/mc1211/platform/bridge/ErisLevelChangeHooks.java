@@ -319,7 +319,9 @@ final class ErisLevelChangeHooks
             boolean cancelled = false;
             try {
                 SpongeAbsorb payload = new SpongeAbsorb(at, changes);
-                fire(level, spongeHook, payload);
+                if (!PromotionGuard.active()) {
+                    fire(level, spongeHook, payload);
+                }
                 cancelled = payload.cancelled();
             } catch (Throwable t) {
                 failed("sponge", t);

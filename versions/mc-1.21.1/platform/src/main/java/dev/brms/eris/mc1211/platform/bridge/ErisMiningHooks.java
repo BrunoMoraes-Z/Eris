@@ -166,7 +166,7 @@ final class ErisMiningHooks
             boolean capturing = level.captureBlockSnapshots;
             level.captureBlockSnapshots = false;
             try {
-                destroyHook.fire(payload);
+                PromotionGuard.fire(destroyHook, payload);
             } finally {
                 level.captureBlockSnapshots = capturing;
             }

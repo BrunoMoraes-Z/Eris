@@ -67,7 +67,7 @@ final class ErisTargetHook implements TargetMixinSupport.Handler {
                             bridge.entity(mob),
                             next == null ? Optional.empty() : Optional.of(bridge.entity(next)),
                             noted != null ? noted : reasonOf(mob, next, behavior));
-            target.fire(payload);
+            PromotionGuard.fire(target, payload);
             if (payload.cancelled() || mob.isRemoved()) {
                 event.setCanceled(true);
             } else if (payload.targetChanged()) {
@@ -164,7 +164,7 @@ final class ErisTargetHook implements TargetMixinSupport.Handler {
                         bridge.entity(mob),
                         Optional.of(bridge.entity(player)),
                         EntityTarget.Reason.TEMPT);
-        target.fire(payload);
+        PromotionGuard.fire(target, payload);
         return payload;
     }
 

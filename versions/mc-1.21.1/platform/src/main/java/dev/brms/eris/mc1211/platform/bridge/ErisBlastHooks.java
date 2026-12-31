@@ -128,7 +128,9 @@ final class ErisBlastHooks
             }
             try {
                 ExplosionPrime payload = new ExplosionPrime(bridge.entity(entity), radius, fire);
-                fire(entity.level(), primeHook, payload);
+                if (!PromotionGuard.active()) {
+                    fire(entity.level(), primeHook, payload);
+                }
                 return payload.cancelled()
                         ? null
                         : new BlastMixinSupport.Blast(
@@ -189,7 +191,9 @@ final class ErisBlastHooks
                                 cause,
                                 force,
                                 built);
-                fire(entity.level(), knockbackHook, payload);
+                if (!PromotionGuard.active()) {
+                    fire(entity.level(), knockbackHook, payload);
+                }
                 if (payload.cancelled()) {
                     return null;
                 }

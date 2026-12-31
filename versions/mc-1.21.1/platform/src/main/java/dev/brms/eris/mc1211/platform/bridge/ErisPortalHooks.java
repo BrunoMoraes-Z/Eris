@@ -536,7 +536,7 @@ final class ErisPortalHooks
                         key(level),
                         entity,
                         new BlockChanges(positions, index -> McBlocks.format(states.get(index))));
-        create.fire(payload);
+        PromotionGuard.fire(create, payload);
         return !payload.cancelled();
     }
 

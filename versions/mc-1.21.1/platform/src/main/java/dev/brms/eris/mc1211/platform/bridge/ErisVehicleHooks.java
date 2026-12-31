@@ -160,7 +160,7 @@ final class ErisVehicleHooks
             }
             VehicleDamage payload =
                     new VehicleDamage(bridge.entity(vehicle), wrap(source.getEntity()), amount);
-            damageHook.fire(payload);
+            PromotionGuard.fire(damageHook, payload);
             // A listener that removed the vehicle, or moved it to another dimension, leaves this
             // object nothing to damage: going on would drop it (and its contents) a second time.
             return payload.cancelled() || vehicle.isRemoved()
@@ -179,7 +179,7 @@ final class ErisVehicleHooks
                 return false;
             }
             VehicleDestroy payload = new VehicleDestroy(bridge.entity(vehicle), wrap(attacker));
-            destroyHook.fire(payload);
+            PromotionGuard.fire(destroyHook, payload);
             return payload.cancelled() || vehicle.isRemoved();
         } catch (Throwable t) {
             failed("destroy", t);

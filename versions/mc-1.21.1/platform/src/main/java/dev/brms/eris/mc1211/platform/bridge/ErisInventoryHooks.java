@@ -364,7 +364,7 @@ final class ErisInventoryHooks
                         ? known.openTitleFor(event.getContainer())
                         : "Container";
         InventoryOpen payload = new InventoryOpen(bridge.wrap(player), top, title);
-        open.fire(payload);
+        PromotionGuard.fire(open, payload);
         if (payload.cancelled()) {
             player.closeContainer();
         }
@@ -390,7 +390,7 @@ final class ErisInventoryHooks
 
     private void onClose(ServerPlayer player, AbstractContainerMenu menu) {
         try {
-            if (!close.hasSubscribers() || !server.isSameThread()) {
+            if (!close.hasSubscribers() || !server.isSameThread() || PromotionGuard.active()) {
                 return;
             }
             close.fire(
@@ -424,7 +424,7 @@ final class ErisInventoryHooks
                         bridge.entity(item),
                         bridge.itemCodec().snapshot(item.getItem()),
                         mod);
-        drop.fire(payload);
+        PromotionGuard.fire(drop, payload);
         if (!mod && payload.cancelled()) {
             event.setCanceled(true);
             // The stack goes back to the player whoever cancels last, so the bit does not depend

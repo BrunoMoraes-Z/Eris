@@ -163,7 +163,7 @@ final class MoveGate implements MoveSupport.Handler {
                             reason,
                             false,
                             entityHooks.consumedGateway());
-            hook.fire(payload);
+            PromotionGuard.fire(hook, payload);
             if (payload.cancelled()) {
                 return MoveSupport.Verdict.VETO;
             }

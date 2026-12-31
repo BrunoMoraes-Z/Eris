@@ -239,7 +239,7 @@ final class ErisWorldHooks
             }
             WeatherChange change =
                     new WeatherChange(level.dimension().location().toString(), kind, state, cause);
-            weather.fire(change);
+            PromotionGuard.fire(weather, change);
             return !change.cancelled();
         } catch (Throwable t) {
             if (!weatherFailed) {
@@ -297,7 +297,10 @@ final class ErisWorldHooks
     @Override
     public void spawnChanged(ServerLevel level, BlockPos previous, float previousAngle) {
         try {
-            McWorld world = spawnChange.hasSubscribers() ? worldFor(level) : null;
+            McWorld world =
+                    spawnChange.hasSubscribers() && !PromotionGuard.active()
+                            ? worldFor(level)
+                            : null;
             if (world != null) {
                 spawnChange.fire(
                         new SpawnChanged(

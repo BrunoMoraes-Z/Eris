@@ -184,7 +184,9 @@ final class ErisBlockActionHooks
                                 source == null
                                         ? Optional.empty()
                                         : Optional.of(ref(level, source)));
-                fire(level, tntHook, payload);
+                if (!PromotionGuard.active()) {
+                    fire(level, tntHook, payload);
+                }
                 return payload.cancelled() || level.getBlockState(pos) != current;
             } finally {
                 priming.remove(at);
@@ -215,7 +217,9 @@ final class ErisBlockActionHooks
                                 Optional.of(BlockSide.valueOf(side.name())),
                                 actor(entity),
                                 List.of());
-                fire(level, bellHook, payload);
+                if (!PromotionGuard.active()) {
+                    fire(level, bellHook, payload);
+                }
                 return payload.cancelled() || level.getBlockEntity(pos) != blockEntity;
             } finally {
                 ringing.remove(at);
@@ -246,7 +250,9 @@ final class ErisBlockActionHooks
                             Optional.empty(),
                             Optional.empty(),
                             wrapped);
-            fire(level, bellHook, payload);
+            if (!PromotionGuard.active()) {
+                fire(level, bellHook, payload);
+            }
             if (payload.entities().equals(wrapped)) {
                 return heard.stream();
             }
@@ -277,7 +283,9 @@ final class ErisBlockActionHooks
                             Optional.empty(),
                             Optional.of(bridge.entity(raider)),
                             List.of());
-            fire(level, bellHook, payload);
+            if (!PromotionGuard.active()) {
+                fire(level, bellHook, payload);
+            }
             return payload.cancelled() || raider.isRemoved();
         } catch (Throwable t) {
             failed("bell", t);

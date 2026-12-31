@@ -97,7 +97,7 @@ final class ErisDeathHooks implements DeathMixinSupport.Drops {
     }
 
     private void onDeath(LivingDeathEvent event) {
-        if (!hook.hasSubscribers()) {
+        if (!hook.hasSubscribers() || PromotionGuard.active()) {
             return;
         }
         LivingEntity entity = event.getEntity();

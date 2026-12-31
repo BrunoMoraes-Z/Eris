@@ -142,7 +142,7 @@ final class ErisFluidHooks
                 return false;
             }
             BlockFlow payload = new BlockFlow(worldKey(level), coord(source), side(direction));
-            flowHook.fire(payload);
+            PromotionGuard.fire(flowHook, payload);
             return payload.cancelled();
         } catch (Throwable t) {
             failed("flow", t);
@@ -177,7 +177,7 @@ final class ErisFluidHooks
     private BlockState formed(ServerLevel level, BlockPos pos, BlockState placed) {
         BlockForm payload =
                 new BlockForm(worldKey(level), coord(pos), () -> McBlocks.format(placed));
-        formHook.fire(payload);
+        PromotionGuard.fire(formHook, payload);
         if (payload.cancelled()) {
             // What is there now: the caller writes it, which changes nothing.
             return level.getBlockState(pos);
