@@ -180,7 +180,7 @@ final class ErisEntityStateHooks
                 return true;
             }
             EntityCombust payload = combustOf(entity, noted, seconds);
-            combust.fire(payload);
+            PromotionGuard.fire(combust, payload);
             if (payload.cancelled() || entity.isRemoved()) {
                 // These two sites raise the counter to 0 before they ignite: without this the next
                 // tick raises it to 1 and the entity burns in spite of the refusal (as Paper).
@@ -274,7 +274,7 @@ final class ErisEntityStateHooks
                             bridge.entity(replacement),
                             reasonOf(original, replacement),
                             Optional.empty());
-            convert.fire(payload);
+            PromotionGuard.fire(convert, payload);
             if (!payload.cancelled() && !original.isRemoved()) {
                 return true;
             }
@@ -344,7 +344,7 @@ final class ErisEntityStateHooks
                             bridge.entity(replacement),
                             EntityConversion.Reason.LIGHTNING,
                             Optional.of(bridge.entity(bolt)));
-            convert.fire(payload);
+            PromotionGuard.fire(convert, payload);
             return !payload.cancelled() && !original.isRemoved();
         } catch (Throwable t) {
             failed("zap", t);
@@ -363,7 +363,7 @@ final class ErisEntityStateHooks
                 return true;
             }
             CreeperPower payload = new CreeperPower(bridge.entity(creeper), bridge.entity(bolt));
-            creeperPower.fire(payload);
+            PromotionGuard.fire(creeperPower, payload);
             return !payload.cancelled();
         } catch (Throwable t) {
             failed("creeper power", t);

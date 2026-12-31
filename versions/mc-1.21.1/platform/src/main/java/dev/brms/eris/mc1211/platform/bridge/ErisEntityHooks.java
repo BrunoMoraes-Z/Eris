@@ -358,7 +358,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
                             TeleportReason.END_GATEWAY,
                             false,
                             block);
-            teleport.fire(payload);
+            PromotionGuard.fire(teleport, payload);
             if (payload.cancelled()) {
                 return null;
             }
@@ -714,7 +714,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         }
         EntityTeleport payload =
                 new EntityTeleport(bridge.entity(entity), from, to, reasonOf(event), mod);
-        teleport.fire(payload);
+        PromotionGuard.fire(teleport, payload);
         if (mod) {
             // Sticky veto: nothing the plugins wrote is applied.
             return;

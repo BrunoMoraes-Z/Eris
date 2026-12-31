@@ -548,7 +548,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                             Optional.ofNullable(causing).map(bridge::entity),
                             event.getAmount(),
                             mod);
-            damage.fire(payload);
+            PromotionGuard.fire(damage, payload);
             if (mod) {
                 // Sticky veto: neither the amount nor an un-cancel is applied.
                 return;
@@ -606,7 +606,7 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
                                                     .DESTROY
                                     ? 1.0F / Math.max(0.0001F, explosionObject.radius())
                                     : 1.0F);
-            explosion.fire(payload);
+            PromotionGuard.fire(explosion, payload);
             if (payload.cancelled()) {
                 toBlow.clear();
                 if (VetoSettings.world) {

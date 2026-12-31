@@ -140,7 +140,7 @@ final class ErisFireHooks implements FireMixinSupport.Handler {
                             cause,
                             source == null ? Optional.empty() : Optional.of(coord(source)),
                             entity == null ? Optional.empty() : Optional.of(bridge.entity(entity)));
-            igniteHook.fire(payload);
+            PromotionGuard.fire(igniteHook, payload);
             return payload.cancelled();
         } catch (Throwable t) {
             failed("ignite", t);

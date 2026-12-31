@@ -177,7 +177,7 @@ final class ErisPlayerStateHooks
                             bridge.wrap(player),
                             kind(result),
                             claim == null ? GameModeChange.Cause.UNKNOWN : claim.cause());
-            modeHook.fire(payload);
+            PromotionGuard.fire(modeHook, payload);
             return payload.cancelled();
         } catch (Throwable t) {
             failed("game mode", t);
@@ -249,7 +249,7 @@ final class ErisPlayerStateHooks
                             amount,
                             claim == null ? HealthRegain.Cause.CUSTOM : claim.cause(),
                             claim != null && claim.fast());
-            healHook.fire(payload);
+            PromotionGuard.fire(healHook, payload);
             if (payload.cancelled()) {
                 return 0;
             }

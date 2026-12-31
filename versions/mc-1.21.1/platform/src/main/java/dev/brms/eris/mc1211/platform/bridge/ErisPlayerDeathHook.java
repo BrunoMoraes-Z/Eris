@@ -96,6 +96,10 @@ final class ErisPlayerDeathHook implements DeathMixinSupport.PlayerDeaths {
             diedAgain.add(player);
             return;
         }
+        // Only now: a death inside a promotion still counts as the repeat of one being asked about.
+        if (PromotionGuard.active()) {
+            return;
+        }
         asking.add(player);
         boolean capturing = level.captureBlockSnapshots;
         level.captureBlockSnapshots = false;

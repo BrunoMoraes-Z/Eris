@@ -285,10 +285,21 @@ public final class EntityLifeGameTests {
         java.util.UUID id = stand.getUUID();
         List<Subscription> subscriptions = new ArrayList<>();
         nether.setChunkForced(0, 0, true);
-        nether.getChunk(0, 0);
+        // The arrival is reported once the neighbours are full too. They generate off the server
+        // thread and the GameTest server does not pace its ticks, so a timeout in ticks is no time
+        // for them.
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                nether.getChunk(x, z);
+            }
+        }
         Entity[] moved = new Entity[1];
         helper.succeedWhen(() -> {
             if (moved[0] == null) {
+                require(
+                        helper,
+                        nether.isPositionEntityTicking(new BlockPos(8, 100, 8)),
+                        "the destination is not ready");
                 subscriptions.addAll(record(helper, seen, e -> e.getUUID().equals(id)));
                 moved[0] =
                         stand.changeDimension(

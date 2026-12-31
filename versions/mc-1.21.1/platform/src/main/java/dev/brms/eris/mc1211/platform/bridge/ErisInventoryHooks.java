@@ -23,11 +23,16 @@ import dev.brms.eris.mc1211.platform.DropSupport;
 import dev.brms.eris.mc1211.platform.InventoryMixinSupport;
 import dev.brms.eris.mc1211.platform.PickupMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.HorseInventoryMenuAccess;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -43,13 +48,15 @@ import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 /**
  * Item and inventory hooks (ADR-020). Open, drop and pickup come from NeoForge events at {@code
  * LOW} priority (after mods at {@code NORMAL}); each listener exits at once when its hook has no
  * subscriber. The click and held-slot hooks are fired by Mixins through {@link #fireClick} and
  * {@link #fireHeld}, which also check {@code hasSubscribers()} first. The close hook is fired by
- * {@code ServerPlayerCloseMixin} before the menu is removed, as on Paper (ADR-069). The hopper
+ * {@code ServerPlayerCloseMixin} before the menu is removed, as on Paper (ADR-069). A close inside
+ * a chunk promotion is delivered after it instead, see {@link #deliverDeferredCloses}. The hopper
  * hooks of ADR-039 are {@link ErisHopperHooks}, with switches of their own. The pickup hooks of
  * ADR-067 add the Mixins of {@link PickupMixinSupport}.
  */
@@ -84,8 +91,16 @@ final class ErisInventoryHooks
     private final InventoryMixinSupport.Closing closing = this::onClose;
     private final Consumer<ItemTossEvent> tossListener = this::onToss;
     private final Consumer<ItemEntityPickupEvent.Pre> pickupListener = this::onPickup;
+    private final Consumer<ServerTickEvent.Post> closeTickListener =
+            event -> deliverDeferredCloses();
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
+    // Server thread only: closes from inside a chunk promotion, waiting for its end.
+    private final Deque<DeferredClose> deferred = new ArrayDeque<>();
+    // Server thread only: the players whose deferred close is being delivered.
+    private final java.util.Set<ServerPlayer> delivering =
+            Collections.newSetFromMap(new IdentityHashMap<>());
     // Guarded by this: which NeoForge listeners are installed.
+    private boolean closeTickOn;
     private boolean openOn;
     private boolean tossOn;
     private boolean pickupOn;
@@ -134,6 +149,13 @@ final class ErisInventoryHooks
                         PlayerContainerEvent.Open.class,
                         openListener);
         InventoryMixinSupport.closing(close.hasSubscribers() ? closing : null);
+        // Delivers a deferred close whose task ran inside another promotion.
+        closeTickOn =
+                toggle(
+                        closeTickOn,
+                        close.hasSubscribers(),
+                        ServerTickEvent.Post.class,
+                        closeTickListener);
         // ADR-028: ItemTossEvent is cancellable, so a mod's cancel reaches cancel-aware plugins.
         tossOn = toggle(tossOn, drop.hasSubscribers(), ItemTossEvent.class, tossListener, true);
         DropSupport.active(tossOn);
@@ -184,13 +206,17 @@ final class ErisInventoryHooks
             NeoForge.EVENT_BUS.unregister(openListener);
         }
         InventoryMixinSupport.closing(null);
+        deferred.clear();
+        if (closeTickOn) {
+            NeoForge.EVENT_BUS.unregister(closeTickListener);
+        }
         if (tossOn) {
             NeoForge.EVENT_BUS.unregister(tossListener);
         }
         if (pickupOn) {
             NeoForge.EVENT_BUS.unregister(pickupListener);
         }
-        openOn = tossOn = pickupOn = false;
+        openOn = closeTickOn = tossOn = pickupOn = false;
         DropSupport.active(false);
     }
 
@@ -355,6 +381,10 @@ final class ErisInventoryHooks
                 || !onServerThread(event)) {
             return;
         }
+        // An earlier close is heard first. Its handler may have opened something else.
+        if (deliverDeferredCloses() && player.containerMenu != event.getContainer()) {
+            return;
+        }
         InventoryBridge top = top(player, event.getContainer());
         if (top == null) {
             return;
@@ -364,7 +394,7 @@ final class ErisInventoryHooks
                         ? known.openTitleFor(event.getContainer())
                         : "Container";
         InventoryOpen payload = new InventoryOpen(bridge.wrap(player), top, title);
-        open.fire(payload);
+        PromotionGuard.fire(open, payload);
         if (payload.cancelled()) {
             player.closeContainer();
         }
@@ -377,6 +407,8 @@ final class ErisInventoryHooks
      * stands. A menu that throws is left closed, so that the removal does not run it again.
      */
     void closeBeforeLogout(ServerPlayer player) {
+        // Before the save: what an earlier close handler moves must be saved too.
+        deliverDeferredCloses();
         if (!close.hasSubscribers() || !player.hasContainerOpen()) {
             return;
         }
@@ -390,16 +422,61 @@ final class ErisInventoryHooks
 
     private void onClose(ServerPlayer player, AbstractContainerMenu menu) {
         try {
-            if (!close.hasSubscribers() || !server.isSameThread()) {
+            if (!close.hasSubscribers()
+                    || !server.isSameThread()
+                    // A close from inside a deferred delivery, with nothing else open.
+                    || menu == player.inventoryMenu && delivering.contains(player)) {
                 return;
             }
-            close.fire(
-                    new InventoryClose(
-                            bridge.wrap(player), Optional.ofNullable(top(player, menu))));
+            if (PromotionGuard.active()) {
+                // Close cannot be refused and plugin GUIs save on it: later, never dropped.
+                deferred.add(new DeferredClose(player, closeOf(player, menu)));
+                // Not execute, which runs a task at once on the server thread.
+                server.tell(new TickTask(server.getTickCount(), this::deliverDeferredCloses));
+                return;
+            }
+            // Built while the menu is whole. An earlier close is heard first; should its handler
+            // open a menu, that removes this one and the Mixin closes the new one.
+            InventoryClose closed = closeOf(player, menu);
+            deliverDeferredCloses();
+            close.fire(closed);
         } catch (Throwable t) {
             failed("onClose", t);
         }
     }
+
+    private InventoryClose closeOf(ServerPlayer player, AbstractContainerMenu menu) {
+        return new InventoryClose(bridge.wrap(player), Optional.ofNullable(top(player, menu)));
+    }
+
+    /**
+     * Delivers, in order, the closes that happened inside a chunk promotion, unless one is running.
+     * Also called before a later close, open or logout and before the plugins are disabled. The
+     * closed menu has been removed by then: a container keeps its contents, what a crafting grid or
+     * station held is back with the player.
+     *
+     * @return whether any was delivered
+     */
+    boolean deliverDeferredCloses() {
+        if (deferred.isEmpty() || !server.isSameThread() || PromotionGuard.active()) {
+            return false;
+        }
+        DeferredClose next;
+        while ((next = deferred.poll()) != null) {
+            boolean outer = delivering.add(next.player());
+            try {
+                close.fire(next.close());
+            } finally {
+                if (outer) {
+                    delivering.remove(next.player());
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Holds the player strongly: the bridge object does not, and it may leave before this. */
+    private record DeferredClose(ServerPlayer player, InventoryClose close) {}
 
     private void onToss(ItemTossEvent event) {
         try {
@@ -424,7 +501,7 @@ final class ErisInventoryHooks
                         bridge.entity(item),
                         bridge.itemCodec().snapshot(item.getItem()),
                         mod);
-        drop.fire(payload);
+        PromotionGuard.fire(drop, payload);
         if (!mod && payload.cancelled()) {
             event.setCanceled(true);
             // The stack goes back to the player whoever cancels last, so the bit does not depend

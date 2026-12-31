@@ -957,6 +957,48 @@ public final class PlayerDeathGameTests {
         helper.succeed();
     }
 
+    /**
+     * The handler loads a chunk, and a mod kills the same player again from its {@code
+     * ChunkEvent.Load} listener: nothing is asked there, and the items still fall once (ADR-071).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aSecondDeathInsideAChunkPromotionCopiesNothing(GameTestHelper helper) {
+        diesAgainInAPromotion(
+                helper, "cp-", player -> player.die(player.damageSources().generic()));
+        helper.succeed();
+    }
+
+    /** The same with a hit that kills, on a player a mod has revived. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKillingHitInsideAChunkPromotionCopiesNothing(GameTestHelper helper) {
+        diesAgainInAPromotion(
+                helper,
+                "ch-",
+                player -> {
+                    player.setHealth(20);
+                    player.invulnerableTime = 0;
+                    player.hurt(player.damageSources().genericKill(), 1000);
+                });
+        helper.succeed();
+    }
+
+    private static void diesAgainInAPromotion(
+            GameTestHelper helper, String tag, Consumer<ServerPlayer> kill) {
+        Victim victim = six(helper, tag);
+        boolean[] dropped = new boolean[1];
+        victim.die(event ->
+                ChunkPromotionHookGameTests.duringPromotion(
+                        helper,
+                        () -> {
+                            kill.accept(victim.player);
+                            dropped[0] = victim.inventory().isEmpty();
+                        }));
+        require(helper, dropped[0], "the second death dropped nothing");
+        require(helper, victim.deaths.size() == 1, "events " + victim.deaths.size());
+        victim.expect("died twice", FALLEN);
+        victim.leave();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void aThrowingListenerDropsEverythingOnce(GameTestHelper helper) {
         Victim victim = six(helper, "th-");

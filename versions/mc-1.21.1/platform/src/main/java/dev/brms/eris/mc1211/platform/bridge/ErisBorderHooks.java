@@ -106,7 +106,7 @@ final class ErisBorderHooks implements BorderHooks, BorderMixinSupport.Handler {
                 return null;
             }
             BorderSize change = new BorderSize(world, moving, from, to, millis);
-            size.fire(change);
+            PromotionGuard.fire(size, change);
             return change;
         } catch (Throwable t) {
             failed(t);
