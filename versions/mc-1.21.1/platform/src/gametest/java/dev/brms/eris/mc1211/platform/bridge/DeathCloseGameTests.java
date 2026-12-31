@@ -28,6 +28,7 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -47,9 +48,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A player who dies with a menu open while a plugin listens for the close: the menu closes at the
- * death, after {@code PlayerDeathEvent} and before the game takes the drops, so that nothing a
- * handler gives the player is left in the dead inventory. Every assertion counts the diamonds of
- * one test by their unique name, wherever they are.
+ * death, after {@code PlayerDeathEvent} and the drops, and what the handler adds falls, so that
+ * nothing a handler gives the player is left in the dead inventory. Every assertion counts the
+ * diamonds of one test by their unique name, wherever they are.
  */
 @GameTestHolder(ErisPlatform.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -334,6 +335,113 @@ public final class DeathCloseGameTests {
         require(helper, chest.countItem(Items.DIAMOND) == 5, "chest changed");
         leave(helper, player);
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aWriteBackAfterAModTookTheKitDoesNotCopyIt(GameTestHelper helper) {
+        kitDeath(helper, true, false, e -> {});
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aWriteBackAfterAPluginClearedTheDropsDoesNotCopyIt(GameTestHelper helper) {
+        kitDeath(helper, false, true, e -> {});
+    }
+
+    /** A close from inside the close handler removes the menu while the event still runs. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aWriteBackInsideTheCloseHandlerDoesNotCopyIt(GameTestHelper helper) {
+        kitDeath(helper, true, false, e -> e.player().closeInventory());
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aWriteBackAtAPlainDeathDoesNotCopyTheKit(GameTestHelper helper) {
+        kitDeath(helper, false, false, e -> {});
+    }
+
+    /**
+     * One kit in the hand and a menu that writes a copy of it back when it is removed, as Immersive
+     * Engineering's maintenance kit does. {@code modTakes} is a mod that moves the kit away in
+     * {@code LivingDeathEvent}, {@code pluginTakes} a plugin that takes the drop list. The kit must
+     * exist once afterwards.
+     */
+    private static void kitDeath(
+            GameTestHelper helper,
+            boolean modTakes,
+            boolean pluginTakes,
+            Consumer<InventoryClose> onClose) {
+        ServerPlayer player = join(helper);
+        player.getInventory().selected = 0;
+        ItemStack kit = diamonds(player, 1);
+        player.setItemInHand(InteractionHand.MAIN_HAND, kit);
+        int[] taken = new int[1];
+        int[] closes = new int[1];
+        Consumer<LivingDeathEvent> mod =
+                event -> {
+                    if (modTakes && event.getEntity() == player) {
+                        taken[0] += named(player.getInventory().getItem(0), player);
+                        player.getInventory().setItem(0, ItemStack.EMPTY);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(mod);
+        ServerPlayer next;
+        try (Subscription closing =
+                        onClose(
+                                helper,
+                                player,
+                                e -> {
+                                    closes[0]++;
+                                    onClose.accept(e);
+                                });
+                Subscription death =
+                        onDeath(
+                                helper,
+                                player,
+                                e -> {
+                                    if (pluginTakes) {
+                                        for (int i = 0; i < e.drops().size(); i++) {
+                                            taken[0]++;
+                                            e.drops().remove(i);
+                                        }
+                                    }
+                                })) {
+            player.openMenu(kitMenu(kit));
+            kill(player);
+            next = respawn(helper, player);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mod);
+        }
+        int down = dropped(helper, next);
+        int has = held(next);
+        require(
+                helper,
+                taken[0] + down + has == 1,
+                "taken " + taken[0] + ", fallen " + down + ", held " + has);
+        require(helper, closes[0] == 1, "closes " + closes[0]);
+        leave(helper, next);
+        helper.succeed();
+    }
+
+    private static SimpleMenuProvider kitMenu(ItemStack kit) {
+        return new SimpleMenuProvider(
+                (id, inventory, who) ->
+                        new AbstractContainerMenu(MenuType.GENERIC_9x1, id) {
+                            @Override
+                            public ItemStack quickMoveStack(Player by, int slot) {
+                                return ItemStack.EMPTY;
+                            }
+
+                            @Override
+                            public boolean stillValid(Player by) {
+                                return true;
+                            }
+
+                            @Override
+                            public void removed(Player by) {
+                                super.removed(by);
+                                by.setItemSlot(EquipmentSlot.MAINHAND, kit.copy());
+                            }
+                        },
+                Component.literal("Kit"));
     }
 
     @GameTest(template = "empty", batch = DEFERRED_BATCH)
