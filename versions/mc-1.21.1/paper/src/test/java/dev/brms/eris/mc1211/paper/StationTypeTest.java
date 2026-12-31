@@ -197,8 +197,9 @@ class StationTypeTest {
         assertThat(top.getItem(1).getType()).isEqualTo(Material.STONE);
         assertThat(top.getResult().getType()).isEqualTo(Material.STICK);
         assertThat(top.getRecipe()).isNull();
+        // A recipe Bukkit cannot show reads as none.
         window.top().recipeKey = "minecraft:oak_planks";
-        assertThatThrownBy(top::getRecipe).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(top.getRecipe()).isNull();
         top.clear();
         assertThat(window.top().slots().get(0).isEmpty()).isTrue();
     }

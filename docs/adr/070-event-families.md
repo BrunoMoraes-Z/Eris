@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A, U, E, N and L, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented" and "Track E as implemented", see also "Track N as implemented", see also "Track L as implemented", see also "Track T as implemented" and "Track P2 as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A, U, E, N and L, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented" and "Track E as implemented", see also "Track N as implemented", see also "Track L as implemented", see also "Track T as implemented", "Track P2 as implemented" and "Track X as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -480,6 +480,21 @@ Where Eris differs from Paper:
 - **Guard (rule 6).** By container, held until the free slots are read: a handler that puts the table back, whether it reads a slot itself or the game does right after, rolls it once without being asked again; another container is asked.
 - **Lootr** (1.11.38.128, run in review): it fills each player's inventory through `LootTable#fill`; the event is asked per player, and a refusal and an edit work. Its filters run afterwards, on the edited list (after a refusal they have no slot to put anything in). No other mod of the test pack injects into `fill`.
 - **Not covered:** `LootTable#fillInventory` and `populateLoot` for plugins still throw, so `plugin` is always false.
+
+## Track X as implemented
+
+`PrepareItemCraftEvent` and `CraftItemEvent` are fired. Checked against the Paper 1.21.1 build 133 jar (`javap`: `CraftingMenu#slotChangedCraftingGrid`, `CraftEventFactory#callPreCraftEvent`, `handleContainerClick`) and the NeoForge 21.1.268 sources, compared by `CraftingDifferentialTest`. Where the code differs from the tables above, or adds to them:
+
+- **Site.** The end of `CraftingMenu#slotChangedCraftingGrid`, which the crafting table and the own menu share, after the game stored and sent its result (the table above says before). The plugin changes the result in slot 0 and the menu is sent again.
+- **Once per take.** As the station results of track A, the event of a click comes when the game is done with the items, and so does that of a recipe book placement. Paper asks once per item a take or a placement moves. `RecipeBookMenu#handlePlacement` opens the same scope as a click.
+- **Shift-click.** It repeats while the grid changes; a grid left as it was ends it (stacks are compared, because a remaining item can keep the number of items).
+- **Own grid.** Asked also while another window is open, as on Paper.
+- **Empty grid.** A result a plugin gives over an empty grid is dropped, as designed; Paper keeps it.
+- **`CraftItemEvent`** replaces the click event of slot 0 when the grid matches a recipe the listing can describe; otherwise it is a plain click, a plugin's own result over no recipe included, as on Paper. Clicks in a crafting table now report the slot types `RESULT` and `CRAFTING`.
+- Real players, vanilla `CraftingMenu` and `InventoryMenu` only; nothing inside a chunk promotion (ADR-071). Mod terminals are not asked (choice 3).
+- A listener of another result event installs the same hook, which then does the click scope for the crafting grids too; the binding does nothing for a kind nobody listens to.
+
+**Counting (ADR-071 choice 1).** A listener of Destroystokyo's `PrepareGrindstoneEvent` or of `PrepareInventoryResultEvent` alone arms the hook and is called through the subclass (`MenuEventsTest`), so both are in `FiredEvents`.
 
 ## Consequences
 

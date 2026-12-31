@@ -79,6 +79,7 @@ public final class ChunkPromotionHookGameTests {
                     "hooks.gameModeChange",
                     "inventoryHooks.close",
                     "inventoryHooks.drop",
+                    "inventoryHooks.menus.prepare",
                     "inventoryHooks.open",
                     "worldHooks.border.size",
                     "worldHooks.portals.create",
@@ -293,6 +294,15 @@ public final class ChunkPromotionHookGameTests {
                         (id, inventory, viewer) ->
                                 net.minecraft.world.inventory.ChestMenu.threeRows(id, inventory),
                         net.minecraft.network.chat.Component.literal("menu")));
+        player.closeContainer();
+        // A mod that changes an open crafting grid: PrepareItemCraftEvent (ADR-070 track X).
+        player.openMenu(
+                McMenus.workstation(
+                        "minecraft:crafting",
+                        net.minecraft.network.chat.Component.literal("crafting")));
+        var grid = player.containerMenu.getSlot(1);
+        grid.set(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.OAK_LOG));
+        grid.set(net.minecraft.world.item.ItemStack.EMPTY);
         player.closeContainer();
         player.hurt(level.damageSources().genericKill(), 10_000);
         effects.put("the player died", player.isDeadOrDying());

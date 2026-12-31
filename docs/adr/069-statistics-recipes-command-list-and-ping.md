@@ -1,6 +1,6 @@
 # ADR-069: Offline statistics, recipe listing, command list, server ping and game events
 
-- Status: Accepted as a design by `eris-architect`; of the Java below only the recipe types of section 2 exist in `bridge-api` (ADR-070 track C); `recipes()` answers an empty directory until track 3, the hooks and payloads of sections 3, 5 and 6 and `BlockBridge#gameEvents()` exist too (ADR-071 track C); nothing fires or serves them yet
+- Status: Accepted as a design by `eris-architect`; track 0 and track 3 (see "Track 3 as implemented") are built; of the rest the recipe types of section 2 exist in `bridge-api` (ADR-070 track C), the hooks and payloads of sections 3, 5 and 6 and `BlockBridge#gameEvents()` exist too (ADR-071 track C); nothing fires or serves them yet
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment G below), ADR-014 (command nodes), ADR-016 (fake players), ADR-022 (workstation menus), ADR-029 (mod materials), ADR-031 (final cancel), ADR-036 (Paper identity), ADR-041 (completion), ADR-067 (server commands)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133 and its API jar, the NeoForge 21.1.268 sources, the decompiled plugin jars of `test-plugins/service-plugins.properties`, or this repository. **[run]** seen on a server. **[scan]** the class files of the 76-mod test pack, nested jars included. **[to verify]** for the implementer
@@ -257,3 +257,12 @@ Shared files (`PlatformHooks`, `PaperBinding`, `FiredEvents`, `FakeBridge`, `eri
 Decided by the owner on 2026-12-28: the default is accepted, plugins may hide mod commands from suggestions.
 
 **Hiding mod commands.** With the command list a plugin can also hide a mod's command from the suggestions of a player, as it can hide any other. The command still works when typed. Default: allowed, because the plugin was asked to do it and nothing in the mod changes. The alternative is to show plugins only the labels that no mod owns.
+
+## Track 3 as implemented (recipes and guard)
+
+`Server#getRecipe`, `getRecipesFor`, `recipeIterator` and `CraftingInventory#getRecipe` answer through `RecipeDirectory`; no `bridge-api` change. Checked against the Paper 1.21.1 build 133 jar (`javap`: `CraftServer`, `RecipeIterator`, the `toBukkitRecipe` methods) and the NeoForge 21.1.268 sources.
+
+- **Listing.** As designed. The cache is keyed on the collection `RecipeManager#getOrderedRecipes` answers, which a reload and `replaceRecipes` change; a mod that changes recipes in place without replacing it is not seen. The three ingredients of the smithing recipes are access transformer entries. A mod's subclass of a cooking, stonecutting or smithing recipe is left out, as are recipe types of mods; one of a crafting recipe is `Special`. An ingredient that lists nothing and is not a plain item list makes a crafting recipe `Special` and leaves another recipe out.
+- **Guard.** The note is on the grid (`TransientCraftingContainer`), not on the menu: it is set by any non-empty write of the plugin API into a grid slot and ends when the grid is found empty, because the player's own menu lives as long as the player. `Slot#mayPickup` answers false for a noted grid outside `AbstractContainerMenu#clicked` of a player, whether or not a plugin listens to clicks. The recipe book click is refused at the `RecipeManager#byKey` of `handlePlaceRecipe`, and the window is sent again. A write through the CraftBukkit NMS handle of the inventory is not noted.
+- **Not covered:** `addRecipe` and the other writes, `getCraftingRecipe` and `craftItem` of the server, `Iterator#remove`. A mod that empties a grid without asking `mayPickup` is not stopped; JEI, the only one in the test pack, asks (**[to verify]** on a real client: its transfer was simulated by calls on the slot).
+

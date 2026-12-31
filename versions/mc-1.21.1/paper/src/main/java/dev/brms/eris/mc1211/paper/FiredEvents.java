@@ -109,6 +109,9 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.PrepareGrindstoneEvent.class,
                     com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
                     org.bukkit.event.inventory.SmithItemEvent.class,
+                    // ADR-070 track X: crafting.
+                    org.bukkit.event.inventory.PrepareItemCraftEvent.class,
+                    org.bukkit.event.inventory.CraftItemEvent.class,
                     // ADR-071 track A0.
                     io.papermc.paper.event.player.CartographyItemEvent.class,
                     // Heard through FurnaceStartSmeltEvent, which shares its handler list.

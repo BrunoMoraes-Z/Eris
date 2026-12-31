@@ -20,6 +20,7 @@ import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
@@ -161,6 +162,17 @@ final class InventoryEvents {
             InventoryAction action,
             InventoryClick click) {
         boolean key = click.click() == ClickKind.NUMBER_KEY;
+        // As Paper: a click on the result of a grid that matches a recipe is a CraftItemEvent.
+        if (raw == 0
+                && view.getTopInventory() instanceof org.bukkit.inventory.CraftingInventory grid) {
+            org.bukkit.inventory.Recipe recipe = grid.getRecipe();
+            if (recipe != null) {
+                return key
+                        ? new CraftItemEvent(
+                                recipe, view, slotType, raw, type, action, click.hotbarButton())
+                        : new CraftItemEvent(recipe, view, slotType, raw, type, action);
+            }
+        }
         if (raw == 3
                 && view.getTopInventory() instanceof org.bukkit.inventory.SmithingInventory table
                 && table.getResult() != null) {
@@ -190,6 +202,9 @@ final class InventoryEvents {
             return InventoryType.SlotType.OUTSIDE;
         }
         if (!own && raw < view.getTopInventory().getSize()) {
+            if (view.getTopInventory() instanceof org.bukkit.inventory.CraftingInventory) {
+                return raw == 0 ? InventoryType.SlotType.RESULT : InventoryType.SlotType.CRAFTING;
+            }
             // As Paper: a station with a result of its own has result and crafting slots.
             if (view.getTopInventory() instanceof ResultStation station) {
                 return raw == station.getSize() - 1

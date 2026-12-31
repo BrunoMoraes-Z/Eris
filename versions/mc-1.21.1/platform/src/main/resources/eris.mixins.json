@@ -11,6 +11,8 @@
     "ResourceReloadMixin",
     "ReloadCommandMixin",
     "AbstractContainerMenuMixin",
+    "CraftingMenuMixin",
+    "RecipeBookPlaceScopeMixin",
     "PlaceRecipeGuardMixin",
     "SlotGridGuardMixin",
     "TransientCraftingContainerMixin",

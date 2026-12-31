@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import java.util.ArrayList;
 import java.util.List;
 import javax.annotation.Nullable;
 import net.minecraft.server.level.ServerPlayer;
@@ -9,8 +10,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.CartographyTableMenu;
+import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.inventory.Slot;
@@ -82,6 +85,9 @@ public final class MenuMixinSupport {
         /** The power of the bookshelves of the last computed offers. */
         int eris$bookshelves();
     }
+
+    /** See {@link #unspent}: a number of items, or the stacks of a crafting grid. */
+    public record Unspent(int count, @Nullable List<ItemStack> grid) {}
 
     /** The click that was running before the current one. */
     public record Scope(@Nullable AbstractContainerMenu menu, boolean pending) {}
@@ -182,7 +188,9 @@ public final class MenuMixinSupport {
     /** The result slot of a vanilla station that is asked about, or -1. */
     public static int resultSlot(AbstractContainerMenu menu) {
         Class<?> type = menu.getClass();
-        if (type == AnvilMenu.class
+        if (crafting(menu)) {
+            return 0;
+        } else if (type == AnvilMenu.class
                 || type == GrindstoneMenu.class
                 || type == CartographyTableMenu.class) {
             return 2;
@@ -192,27 +200,75 @@ public final class MenuMixinSupport {
         return type == StonecutterMenu.class ? 1 : -1;
     }
 
+    /** Whether {@code menu} is the crafting table or the player's own screen (track X). */
+    public static boolean crafting(AbstractContainerMenu menu) {
+        Class<?> type = menu.getClass();
+        return type == CraftingMenu.class || type == InventoryMenu.class;
+    }
+
+    /** The first input slot of an asked menu. */
+    public static int firstInput(AbstractContainerMenu menu) {
+        return crafting(menu) ? 1 : 0;
+    }
+
+    /** The slot after the last input slot of an asked menu. */
+    public static int endOfInputs(AbstractContainerMenu menu) {
+        if (menu.getClass() == CraftingMenu.class) {
+            return 10;
+        }
+        return menu.getClass() == InventoryMenu.class ? 5 : resultSlot(menu);
+    }
+
     /**
      * What a shift-click on {@code slot} has left to use up: the inputs for the result slot, else
-     * the stack of the slot; -1 where nobody is asked. A shift-click that repeats must lower it
-     * each time the plugins were asked, or a handler that puts things back keeps it going forever.
+     * the stack of the slot; null where nobody is asked. A shift-click that repeats must use some
+     * of it each time the plugins were asked, or a handler that puts things back keeps it going
+     * forever. A crafting grid is compared stack by stack: a recipe that leaves a bucket or a tool
+     * behind uses something up without lowering the number of items.
      */
-    public static int unspent(AbstractContainerMenu menu, int slot) {
+    @Nullable
+    public static Unspent unspent(AbstractContainerMenu menu, int slot) {
         if (menu.getClass() == EnchantmentMenu.class) {
-            return offers == null ? -1 : menu.getSlot(slot).getItem().getCount();
+            return offers == null
+                    ? null
+                    : new Unspent(menu.getSlot(slot).getItem().getCount(), null);
         }
         int result = resultSlot(menu);
         if (handler == null || result < 0) {
-            return -1;
+            return null;
         }
         if (slot != result) {
-            return menu.getSlot(slot).getItem().getCount();
+            return new Unspent(menu.getSlot(slot).getItem().getCount(), null);
+        }
+        if (crafting(menu)) {
+            List<ItemStack> grid = new ArrayList<>();
+            for (int i = firstInput(menu); i < endOfInputs(menu); i++) {
+                grid.add(menu.getSlot(i).getItem().copy());
+            }
+            return new Unspent(0, grid);
         }
         int inputs = 0;
         for (int i = 0; i < result; i++) {
             inputs += menu.getSlot(i).getItem().getCount();
         }
-        return inputs;
+        return new Unspent(inputs, null);
+    }
+
+    /** Whether the move that {@code before} was taken before used nothing up. */
+    public static boolean nothingUsed(Unspent before, AbstractContainerMenu menu, int slot) {
+        Unspent now = unspent(menu, slot);
+        if (now == null) {
+            return false;
+        }
+        if (before.grid() == null) {
+            return now.count() >= before.count();
+        }
+        for (int i = 0; i < before.grid().size(); i++) {
+            if (!ItemStack.matches(before.grid().get(i), now.grid().get(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Asks about a noted change of {@code menu}; true when it asked. */
