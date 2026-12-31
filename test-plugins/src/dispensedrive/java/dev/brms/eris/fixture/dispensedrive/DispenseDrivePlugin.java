@@ -26,6 +26,7 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Pig;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockDispenseArmorEvent;
@@ -197,7 +198,7 @@ public final class DispenseDrivePlugin extends JavaPlugin implements Listener {
             if (entity instanceof Item item) {
                 items.add(item.getItemStack().getType() + "x" + item.getItemStack().getAmount());
             } else if (entity instanceof ExperienceOrb) {
-                // Their number only: Eris does not answer the value of an orb yet.
+                // Only whether there are any: the game splits and merges orbs at random.
                 orbs++;
             } else if (entity instanceof ArmorStand stand) {
                 worn.add("chest=" + stand.getEquipment().getChestplate().getType());
@@ -215,7 +216,14 @@ public final class DispenseDrivePlugin extends JavaPlugin implements Listener {
                 }
             }
         }
-        return "held=" + held + " lying=" + items + " worn=" + worn + " orbs=" + orbs;
+        return "held="
+                + held
+                + " lying="
+                + items
+                + " worn="
+                + worn
+                + " orbs="
+                + (orbs > 0 ? "some" : "none");
     }
 
     private void report(String label, int after) {
@@ -295,9 +303,15 @@ public final class DispenseDrivePlugin extends JavaPlugin implements Listener {
         report(label, 20);
     }
 
+    private static Player bot() {
+        return Bukkit.getPlayerExact(BOT);
+    }
+
     private void script() {
         ItemStack cobble = new ItemStack(Material.COBBLESTONE, 5);
         ItemStack chest = new ItemStack(Material.IRON_CHESTPLATE);
+        // Orbs drift to a player and are picked up, which made their count differ between runs.
+        then(1, () -> bot().setGameMode(GameMode.SPECTATOR));
         for (Material type : new Material[] {Material.DISPENSER, Material.DROPPER}) {
             String name = type.name().toLowerCase(java.util.Locale.ROOT);
             dispense(name + " none", type, cobble, null, "");
@@ -321,6 +335,8 @@ public final class DispenseDrivePlugin extends JavaPlugin implements Listener {
                 2,
                 () -> {
                     reset();
+                    // A vault shows items only with a player who is not a spectator nearby.
+                    bot().setGameMode(GameMode.SURVIVAL);
                     at(1, 0, 0).setType(Material.VAULT);
                 });
         report("vault", 80);
