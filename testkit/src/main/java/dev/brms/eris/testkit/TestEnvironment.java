@@ -431,6 +431,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.owngriddrive");
     }
 
+    /** The {@code deathclosedrive} fixture plugin: a death with a window open (ADR-071). */
+    public static Path deathCloseDrivePlugin() {
+        return required("eris.test.fixture.deathclosedrive");
+    }
+
     /** The {@code furnacedrive} fixture plugin: furnaces and brewing stands (ADR-070). */
     public static Path furnaceDrivePlugin() {
         return required("eris.test.fixture.furnacedrive");

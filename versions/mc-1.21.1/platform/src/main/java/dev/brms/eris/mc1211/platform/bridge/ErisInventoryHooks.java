@@ -101,6 +101,11 @@ final class ErisInventoryHooks
                 public void dying(ServerPlayer player) {
                     onDying(player);
                 }
+
+                @Override
+                public void atDeath(ServerPlayer player) {
+                    closeAtDeath(player);
+                }
             };
     private final Consumer<ItemTossEvent> tossListener = this::onToss;
     private final Consumer<ItemEntityPickupEvent.Pre> pickupListener = this::onPickup;
@@ -443,6 +448,26 @@ final class ErisInventoryHooks
         } catch (Throwable t) {
             player.containerMenu = player.inventoryMenu;
             failed("closeBeforeLogout", t);
+        }
+    }
+
+    /**
+     * Closes the menu a player dies with, while a plugin listens for the close: after {@code
+     * PlayerDeathEvent}, as on Paper, and before the game takes the drops. Left open, it closes at
+     * the respawn or the quit, and what a handler then gives the player is lost with the dead
+     * inventory. Paper closes it after taking the drops and so discards that; here it falls with
+     * them. Inside a chunk promotion the close is deferred like any other.
+     */
+    private void closeAtDeath(ServerPlayer player) {
+        if (!close.hasSubscribers() || !server.isSameThread() || !player.hasContainerOpen()) {
+            return;
+        }
+        try {
+            player.closeContainer();
+        } catch (Throwable t) {
+            // Not run again by the respawn or the quit.
+            player.containerMenu = player.inventoryMenu;
+            failed("closeAtDeath", t);
         }
     }
 

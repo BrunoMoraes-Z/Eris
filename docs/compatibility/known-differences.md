@@ -60,8 +60,11 @@
 **Workstation windows opened by a plugin (ADR-069 track 0, 2026-12-28).**
 
 - The menu runs at the player's position, not at the `Location` given to `openWorkbench`, `openAnvil` and the others: an anvil opened over a real anvil does not wear it.
-- A player who dies with such a window open drops its contents when the player respawns or quits; Paper drops them, and fires `InventoryCloseEvent`, at the death.
-- With any menu open, not only these: if the close is heard after the death took the drops (at the respawn or the quit), what an `InventoryCloseEvent` handler gives the player goes to the dead inventory and is lost at the respawn, unless `keepInventory` is on.
+- With a plugin listening for `InventoryCloseEvent`, a player who dies with a menu open (any menu, not only these) has it closed at the death, after `PlayerDeathEvent`, as on Paper. Without one the menu stays open as on NeoForge, and such a window drops its contents when the player respawns or quits.
+- What the handler of that close gives the player falls with the drops, or stays with `keepInventory` and for a spectator. Paper takes the drops before the close and empties the inventory after it, so there what a handler puts in the inventory is gone. In Eris those stacks are not in the list of `PlayerDeathEvent`, which was asked before.
+- A `PlayerDeathEvent` handler that closes the window itself is heard at once, before the drops: what the close handler then puts in the inventory is discarded, as on Paper.
+- `InventoryCloseEvent#getReason` does not answer `DEATH`: the close reason is not carried to the plugin.
+- A menu closed by anything else after the death took the drops still hands the handler the dead inventory, which the respawn discards (not with `keepInventory`).
 - There is no `openEnchanting`.
 
 **Station inventories and views (ADR-070 P1, 2026-12-28).**

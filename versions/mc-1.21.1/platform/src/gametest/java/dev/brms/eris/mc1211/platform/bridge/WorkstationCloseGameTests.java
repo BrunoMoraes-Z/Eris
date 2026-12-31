@@ -412,8 +412,6 @@ public final class WorkstationCloseGameTests {
         String name = name(player);
         open(helper, player, "minecraft:crafting");
         fill(player, 9);
-        player.hurt(player.damageSources().genericKill(), Float.MAX_VALUE);
-        require(helper, player.isDeadOrDying(), "alive");
         int[] closes = new int[1];
         ServerPlayer next;
         try (Subscription closing =
@@ -426,6 +424,8 @@ public final class WorkstationCloseGameTests {
                                     closes[0]++;
                                     handler.accept(e);
                                 })) {
+            player.hurt(player.damageSources().genericKill(), Float.MAX_VALUE);
+            require(helper, player.isDeadOrDying(), "alive");
             next =
                     helper.getLevel()
                             .getServer()

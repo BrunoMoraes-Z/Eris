@@ -434,6 +434,11 @@ public final class LogoutCloseGameTests {
                         player,
                         new ArrayList<>(),
                         e -> {
+                            // Killed first, the menu closes at the death: the mod's close that
+                            // follows is of the player's own screen, as on Paper.
+                            if (e.top().isEmpty()) {
+                                return;
+                            }
                             closes[0]++;
                             e.player().inventory().set(0, five);
                             e.top().orElseThrow().set(0, NONE);

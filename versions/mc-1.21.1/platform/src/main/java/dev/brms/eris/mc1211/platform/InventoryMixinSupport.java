@@ -52,6 +52,12 @@ public final class InventoryMixinSupport {
          * the game takes the drops. Never throws.
          */
         void dying(ServerPlayer player);
+
+        /**
+         * {@code player} died and the death was reported: the menu still open is closed, before the
+         * game takes the drops. Never throws.
+         */
+        void atDeath(ServerPlayer player);
     }
 
     private static volatile Handler handler;
