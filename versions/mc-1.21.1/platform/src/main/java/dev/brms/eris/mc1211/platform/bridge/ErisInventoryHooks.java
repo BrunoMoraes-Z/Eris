@@ -515,15 +515,16 @@ final class ErisInventoryHooks
     void drainDeferredCloses(ServerPlayer player) {
         for (int pass = 0; pass < MAX_PASSES; pass++) {
             if (!deliver(player)) {
-                return;
+                break;
             }
         }
-        if (waits(player) && !leftLogged) {
+        // Also at the nesting limit, where no pass runs at all.
+        if (waits(player) && !PromotionGuard.active() && !leftLogged) {
             leftLogged = true;
             logger.log(
                     System.Logger.Level.WARNING,
-                    "An InventoryCloseEvent handler causes another close without end; what it gives"
-                            + " the player after this point may be lost.");
+                    "InventoryCloseEvent handlers keep causing further closes; what they give the"
+                            + " player after this point may be lost.");
         }
     }
 

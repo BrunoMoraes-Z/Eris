@@ -89,7 +89,7 @@ final class ErisBorderHooks implements BorderHooks, BorderMixinSupport.Handler {
             }
             BorderCenter change =
                     new BorderCenter(world, border.getCenterX(), border.getCenterZ(), x, z);
-            center.fire(change);
+            PromotionGuard.fire(center, change);
             return change;
         } catch (Throwable t) {
             failed(t);

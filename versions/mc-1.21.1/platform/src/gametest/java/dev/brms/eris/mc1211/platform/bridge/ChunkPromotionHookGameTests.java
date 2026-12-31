@@ -95,6 +95,7 @@ public final class ChunkPromotionHookGameTests {
                     "blocks.gameplay.piston",
                     "blocks.hooks.breakProgress",
                     "blocks.hooks.burn",
+                    "blocks.hooks.canBuild",
                     "blocks.hooks.cauldron",
                     "blocks.hooks.dispense",
                     "blocks.hooks.fluidLevel",
@@ -108,6 +109,7 @@ public final class ChunkPromotionHookGameTests {
                     "blocks.hooks.sculkBloom",
                     "blocks.hooks.spread",
                     "entityHooks.combat.cloudApply",
+                    "entityHooks.combat.fireworkExplode",
                     "entityHooks.entityState.tame",
                     "entityHooks.entityWorld.changeBlock",
                     "entityHooks.entityWorld.formBlock",
@@ -126,6 +128,7 @@ public final class ChunkPromotionHookGameTests {
                     "entityHooks.vehicles.hitBlock",
                     "entityHooks.vehicles.hitEntity",
                     "hooks.eggThrow",
+                    "hooks.fish",
                     "inventoryHooks.furnaces.brew",
                     "inventoryHooks.furnaces.brewFuel",
                     "inventoryHooks.furnaces.burn",
@@ -134,6 +137,7 @@ public final class ChunkPromotionHookGameTests {
                     "inventoryHooks.moveItem",
                     "inventoryHooks.pickupItem",
                     "worldHooks.loot",
+                    "worldHooks.border.center",
                     "worldHooks.portals.enter");
 
     private ChunkPromotionHookGameTests() {}

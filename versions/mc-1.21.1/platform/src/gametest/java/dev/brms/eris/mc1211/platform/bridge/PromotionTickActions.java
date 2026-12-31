@@ -8,8 +8,11 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.entity.projectile.ThrownPotion;
 import net.minecraft.world.item.BoneMealItem;
 import net.minecraft.world.item.ItemStack;
@@ -17,6 +20,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FarmBlock;
@@ -385,7 +389,8 @@ final class PromotionTickActions {
                             Items.BONE_MEAL,
                             Items.IRON_HELMET,
                             Items.ARROW,
-                            Items.FLINT_AND_STEEL)) {
+                            Items.FLINT_AND_STEEL,
+                            Items.SHULKER_BOX)) {
                 set(helper, 0, 2, 6, Blocks.AIR);
                 helper.setBlock(
                         new BlockPos(0, 2, 6),
@@ -440,17 +445,42 @@ final class PromotionTickActions {
                 ticks(egg, 5);
             }
         }
-        { // cauldron
+        { // cauldron: rain fills it by chance, so until it does
             set(helper, 6, 2, 4, Blocks.CAULDRON);
             var p = helper.absolutePos(new BlockPos(6, 2, 4));
-            for (int i = 0; i < 100; i++)
-                level.getBlockState(p)
-                        .getBlock()
-                        .handlePrecipitation(
-                                level.getBlockState(p),
-                                level,
-                                p,
-                                net.minecraft.world.level.biome.Biome.Precipitation.RAIN);
+            for (int i = 0; i < 2000 && level.getBlockState(p).is(Blocks.CAULDRON); i++) {
+                Blocks.CAULDRON.handlePrecipitation(
+                        level.getBlockState(p), level, p, Biome.Precipitation.RAIN);
+            }
+        }
+        { // firework
+            var rocket =
+                    new FireworkRocketEntity(
+                            level,
+                            helper.absoluteVec(new Vec3(4.5, 4, 4.5)).x,
+                            helper.absoluteVec(new Vec3(4.5, 4, 4.5)).y,
+                            helper.absoluteVec(new Vec3(4.5, 4, 4.5)).z,
+                            new ItemStack(Items.FIREWORK_ROCKET));
+            level.addFreshEntity(rocket);
+            ticks(rocket, 100);
+        }
+        { // fishing: the lure, the bite and the failed attempt come with the bobber's ticks
+            set(helper, 4, 2, 4, Blocks.WATER);
+            owner.moveTo(helper.absoluteVec(new Vec3(4.5, 2, 2.5)));
+            owner.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.FISHING_ROD));
+            var hook = new FishingHook(owner, level, 0, 0);
+            hook.moveTo(helper.absoluteVec(new Vec3(4.5, 2.5, 4.5)));
+            hook.setDeltaMovement(Vec3.ZERO);
+            level.addFreshEntity(hook);
+            ticks(hook, 3000);
+            hook.discard();
+        }
+        { // worldBorder
+            var border = level.getWorldBorder();
+            double x = border.getCenterX();
+            double z = border.getCenterZ();
+            border.setCenter(x + 1, z);
+            border.setCenter(x, z);
         }
     }
 }

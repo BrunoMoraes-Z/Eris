@@ -239,7 +239,7 @@ final class ErisShearFishHooks
     private boolean asked(FishingHook hook, PlayerFish.State state, EquipmentSlotKind hand) {
         try {
             ServerPlayer player = ShearFishMixinSupport.owner(hook);
-            if (player == null || !fishHook.hasSubscribers()) {
+            if (player == null || !fishHook.hasSubscribers() || PromotionGuard.active()) {
                 return false;
             }
             ServerLevel level = player.serverLevel();

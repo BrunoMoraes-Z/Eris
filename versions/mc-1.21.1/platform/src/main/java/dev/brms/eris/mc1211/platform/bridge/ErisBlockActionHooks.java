@@ -341,7 +341,7 @@ final class ErisBlockActionHooks
             InteractionHand hand,
             boolean buildable) {
         try {
-            if (!canBuildHook.hasSubscribers()) {
+            if (!canBuildHook.hasSubscribers() || PromotionGuard.active()) {
                 return buildable;
             }
             BlockCanBuild payload =
