@@ -20,9 +20,9 @@ import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.SwapHands;
 import dev.brms.eris.mc1211.platform.HandItemMixinSupport;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.HashSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -51,10 +51,10 @@ import net.neoforged.neoforge.event.entity.living.LivingSwapItemsEvent;
 
 /**
  * The hooks of ADR-071 track I1: hands, armour, block picking, armour stands, item frames, flower
- * pots, lecterns and books. Every exchange is asked before it happens, and afterwards what was asked
- * about is looked at again: a handler that removed the stand, broke the block, kicked the player or
- * moved the stack counts as a refusal. An unchanged stack stays the game's own object; an edited one
- * is a copy. A hook that fails answers as if no plugin listened.
+ * pots, lecterns and books. Every exchange is asked before it happens, and afterwards what was
+ * asked about is looked at again: a handler that removed the stand, broke the block, kicked the
+ * player or moved the stack counts as a refusal. An unchanged stack stays the game's own object; an
+ * edited one is a copy. A hook that fails answers as if no plugin listened.
  */
 class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
 
@@ -172,7 +172,9 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
             listening = wanted;
             if (wanted) {
                 NeoForge.EVENT_BUS.addListener(
-                        EventPriority.NORMAL, false, LivingEquipmentChangeEvent.class,
+                        EventPriority.NORMAL,
+                        false,
+                        LivingEquipmentChangeEvent.class,
                         armorListener);
             } else {
                 NeoForge.EVENT_BUS.unregister(armorListener);
@@ -320,20 +322,17 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
     @Override
     public ItemStack framePlace(
             ServerPlayer player, ItemFrame frame, ItemStack held, InteractionHand hand) {
-        return frameChange(
-                player, frame, ItemFrameChange.Action.PLACE, held, hand);
+        return frameChange(player, frame, ItemFrameChange.Action.PLACE, held, hand);
     }
 
     @Override
     public ItemStack frameRotate(ServerPlayer player, ItemFrame frame) {
-        return frameChange(
-                player, frame, ItemFrameChange.Action.ROTATE, frame.getItem(), null);
+        return frameChange(player, frame, ItemFrameChange.Action.ROTATE, frame.getItem(), null);
     }
 
     @Override
     public ItemStack frameRemove(ServerPlayer player, ItemFrame frame) {
-        return frameChange(
-                player, frame, ItemFrameChange.Action.REMOVE, frame.getItem(), null);
+        return frameChange(player, frame, ItemFrameChange.Action.REMOVE, frame.getItem(), null);
     }
 
     /** {@code hand} is set for a placement only: {@code item} is then the stack in it. */
@@ -386,8 +385,7 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
                     Held main = Held.of(player.getMainHandItem());
                     Held off = Held.of(player.getOffhandItem());
                     FlowerPot payload =
-                            new FlowerPot(
-                                    player(player), ref(level, pos), snapshot(item), placing);
+                            new FlowerPot(player(player), ref(level, pos), snapshot(item), placing);
                     potHook.fire(payload);
                     boolean refused =
                             payload.cancelled()
@@ -559,9 +557,7 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
 
         boolean is(ItemStack now) {
             // Empty slots hand out different empty objects.
-            return copy.isEmpty()
-                    ? now.isEmpty()
-                    : now == stack && ItemStack.matches(now, copy);
+            return copy.isEmpty() ? now.isEmpty() : now == stack && ItemStack.matches(now, copy);
         }
     }
 

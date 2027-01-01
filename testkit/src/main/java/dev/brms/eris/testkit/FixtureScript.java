@@ -168,8 +168,8 @@ public record FixtureScript(
     public static final Pattern BUTTON_CUE = Pattern.compile("^wg: button (\\d+) (\\d+)\\s*$");
 
     /**
-     * {@code wg: packet <id> <hex>}: the client sends this play packet, for the actions no other cue
-     * covers.
+     * {@code wg: packet <id> <hex>}: the client sends this play packet, for the actions no other
+     * cue covers.
      */
     public static final Pattern PACKET_CUE =
             Pattern.compile("^wg: packet (\\d+) ((?:[0-9a-f]{2})*)\\s*$");

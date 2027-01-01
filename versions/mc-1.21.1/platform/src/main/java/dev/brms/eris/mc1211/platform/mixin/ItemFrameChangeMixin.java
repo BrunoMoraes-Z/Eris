@@ -19,7 +19,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** ADR-071 I1: an item put in, turned or knocked out of a frame ({@code PlayerItemFrameChangeEvent}). */
+/**
+ * ADR-071 I1: an item put in, turned or knocked out of a frame ({@code
+ * PlayerItemFrameChangeEvent}).
+ */
 @Mixin(value = ItemFrame.class, priority = ProtectionMixinPriority.VALUE)
 abstract class ItemFrameChangeMixin {
 

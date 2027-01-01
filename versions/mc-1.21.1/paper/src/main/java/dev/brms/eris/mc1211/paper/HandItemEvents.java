@@ -21,7 +21,6 @@ import io.papermc.paper.event.player.PlayerLecternPageChangeEvent;
 import io.papermc.paper.event.player.PlayerPickItemEvent;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
-import org.bukkit.block.Lectern;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
@@ -32,9 +31,10 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BookMeta;
 
 /**
- * The Bukkit and Paper events of ADR-071 track I1: hands, armour, block picking, armour stands, item
- * frames, flower pots, lecterns and books. Each handler checks for a listener before it builds
- * anything. The stacks an event carries are copies: a change reaches the game only through a setter.
+ * The Bukkit and Paper events of ADR-071 track I1: hands, armour, block picking, armour stands,
+ * item frames, flower pots, lecterns and books. Each handler checks for a listener before it builds
+ * anything. The stacks an event carries are copies: a change reaches the game only through a
+ * setter.
  */
 final class HandItemEvents {
 
@@ -171,13 +171,16 @@ final class HandItemEvents {
             return;
         }
         Block block = block(page.block());
-        if (block == null || !(block.getState() instanceof Lectern lectern)) {
+        if (!(block instanceof ErisBlock at)) {
             return;
         }
+        // A lectern has no state class of its own from getState: one for the event, as the take.
+        ErisBlockData data = (ErisBlockData) at.getBlockData();
         ItemStack book = server.items().stack(page.book());
-        if (lectern instanceof ErisLectern seen) {
-            seen.holding(book).turnedTo(page.oldPage());
-        }
+        ErisLectern lectern =
+                new ErisLectern(at, data, true, StateData.capture(at, data.blockKey(), true))
+                        .holding(book);
+        lectern.turnedTo(page.oldPage());
         PlayerLecternPageChangeEvent event =
                 new PlayerLecternPageChangeEvent(
                         server.objects().player(page.player()),
@@ -220,17 +223,16 @@ final class HandItemEvents {
             return;
         }
         // The meta is put on the kind of book the handler asks for, which converts its content.
-        written.setType(event.isSigning() ? Material.WRITTEN_BOOK : Material.WRITABLE_BOOK);
-        written.setItemMeta(chosen);
+        Material type = event.isSigning() ? Material.WRITTEN_BOOK : Material.WRITABLE_BOOK;
+        written.setType(type);
+        written.setItemMeta(server.getItemFactory().asMetaFor(chosen, type));
         edit.current(server.items().snapshotOf(written));
         edit.signing(event.isSigning());
     }
 
     private Block block(BlockRef at) {
         ErisWorld world = server.objects().worldByKey(at.worldKey());
-        return world == null
-                ? null
-                : world.getBlockAt(at.pos().x(), at.pos().y(), at.pos().z());
+        return world == null ? null : world.getBlockAt(at.pos().x(), at.pos().y(), at.pos().z());
     }
 
     private static EquipmentSlot slot(EquipmentSlotKind slot) {

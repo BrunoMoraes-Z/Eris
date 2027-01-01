@@ -127,17 +127,14 @@ public final class HandItemGameTests {
                 on(
                         helper,
                         hooks(helper).swapHands(),
-                        e ->
-                                seen.add(
-                                        e.mainHand().typeKey() + " " + e.offHand().typeKey()))) {
+                        e -> seen.add(e.mainHand().typeKey() + " " + e.offHand().typeKey()))) {
             swap(player);
         }
         require(helper, seen.equals(List.of("minecraft:dirt minecraft:stone")), "saw " + seen);
         require(helper, player.getMainHandItem() == dirt, "not the game's own stack");
         require(helper, player.getOffhandItem() == stone, "not the game's own stack");
 
-        try (Subscription one =
-                on(helper, hooks(helper).swapHands(), e -> e.cancelled(true))) {
+        try (Subscription one = on(helper, hooks(helper).swapHands(), e -> e.cancelled(true))) {
             swap(player);
         }
         require(helper, player.getMainHandItem() == dirt, "moved after a refusal");
@@ -176,10 +173,7 @@ public final class HandItemGameTests {
 
         // The handler takes the stack away: nothing is put back from the event.
         try (Subscription one =
-                on(
-                        helper,
-                        hooks(helper).swapHands(),
-                        e -> player.getInventory().clearContent())) {
+                on(helper, hooks(helper).swapHands(), e -> player.getInventory().clearContent())) {
             swap(player);
         }
         require(helper, count(player, Items.STONE) == 0, "a second stack");
@@ -233,18 +227,14 @@ public final class HandItemGameTests {
         }
         require(helper, seen.size() == 1 && seen.get(0).sourceSlot() == 20, "asked");
         require(helper, items.get(20).getCount() == 7, "moved after a refusal");
-        try (Subscription one =
-                on(helper, hooks(helper).pickItem(), e -> e.targetSlot(4))) {
+        try (Subscription one = on(helper, hooks(helper).pickItem(), e -> e.targetSlot(4))) {
             pick(player, 20);
         }
         require(helper, items.get(4).getCount() == 7, "not in the chosen slot");
         require(helper, player.getInventory().selected == 4, "not selected");
         require(helper, count(player, Items.STONE) == 7, "stones");
         try (Subscription one =
-                on(
-                        helper,
-                        hooks(helper).pickItem(),
-                        e -> player.getInventory().clearContent())) {
+                on(helper, hooks(helper).pickItem(), e -> player.getInventory().clearContent())) {
             items.set(21, new ItemStack(Items.DIRT, 2));
             pick(player, 21);
         }
@@ -326,8 +316,7 @@ public final class HandItemGameTests {
         hands(player, new ItemStack(Items.IRON_HELMET), ItemStack.EMPTY);
         List<Object> asked = new ArrayList<>();
         Consumer<AttackEntityEvent> claim = e -> e.setCanceled(true);
-        NeoForge.EVENT_BUS.addListener(
-                EventPriority.NORMAL, false, AttackEntityEvent.class, claim);
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, AttackEntityEvent.class, claim);
         try (Subscription stands = on(helper, hooks(helper).armorStand(), asked::add);
                 Subscription frames = on(helper, hooks(helper).frame(), asked::add);
                 Subscription protection =
@@ -391,8 +380,7 @@ public final class HandItemGameTests {
         }
         helper.setBlock(AT, Blocks.LECTERN.defaultBlockState());
         hands(player, new ItemStack(Items.WRITABLE_BOOK), ItemStack.EMPTY);
-        try (Subscription one =
-                on(helper, hooks(helper).lecternInsert(), e -> e.cancelled(true))) {
+        try (Subscription one = on(helper, hooks(helper).lecternInsert(), e -> e.cancelled(true))) {
             sent(player).clear();
             use(helper, player);
             requireSent(helper, player, ClientboundBlockUpdatePacket.class);
@@ -520,8 +508,7 @@ public final class HandItemGameTests {
             hands(player, ItemStack.EMPTY, ItemStack.EMPTY);
             player.getInventory().clearContent();
         }
-        try (Subscription one =
-                on(helper, hooks(helper).flowerPot(), e -> e.cancelled(true))) {
+        try (Subscription one = on(helper, hooks(helper).flowerPot(), e -> e.cancelled(true))) {
             take(helper, player);
         }
         require(helper, helper.getBlockState(AT).is(Blocks.POTTED_POPPY), "emptied");
@@ -652,8 +639,7 @@ public final class HandItemGameTests {
                 helper,
                 seen.size() == 1 && seen.get(0).oldPage() == 0 && seen.get(0).newPage() == 1,
                 "asked");
-        try (Subscription one =
-                on(helper, hooks(helper).lecternPage(), e -> e.newPage(3))) {
+        try (Subscription one = on(helper, hooks(helper).lecternPage(), e -> e.newPage(3))) {
             menu.clickMenuButton(player, 2);
         }
         require(helper, lectern.getPage() == 3, "page " + lectern.getPage());
@@ -698,26 +684,24 @@ public final class HandItemGameTests {
         helper.startSequence()
                 .thenWaitUntil(() -> require(helper, seen.size() == 3, "asked " + seen.size()))
                 .thenIdle(2)
-                .thenExecute(
-                        () -> {
-                            one.close();
-                            require(
-                                    helper,
-                                    !book.has(DataComponents.WRITTEN_BOOK_CONTENT)
-                                            && pages(book) == 0,
-                                    "saved after a refusal");
-                            ItemStack written = signer.getInventory().getItem(40);
-                            require(helper, written.is(Items.WRITTEN_BOOK), "not signed");
-                            require(helper, count(signer, Items.WRITABLE_BOOK) == 0, "a second");
-                            require(helper, count(signer, Items.WRITTEN_BOOK) == 1, "books");
-                            require(helper, pages(lost) == 0, "written after the kick");
-                            require(
-                                    helper,
-                                    seen.stream().anyMatch(e -> e.slot() == -1 && e.signing()),
-                                    "the off hand is slot -1");
-                            leave(helper, signer);
-                            finish(helper, player);
-                        });
+                .thenExecute(() -> {
+                    one.close();
+                    require(
+                            helper,
+                            !book.has(DataComponents.WRITTEN_BOOK_CONTENT) && pages(book) == 0,
+                            "saved after a refusal");
+                    ItemStack written = signer.getInventory().getItem(40);
+                    require(helper, written.is(Items.WRITTEN_BOOK), "not signed");
+                    require(helper, count(signer, Items.WRITABLE_BOOK) == 0, "a second");
+                    require(helper, count(signer, Items.WRITTEN_BOOK) == 1, "books");
+                    require(helper, pages(lost) == 0, "written after the kick");
+                    require(
+                            helper,
+                            seen.stream().anyMatch(e -> e.slot() == -1 && e.signing()),
+                            "the off hand is slot -1");
+                    leave(helper, signer);
+                    finish(helper, player);
+                });
     }
 
     /** What was written to the player's client, flushed. */
@@ -802,8 +786,7 @@ public final class HandItemGameTests {
 
     private static ItemFrame frame(GameTestHelper helper) {
         helper.setBlock(AT.north(), Blocks.STONE);
-        ItemFrame frame =
-                new ItemFrame(helper.getLevel(), helper.absolutePos(AT), Direction.SOUTH);
+        ItemFrame frame = new ItemFrame(helper.getLevel(), helper.absolutePos(AT), Direction.SOUTH);
         helper.getLevel().addFreshEntity(frame);
         return frame;
     }

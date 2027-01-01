@@ -23,7 +23,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -43,8 +42,8 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * Fixture (ADR-071 track I1): {@code ErisBot} swaps hands, picks a block, wears armour, uses an
  * armour stand, an item frame, a flower pot and a lectern, and saves and signs a book. Each row
- * holds the events heard and what the player, the block or the entity then holds. No driver calls an
- * event.
+ * holds the events heard and what the player, the block or the entity then holds. No driver calls
+ * an event.
  */
 @SuppressWarnings("deprecation") // the String forms of the book meta
 public final class HandItemDrivePlugin extends JavaPlugin implements Listener {
@@ -550,7 +549,10 @@ public final class HandItemDrivePlugin extends JavaPlugin implements Listener {
         String book = "-";
         if (holds("data " + at + "{Book:{id:\"minecraft:writable_book\"}}")) {
             book =
-                    holds("data " + at + "Book.components.\"minecraft:writable_book_content\".pages[3]")
+                    holds(
+                                    "data "
+                                            + at
+                                            + "Book.components.\"minecraft:writable_book_content\".pages[3]")
                             ? "four pages"
                             : "two pages";
         }

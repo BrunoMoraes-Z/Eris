@@ -13,15 +13,15 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.LecternMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.living.LivingSwapItemsEvent;
 
 /**
- * Entry of the Mixins of ADR-071 track I1 (hands, stands, frames, pots, lecterns and books) into the
- * bridge. Each switch is one volatile handler field, null unless a plugin listens. A handler never
- * throws.
+ * Entry of the Mixins of ADR-071 track I1 (hands, stands, frames, pots, lecterns and books) into
+ * the bridge. Each switch is one volatile handler field, null unless a plugin listens. A handler
+ * never throws.
  */
 public final class HandItemMixinSupport {
 
@@ -73,8 +73,7 @@ public final class HandItemMixinSupport {
         /**
          * @return null when refused, {@code book} when unchanged, else the book to put in
          */
-        ItemStack lecternInsert(
-                ServerPlayer player, Level level, BlockPos pos, ItemStack book);
+        ItemStack lecternInsert(ServerPlayer player, Level level, BlockPos pos, ItemStack book);
 
         /**
          * @return -1 when refused, else the page to show
