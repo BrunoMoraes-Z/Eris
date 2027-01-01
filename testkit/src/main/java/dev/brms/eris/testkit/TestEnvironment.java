@@ -441,6 +441,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.stationdrive");
     }
 
+    /** The {@code craftdrive} fixture plugin: recipes and crafting grids (ADR-070 track X). */
+    public static Path craftDrivePlugin() {
+        return required("eris.test.fixture.craftdrive");
+    }
+
     /** The {@code owngriddrive} fixture plugin: clicks in the player's own screen (ADR-070). */
     public static Path ownGridDrivePlugin() {
         return required("eris.test.fixture.owngriddrive");

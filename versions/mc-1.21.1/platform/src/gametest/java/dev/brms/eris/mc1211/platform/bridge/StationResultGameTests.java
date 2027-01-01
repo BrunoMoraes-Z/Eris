@@ -248,7 +248,9 @@ public final class StationResultGameTests {
             for (Station station : Station.values()) {
                 open(helper, player, station);
                 player.containerMenu.getSlot(0).set(new ItemStack(Items.DIRT));
+                MenuMixinSupport.settle();
                 player.containerMenu.getSlot(0).set(ItemStack.EMPTY);
+                MenuMixinSupport.settle();
                 require(
                         helper,
                         player.containerMenu.getSlot(station.result).getItem().isEmpty(),
@@ -314,6 +316,7 @@ public final class StationResultGameTests {
                     }
                     // Named inputs still match: the recipes do not look at names.
                     player.containerMenu.getSlot(0).setChanged();
+                    MenuMixinSupport.settle();
                     int before = inputCount(player, station);
                     close[0] = true;
                     click(player, station.result, 0, type);
@@ -349,6 +352,7 @@ public final class StationResultGameTests {
                         })) {
             open(helper, player, Station.ANVIL);
             player.containerMenu.getSlot(0).set(new ItemStack(Items.IRON_SWORD));
+            MenuMixinSupport.settle();
             texts.clear();
             ((AnvilMenu) player.containerMenu).setItemName("Excalibur");
             require(helper, texts.equals(List.of("Excalibur")), "texts " + texts);
@@ -434,6 +438,7 @@ public final class StationResultGameTests {
                                                     helper.absolutePos(STAND))) {},
                             Component.literal("Mod")));
             player.containerMenu.getSlot(0).set(new ItemStack(Items.IRON_SWORD));
+            MenuMixinSupport.settle();
             ((AnvilMenu) player.containerMenu).setItemName("Modded");
         }
         require(helper, asked[0] == 0, "asked " + asked[0]);
@@ -470,6 +475,7 @@ public final class StationResultGameTests {
                 ItemStack named = new ItemStack(Items.DIRT);
                 named.set(DataComponents.CUSTOM_NAME, Component.literal("X"));
                 menu.getSlot(1).set(named.copy());
+                MenuMixinSupport.settle();
                 menu.setCarried(named.copy());
                 click(player, 10, 0, ClickType.PICKUP_ALL);
                 require(
@@ -554,6 +560,65 @@ public final class StationResultGameTests {
         helper.succeed();
     }
 
+    /**
+     * A recipe viewer's transfer takes every ingredient from the player and then inserts them one
+     * by one into the menu it holds. The plugins are asked after all of it, so a handler that
+     * closes or reopens the window there loses nothing.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModsTransferIsAskedAboutWhenItIsDone(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        String name = player.getGameProfile().getName();
+        try {
+            for (Station station : Station.values()) {
+                for (boolean reopen : new boolean[] {false, true}) {
+                    List<ItemStack> held = new ArrayList<>();
+                    int amount = 0;
+                    for (ItemStack input : inputsOf(helper, station)) {
+                        ItemStack named = input.copy();
+                        named.set(DataComponents.CUSTOM_NAME, Component.literal(name));
+                        held.add(named);
+                        amount += named.getCount();
+                    }
+                    open(helper, player, station);
+                    int[] asked = {0};
+                    try (Subscription listening =
+                            listen(
+                                    helper,
+                                    player,
+                                    r -> {
+                                        asked[0]++;
+                                        player.closeContainer();
+                                        if (reopen) {
+                                            open(helper, player, station);
+                                        }
+                                    })) {
+                        var menu = player.containerMenu;
+                        for (int slot = 0; slot < held.size(); slot++) {
+                            menu.getSlot(slot).safeInsert(held.get(slot));
+                        }
+                        require(helper, asked[0] == 0, station + " asked during the transfer");
+                        MenuMixinSupport.settle();
+                        require(helper, asked[0] == 1, station + " asked " + asked[0]);
+                    }
+                    int found = count(helper, player, name, station);
+                    for (ItemStack rest : held) {
+                        found += rest.getCount();
+                    }
+                    require(
+                            helper,
+                            found == amount,
+                            station + " reopen=" + reopen + ": " + amount + " became " + found);
+                    player.closeContainer();
+                    clear(helper, player);
+                }
+            }
+        } finally {
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
     // --- helpers -----------------------------------------------------------------------------
 
     /** The plugin's answer: two named emeralds, for one level of the anvil. */
@@ -613,6 +678,7 @@ public final class StationResultGameTests {
                 if (station == Station.LOOM) {
                     player.containerMenu.getSlot(0).set(inputs.get(0));
                 }
+                MenuMixinSupport.settle();
                 asked[0] = 0;
                 player.getInventory().setItem(0, item.copy());
                 click(player, hotbarSlot(player, 0), 0, ClickType.QUICK_MOVE);
@@ -798,6 +864,7 @@ public final class StationResultGameTests {
         for (int i = 0; i < inputs.size(); i++) {
             player.containerMenu.getSlot(i).set(inputs.get(i));
         }
+        MenuMixinSupport.settle();
         if (station == Station.STONECUTTER) {
             player.containerMenu.clickMenuButton(player, 0);
         }

@@ -20,10 +20,14 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.CartographyTableMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.item.crafting.RepairItemRecipe;
 import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
@@ -104,10 +108,17 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
         if (kind == null || !bridge.server().isSameThread()) {
             return;
         }
+        // A mod can change an open grid while a chunk is promoted (ADR-071).
+        if (kind == MenuResult.Kind.CRAFTING && PromotionGuard.active()) {
+            return;
+        }
         Player viewer = McStations.viewer(menu);
+        boolean own = menu.getClass() == InventoryMenu.class;
+        // The own grid is asked about also while another window is open, as on Paper.
         if (!(viewer instanceof ServerPlayer player)
                 || viewer instanceof FakePlayer
-                || player.containerMenu != menu) {
+                || player.hasDisconnected()
+                || !own && player.containerMenu != menu) {
             return;
         }
         if (menu instanceof MenuMixinSupport.MenuVeto veto && veto.eris$vetoed()) {
@@ -119,37 +130,52 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
             return;
         }
         int resultSlot = MenuMixinSupport.resultSlot(menu);
-        String menuKey = ErisInventoryHooks.menuKey(menu);
-        InventoryBridge station = ErisInventoryHooks.stationView(bridge, menu, menuKey);
+        InventoryBridge station;
+        OpenView view;
+        if (own) {
+            station = bridge.wrap(player).craftingGrid().orElse(null);
+            view = new OpenView(Optional.empty(), "Crafting", null);
+        } else {
+            String menuKey = ErisInventoryHooks.menuKey(menu);
+            station = ErisInventoryHooks.stationView(bridge, menu, menuKey);
+            String title =
+                    bridge.wrap(player) instanceof McPlayer known
+                            ? known.openTitleFor(menu)
+                            : "Container";
+            view = new OpenView(Optional.ofNullable(station), title, menuKey);
+        }
         if (station == null) {
             return;
         }
-        String title =
-                bridge.wrap(player) instanceof McPlayer known
-                        ? known.openTitleFor(menu)
-                        : "Container";
+        Optional<RecipeHolder<CraftingRecipe>> recipe =
+                kind == MenuResult.Kind.CRAFTING
+                        ? McStations.craftingRecipe(menu)
+                        : Optional.empty();
         prepare.fire(
                 new MenuResult(
                         bridge.wrap(player),
-                        new OpenView(Optional.of(station), title, menuKey),
+                        view,
                         station,
                         kind,
                         resultSlot,
-                        Optional.empty(),
-                        false));
-        if (player.containerMenu != menu) {
+                        recipe.map(found -> found.id().toString()),
+                        recipe.map(found -> found.value() instanceof RepairItemRecipe)
+                                .orElse(false)));
+        if (!own && player.containerMenu != menu) {
             return; // a handler closed the window: its items are back with the player
         }
         // A result over empty inputs would be free.
-        if (emptyInputs(menu, resultSlot) && !menu.getSlot(resultSlot).getItem().isEmpty()) {
+        if (emptyInputs(menu) && !menu.getSlot(resultSlot).getItem().isEmpty()) {
             menu.getSlot(resultSlot).set(ItemStack.EMPTY);
         }
         // The client computes a result of its own, which only a full resend is sure to replace.
         menu.sendAllDataToRemote();
     }
 
-    private static boolean emptyInputs(AbstractContainerMenu menu, int resultSlot) {
-        for (int slot = 0; slot < resultSlot; slot++) {
+    private static boolean emptyInputs(AbstractContainerMenu menu) {
+        for (int slot = MenuMixinSupport.firstInput(menu);
+                slot < MenuMixinSupport.endOfInputs(menu);
+                slot++) {
             if (!menu.getSlot(slot).getItem().isEmpty()) {
                 return false;
             }
@@ -159,7 +185,9 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
 
     private static MenuResult.Kind kind(AbstractContainerMenu menu) {
         Class<?> type = menu.getClass();
-        if (type == AnvilMenu.class) {
+        if (MenuMixinSupport.crafting(menu)) {
+            return MenuResult.Kind.CRAFTING;
+        } else if (type == AnvilMenu.class) {
             return MenuResult.Kind.ANVIL;
         } else if (type == SmithingMenu.class) {
             return MenuResult.Kind.SMITHING;
