@@ -1162,7 +1162,7 @@ public final class NoPluginAllocationGameTests {
 
     /** ADR-071 track B5: the sleep counter's hook, on a tick, and the four of an attack. */
     @GameTest(template = "empty", batch = "eris_alloc")
-    public static void playerStateHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+    public static void momentHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
             throws Throwable {
         if (dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport.handler() != null) {
             helper.fail("a plugin listens: the measurement needs none");
@@ -1202,7 +1202,7 @@ public final class NoPluginAllocationGameTests {
             for (var entry : calls.entrySet()) {
                 long idle = smallestRound(entry.getValue());
                 System.out.println(
-                        "ERIS-ALLOC playerState "
+                        "ERIS-ALLOC moment "
                                 + entry.getKey()
                                 + " idle bytes="
                                 + idle

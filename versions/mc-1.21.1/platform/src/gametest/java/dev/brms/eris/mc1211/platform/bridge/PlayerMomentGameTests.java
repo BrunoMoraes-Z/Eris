@@ -26,15 +26,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.network.Connection;
-import net.minecraft.network.protocol.PacketFlow;
-import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -577,10 +577,7 @@ public final class PlayerMomentGameTests {
             equal(helper, seen.get(0).uuid(), player.getUUID(), "who left");
 
             ConfigTestConnections.Embedded config = ConfigTestConnections.embedded(helper);
-            set(
-                    config.connection(),
-                    field(Connection.class, "packetListener"),
-                    config.listener());
+            set(config.connection(), field(Connection.class, "packetListener"), config.listener());
             config.channel().close();
             config.connection().handleDisconnection();
             equal(helper, seen.size(), 2, "told after a configuration disconnect");
@@ -602,8 +599,7 @@ public final class PlayerMomentGameTests {
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         EmbeddedChannel channel = new EmbeddedChannel(connection);
         var login =
-                new ServerLoginPacketListenerImpl(
-                        helper.getLevel().getServer(), connection, false);
+                new ServerLoginPacketListenerImpl(helper.getLevel().getServer(), connection, false);
         set(login, field(ServerLoginPacketListenerImpl.class, "authenticatedProfile"), profile);
         set(connection, field(Connection.class, "packetListener"), login);
         channel.close();
@@ -619,9 +615,7 @@ public final class PlayerMomentGameTests {
         nether.getChunk(at);
         nether.setBlock(
                 at,
-                Blocks.RESPAWN_ANCHOR
-                        .defaultBlockState()
-                        .setValue(RespawnAnchorBlock.CHARGE, 1),
+                Blocks.RESPAWN_ANCHOR.defaultBlockState().setValue(RespawnAnchorBlock.CHARGE, 1),
                 2);
         ServerPlayer player = player(helper);
         try {
@@ -631,11 +625,10 @@ public final class PlayerMomentGameTests {
             List<SpawnPointSet.Cause> seen = new ArrayList<>();
             try (Subscription s =
                     hooks.spawnPoint()
-                            .subscribe(
-                                    e -> {
-                                        seen.add(e.cause());
-                                        e.cancelled(true);
-                                    })) {
+                            .subscribe(e -> {
+                                seen.add(e.cause());
+                                e.cancelled(true);
+                            })) {
                 use(nether, at, player);
             }
             equal(helper, seen, List.of(SpawnPointSet.Cause.RESPAWN_ANCHOR), "causes");
