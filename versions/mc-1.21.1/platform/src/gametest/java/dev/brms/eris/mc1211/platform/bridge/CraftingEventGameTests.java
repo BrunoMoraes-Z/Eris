@@ -400,7 +400,7 @@ public final class CraftingEventGameTests {
      * until it is done, and until then the result cannot be picked up.
      */
     @GameTest(template = "empty", batch = BATCH)
-    public static void aModsTransferIsAskedAboutWhenItIsDone(GameTestHelper helper) {
+    public static void aRecipeViewersTransferIsAskedAboutWhenItIsDone(GameTestHelper helper) {
         try {
             ServerPlayer player = join(helper);
             for (boolean own : new boolean[] {false, true}) {
@@ -490,6 +490,79 @@ public final class CraftingEventGameTests {
                         leave(helper, player);
                     }
                 });
+    }
+
+    /** With little or no room, every way out gives the same items as without a listener. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aFullInventoryCraftsTheSameWithAListener(GameTestHelper helper) {
+        try {
+            ServerPlayer player = join(helper);
+            for (Craft craft : crafts()) {
+                for (int free = 0; free <= 1; free++) {
+                    for (Take take : Take.values()) {
+                        if (take.type == null) {
+                            continue;
+                        }
+                        String where = craft.name() + " free=" + free + " " + take;
+                        fill(player, free);
+                        Map<String, Integer> without = run(helper, player, craft, false, take);
+                        Map<String, Integer> with;
+                        try (Subscription listening = listen(helper, player, r -> {})) {
+                            fill(player, free);
+                            with = run(helper, player, craft, false, take);
+                        }
+                        require(helper, without.equals(with), where + ": " + without + " " + with);
+                    }
+                }
+            }
+        } finally {
+            leaveAll(helper);
+        }
+        helper.succeed();
+    }
+
+    /** A handler that writes into the grid while a shift-click repeats ends it after one craft. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatEditsTheGridEndsTheShiftClick(GameTestHelper helper) {
+        try {
+            ServerPlayer player = join(helper);
+            ItemSnapshot dirt = snapshot(helper, new ItemStack(Items.DIRT, 7));
+            for (boolean own : new boolean[] {false, true}) {
+                boolean[] armed = {false};
+                open(player, own);
+                player.containerMenu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 5));
+                try (Subscription listening =
+                        listen(
+                                helper,
+                                player,
+                                r -> {
+                                    if (armed[0]) {
+                                        armed[0] = false;
+                                        r.station().set(1, dirt);
+                                    }
+                                })) {
+                    MenuMixinSupport.settle();
+                    armed[0] = true;
+                    click(player, 0, 0, ClickType.QUICK_MOVE);
+                }
+                Map<String, Integer> got = count(helper, player);
+                require(
+                        helper,
+                        got.equals(Map.of("minecraft:oak_planks", 4, "minecraft:dirt", 7)),
+                        own + " " + got);
+                reset(helper, player);
+            }
+        } finally {
+            leaveAll(helper);
+        }
+        helper.succeed();
+    }
+
+    /** Stone in every slot of the inventory except {@code free} of them. */
+    private static void fill(ServerPlayer player, int free) {
+        for (int slot = free; slot < 36; slot++) {
+            player.getInventory().setItem(slot, new ItemStack(Items.STONE, 64));
+        }
     }
 
     /** A handler that kills the player on the first ask ends the shift-click. */

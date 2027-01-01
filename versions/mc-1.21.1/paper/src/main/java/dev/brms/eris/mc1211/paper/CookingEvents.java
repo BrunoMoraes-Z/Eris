@@ -91,7 +91,8 @@ final class CookingEvents {
             return;
         }
         CampfireRecipe recipe =
-                (CampfireRecipe) BukkitRecipes.cooking(server, hook.recipe().orElseThrow(), hook.item());
+                (CampfireRecipe)
+                        BukkitRecipes.cooking(server, hook.recipe().orElseThrow(), hook.item());
         var event = new CampfireStartEvent(block, source, recipe);
         event.setTotalCookTime(hook.total());
         manager.callEvent(event);
