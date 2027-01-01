@@ -111,7 +111,14 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.PrepareSmithingEvent.class,
                     org.bukkit.event.inventory.PrepareGrindstoneEvent.class,
                     com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
+                    // Parents of the two above, which Paper never creates by themselves (ADR-071
+                    // choice 1): their listeners are reached through the subclass.
+                    com.destroystokyo.paper.event.inventory.PrepareGrindstoneEvent.class,
+                    org.bukkit.event.inventory.PrepareInventoryResultEvent.class,
                     org.bukkit.event.inventory.SmithItemEvent.class,
+                    // ADR-070 track X: crafting.
+                    org.bukkit.event.inventory.PrepareItemCraftEvent.class,
+                    org.bukkit.event.inventory.CraftItemEvent.class,
                     // ADR-071 track A0.
                     io.papermc.paper.event.player.CartographyItemEvent.class,
                     // Heard through FurnaceStartSmeltEvent, which shares its handler list.

@@ -45,12 +45,9 @@ public interface CraftingSlots extends CraftingInventory {
         }
     }
 
-    /** Null without a recipe; Eris has no Bukkit view of the game's recipes yet. */
+    /** The recipe that matches the grid now; null without one, or one Bukkit cannot show. */
     @Override
     default Recipe getRecipe() {
-        if (bridge().recipeKey().isEmpty()) {
-            return null;
-        }
-        throw Unsupported.method("CraftingInventory#getRecipe()");
+        return bridge().recipeKey().map(BukkitRecipes::matching).orElse(null);
     }
 }

@@ -67,7 +67,7 @@ final class FurnaceEvents {
                 new FurnaceStartSmeltEvent(
                         block,
                         server.objects().mirror(hook.source()),
-                        Recipes.cooking(server, hook.recipe(), hook.source().get()),
+                        BukkitRecipes.cooking(server, hook.recipe(), hook.source().get()),
                         hook.totalTicks());
         manager.callEvent(event);
         hook.totalTicks(event.getTotalCookTime());
@@ -87,7 +87,7 @@ final class FurnaceEvents {
                         block,
                         server.objects().mirror(hook.source()),
                         server.items().stack(was),
-                        Recipes.cooking(server, hook.recipe(), hook.source().get()));
+                        BukkitRecipes.cooking(server, hook.recipe(), hook.source().get()));
         manager.callEvent(event);
         hook.cancelled(event.isCancelled());
         ItemSnapshot now = server.items().snapshotOf(event.getResult());

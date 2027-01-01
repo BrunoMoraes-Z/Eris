@@ -1609,7 +1609,8 @@ public final class PaperBinding implements AutoCloseable {
         followAny(
                 dev.brms.eris.bridge.MenuResult.class,
                 () -> hooks.menus().prepare().subscribe(menuEvents::onPrepare),
-                com.destroystokyo.paper.event.inventory.PrepareResultEvent.class);
+                com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
+                org.bukkit.event.inventory.PrepareItemCraftEvent.class);
         follow(
                 org.bukkit.event.enchantment.PrepareItemEnchantEvent.class,
                 () -> hooks.menus().enchantOffers().subscribe(menuEvents::onOffers));
@@ -1741,6 +1742,7 @@ public final class PaperBinding implements AutoCloseable {
                     com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
                     com.destroystokyo.paper.event.inventory.PrepareResultEvent.class
                             .getSuperclass(),
+                    org.bukkit.event.inventory.PrepareItemCraftEvent.class,
                     org.bukkit.event.enchantment.PrepareItemEnchantEvent.class,
                     org.bukkit.event.enchantment.EnchantItemEvent.class,
                     org.bukkit.event.player.PlayerDropItemEvent.class,
