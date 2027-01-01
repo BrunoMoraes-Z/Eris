@@ -1173,8 +1173,7 @@ public final class NoPluginAllocationGameTests {
                     merged(net.minecraft.world.entity.player.Player.class, "eris$deepSleep");
             net.minecraft.world.entity.player.Player sleeper = player;
             long idle = smallestRound(() -> intSink = (int) deepSleep.invokeExact(sleeper, 100));
-            System.out.println(
-                    "ERIS-ALLOC deepSleep idle bytes=" + idle + "/" + PER_CALL_SAMPLES);
+            System.out.println("ERIS-ALLOC deepSleep idle bytes=" + idle + "/" + PER_CALL_SAMPLES);
             if (idle != 0) {
                 helper.fail("deepSleep allocates " + idle + " B with no plugin");
             }

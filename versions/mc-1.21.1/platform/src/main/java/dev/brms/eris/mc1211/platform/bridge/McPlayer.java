@@ -2,8 +2,6 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
-import dev.brms.eris.bridge.SpawnPointSet;
-import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import dev.brms.eris.bridge.GameModeChange;
 import dev.brms.eris.bridge.GameModeKind;
 import dev.brms.eris.bridge.InventoryBridge;
@@ -12,6 +10,8 @@ import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.ParticleBurst;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.SpawnPointSet;
+import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
 import java.util.Optional;
 import java.util.OptionalInt;

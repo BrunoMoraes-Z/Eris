@@ -16,9 +16,9 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * ADR-071 B5: {@code PrePlayerAttackEntityEvent} and {@code
- * PlayerAttackEntityCooldownResetEvent}. Both come after NeoForge's {@code AttackEntityEvent} and
- * the item's {@code onLeftClickEntity}: an attack a mod cancels or takes over is not asked about.
+ * ADR-071 B5: {@code PrePlayerAttackEntityEvent} and {@code PlayerAttackEntityCooldownResetEvent}.
+ * Both come after NeoForge's {@code AttackEntityEvent} and the item's {@code onLeftClickEntity}: an
+ * attack a mod cancels or takes over is not asked about.
  */
 @Mixin(value = Player.class, priority = ProtectionMixinPriority.VALUE)
 abstract class PlayerAttackAskMixin {
@@ -32,7 +32,10 @@ abstract class PlayerAttackAskMixin {
      */
     @ModifyExpressionValue(
             method = "attack(Lnet/minecraft/world/entity/Entity;)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isAttackable()Z"),
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/world/entity/Entity;isAttackable()Z"),
             require = 1)
     private boolean eris$notAttackable(boolean attackable, @Local(argsOnly = true) Entity target) {
         PlayerMomentMixinSupport.Handler hook = PlayerMomentMixinSupport.handler();

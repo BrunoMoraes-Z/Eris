@@ -120,8 +120,7 @@ public final class PlayerMomentGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void thePlayerStateMixinsAreAppliedAndOffWithoutListeners(
-            GameTestHelper helper) {
+    public static void thePlayerStateMixinsAreAppliedAndOffWithoutListeners(GameTestHelper helper) {
         for (String mixin :
                 List.of(
                         "PlayerSpawnPointMixin",
@@ -157,25 +156,19 @@ public final class PlayerMomentGameTests {
             List<String> seen = new ArrayList<>();
             try (Subscription s =
                     hooks.spawnPoint()
-                            .subscribe(
-                                    e -> {
-                                        seen.add(
-                                                e.cause()
-                                                        + " "
-                                                        + e.notifyPlayer()
-                                                        + " "
-                                                        + e.forced());
-                                        e.location(
-                                                Optional.of(
-                                                        new LocationRecord(
-                                                                overworld,
-                                                                second.getX(),
-                                                                second.getY(),
-                                                                second.getZ(),
-                                                                90,
-                                                                0)));
-                                        e.forced(true);
-                                    })) {
+                            .subscribe(e -> {
+                                seen.add(e.cause() + " " + e.notifyPlayer() + " " + e.forced());
+                                e.location(
+                                        Optional.of(
+                                                new LocationRecord(
+                                                        overworld,
+                                                        second.getX(),
+                                                        second.getY(),
+                                                        second.getZ(),
+                                                        90,
+                                                        0)));
+                                e.forced(true);
+                            })) {
                 player.setRespawnPosition(Level.OVERWORLD, first, 0, false, true);
             }
             equal(helper, seen, List.of("UNKNOWN true false"), "asked");
@@ -274,11 +267,10 @@ public final class PlayerMomentGameTests {
         List<String> seen = new ArrayList<>();
         try (Subscription s =
                 hooks.spawnPoint()
-                        .subscribe(
-                                e -> {
-                                    seen.add(e.cause() + " " + e.location().isPresent());
-                                    e.cancelled(true);
-                                })) {
+                        .subscribe(e -> {
+                            seen.add(e.cause() + " " + e.location().isPresent());
+                            e.cancelled(true);
+                        })) {
             player = list.respawn(player, false, Entity.RemovalReason.KILLED);
             equal(helper, player.getRespawnPosition(), gone, "a refused loss");
         }
@@ -303,11 +295,10 @@ public final class PlayerMomentGameTests {
             List<Boolean> seen = new ArrayList<>();
             try (Subscription s =
                     hooks.attack()
-                            .subscribe(
-                                    e -> {
-                                        seen.add(e.willAttack());
-                                        e.cancelled(true);
-                                    })) {
+                            .subscribe(e -> {
+                                seen.add(e.willAttack());
+                                e.cancelled(true);
+                            })) {
                 player.attack(cow);
                 player.attack(item);
             }
@@ -346,11 +337,10 @@ public final class PlayerMomentGameTests {
             List<Float> strengths = new ArrayList<>();
             try (Subscription s =
                     hooks.attackCooldown()
-                            .subscribe(
-                                    e -> {
-                                        strengths.add(e.strength());
-                                        e.cancelled(true);
-                                    })) {
+                            .subscribe(e -> {
+                                strengths.add(e.strength());
+                                e.cancelled(true);
+                            })) {
                 set(player, ticker, 100);
                 player.attack(cow);
                 equal(helper, player.getAttackStrengthScale(0), 1f, "a refused reset");
@@ -383,8 +373,7 @@ public final class PlayerMomentGameTests {
                             e.setCanceled(true);
                         }
                     };
-            try (Subscription s =
-                    hooks.stopUsing().subscribe(e -> seen.add(e.item().typeKey()))) {
+            try (Subscription s = hooks.stopUsing().subscribe(e -> seen.add(e.item().typeKey()))) {
                 player.startUsingItem(InteractionHand.MAIN_HAND);
                 player.releaseUsingItem();
                 NeoForge.EVENT_BUS.addListener(
@@ -414,11 +403,10 @@ public final class PlayerMomentGameTests {
                 List<String> seen = new ArrayList<>();
                 try (Subscription s =
                         hooks.bedFail()
-                                .subscribe(
-                                        e -> {
-                                            seen.add(e.reason() + " " + e.explode());
-                                            e.cancelled(true);
-                                        })) {
+                                .subscribe(e -> {
+                                    seen.add(e.reason() + " " + e.explode());
+                                    e.cancelled(true);
+                                })) {
                     use(helper.getLevel(), head, player);
                 }
                 equal(helper, seen, List.of("TOO_FAR_AWAY false"), "asked for " + block);
@@ -476,11 +464,10 @@ public final class PlayerMomentGameTests {
             for (Consumer<BedFail> answer : answers) {
                 try (Subscription s =
                         hooks.bedFail()
-                                .subscribe(
-                                        e -> {
-                                            seen.add(e.reason() + " " + e.explode());
-                                            answer.accept(e);
-                                        })) {
+                                .subscribe(e -> {
+                                    seen.add(e.reason() + " " + e.explode());
+                                    answer.accept(e);
+                                })) {
                     use(nether, head, player);
                 }
                 require(helper, nether.getBlockState(head).is(Blocks.RED_BED), "the bed is gone");
@@ -607,16 +594,14 @@ public final class PlayerMomentGameTests {
             List<String> seen = new ArrayList<>();
             try (Subscription s =
                     hooks.recipeDiscover()
-                            .subscribe(
-                                    e -> {
-                                        seen.add(e.recipeKey());
-                                        e.cancelled(true);
-                                    })) {
+                            .subscribe(e -> {
+                                seen.add(e.recipeKey());
+                                e.cancelled(true);
+                            })) {
                 equal(helper, player.awardRecipes(List.of(recipe)), 0, "unlocked");
             }
             require(helper, !player.getRecipeBook().contains(recipe), "a refused recipe is known");
-            try (Subscription s =
-                    hooks.recipeDiscover().subscribe(e -> seen.add(e.recipeKey()))) {
+            try (Subscription s = hooks.recipeDiscover().subscribe(e -> seen.add(e.recipeKey()))) {
                 equal(helper, player.awardRecipes(List.of(recipe)), 1, "unlocked");
                 equal(helper, player.awardRecipes(List.of(recipe)), 0, "already known");
             }
@@ -632,7 +617,8 @@ public final class PlayerMomentGameTests {
     }
 
     /** A bed of {@code block} facing east, whose head this returns. */
-    private static BlockPos bed(GameTestHelper helper, net.minecraft.world.level.block.Block block) {
+    private static BlockPos bed(
+            GameTestHelper helper, net.minecraft.world.level.block.Block block) {
         BlockPos head = helper.absolutePos(new BlockPos(3, 2, 2));
         BlockState state = block.defaultBlockState().setValue(BedBlock.FACING, Direction.EAST);
         helper.getLevel().setBlock(head.west(), state.setValue(BedBlock.PART, BedPart.FOOT), 2);

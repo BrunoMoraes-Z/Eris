@@ -39,7 +39,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * shoots and spectates, and the plugin records the events and what they left. The last row comes
  * from the connection the client closes itself.
  */
-@SuppressWarnings("deprecation") // PlayerSpawnChangeEvent
+@SuppressWarnings({"deprecation", "removal"}) // PlayerSpawnChangeEvent
 public final class MomentDrivePlugin extends JavaPlugin implements Listener {
 
     private static final String BOT = "ErisBot";
@@ -67,9 +67,7 @@ public final class MomentDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private static String block(Location at) {
-        return at == null
-                ? "none"
-                : at.getBlockX() + "," + at.getBlockY() + "," + at.getBlockZ();
+        return at == null ? "none" : at.getBlockX() + "," + at.getBlockY() + "," + at.getBlockZ();
     }
 
     private static String plain(Component text) {
@@ -78,8 +76,13 @@ public final class MomentDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void on(PlayerSpawnChangeEvent event) {
-        seen.add("change " + event.getCause() + " " + block(event.getNewSpawn()) + " forced="
-                + event.isForced());
+        seen.add(
+                "change "
+                        + event.getCause()
+                        + " "
+                        + block(event.getNewSpawn())
+                        + " forced="
+                        + event.isForced());
         if (answer.equals("spawn-edit")) {
             event.setNewSpawn(event.getNewSpawn().clone().add(0, 0, 1));
         }
@@ -235,8 +238,8 @@ public final class MomentDrivePlugin extends JavaPlugin implements Listener {
         then(5, () -> report(label, " point=" + block(player.getBedSpawnLocation())));
     }
 
-    private void bed(Player player, Location home, String label, String mode, String time,
-            int ticks) {
+    private void bed(
+            Player player, Location home, String label, String mode, String time, int ticks) {
         int x = home.getBlockX() + 1;
         int y = home.getBlockY();
         int z = home.getBlockZ();
@@ -244,10 +247,22 @@ public final class MomentDrivePlugin extends JavaPlugin implements Listener {
                 10,
                 () -> {
                     command("time set " + time);
-                    command("setblock " + (x + 1) + " " + y + " " + z
-                            + " minecraft:red_bed[facing=east,part=head]");
-                    command("setblock " + x + " " + y + " " + z
-                            + " minecraft:red_bed[facing=east,part=foot]");
+                    command(
+                            "setblock "
+                                    + (x + 1)
+                                    + " "
+                                    + y
+                                    + " "
+                                    + z
+                                    + " minecraft:red_bed[facing=east,part=head]");
+                    command(
+                            "setblock "
+                                    + x
+                                    + " "
+                                    + y
+                                    + " "
+                                    + z
+                                    + " minecraft:red_bed[facing=east,part=foot]");
                     player.teleport(home);
                 });
         then(

@@ -24,11 +24,13 @@ public final class PlayerMomentMixinSupport {
     /** What a change of a respawn point asks for; a handler writes what a plugin changed. */
     public static final class Spawn {
         public ResourceKey<Level> dimension;
+
         /** Null removes the point. */
         public BlockPos position;
 
         public float angle;
         public boolean forced;
+
         /** Whether the game sends its own message. */
         public boolean notify;
 
@@ -147,8 +149,7 @@ public final class PlayerMomentMixinSupport {
         return copying > 0;
     }
 
-    public static boolean refuseRecipe(
-            Handler hook, ServerPlayer player, ResourceLocation recipe) {
+    public static boolean refuseRecipe(Handler hook, ServerPlayer player, ResourceLocation recipe) {
         return real(player) && hook.refuseRecipe(player, recipe);
     }
 }

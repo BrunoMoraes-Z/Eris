@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** The player state events of ADR-071 track B5 over a fake bridge. */
-@SuppressWarnings("deprecation") // PlayerSpawnChangeEvent
+@SuppressWarnings({"deprecation", "removal"}) // PlayerSpawnChangeEvent
 class PlayerMomentEventsTest {
 
     private final FakeBridge bridge = new FakeBridge();

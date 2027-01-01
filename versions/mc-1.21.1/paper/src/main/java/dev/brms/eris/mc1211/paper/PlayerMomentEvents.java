@@ -34,7 +34,7 @@ import org.bukkit.event.player.PlayerSpawnChangeEvent;
  * The Bukkit and Paper events of ADR-071 track B5. Each handler checks for a listener before it
  * builds anything.
  */
-@SuppressWarnings("deprecation") // PlayerSpawnChangeEvent, which plugins still listen to
+@SuppressWarnings({"deprecation", "removal"}) // PlayerSpawnChangeEvent, plugins listen to it
 final class PlayerMomentEvents {
 
     private final ErisServer server;

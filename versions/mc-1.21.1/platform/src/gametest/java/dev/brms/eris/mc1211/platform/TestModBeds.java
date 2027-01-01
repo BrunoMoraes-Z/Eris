@@ -28,8 +28,7 @@ public final class TestModBeds {
                 Registries.BLOCK,
                 helper -> {
                     COT = new Cot(BlockBehaviour.Properties.of().strength(0.2f).noOcclusion());
-                    helper.register(
-                            ResourceLocation.fromNamespaceAndPath("erismod", "cot"), COT);
+                    helper.register(ResourceLocation.fromNamespaceAndPath("erismod", "cot"), COT);
                 });
     }
 

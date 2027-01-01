@@ -886,7 +886,10 @@ public final class PaperBinding implements AutoCloseable {
                 org.bukkit.event.block.LeavesDecayEvent.class);
         // ADR-071 track B5: player state.
         var moments = new PlayerMomentEvents(server, manager);
-        @SuppressWarnings("deprecation") // PlayerSpawnChangeEvent, which plugins still listen to
+        @SuppressWarnings({
+            "deprecation",
+            "removal"
+        }) // PlayerSpawnChangeEvent, plugins listen to it
         Class<?> spawnChange = org.bukkit.event.player.PlayerSpawnChangeEvent.class;
         lazy(
                 () -> hooks.spawnPoint().subscribe(moments::onSpawnPoint),

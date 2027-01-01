@@ -214,9 +214,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
 
     @Override
     public boolean spawnPoint(
-            ServerPlayer player,
-            SpawnPointSet.Cause cause,
-            PlayerMomentMixinSupport.Spawn change) {
+            ServerPlayer player, SpawnPointSet.Cause cause, PlayerMomentMixinSupport.Spawn change) {
         try {
             if (!open(spawnPoint)) {
                 return true;
@@ -296,8 +294,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
             if (!open(attack)) {
                 return false;
             }
-            PlayerAttack payload =
-                    new PlayerAttack(bridge.wrap(player), whole(target), willAttack);
+            PlayerAttack payload = new PlayerAttack(bridge.wrap(player), whole(target), willAttack);
             fire(attack, payload);
             return willAttack && payload.cancelled();
         } catch (Throwable t) {
@@ -338,8 +335,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
     }
 
     @Override
-    public boolean bedFailed(
-            ServerPlayer player, BlockPos bed, Player.BedSleepingProblem problem) {
+    public boolean bedFailed(ServerPlayer player, BlockPos bed, Player.BedSleepingProblem problem) {
         try {
             if (!open(bedFail)) {
                 return false;
@@ -468,9 +464,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
             }
             Spectate payload =
                     new Spectate(
-                            bridge.wrap(player),
-                            watched(player, previous),
-                            watched(player, next));
+                            bridge.wrap(player), watched(player, previous), watched(player, next));
             fire(spectate, payload);
             return payload.cancelled();
         } catch (Throwable t) {
@@ -500,8 +494,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
                 return;
             }
             ConnectionClosed payload =
-                    new ConnectionClosed(
-                            profile.getId(), profile.getName(), address(connection));
+                    new ConnectionClosed(profile.getId(), profile.getName(), address(connection));
             if (bridge.server().isSameThread() && !PromotionGuard.active()) {
                 disconnected.fire(payload);
             } else {

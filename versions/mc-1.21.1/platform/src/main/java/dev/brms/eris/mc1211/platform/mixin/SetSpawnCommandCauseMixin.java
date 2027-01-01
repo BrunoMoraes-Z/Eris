@@ -8,15 +8,15 @@ import dev.brms.eris.bridge.SpawnPointSet;
 import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.commands.SetSpawnCommand;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
-import net.minecraft.server.commands.SetSpawnCommand;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Target: the {@code setRespawnPosition} call of {@code SetSpawnCommand#setSpawn}. Reason
- * (ADR-071 B5): the change has cause {@code COMMAND}.
+ * Target: the {@code setRespawnPosition} call of {@code SetSpawnCommand#setSpawn}. Reason (ADR-071
+ * B5): the change has cause {@code COMMAND}.
  */
 @Mixin(value = SetSpawnCommand.class, priority = ProtectionMixinPriority.VALUE)
 abstract class SetSpawnCommandCauseMixin {

@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Target: the {@code copyOriginalSpawnPosition} test of {@code PlayerList#respawn}. Reason
- * (ADR-071 B5): a respawn whose bed or anchor is gone drops the point, which on Paper is a change
- * with cause {@code PLAYER_RESPAWN}. A mod that keeps or drops the point by itself wins.
+ * Target: the {@code copyOriginalSpawnPosition} test of {@code PlayerList#respawn}. Reason (ADR-071
+ * B5): a respawn whose bed or anchor is gone drops the point, which on Paper is a change with cause
+ * {@code PLAYER_RESPAWN}. A mod that keeps or drops the point by itself wins.
  */
 @Mixin(value = PlayerList.class, priority = ProtectionMixinPriority.VALUE)
 abstract class PlayerListRespawnPointMixin {

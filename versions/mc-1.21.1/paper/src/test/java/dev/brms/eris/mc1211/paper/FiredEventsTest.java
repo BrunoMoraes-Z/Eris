@@ -344,8 +344,7 @@ class FiredEventsTest {
                             false,
                             false,
                             Optional.empty()));
-            moments.playerAttack.fire(
-                    new dev.brms.eris.bridge.PlayerAttack(player, watched, true));
+            moments.playerAttack.fire(new dev.brms.eris.bridge.PlayerAttack(player, watched, true));
             moments.playerStopUsing.fire(
                     new dev.brms.eris.bridge.StopUsing(
                             player, dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bow", 1), 5));
@@ -354,8 +353,7 @@ class FiredEventsTest {
                             player,
                             dev.brms.eris.bridge.BedFail.Reason.NOT_SAFE,
                             new dev.brms.eris.bridge.BlockRef(
-                                    overworld.key(),
-                                    new dev.brms.eris.bridge.BlockCoord(1, 64, 1)),
+                                    overworld.key(), new dev.brms.eris.bridge.BlockCoord(1, 64, 1)),
                             false,
                             Optional.empty()));
             moments.playerDeepSleep.fire(new dev.brms.eris.bridge.DeepSleep(player));
