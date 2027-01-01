@@ -558,6 +558,91 @@ public final class CraftingEventGameTests {
         helper.succeed();
     }
 
+    /**
+     * With a close listener the table closes at the death itself: a grid a handler wrote into, and
+     * one a mod filled and nobody was asked about yet, fall once and are not asked about again.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aTableClosedAtADeathDropsItsGridOnce(GameTestHelper helper) {
+        try {
+            ItemSnapshot seven = snapshot(helper, new ItemStack(Items.OAK_LOG, 7));
+            for (Death death : Death.values()) {
+                ServerPlayer player = join(helper);
+                boolean[] armed = {false};
+                int[] asked = {0};
+                int[] closes = {0};
+                try (Subscription closing =
+                                bridge(helper)
+                                        .inventoryHooks()
+                                        .close()
+                                        .subscribe(e -> {
+                                            if (e.player().uuid().equals(player.getUUID())) {
+                                                closes[0]++;
+                                            }
+                                        });
+                        Subscription listening =
+                                listen(
+                                        helper,
+                                        player,
+                                        r -> {
+                                            if (armed[0]) {
+                                                asked[0]++;
+                                                if (death == Death.IN_A_SHIFT_CLICK) {
+                                                    r.station().set(1, seven);
+                                                }
+                                                player.kill();
+                                            }
+                                        })) {
+                    open(player, false);
+                    var menu = player.containerMenu;
+                    if (death == Death.IN_A_SHIFT_CLICK) {
+                        menu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 5));
+                        MenuMixinSupport.settle();
+                        armed[0] = true;
+                        click(player, 0, 0, ClickType.QUICK_MOVE);
+                    } else {
+                        armed[0] = true;
+                        menu.getSlot(1).safeInsert(new ItemStack(Items.OAK_LOG, 5));
+                        if (death == Death.BEFORE_THE_ASK) {
+                            player.kill();
+                        }
+                        MenuMixinSupport.settle();
+                    }
+                }
+                int logs = death == Death.IN_A_SHIFT_CLICK ? 7 : 5;
+                Map<String, Integer> expected = new TreeMap<>(Map.of("minecraft:oak_log", logs));
+                if (death == Death.IN_A_SHIFT_CLICK) {
+                    expected.put("minecraft:oak_planks", 4);
+                }
+                Map<String, Integer> lying = new TreeMap<>();
+                ground(helper, player)
+                        .forEach(e ->
+                                lying.merge(
+                                        BuiltInRegistries.ITEM
+                                                .getKey(e.getItem().getItem())
+                                                .toString(),
+                                        e.getItem().getCount(),
+                                        Integer::sum));
+                require(helper, lying.equals(expected), death + " lying " + lying);
+                require(helper, player.getInventory().isEmpty(), death + " kept items");
+                require(helper, closes[0] == 1, death + " closes " + closes[0]);
+                int asks = death == Death.BEFORE_THE_ASK ? 0 : 1;
+                require(helper, asked[0] == asks, death + " asked " + asked[0]);
+                clear(helper, player);
+                leave(helper, player);
+            }
+        } finally {
+            leaveAll(helper);
+        }
+        helper.succeed();
+    }
+
+    private enum Death {
+        IN_A_SHIFT_CLICK,
+        IN_THE_OWED_ASK,
+        BEFORE_THE_ASK
+    }
+
     /** Stone in every slot of the inventory except {@code free} of them. */
     private static void fill(ServerPlayer player, int free) {
         for (int slot = free; slot < 36; slot++) {
