@@ -102,6 +102,16 @@ final class ErisInventoryHooks
                 public void dying(ServerPlayer player) {
                     onDying(player);
                 }
+
+                @Override
+                public void atDeath(ServerPlayer player) {
+                    closeAtDeath(player);
+                }
+
+                @Override
+                public void removing(ServerPlayer player, Runnable close) {
+                    removingMenu(player, close);
+                }
             };
     private final Consumer<ItemTossEvent> tossListener = this::onToss;
     private final Consumer<ItemEntityPickupEvent.Pre> pickupListener = this::onPickup;
@@ -116,6 +126,10 @@ final class ErisInventoryHooks
     // Server thread only: the players who died with a close that could not be delivered first.
     private final java.util.Set<ServerPlayer> diedWaiting =
             Collections.newSetFromMap(new IdentityHashMap<>());
+    // Server thread only: the player whose menu is being closed because of the death.
+    private ServerPlayer closingDead;
+    // Server thread only: the dead inventories a close is being compared over.
+    private final List<DeadContents> comparing = new java.util.ArrayList<>(0);
     // Server thread only: deliveries running inside one another.
     private int depth;
     private boolean leftLogged;
@@ -447,6 +461,93 @@ final class ErisInventoryHooks
         }
     }
 
+    /**
+     * Closes the menu a player dies with, while a plugin listens for the close: at the end of the
+     * death, after {@code PlayerDeathEvent} and the drops, as on Paper. Left open, it closes at the
+     * respawn or the quit, and what a handler then gives the player is lost with the dead
+     * inventory. Paper discards that here too; in Eris what the handler took out of the window
+     * falls, see {@link #fireOverTheDead}. Inside a chunk promotion the close is deferred like any
+     * other.
+     */
+    private void closeAtDeath(ServerPlayer player) {
+        if (!close.hasSubscribers()
+                || !server.isSameThread()
+                || player instanceof FakePlayer
+                || !player.hasContainerOpen()) {
+            return;
+        }
+        ServerPlayer outer = closingDead;
+        closingDead = player;
+        try {
+            player.closeContainer();
+        } catch (Throwable t) {
+            // Not run again by the respawn or the quit.
+            player.containerMenu = player.inventoryMenu;
+            failed("closeAtDeath", t);
+        } finally {
+            closingDead = outer;
+        }
+    }
+
+    /**
+     * A menu's removal may write into the inventory, a copy of the held stack for one. After the
+     * drops that stack belongs to the dead inventory, so the comparison of {@link #fireOverTheDead}
+     * must not take it for the handler's, also when a handler causes the removal.
+     */
+    private void removingMenu(ServerPlayer player, Runnable removal) {
+        if (comparing.isEmpty() || !server.isSameThread()) {
+            removal.run();
+            return;
+        }
+        ItemStack[] before = contents(player.getInventory());
+        List<DeadContents> heard =
+                comparing.stream().filter(each -> each.player() == player).toList();
+        List<WindowContents> windows =
+                heard.stream().map(each -> windowOf(player, each.menu())).toList();
+        try {
+            removal.run();
+        } finally {
+            Inventory inventory = player.getInventory();
+            for (int slot = 0; slot < before.length; slot++) {
+                ItemStack now = inventory.getItem(slot);
+                if (!ItemStack.matches(before[slot], now)) {
+                    for (DeadContents each : heard) {
+                        each.slots()[slot] = now.copy();
+                    }
+                }
+            }
+            // What the removal itself takes from the window (a grid, the cursor) is no handler's.
+            for (int i = 0; i < heard.size(); i++) {
+                DeadContents each = heard.get(i);
+                each.window().shift(windows.get(i), windowOf(player, each.menu()));
+            }
+        }
+    }
+
+    /** Unreadable, so that nothing falls, when a mod's slot throws while it is read. */
+    private WindowContents windowOf(ServerPlayer player, AbstractContainerMenu menu) {
+        try {
+            return WindowContents.of(player, menu);
+        } catch (Throwable t) {
+            failed("windowContents", t);
+            return WindowContents.unreadable();
+        }
+    }
+
+    private static ItemStack[] contents(Inventory inventory) {
+        ItemStack[] slots = new ItemStack[inventory.getContainerSize()];
+        for (int slot = 0; slot < slots.length; slot++) {
+            slots[slot] = inventory.getItem(slot).copy();
+        }
+        return slots;
+    }
+
+    /** The death leaves the inventory with the game rule and for a spectator. */
+    private static boolean keepsInventory(ServerPlayer player) {
+        return player.isSpectator()
+                || player.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY);
+    }
+
     private void onClose(ServerPlayer player, AbstractContainerMenu menu) {
         try {
             if (!close.hasSubscribers()
@@ -457,7 +558,7 @@ final class ErisInventoryHooks
             }
             if (PromotionGuard.active()) {
                 // Close cannot be refused and plugin GUIs save on it: later, never dropped.
-                deferred.add(new DeferredClose(player, closeOf(player, menu)));
+                deferred.add(new DeferredClose(player, menu, closeOf(player, menu)));
                 // Killed earlier in this promotion: the game has taken the drops already.
                 if (player.isDeadOrDying()) {
                     diedWaiting.add(player);
@@ -473,7 +574,11 @@ final class ErisInventoryHooks
             // open a menu, that removes this one and the Mixin closes the new one.
             InventoryClose closed = closeOf(player, menu);
             deliverDeferredCloses();
-            close.fire(closed);
+            if (closingDead == player && !keepsInventory(player)) {
+                fireOverTheDead(player, menu, closed);
+            } else {
+                close.fire(closed);
+            }
         } catch (Throwable t) {
             failed("onClose", t);
         }
@@ -569,7 +674,7 @@ final class ErisInventoryHooks
             boolean outer = delivering.add(player);
             depth++;
             try {
-                fireDeferred(player, next.close());
+                fireDeferred(player, next.menu(), next.close());
                 any = true;
             } finally {
                 depth--;
@@ -584,44 +689,61 @@ final class ErisInventoryHooks
         return any;
     }
 
-    /**
-     * Fires a deferred close. For a player who died before it could be heard, what the handler adds
-     * to the dead inventory is dropped where the player lies: it would be lost at the respawn. The
-     * game keeps the inventory with the game rule and for a spectator, so it stays then.
-     */
-    private void fireDeferred(ServerPlayer player, InventoryClose closed) {
-        if (!diedWaiting.contains(player)
-                || !player.isDeadOrDying()
-                || player.isSpectator()
-                || player.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY)) {
+    /** Fires a deferred close, over the dead inventory if the player died before hearing it. */
+    private void fireDeferred(
+            ServerPlayer player, AbstractContainerMenu menu, InventoryClose closed) {
+        if (diedWaiting.contains(player) && player.isDeadOrDying() && !keepsInventory(player)) {
+            fireOverTheDead(player, menu, closed);
+        } else {
             close.fire(closed);
-            return;
         }
+    }
+
+    /**
+     * Fires a close heard after the drops were taken. What the handler moves from the window or the
+     * cursor to the dead inventory is dropped where the player lies: it would be lost at the
+     * respawn. No more falls than left the window, so a handler that writes back an inventory it
+     * saved copies nothing. Everything else it adds is discarded, as on Paper.
+     */
+    private void fireOverTheDead(
+            ServerPlayer player, AbstractContainerMenu menu, InventoryClose closed) {
+        DeadContents before =
+                new DeadContents(
+                        player, menu, contents(player.getInventory()), windowOf(player, menu));
+        comparing.add(before);
+        try {
+            close.fire(closed);
+        } finally {
+            comparing.remove(comparing.size() - 1);
+        }
+        WindowContents left = before.window().minus(windowOf(player, menu));
         Inventory inventory = player.getInventory();
-        ItemStack[] before = new ItemStack[inventory.getContainerSize()];
-        for (int slot = 0; slot < before.length; slot++) {
-            before[slot] = inventory.getItem(slot).copy();
-        }
-        close.fire(closed);
-        for (int slot = 0; slot < before.length; slot++) {
+        for (int slot = 0; slot < before.slots().length; slot++) {
+            ItemStack had = before.slots()[slot];
             ItemStack now = inventory.getItem(slot);
-            boolean same = ItemStack.isSameItemSameComponents(now, before[slot]);
-            if (now.isEmpty() || same && now.getCount() <= before[slot].getCount()) {
+            boolean same = ItemStack.isSameItemSameComponents(now, had);
+            int added = same ? now.getCount() - had.getCount() : now.getCount();
+            if (now.isEmpty() || added <= 0) {
                 continue;
             }
-            // Not Player#drop: its ItemTossEvent may be cancelled, which hands the stack back.
-            if (same) {
-                ItemUseMixinSupport.dropUnasked(
-                        player, now.split(now.getCount() - before[slot].getCount()));
-            } else {
-                inventory.setItem(slot, ItemStack.EMPTY);
-                ItemUseMixinSupport.dropUnasked(player, now);
+            int falling = left.take(now, added);
+            if (falling > 0) {
+                // Not Player#drop: its ItemTossEvent may be cancelled, which hands the stack back.
+                ItemUseMixinSupport.dropUnasked(player, now.split(falling));
             }
         }
     }
 
+    /** What a dead inventory and the window held before a close. */
+    private record DeadContents(
+            ServerPlayer player,
+            AbstractContainerMenu menu,
+            ItemStack[] slots,
+            WindowContents window) {}
+
     /** Holds the player strongly: the bridge object does not, and it may leave before this. */
-    private record DeferredClose(ServerPlayer player, InventoryClose close) {}
+    private record DeferredClose(
+            ServerPlayer player, AbstractContainerMenu menu, InventoryClose close) {}
 
     private void onToss(ItemTossEvent event) {
         try {
