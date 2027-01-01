@@ -167,6 +167,13 @@ public record FixtureScript(
     /** {@code wg: button <window> <button>}: a button of the open screen, such as a lectern's. */
     public static final Pattern BUTTON_CUE = Pattern.compile("^wg: button (\\d+) (\\d+)\\s*$");
 
+    /**
+     * {@code wg: packet <id> <hex>}: the client sends this play packet, for the actions no other cue
+     * covers.
+     */
+    public static final Pattern PACKET_CUE =
+            Pattern.compile("^wg: packet (\\d+) ((?:[0-9a-f]{2})*)\\s*$");
+
     /** {@code wg: trade <index>}: picks a trade of the open merchant window. */
     public static final Pattern TRADE_CUE = Pattern.compile("^wg: trade (\\d+)\\s*$");
 

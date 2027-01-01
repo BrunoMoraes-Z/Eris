@@ -261,6 +261,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.leveldrive");
     }
 
+    /** The {@code handitemdrive} fixture plugin: drives the hand and item events (ADR-071). */
+    public static Path handItemDrivePlugin() {
+        return required("eris.test.fixture.handitemdrive");
+    }
+
     /** The {@code signleashdrive} fixture plugin: drives the sign and leash events (ADR-071). */
     public static Path signLeashDrivePlugin() {
         return required("eris.test.fixture.signleashdrive");

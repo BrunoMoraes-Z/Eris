@@ -130,6 +130,16 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.FurnaceStartSmeltEvent.class,
                     org.bukkit.event.inventory.FurnaceSmeltEvent.class,
                     org.bukkit.event.inventory.FurnaceExtractEvent.class,
+                    // ADR-071 track I1: hands, armour, stands, frames, pots, lecterns and books.
+                    org.bukkit.event.player.PlayerSwapHandItemsEvent.class,
+                    io.papermc.paper.event.player.PlayerPickItemEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerArmorChangeEvent.class,
+                    org.bukkit.event.player.PlayerArmorStandManipulateEvent.class,
+                    io.papermc.paper.event.player.PlayerItemFrameChangeEvent.class,
+                    io.papermc.paper.event.player.PlayerFlowerPotManipulateEvent.class,
+                    io.papermc.paper.event.player.PlayerInsertLecternBookEvent.class,
+                    io.papermc.paper.event.player.PlayerLecternPageChangeEvent.class,
+                    org.bukkit.event.player.PlayerEditBookEvent.class,
                     // ADR-071 track X1.
                     com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent.class,
                     org.bukkit.event.player.PlayerExpChangeEvent.class,
