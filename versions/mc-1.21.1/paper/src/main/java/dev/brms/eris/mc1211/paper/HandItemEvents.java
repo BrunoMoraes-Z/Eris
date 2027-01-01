@@ -57,10 +57,10 @@ final class HandItemEvents {
                         server.objects().player(swap.player()), main.clone(), off.clone());
         manager.callEvent(event);
         swap.cancelled(event.isCancelled());
-        if (!event.getMainHandItem().equals(main)) {
+        if (!main.equals(event.getMainHandItem())) {
             swap.mainHand(server.items().snapshotOf(event.getMainHandItem()));
         }
-        if (!event.getOffHandItem().equals(off)) {
+        if (!off.equals(event.getOffHandItem())) {
             swap.offHand(server.items().snapshotOf(event.getOffHandItem()));
         }
     }
@@ -124,7 +124,7 @@ final class HandItemEvents {
                                 change.action().name()));
         manager.callEvent(event);
         change.cancelled(event.isCancelled());
-        if (!event.getItemStack().equals(item)) {
+        if (!item.equals(event.getItemStack())) {
             change.item(server.items().snapshotOf(event.getItemStack()));
         }
     }
@@ -161,7 +161,7 @@ final class HandItemEvents {
                         server.objects().player(insert.player()), block, book.clone());
         manager.callEvent(event);
         insert.cancelled(event.isCancelled());
-        if (!event.getBook().equals(book)) {
+        if (!book.equals(event.getBook())) {
             insert.book(server.items().snapshotOf(event.getBook()));
         }
     }
@@ -174,11 +174,15 @@ final class HandItemEvents {
         if (block == null || !(block.getState() instanceof Lectern lectern)) {
             return;
         }
+        ItemStack book = server.items().stack(page.book());
+        if (lectern instanceof ErisLectern seen) {
+            seen.holding(book).turnedTo(page.oldPage());
+        }
         PlayerLecternPageChangeEvent event =
                 new PlayerLecternPageChangeEvent(
                         server.objects().player(page.player()),
                         lectern,
-                        server.items().stack(page.book()),
+                        book,
                         page.newPage() < page.oldPage()
                                 ? PlayerLecternPageChangeEvent.PageChangeDirection.LEFT
                                 : PlayerLecternPageChangeEvent.PageChangeDirection.RIGHT,

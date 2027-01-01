@@ -277,6 +277,13 @@
 - A mod's dispense behaviour that dresses an entity through the game's helper raises `BlockDispenseEvent` and then `BlockDispenseArmorEvent`.
 - `BlockBreakBlockEvent` is asked after the mods' drop events, and not at all when a mod cancelled them.
 
+**Hands, stands, frames, pots, lecterns and books (ADR-071 track I1).**
+
+- A handler that changes the hands, the slot, the stand, the frame, the pot or the lectern it is being asked about, or that kicks the player, counts as a refusal (Paper goes on in part).
+- A refused block pick resends the held slot (Paper sends nothing), and an impossible slot is left to the game.
+- Machine players of mods raise none of these events; a mod's own lectern menu without a lectern block entity raises no page event, and an armour stand of a mod with its own entity type raises no manipulate event.
+- A save or signature that a handler edited replaces the stack in the slot (Paper rewrites it in place).
+
 ## Material enum extension (stage 2)
 
 - [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.

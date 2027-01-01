@@ -35,7 +35,12 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
+import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
+import net.minecraft.network.protocol.game.ClientboundContainerSetDataPacket;
+import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import net.minecraft.network.protocol.game.ServerboundEditBookPacket;
+import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundPickItemPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -61,6 +66,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingSwapItemsEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -294,6 +300,116 @@ public final class HandItemGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
+    public static void aStandTakesOneOfAHeldStackOrNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, AT);
+        ItemStack pumpkins = new ItemStack(Items.CARVED_PUMPKIN, 3);
+        hands(player, pumpkins, ItemStack.EMPTY);
+        try (Subscription one = on(helper, hooks(helper).armorStand(), e -> {})) {
+            stand.interactAt(player, Vec3.ZERO, InteractionHand.MAIN_HAND);
+            require(helper, pumpkins.getCount() == 2, "paid " + (3 - pumpkins.getCount()));
+            // The slot is taken now: a stack cannot be swapped with it.
+            stand.interactAt(player, Vec3.ZERO, InteractionHand.MAIN_HAND);
+        }
+        require(helper, pumpkins.getCount() == 2, "the stack changed");
+        require(helper, stand.getItemBySlot(EquipmentSlot.HEAD).getCount() == 1, "stand");
+        stand.discard();
+        finish(helper, player);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aProtectedStandOrFrameIsRefusedBeforeTheseHooks(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, AT.south(2));
+        ItemFrame frame = frame(helper);
+        frame.setItem(new ItemStack(Items.APPLE));
+        hands(player, new ItemStack(Items.IRON_HELMET), ItemStack.EMPTY);
+        List<Object> asked = new ArrayList<>();
+        Consumer<AttackEntityEvent> claim = e -> e.setCanceled(true);
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.NORMAL, false, AttackEntityEvent.class, claim);
+        try (Subscription stands = on(helper, hooks(helper).armorStand(), asked::add);
+                Subscription frames = on(helper, hooks(helper).frame(), asked::add);
+                Subscription protection =
+                        PluginService.bridge()
+                                .blocks()
+                                .gameplay()
+                                .interactEntity()
+                                .subscribe(e -> e.cancelled(true))) {
+            player.connection.handleInteract(
+                    ServerboundInteractPacket.createInteractionPacket(
+                            stand, false, InteractionHand.MAIN_HAND, new Vec3(0, 1.8, 0)));
+            player.connection.handleInteract(
+                    ServerboundInteractPacket.createInteractionPacket(
+                            frame, false, InteractionHand.MAIN_HAND));
+            player.connection.handleInteract(
+                    ServerboundInteractPacket.createAttackPacket(frame, false));
+        } finally {
+            NeoForge.EVENT_BUS.unregister(claim);
+        }
+        require(helper, asked.isEmpty(), "asked about a protected entity: " + asked.size());
+        require(helper, count(player, Items.IRON_HELMET) == 1, "the helmet left the hand");
+        require(helper, stand.getItemBySlot(EquipmentSlot.HEAD).isEmpty(), "on the stand");
+        require(helper, frame.getItem().is(Items.APPLE) && frame.getRotation() == 0, "frame");
+        // Unprotected, the same packets reach both hooks.
+        try (Subscription stands = on(helper, hooks(helper).armorStand(), asked::add);
+                Subscription frames = on(helper, hooks(helper).frame(), asked::add)) {
+            player.connection.handleInteract(
+                    ServerboundInteractPacket.createInteractionPacket(
+                            stand, false, InteractionHand.MAIN_HAND, new Vec3(0, 1.8, 0)));
+            player.connection.handleInteract(
+                    ServerboundInteractPacket.createInteractionPacket(
+                            frame, false, InteractionHand.MAIN_HAND));
+        }
+        require(helper, asked.size() == 2, "the packets do not reach: " + asked.size());
+        stand.discard();
+        frame.discard();
+        finish(helper, player);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusalSendsTheClientWhatReallyHolds(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        helper.setBlock(AT, Blocks.FLOWER_POT);
+        hands(player, new ItemStack(Items.POPPY), ItemStack.EMPTY);
+        try (Subscription one = on(helper, hooks(helper).swapHands(), e -> e.cancelled(true))) {
+            sent(player).clear();
+            swap(player);
+            requireSent(helper, player, ClientboundContainerSetContentPacket.class);
+            requireSent(helper, player, ClientboundSetCarriedItemPacket.class);
+        }
+        try (Subscription one = on(helper, hooks(helper).pickItem(), e -> e.cancelled(true))) {
+            sent(player).clear();
+            pick(player, 20);
+            requireSent(helper, player, ClientboundSetCarriedItemPacket.class);
+        }
+        try (Subscription one = on(helper, hooks(helper).flowerPot(), e -> e.cancelled(true))) {
+            sent(player).clear();
+            use(helper, player);
+            requireSent(helper, player, ClientboundBlockUpdatePacket.class);
+            requireSent(helper, player, ClientboundContainerSetContentPacket.class);
+        }
+        helper.setBlock(AT, Blocks.LECTERN.defaultBlockState());
+        hands(player, new ItemStack(Items.WRITABLE_BOOK), ItemStack.EMPTY);
+        try (Subscription one =
+                on(helper, hooks(helper).lecternInsert(), e -> e.cancelled(true))) {
+            sent(player).clear();
+            use(helper, player);
+            requireSent(helper, player, ClientboundBlockUpdatePacket.class);
+            requireSent(helper, player, ClientboundContainerSetContentPacket.class);
+        }
+        use(helper, player);
+        player.containerMenu = lectern(helper).createMenu(1, player.getInventory(), player);
+        try (Subscription one = on(helper, hooks(helper).lecternPage(), e -> e.cancelled(true))) {
+            sent(player).clear();
+            player.containerMenu.clickMenuButton(player, 2);
+            requireSent(helper, player, ClientboundContainerSetDataPacket.class);
+        }
+        player.containerMenu = player.inventoryMenu;
+        finish(helper, player);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
     public static void aFrameIsChangedAsTheHandlerSays(GameTestHelper helper) {
         ServerPlayer player = join(helper);
         ItemFrame frame = frame(helper);
@@ -424,6 +540,23 @@ public final class HandItemGameTests {
         }
         require(helper, count(player, Items.POPPY) == 1, "not handed out");
         require(helper, !seen.get(seen.size() - 1).placing(), "taking reported as placing");
+        helper.setBlock(AT, Blocks.FLOWER_POT);
+        hands(player, new ItemStack(Items.ALLIUM, 2), ItemStack.EMPTY);
+        try (Subscription one =
+                on(
+                        helper,
+                        hooks(helper).flowerPot(),
+                        e -> helper.getLevel().destroyBlock(helper.absolutePos(AT), false))) {
+            use(helper, player);
+        }
+        require(helper, count(player, Items.ALLIUM) == 2, "paid for a broken pot");
+        require(helper, helper.getBlockState(AT).isAir(), "the pot came back");
+        helper.setBlock(AT, Blocks.FLOWER_POT);
+        try (Subscription one = on(helper, hooks(helper).flowerPot(), e -> kick(player))) {
+            use(helper, player);
+        }
+        require(helper, count(player, Items.ALLIUM) == 2, "paid after the kick");
+        require(helper, helper.getBlockState(AT).is(Blocks.FLOWER_POT), "planted");
         finish(helper, player);
     }
 
@@ -465,6 +598,25 @@ public final class HandItemGameTests {
         require(helper, count(second, Items.WRITABLE_BOOK) == 0, "not paid");
         require(helper, count(second, Items.WRITTEN_BOOK) == 0, "a second book");
         leave(helper, second);
+        finish(helper, player);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatBreaksTheLecternKeepsTheBook(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        helper.setBlock(AT, Blocks.LECTERN.defaultBlockState());
+        ItemStack book = new ItemStack(Items.WRITABLE_BOOK);
+        hands(player, book, ItemStack.EMPTY);
+        try (Subscription one =
+                on(
+                        helper,
+                        hooks(helper).lecternInsert(),
+                        e -> helper.getLevel().destroyBlock(helper.absolutePos(AT), false))) {
+            use(helper, player);
+        }
+        require(helper, player.getMainHandItem() == book && book.getCount() == 1, "paid");
+        require(helper, helper.getBlockState(AT).isAir(), "the lectern came back");
+        require(helper, lying(helper, Items.WRITABLE_BOOK) == 0, "a second book");
         finish(helper, player);
     }
 
@@ -566,6 +718,21 @@ public final class HandItemGameTests {
                             leave(helper, signer);
                             finish(helper, player);
                         });
+    }
+
+    /** What was written to the player's client, flushed. */
+    private static java.util.Queue<Object> sent(ServerPlayer player) {
+        EmbeddedChannel channel = (EmbeddedChannel) player.connection.getConnection().channel();
+        channel.runPendingTasks();
+        channel.flushOutbound();
+        return channel.outboundMessages();
+    }
+
+    private static void requireSent(GameTestHelper helper, ServerPlayer player, Class<?> packet) {
+        require(
+                helper,
+                sent(player).stream().anyMatch(packet::isInstance),
+                "not sent: " + packet.getSimpleName() + " of " + sent(player));
     }
 
     private static int pages(ItemStack book) {

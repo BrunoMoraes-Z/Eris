@@ -59,7 +59,7 @@ class HandItemDifferentialTest {
                                 "ErisBot",
                                 Duration.ofMinutes(5),
                                 "wg: welcome",
-                                "handitem: done");
+                                "wg: scenario done");
         for (String label : LABELS) {
             script.awaitConsole(label, "handitem: " + label + ": .*");
         }

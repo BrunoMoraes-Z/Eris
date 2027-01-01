@@ -24,7 +24,6 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.block.Lectern;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
@@ -55,7 +54,7 @@ public final class HandItemDrivePlugin extends JavaPlugin implements Listener {
     private static final int Y = 120;
     private static final int Z = 516;
 
-    private record Step(int delay, Runnable run) {}
+    private record Step(int delay, Runnable run, boolean awaitEvent) {}
 
     private final Deque<Step> steps = new ArrayDeque<>();
     private final List<String> events = new ArrayList<>();
@@ -78,19 +77,31 @@ public final class HandItemDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void then(int delay, Runnable run) {
-        steps.add(new Step(delay, run));
+        steps.add(new Step(delay, run, false));
+    }
+
+    /** Waits until an event was heard, or gives up after ten seconds. */
+    private void awaitEvent() {
+        steps.add(new Step(1, () -> {}, true));
     }
 
     private void next() {
         Step step = steps.poll();
-        if (step == null) {
-            return;
+        if (step != null) {
+            run(step, 200);
         }
+    }
+
+    private void run(Step step, int patience) {
         getServer()
                 .getScheduler()
                 .runTaskLater(
                         this,
                         () -> {
+                            if (step.awaitEvent() && events.isEmpty() && patience > 0) {
+                                run(step, patience - 1);
+                                return;
+                            }
                             try {
                                 step.run().run();
                             } catch (Throwable t) {
@@ -247,14 +258,39 @@ public final class HandItemDrivePlugin extends JavaPlugin implements Listener {
                 + item(bot.getInventory().getItemInOffHand());
     }
 
-    private int lying(Material type) {
+    /** The dropped and carried items of a type: the bot may pick a drop up at any moment. */
+    private int apart(Material type) {
         int count = 0;
+        for (ItemStack stack : bot.getInventory().getContents()) {
+            if (stack != null && stack.getType() == type) {
+                count += stack.getAmount();
+            }
+        }
         for (Entity near : bot.getNearbyEntities(16, 8, 16)) {
             if (near instanceof Item drop && drop.getItemStack().getType() == type) {
                 count += drop.getItemStack().getAmount();
             }
         }
         return count;
+    }
+
+    /** Whether {@code execute if} holds: Eris has no getter for a page or a rotation. */
+    private boolean holds(String condition) {
+        Block probe = world.getBlockAt(X, Y - 3, Z);
+        probe.setType(Material.AIR);
+        getServer()
+                .dispatchCommand(
+                        getServer().getConsoleSender(),
+                        "execute if "
+                                + condition
+                                + " run setblock "
+                                + X
+                                + " "
+                                + (Y - 3)
+                                + " "
+                                + Z
+                                + " minecraft:gold_block");
+        return probe.getType() == Material.GOLD_BLOCK;
     }
 
     // ---- the client's packets -------------------------------------------------------------
@@ -340,6 +376,18 @@ public final class HandItemDrivePlugin extends JavaPlugin implements Listener {
                 () -> {
                     refuse = refused;
                     edit = edited;
+                    action.run();
+                });
+        awaitEvent();
+    }
+
+    /** An action of the client that raises no event. */
+    private void quietly(Runnable action) {
+        then(
+                25,
+                () -> {
+                    refuse = false;
+                    edit = false;
                     action.run();
                 });
     }
@@ -435,12 +483,18 @@ public final class HandItemDrivePlugin extends JavaPlugin implements Listener {
                 1,
                 () -> {
                     world.getBlockAt(X + 2, Y, Z - 1).setType(Material.STONE);
-                    frame =
-                            world.spawn(
-                                    new Location(world, X + 2, Y, Z),
-                                    ItemFrame.class,
-                                    spawned -> spawned.setFacingDirection(BlockFace.SOUTH));
+                    getServer()
+                            .dispatchCommand(
+                                    getServer().getConsoleSender(),
+                                    "summon minecraft:item_frame "
+                                            + (X + 2)
+                                            + " "
+                                            + Y
+                                            + " "
+                                            + Z
+                                            + " {Facing:3b}");
                 });
+        then(5, () -> frame = world.getEntitiesByClass(ItemFrame.class).iterator().next());
         give(of(Material.STONE, 3), null);
         java.util.function.Supplier<String> state =
                 () ->
@@ -448,10 +502,10 @@ public final class HandItemDrivePlugin extends JavaPlugin implements Listener {
                                 + item(bot.getInventory().getItemInMainHand())
                                 + " framed="
                                 + item(frame.getItem())
-                                + " rotation="
-                                + frame.getRotation()
+                                + " turned="
+                                + holds("entity @e[type=item_frame,nbt={ItemRotation:1b}]")
                                 + " apples="
-                                + lying(Material.APPLE);
+                                + apart(Material.APPLE);
         Runnable click = () -> bot.sendMessage("wg: click " + frame.getEntityId());
         Runnable hit = () -> bot.sendMessage("wg: attack " + frame.getEntityId() + " 1");
         act(true, false, click);
@@ -490,28 +544,37 @@ public final class HandItemDrivePlugin extends JavaPlugin implements Listener {
         report("pot take", state);
     }
 
-    private Lectern lectern() {
-        return (Lectern) world.getBlockAt(X + 2, Y, Z - 2).getState();
+    /** The book, its length and the page of the lectern at the scenario's place. */
+    private String lectern() {
+        String at = "block " + (X + 2) + " " + Y + " " + (Z - 2) + " ";
+        String book = "-";
+        if (holds("data " + at + "{Book:{id:\"minecraft:writable_book\"}}")) {
+            book =
+                    holds("data " + at + "Book.components.\"minecraft:writable_book_content\".pages[3]")
+                            ? "four pages"
+                            : "two pages";
+        }
+        int page = 0;
+        for (int shown = 1; shown < 4; shown++) {
+            if (holds("data " + at + "{Page:" + shown + "}")) {
+                page = shown;
+            }
+        }
+        return "lectern=" + book + " page=" + page;
     }
 
     private void lecternScenario() {
         Runnable use = () -> use(world.getBlockAt(X + 2, Y, Z - 2), 1);
         then(1, () -> world.getBlockAt(X + 2, Y, Z - 2).setType(Material.LECTERN));
         java.util.function.Supplier<String> state =
-                () ->
-                        "lectern="
-                                + book(lectern().getInventory().getItem(0))
-                                + " page="
-                                + lectern().getPage()
-                                + " main="
-                                + item(bot.getInventory().getItemInMainHand());
+                () -> lectern() + " main=" + item(bot.getInventory().getItemInMainHand());
         give(writable("a", "b"), null);
         act(true, false, use);
         report("lectern insert refused", state);
         act(false, true, use);
         report("lectern insert edited", state);
         // The click on a lectern with a book opens it: the player's first window.
-        act(false, false, use);
+        quietly(use);
         report("lectern open", state);
         act(true, false, () -> bot.sendMessage("wg: button 1 2"));
         report("page refused", state);
@@ -582,7 +645,7 @@ public final class HandItemDrivePlugin extends JavaPlugin implements Listener {
         potScenario();
         lecternScenario();
         bookScenario();
-        then(20, () -> say("done"));
+        then(20, () -> bot.sendMessage("wg: scenario done"));
         next();
     }
 }

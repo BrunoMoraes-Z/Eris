@@ -557,3 +557,22 @@ Where Eris differs from Paper:
 - `ExperienceOrb#getExperience`, `setExperience`, `getCount` and `setCount` stay unsupported: nothing on `EntityBridge` carries an orb's value. A handler of the pickup or merge events that reads it throws.
 - `Player#getExpCooldown` and `setExpCooldown` stay unsupported (no bridge accessor), so `PlayerExpCooldownChangeEvent` never has reason `PLUGIN`.
 
+
+## Track I1 as implemented
+
+The nine events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `HandItemDifferentialTest`, item counts in `HandItemGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerSwapHandItemsEvent` | The value of `CommonHooks#onLivingSwapHandItems` in `handlePlayerAction`: asked with what the mods left, not at all when one cancelled |
+| `PlayerArmorChangeEvent` | NeoForge's `LivingEquipmentChangeEvent`, filtered to real players and the four armour slots |
+| `PlayerPickItemEvent` | `Inventory#pickSlot` in `handlePickItem` |
+| `PlayerArmorStandManipulateEvent` | `ArmorStand#swapItem`, after the disabled slots |
+| `PlayerItemFrameChangeEvent` | `ItemFrame#interact` before the item is put in or turned, `ItemFrame#hurt` before `dropItem` (after the damage event) |
+| `PlayerFlowerPotManipulateEvent` | `FlowerPotBlock#useItemOn` before `setBlock`, `#useWithoutItem` before `addItem` |
+| `PlayerInsertLecternBookEvent` | `LecternBlock#placeBook` |
+| `PlayerLecternPageChangeEvent` | The `setData` of the previous and next buttons of `LecternMenu#clickMenuButton` |
+| `PlayerEditBookEvent` | The component write of `updateBookContents` and the slot write of `signBook` |
+
+- **Ask, then look again.** Each exchange is asked before it happens; afterwards the player, the stacks, the block, the stand or frame and the menu are looked at again, and a change counts as a refusal. An unchanged stack stays the game's own object; an edited one is a new copy, and the stack it replaces is gone.
+- Differences from Paper: a handler that itself changes what is asked about refuses the exchange; a refused pick resends the held slot and an impossible slot is left to the game; a refused page returns the click as handled; machine players are not asked; a mod's lectern menu without a block entity and a mod's armour stand with its own entity type raise nothing; an edited book replaces the stack in the slot.
