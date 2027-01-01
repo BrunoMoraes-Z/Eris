@@ -81,6 +81,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class HandItemGameTests {
 
     private static final String BATCH = "eris_hand_items";
+    // The book test holds its subscription across ticks: not beside the test that wants none.
+    private static final String BOOK_BATCH = "eris_hand_books";
     private static final BlockPos AT = new BlockPos(2, 2, 2);
 
     private HandItemGameTests() {}
@@ -654,7 +656,7 @@ public final class HandItemGameTests {
         finish(helper, player);
     }
 
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)
+    @GameTest(template = "empty", batch = BOOK_BATCH, timeoutTicks = 100)
     public static void aBookIsSavedAndSignedAsTheHandlerSays(GameTestHelper helper) {
         ServerPlayer player = join(helper);
         ServerPlayer signer = join(helper);
