@@ -444,6 +444,10 @@ tasks.register('fetchPaperMappings') {
 tasks.withType(Test).configureEach {
     // Bukkit.setServer can run once per JVM: every test class gets a fresh one.
     forkEvery = 1
+    // So the classes share nothing but the disk: run four JVMs at a time, 512 MB each at most.
+    if (name == 'test') {
+        maxParallelForks = 4
+    }
     // WorldEditRegenTest (ADR-059 track F): the pinned WorldEdit jar and Paper's mapping file, which
     // is never committed; the test is skipped without them, unless ERIS_REQUIRE_SERVICE_PLUGINS=1.
     def requireFiles = providers.environmentVariable('ERIS_REQUIRE_SERVICE_PLUGINS').orElse('0').get()
