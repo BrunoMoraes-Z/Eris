@@ -23,8 +23,11 @@ import org.bukkit.event.enchantment.EnchantItemEvent;
 import org.bukkit.event.enchantment.PrepareItemEnchantEvent;
 import org.bukkit.event.inventory.PrepareAnvilEvent;
 import org.bukkit.event.inventory.PrepareGrindstoneEvent;
+import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.inventory.PrepareSmithingEvent;
 import org.bukkit.event.inventory.TradeSelectEvent;
+import org.bukkit.inventory.CraftingInventory;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.view.AnvilView;
 import org.bukkit.inventory.view.EnchantmentView;
@@ -48,8 +51,11 @@ final class MenuEvents {
 
     void onPrepare(MenuResult hook) {
         // One handler list serves all of them, and crafting has an event of its own.
-        if (!manager.hasListeners(PrepareResultEvent.class)
-                || hook.kind() == MenuResult.Kind.CRAFTING) {
+        if (hook.kind() == MenuResult.Kind.CRAFTING) {
+            onPrepareCraft(hook);
+            return;
+        }
+        if (!manager.hasListeners(PrepareResultEvent.class)) {
             return;
         }
         InventoryBridge station = hook.station();
@@ -83,6 +89,24 @@ final class MenuEvents {
             // changed inputs the slot holds what the game computed for them, which stays.
             station.set(slot, was);
         }
+    }
+
+    /**
+     * The result is in slot 0 already and a plugin changes it there, through the inventory: the
+     * event carries no result of its own.
+     */
+    private void onPrepareCraft(MenuResult hook) {
+        if (!manager.hasListeners(PrepareItemCraftEvent.class)) {
+            return;
+        }
+        Player player = server.objects().player(hook.player());
+        InventoryView view =
+                hook.view().top().isEmpty()
+                        ? server.objects().ownView(player, hook.player())
+                        : view(player, hook.view());
+        manager.callEvent(
+                new PrepareItemCraftEvent(
+                        (CraftingInventory) view.getTopInventory(), view, hook.repair()));
     }
 
     void onOffers(EnchantOffers hook) {

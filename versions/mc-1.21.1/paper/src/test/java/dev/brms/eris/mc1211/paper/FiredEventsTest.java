@@ -738,6 +738,43 @@ class FiredEventsTest {
                 }
             }
 
+            // ADR-070 track X: a crafting table's result, and the click that crafts it.
+            bridge.recipes.recipes.add(
+                    new dev.brms.eris.bridge.RecipeInfo.Shapeless(
+                            "minecraft:oak_planks",
+                            "planks",
+                            "BUILDING",
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:oak_planks", 4),
+                            java.util.List.of()));
+            var workbench = new FakeItems.FakeInventory(bridge, 10, "minecraft:crafting");
+            workbench.recipeKey = "minecraft:oak_planks";
+            workbench
+                    .slots()
+                    .set(0, dev.brms.eris.bridge.ItemSnapshot.of("minecraft:oak_planks", 4));
+            var crafting =
+                    new dev.brms.eris.bridge.OpenView(
+                            Optional.of(workbench), "Crafting", "minecraft:crafting");
+            player.view = crafting;
+            bridge.inventoryHooks.menus.prepare.fire(
+                    new dev.brms.eris.bridge.MenuResult(
+                            player,
+                            crafting,
+                            workbench,
+                            dev.brms.eris.bridge.MenuResult.Kind.CRAFTING,
+                            0,
+                            Optional.of("minecraft:oak_planks"),
+                            false));
+            bridge.inventoryHooks.click.fire(
+                    new dev.brms.eris.bridge.InventoryClick(
+                            player,
+                            workbench,
+                            0,
+                            dev.brms.eris.bridge.ClickKind.LEFT,
+                            -1,
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:air", 0),
+                            workbench.slots().get(0),
+                            false));
+
             // ADR-071 track A0: plugin channels, and a player hidden and shown.
             for (boolean registered : new boolean[] {true, false}) {
                 bridge.pluginMessaging.change.fire(

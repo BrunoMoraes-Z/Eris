@@ -504,7 +504,7 @@ The six events fire; no change to `bridge-api`. Sites read with `javap` in the P
 | `BlockCookEvent` | The `isItemEnabled` test of `cookTick`; the result is replaced at its `Containers.dropItemStack` |
 | `CrafterCraftEvent` | The value of `assemble` in `CrafterBlock#dispenseFrom` |
 
-- **Recipe of the crafter event.** `CrafterCraft` carries only the key, so `GameBridge#recipes()` now answers `byKey` for crafting recipes (shaped, shapeless, and every other class as a special one). `all()` stays empty: the listing and the other types are still ADR-069 track 3.
+- **Recipe of the crafter event.** `CrafterCraft` carries only the key, so `GameBridge#recipes()` now answers `byKey` for crafting recipes (shaped, shapeless, and every other class as a special one). Since ADR-069 track 3 that is the directory of the whole listing, which answers the other types too.
 - **A handler that changes what was asked about refuses it:** the block, its block entity, the stack in the hand or in the slot, the crafter's grid, the player gone. A hopper cannot be refused: when its handler removed the composter, the item it had already given up drops there, and no composter is written back. A villager's loop is not asked again about a composter that is gone.
 - **Times.** A brew or campfire time a plugin sets is at least 1.
 - **Promotion.** Nothing is asked inside a chunk promotion (`ChunkPromotionHookGameTests`).
