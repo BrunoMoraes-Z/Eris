@@ -79,7 +79,7 @@ class HandItemEventsTest {
                 event -> {
                     seen.add(event);
                     if (seen.size() == 2) {
-                        event.setOffHandItem(new ItemStack(Material.APPLE, 2));
+                        event.setOffHandItem(new ItemStack(Material.STONE, 2));
                         event.setCancelled(true);
                     }
                 });
@@ -95,7 +95,7 @@ class HandItemEventsTest {
         SwapHands edited = new SwapHands(player, STONE, DIRT);
         hook.fire(edited);
         assertThat(edited.mainHand()).isSameAs(STONE);
-        assertThat(edited.offHand().typeKey()).isEqualTo("minecraft:apple");
+        assertThat(edited.offHand().typeKey()).isEqualTo("minecraft:stone");
         assertThat(edited.offHand().count()).isEqualTo(2);
         assertThat(edited.cancelled()).isTrue();
     }
@@ -121,8 +121,7 @@ class HandItemEventsTest {
         bridge.blocks.adr071.itemsArmorChange.fire(
                 new ArmorChange(player, EquipmentSlotKind.HEAD, DIRT, STONE));
         assertThat(seen).hasSize(1);
-        assertThat(seen.get(0).getSlotType())
-                .isEqualTo(PlayerArmorChangeEvent.SlotType.HEAD);
+        assertThat(seen.get(0).getSlotType()).isEqualTo(PlayerArmorChangeEvent.SlotType.HEAD);
         assertThat(seen.get(0).getOldItem().getType()).isEqualTo(Material.DIRT);
         assertThat(seen.get(0).getNewItem().getType()).isEqualTo(Material.STONE);
     }
@@ -153,8 +152,7 @@ class HandItemEventsTest {
 
         BookEdit paged = new BookEdit(player, 3, book, book, false);
         hook.fire(paged);
-        assertThat(paged.current().set())
-                .containsKey("minecraft:writable_book_content");
+        assertThat(paged.current().set()).containsKey("minecraft:writable_book_content");
         assertThat(paged.current().set().values().toString()).contains("changed");
 
         BookEdit signed = new BookEdit(player, 3, book, paged.current(), false);

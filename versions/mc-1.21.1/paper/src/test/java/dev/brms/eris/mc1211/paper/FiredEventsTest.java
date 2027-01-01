@@ -273,10 +273,7 @@ class FiredEventsTest {
             hands.itemsPickItem.fire(new dev.brms.eris.bridge.PickItem(player, 0, 20));
             hands.itemsArmorChange.fire(
                     new dev.brms.eris.bridge.ArmorChange(
-                            player,
-                            dev.brms.eris.bridge.EquipmentSlotKind.HEAD,
-                            stone,
-                            stone));
+                            player, dev.brms.eris.bridge.EquipmentSlotKind.HEAD, stone, stone));
             hands.itemsArmorStand.fire(
                     new dev.brms.eris.bridge.ArmorStandManipulate(
                             player,
