@@ -16,9 +16,9 @@ import org.spongepowered.asm.mixin.injection.At;
 
 /**
  * ADR-071 I4: {@code EntityDropItemEvent}. Target: the {@code forEach} of {@code
- * ItemUtils#onContainerDestroyed}. Reason: what a destroyed bundle or shulker box item spills,
- * with the item entity as the dropper. The lambda itself has another name in each build, so the
- * walk is given a consumer that asks, only while a plugin listens.
+ * ItemUtils#onContainerDestroyed}. Reason: what a destroyed bundle or shulker box item spills, with
+ * the item entity as the dropper. The lambda itself has another name in each build, so the walk is
+ * given a consumer that asks, only while a plugin listens.
  */
 @Mixin(value = ItemUtils.class, priority = ProtectionMixinPriority.VALUE)
 abstract class ContainerDestroyedDropMixin {
@@ -28,8 +28,7 @@ abstract class ContainerDestroyedDropMixin {
             at =
                     @At(
                             value = "INVOKE",
-                            target =
-                                    "Ljava/lang/Iterable;forEach(Ljava/util/function/Consumer;)V"),
+                            target = "Ljava/lang/Iterable;forEach(Ljava/util/function/Consumer;)V"),
             require = 1)
     private static void eris$spill(
             Iterable<ItemStack> contents,

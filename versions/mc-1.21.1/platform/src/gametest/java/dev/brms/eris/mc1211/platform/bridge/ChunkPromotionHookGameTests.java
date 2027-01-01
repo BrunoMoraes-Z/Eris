@@ -479,8 +479,7 @@ public final class ChunkPromotionHookGameTests {
                 spilled, List.of(new net.minecraft.world.item.ItemStack(Items.STICK)));
 
         var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
-        player.setItemInHand(
-                hand, new net.minecraft.world.item.ItemStack(Items.WATER_BUCKET));
+        player.setItemInHand(hand, new net.minecraft.world.item.ItemStack(Items.WATER_BUCKET));
         var cod = helper.spawn(EntityType.COD, new BlockPos(5, 2, 3));
         player.interactOn(cod, hand);
         var tag = new net.minecraft.world.item.ItemStack(Items.NAME_TAG);

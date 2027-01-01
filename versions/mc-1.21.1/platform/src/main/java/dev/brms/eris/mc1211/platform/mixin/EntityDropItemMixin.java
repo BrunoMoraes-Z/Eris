@@ -14,8 +14,8 @@ import org.spongepowered.asm.mixin.injection.At;
  * ADR-071 I4: {@code EntityDropItemEvent}. Target: the {@code addFreshEntity} of {@code
  * Entity#spawnAtLocation(ItemStack, float)}. Reason: the one site of every drop of an entity that
  * is not a death drop; those go to {@code captureDrops} and never reach this call. A condition, so
- * the idle path allocates nothing. The caller still gets the item entity when refused, because
- * mods use it without a check.
+ * the idle path allocates nothing. The caller still gets the item entity when refused, because mods
+ * use it without a check.
  */
 @Mixin(value = Entity.class, priority = ProtectionMixinPriority.VALUE)
 abstract class EntityDropItemMixin {

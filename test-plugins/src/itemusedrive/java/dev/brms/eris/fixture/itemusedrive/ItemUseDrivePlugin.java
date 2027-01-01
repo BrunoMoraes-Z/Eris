@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -38,10 +37,10 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Fixture (ADR-071 track I4): when {@code ErisBot} joins, it buckets a fish, picks berries,
- * shears a pumpkin and a hive, names mobs, places entities and breaks a boat. The plugin records
- * the events and what is left in the world, the hand and the block. It calls no event. Nothing
- * compared is random.
+ * Fixture (ADR-071 track I4): when {@code ErisBot} joins, it buckets a fish, picks berries, shears
+ * a pumpkin and a hive, names mobs, places entities and breaks a boat. The plugin records the
+ * events and what is left in the world, the hand and the block. It calls no event. Nothing compared
+ * is random.
  */
 public final class ItemUseDrivePlugin extends JavaPlugin implements Listener {
 
@@ -278,7 +277,8 @@ public final class ItemUseDrivePlugin extends JavaPlugin implements Listener {
         List<String> out = new ArrayList<>();
         for (Entity entity : nearby()) {
             if (!(entity instanceof Player) && !(entity instanceof Item)) {
-                String name = entity.getCustomName() == null ? "" : " " + entity.getCustomName();
+                Component custom = entity.customName();
+                String name = custom == null ? "" : " " + plain(custom);
                 out.add(entity.getType() + name);
             }
         }

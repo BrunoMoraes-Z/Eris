@@ -26,9 +26,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * ADR-071 I4: {@code PlayerShearBlockEvent} at a full hive. Target: {@code
- * BeehiveBlock#useItemOn}. Reason: asked at the shears test, before the honeycomb, the durability
- * or the bees; a refusal ends the use as Paper does.
+ * ADR-071 I4: {@code PlayerShearBlockEvent} at a full hive. Target: {@code BeehiveBlock#useItemOn}.
+ * Reason: asked at the shears test, before the honeycomb, the durability or the bees; a refusal
+ * ends the use as Paper does.
  */
 @Mixin(value = BeehiveBlock.class, priority = ProtectionMixinPriority.VALUE)
 abstract class BeehiveShearMixin {

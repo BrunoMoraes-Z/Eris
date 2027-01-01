@@ -153,6 +153,7 @@ public final class ItemUseGameTests {
 
     // --- bucket ---------------------------------------------------------------------------
 
+    @SuppressWarnings("unchecked") // the fish types are all mobs
     private static Entity fish(GameTestHelper helper, EntityType<?> type) {
         sweep(helper);
         return helper.spawn((EntityType<net.minecraft.world.entity.Mob>) type, AT);
@@ -203,7 +204,7 @@ public final class ItemUseGameTests {
             Entity third = fish(helper, EntityType.COD);
             hold(player, new ItemStack(Items.WATER_BUCKET));
             try (Subscription s =
-                    hooks().bucketEntity().subscribe(e -> e.result(ItemSnapshot.EMPTY))) {
+                    hooks().bucketEntity().subscribe(e -> e.result(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0)))) {
                 player.interactOn(third, InteractionHand.MAIN_HAND);
             }
             kept(helper, player, third, "empty result");
@@ -218,14 +219,12 @@ public final class ItemUseGameTests {
             hold(player, new ItemStack(Items.WATER_BUCKET));
             try (Subscription s =
                     hooks().bucketEntity()
-                            .subscribe(
-                                    e -> {
-                                        ItemStack water = player.getMainHandItem();
-                                        player.setItemInHand(
-                                                InteractionHand.MAIN_HAND,
-                                                new ItemStack(Items.DIAMOND, 3));
-                                        player.getInventory().add(water);
-                                    })) {
+                            .subscribe(e -> {
+                                ItemStack water = player.getMainHandItem();
+                                player.setItemInHand(
+                                        InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND, 3));
+                                player.getInventory().add(water);
+                            })) {
                 player.interactOn(fourth, InteractionHand.MAIN_HAND);
             }
             kept(helper, player, fourth, "swapped hand");
@@ -362,8 +361,7 @@ public final class ItemUseGameTests {
     @GameTest(template = "empty", batch = "eris_item_use")
     public static void aHiveAndAPumpkinAreAskedBeforeTheyAreSheared(GameTestHelper helper) {
         BlockState stone = Blocks.STONE.defaultBlockState();
-        BlockState hive =
-                Blocks.BEEHIVE.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL, 5);
+        BlockState hive = Blocks.BEEHIVE.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL, 5);
         BlockState pumpkin = Blocks.PUMPKIN.defaultBlockState();
         ServerPlayer player = join(helper);
         try {
@@ -399,8 +397,7 @@ public final class ItemUseGameTests {
             reset(helper, stone, hive);
             hold(player, new ItemStack(Items.SHEARS));
             try (Subscription s =
-                    hooks().shearBlock()
-                            .subscribe(e -> hold(player, new ItemStack(Items.STICK)))) {
+                    hooks().shearBlock().subscribe(e -> hold(player, new ItemStack(Items.STICK)))) {
                 shear(helper, player);
             }
             require(helper, lying(helper, Items.HONEYCOMB) == 0, "swapped hand: honeycomb");
@@ -488,11 +485,10 @@ public final class ItemUseGameTests {
 
             try (Subscription s =
                     hooks().nameEntity()
-                            .subscribe(
-                                    e -> {
-                                        e.nameJson(java.util.Optional.of("\\"Max\\""));
-                                        e.persistent(false);
-                                    })) {
+                            .subscribe(e -> {
+                                e.nameJson(java.util.Optional.of("\"Max\""));
+                                e.persistent(false);
+                            })) {
                 player.interactOn(second, InteractionHand.MAIN_HAND);
             }
             require(helper, "Max".equals(name(second)), "edit: name " + name(second));
@@ -610,8 +606,7 @@ public final class ItemUseGameTests {
                 () -> {
                     if (boat) {
                         Vec3 above = helper.absoluteVec(new Vec3(2.5, 2.5, 2.5));
-                        player.teleportTo(
-                                helper.getLevel(), above.x, above.y, above.z, 0, 90);
+                        player.teleportTo(helper.getLevel(), above.x, above.y, above.z, 0, 90);
                         player.getMainHandItem()
                                 .use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
                     } else {
@@ -642,16 +637,14 @@ public final class ItemUseGameTests {
         require(helper, held(player, placing.item()) == 1, what + " cancel: item");
 
         prepare.run();
-        try (Subscription s =
-                hooks().placeEntity().subscribe(e -> hold(player, ItemStack.EMPTY))) {
+        try (Subscription s = hooks().placeEntity().subscribe(e -> hold(player, ItemStack.EMPTY))) {
             act.run();
         }
         require(helper, around(helper, placing.type()).isEmpty(), what + " cleared: entity");
 
         prepare.run();
         try (Subscription s =
-                hooks().placeEntity()
-                        .subscribe(e -> ((McEntity) e.entity()).handle().discard())) {
+                hooks().placeEntity().subscribe(e -> ((McEntity) e.entity()).handle().discard())) {
             act.run();
         }
         require(helper, around(helper, placing.type()).isEmpty(), what + " removed: entity");
@@ -723,11 +716,10 @@ public final class ItemUseGameTests {
         List<ItemStack> contents =
                 List.of(new ItemStack(Items.APPLE, 2), new ItemStack(Items.CARROT, 4));
         try (Subscription s =
-                drops.subscribe(
-                        e -> {
-                            var item = (ItemEntity) ((McEntity) e.item()).handle();
-                            e.cancelled(item.getItem().is(Items.APPLE));
-                        })) {
+                drops.subscribe(e -> {
+                    var item = (ItemEntity) ((McEntity) e.item()).handle();
+                    e.cancelled(item.getItem().is(Items.APPLE));
+                })) {
             ItemUtils.onContainerDestroyed(bundle, contents.stream().map(ItemStack::copy).toList());
         }
         require(helper, lying(helper, Items.APPLE) == 0, "spill: cancelled");
@@ -738,11 +730,10 @@ public final class ItemUseGameTests {
         ServerPlayer player = join(helper);
         asked.clear();
         try (Subscription s =
-                drops.subscribe(
-                        e -> {
-                            asked.add(e);
-                            e.cancelled(true);
-                        })) {
+                drops.subscribe(e -> {
+                    asked.add(e);
+                    e.cancelled(true);
+                })) {
             ItemUseMixinSupport.dropUnasked(player, new ItemStack(Items.GOLD_INGOT, 5));
         } finally {
             leave(helper, player);

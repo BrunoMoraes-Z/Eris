@@ -277,6 +277,11 @@
 - A mod's dispense behaviour that dresses an entity through the game's helper raises `BlockDispenseEvent` and then `BlockDispenseArmorEvent`.
 - `BlockBreakBlockEvent` is asked after the mods' drop events, and not at all when a mod cancelled them.
 
+**Entities and blocks turned into items (ADR-071 track I4).**
+
+- A refused `EntityDropItemEvent` loses the item as on Paper, but the code that dropped it still gets the item entity (Paper gets null), so a mod never receives a null it does not expect.
+- A handler of a bucket, harvest, shear, name or placement event that changes the hand's stack or the block refuses the action; a bucket edited to nothing does too.
+
 ## Material enum extension (stage 2)
 
 - [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.

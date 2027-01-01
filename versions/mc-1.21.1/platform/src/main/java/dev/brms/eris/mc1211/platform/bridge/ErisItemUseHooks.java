@@ -229,8 +229,7 @@ final class ErisItemUseHooks implements ItemUseHooks, ItemUseMixinSupport.Handle
     }
 
     @Override
-    public List<ItemStack> harvest(
-            ServerPlayer player, Level world, BlockPos pos, ItemStack drop) {
+    public List<ItemStack> harvest(ServerPlayer player, Level world, BlockPos pos, ItemStack drop) {
         if (PromotionGuard.active()) {
             return List.of(drop);
         }
@@ -262,11 +261,7 @@ final class ErisItemUseHooks implements ItemUseHooks, ItemUseMixinSupport.Handle
 
     @Override
     public List<ItemStack> shearBlock(
-            ServerPlayer player,
-            InteractionHand hand,
-            Level world,
-            BlockPos pos,
-            ItemStack drop) {
+            ServerPlayer player, InteractionHand hand, Level world, BlockPos pos, ItemStack drop) {
         if (PromotionGuard.active()) {
             return List.of(drop);
         }

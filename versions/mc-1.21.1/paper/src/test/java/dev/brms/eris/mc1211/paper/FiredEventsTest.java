@@ -290,6 +290,50 @@ class FiredEventsTest {
                             1));
             experience.experienceOrbMerge.fire(new dev.brms.eris.bridge.OrbMerge(orb, orb));
             experience.blockExperience.fire(new dev.brms.eris.bridge.BlockExperience(machine, 4));
+            // ADR-071 track I4: entities and blocks to items.
+            var itemUse = bridge.blocks.adr071;
+            var cod =
+                    new FakeWorlds.FakeLiving(
+                            bridge,
+                            "minecraft:cod",
+                            new LocationRecord(overworld.key(), 1, 65, 1, 0, 0));
+            var bucket = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:water_bucket", 1);
+            itemUse.itemsBucketEntity.fire(
+                    new dev.brms.eris.bridge.BucketEntity(
+                            player,
+                            cod,
+                            bucket,
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:cod_bucket", 1),
+                            false));
+            var berries =
+                    java.util.List.of(
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:sweet_berries", 2));
+            itemUse.itemsHarvest.fire(
+                    new dev.brms.eris.bridge.BlockHarvest(player, machine, false, berries));
+            itemUse.itemsShearBlock.fire(
+                    new dev.brms.eris.bridge.BlockShear(
+                            player,
+                            machine,
+                            new FakeLiveStack(
+                                    bridge,
+                                    null,
+                                    0,
+                                    new FakeStack(
+                                            dev.brms.eris.bridge.ItemSnapshot.of(
+                                                    "minecraft:shears", 1))),
+                            false,
+                            berries));
+            itemUse.itemsNameEntity.fire(
+                    new dev.brms.eris.bridge.EntityNaming(player, cod, Optional.empty(), true));
+            itemUse.itemsPlaceEntity.fire(
+                    new dev.brms.eris.bridge.EntityPlacement(
+                            player, cod, machine, dev.brms.eris.bridge.BlockSide.UP, false));
+            itemUse.entityDropItem.fire(
+                    new dev.brms.eris.bridge.EntityDropItem(
+                            cod,
+                            new FakeItems.FakeItemEntity(
+                                    bridge,
+                                    dev.brms.eris.bridge.ItemSnapshot.of("minecraft:diamond", 1))));
             // ADR-071 track B2 and ADR-069 track 2.
             var speed =
                     new dev.brms.eris.bridge.EffectInfo(

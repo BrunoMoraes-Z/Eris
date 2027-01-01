@@ -557,3 +557,31 @@ Where Eris differs from Paper:
 - `ExperienceOrb#getExperience`, `setExperience`, `getCount` and `setCount` stay unsupported: nothing on `EntityBridge` carries an orb's value. A handler of the pickup or merge events that reads it throws.
 - `Player#getExpCooldown` and `setExpCooldown` stay unsupported (no bridge accessor), so `PlayerExpCooldownChangeEvent` never has reason `PLUGIN`.
 
+## Track I4 as implemented
+
+The seven events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources (a scan of the jar finds no site outside the appendix), compared by `ItemUseDifferentialTest`, item counts in `ItemUseGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerBucketEntityEvent`, `PlayerBucketFishEvent` | The `saveToBucketTag` of `Bucketable#bucketMobPickup`, before `createFilledResult`; the pickup sound waits for the answer |
+| `PlayerHarvestBlockEvent` | The `popResource` of `CaveVines#use` and of `SweetBerryBushBlock#useWithoutItem` |
+| `PlayerShearBlockEvent` | The shears test of `PumpkinBlock#useItemOn` and `BeehiveBlock#useItemOn` |
+| `PlayerNameEntityEvent` | The `isAlive` test of `NameTagItem#interactLivingEntity` |
+| `EntityPlaceEvent` | Before the entity joins in `ArmorStandItem`, `BoatItem`, `EndCrystalItem` and `MinecartItem` |
+| `EntityDropItemEvent` | The `addFreshEntity` of `Entity#spawnAtLocation`, `BehaviorUtils#throwItem`, `Cat$CatRelaxOnOwnerGoal#giveMorningGift`, `Sniffer#dropSeed`, `LivingEntity#createWitherRose` and `ItemUtils#onContainerDestroyed` |
+
+- **Death drops** are collected by `captureDrops` before `spawnAtLocation` adds anything, so they are not asked about.
+- **A refusal keeps one side.** A bucket keeps the water bucket and the entity; a placement and a name tag keep the item; a refused harvest or shear leaves the block, the tool and its durability.
+- **A handler that changes what was asked about refuses it:** the entity removed, the block changed, the stack in the hand replaced or its count changed, the player gone.
+- **Eris's own give-back** of a player's stack (`ItemUseMixinSupport#dropUnasked`) asks nobody: a refusal would lose it.
+- **Promotion.** Nothing is asked inside a chunk promotion (`ChunkPromotionHookGameTests`).
+- **Performance:** without a listener each site reads one volatile field. The drop condition, the only site not tied to a player's use, allocates 0 B (`NoPluginAllocationGameTests#entityDropHookAllocatesNothingWithoutPlugins`).
+
+Where Eris differs from Paper:
+
+- A refused drop still answers the item entity to the caller of `spawnAtLocation`, outside the world; Paper answers null. The dropper's stack is gone in both.
+- A mod that calls `spawnAtLocation` is asked about too, and one that captures an entity's drops for itself is not.
+- A bucket edited to nothing refuses the catch.
+- A drop made while 8 drop events are already on the stack is not asked about.
+- A machine player raises none of these (ADR-016).
+- **Not covered:** a mod's own bucket, shears site, placement or drop that does not go through the methods above.

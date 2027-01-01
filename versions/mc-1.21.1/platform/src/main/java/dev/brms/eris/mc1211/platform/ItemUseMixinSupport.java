@@ -24,7 +24,9 @@ import net.neoforged.neoforge.common.util.FakePlayer;
  */
 public final class ItemUseMixinSupport {
 
-    /** What the Mixins call; implemented by the bridge. Every question comes before a stack moves. */
+    /**
+     * What the Mixins call; implemented by the bridge. Every question comes before a stack moves.
+     */
     public interface Handler {
         /**
          * {@code player} is about to catch {@code entity} in the bucket in {@code hand}. Returns
@@ -52,8 +54,7 @@ public final class ItemUseMixinSupport {
                 ItemStack drop);
 
         /** {@code player} is about to give {@code target} the name {@code name}. */
-        Naming name(
-                ServerPlayer player, InteractionHand hand, LivingEntity target, Component name);
+        Naming name(ServerPlayer player, InteractionHand hand, LivingEntity target, Component name);
 
         /**
          * {@code player} is about to place {@code placed} against the {@code face} of the block at

@@ -11,8 +11,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * ADR-071 track I4: a player buckets fish, picks berries, shears a pumpkin and a hive, names mobs,
- * places entities and breaks a boat on Paper build 133 and on Eris. Nothing compared is random:
- * the sweet berries are only compared cancelled or with a list the plugin set.
+ * places entities and breaks a boat on Paper build 133 and on Eris. Nothing compared is random: the
+ * sweet berries are only compared cancelled or with a list the plugin set.
  */
 class ItemUseDifferentialTest {
 
