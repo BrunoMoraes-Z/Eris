@@ -184,7 +184,8 @@ abstract class AbstractFurnaceBlockEntityMixin {
 
     /**
      * Target: the {@code ExperienceOrb.award} of {@code createExperience}. Reason: {@code
-     * FurnaceExtractEvent} changes the experience of each recipe.
+     * FurnaceExtractEvent} changes the experience of each recipe, and {@code BlockExpEvent} when no
+     * player takes (ADR-071 track X1).
      */
     @WrapOperation(
             method = "createExperience",
@@ -196,6 +197,6 @@ abstract class AbstractFurnaceBlockEntityMixin {
             require = 1)
     private static void eris$experience(
             ServerLevel level, Vec3 at, int experience, Operation<Void> original) {
-        original.call(level, at, FurnaceMixinSupport.experience(experience));
+        original.call(level, at, FurnaceMixinSupport.experience(level, experience));
     }
 }

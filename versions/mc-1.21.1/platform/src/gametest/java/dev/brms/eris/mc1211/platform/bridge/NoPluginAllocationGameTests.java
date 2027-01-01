@@ -1160,6 +1160,74 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /**
+     * ADR-071 track X1: the orb's value hooks, on every pickup and on every pair the merge scan
+     * finds. The level and furnace hooks run only on a change or a broken furnace.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void experienceHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        var support = dev.brms.eris.mc1211.platform.ExperienceMixinSupport.class;
+        if (dev.brms.eris.mc1211.platform.ExperienceMixinSupport.gain() != null
+                || dev.brms.eris.mc1211.platform.ExperienceMixinSupport.orbMerge() != null
+                || dev.brms.eris.mc1211.platform.ExperienceMixinSupport.mend() != null
+                || dev.brms.eris.mc1211.platform.ExperienceMixinSupport.cooldown() != null) {
+            helper.fail("a plugin listens: the measurement needs none (" + support + ")");
+        }
+        ServerPlayer player = player(helper);
+        try {
+            var type = net.minecraft.world.entity.ExperienceOrb.class;
+            var orb = new net.minecraft.world.entity.ExperienceOrb(helper.getLevel(), 0, 0, 0, 3);
+            var other = new net.minecraft.world.entity.ExperienceOrb(helper.getLevel(), 0, 0, 0, 3);
+            var stack =
+                    new net.minecraft.world.item.ItemStack(
+                            net.minecraft.world.item.Items.IRON_PICKAXE);
+            var picked =
+                    java.util.Optional
+                            .<net.minecraft.world.item.enchantment.EnchantedItemInUse>empty();
+            var cooldown = merged(type, "eris$cooldown");
+            var gain = merged(type, "eris$gain");
+            var mend = merged(type, "eris$mend");
+            var keepDamage = merged(type, "eris$keepDamage");
+            var keepExperience = merged(type, "eris$keepExperience");
+            var merge = merged(type, "eris$merge");
+            net.minecraft.world.entity.player.Player toucher = player;
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put("cooldown", () -> intSink = (int) cooldown.invokeExact(orb, 2, toucher));
+            calls.put("gain", () -> intSink = (int) gain.invokeExact(orb, 7, toucher));
+            calls.put(
+                    "mend",
+                    () -> intSink = (int) mend.invokeExact(orb, 8, player, 10, stack, picked, 20));
+            calls.put(
+                    "keepDamage",
+                    () -> intSink = (boolean) keepDamage.invokeExact(orb, stack, 3) ? 1 : 0);
+            calls.put(
+                    "keepExperience", () -> intSink = (int) keepExperience.invokeExact(orb, 4, 10));
+            calls.put(
+                    "merge", () -> intSink = (boolean) merge.invokeExact(orb, orb, other) ? 1 : 0);
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC experience "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     /** A subscriber that never cancels, for the active-hook measurements. */
     private static final dev.brms.eris.mc1211.platform.TrackerMixinSupport.Handler NO_HIDE =
             (viewer, entity) -> false;

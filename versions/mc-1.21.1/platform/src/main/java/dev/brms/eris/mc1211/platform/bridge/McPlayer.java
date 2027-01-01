@@ -1061,8 +1061,9 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         if (repaired <= 0) {
             return points;
         }
-        stack.setDamageValue(stack.getDamageValue() - repaired);
-        return (int) Math.max(0, points - (long) repaired * points / possible);
+        return bridge.playerHooks()
+                .experience()
+                .mendFromPoints(player, picked.get(), points, possible, repaired);
     }
 
     @Override
