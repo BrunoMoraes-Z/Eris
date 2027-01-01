@@ -49,7 +49,11 @@ abstract class NameTagItemMixin {
         }
         ItemUseMixinSupport.Naming answer =
                 handler.name(
-                        (ServerPlayer) player, hand, target, stack.get(DataComponents.CUSTOM_NAME));
+                        (ServerPlayer) player,
+                        hand,
+                        stack,
+                        target,
+                        stack.get(DataComponents.CUSTOM_NAME));
         if (answer.refused()) {
             ci.setReturnValue(InteractionResult.PASS);
             return false;

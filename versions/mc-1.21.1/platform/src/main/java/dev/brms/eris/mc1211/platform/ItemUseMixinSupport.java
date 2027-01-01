@@ -53,8 +53,16 @@ public final class ItemUseMixinSupport {
                 BlockPos pos,
                 ItemStack drop);
 
-        /** {@code player} is about to give {@code target} the name {@code name}. */
-        Naming name(ServerPlayer player, InteractionHand hand, LivingEntity target, Component name);
+        /**
+         * {@code player} is about to give {@code target} the name {@code name} with {@code tag},
+         * which is a copy of the stack in hand in creative.
+         */
+        Naming name(
+                ServerPlayer player,
+                InteractionHand hand,
+                ItemStack tag,
+                LivingEntity target,
+                Component name);
 
         /**
          * {@code player} is about to place {@code placed} against the {@code face} of the block at

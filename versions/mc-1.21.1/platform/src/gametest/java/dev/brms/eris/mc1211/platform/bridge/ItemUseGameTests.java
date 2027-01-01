@@ -204,7 +204,8 @@ public final class ItemUseGameTests {
             Entity third = fish(helper, EntityType.COD);
             hold(player, new ItemStack(Items.WATER_BUCKET));
             try (Subscription s =
-                    hooks().bucketEntity().subscribe(e -> e.result(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0)))) {
+                    hooks().bucketEntity()
+                            .subscribe(e -> e.result(ItemSnapshot.of(ItemSnapshot.EMPTY_KEY, 0)))) {
                 player.interactOn(third, InteractionHand.MAIN_HAND);
             }
             kept(helper, player, third, "empty result");
@@ -453,7 +454,12 @@ public final class ItemUseGameTests {
     private static net.minecraft.world.entity.Mob mob(
             GameTestHelper helper, EntityType<? extends net.minecraft.world.entity.Mob> type) {
         sweep(helper);
-        return helper.spawnWithNoFreeWill(type, AT);
+        // Not GameTestHelper#spawn: it makes every mob persistent, which a naming is tested on.
+        var mob = type.create(helper.getLevel());
+        mob.moveTo(Vec3.atBottomCenterOf(helper.absolutePos(AT)));
+        mob.setNoAi(true);
+        helper.getLevel().addFreshEntity(mob);
+        return mob;
     }
 
     private static String name(Entity entity) {
@@ -605,7 +611,8 @@ public final class ItemUseGameTests {
         Runnable act =
                 () -> {
                     if (boat) {
-                        Vec3 above = helper.absoluteVec(new Vec3(2.5, 2.5, 2.5));
+                        // High enough that the player does not stand where the boat goes.
+                        Vec3 above = helper.absoluteVec(new Vec3(2.5, 3.5, 2.5));
                         player.teleportTo(helper.getLevel(), above.x, above.y, above.z, 0, 90);
                         player.getMainHandItem()
                                 .use(helper.getLevel(), player, InteractionHand.MAIN_HAND);

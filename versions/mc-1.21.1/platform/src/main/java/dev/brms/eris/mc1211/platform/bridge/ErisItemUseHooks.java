@@ -67,6 +67,8 @@ final class ErisItemUseHooks implements ItemUseHooks, ItemUseMixinSupport.Handle
     // Server thread only: what is being asked about (ADR-070 rule 6).
     private final Set<Object> asking = new HashSet<>();
     private int drops;
+    // The name tag a handler took out of the hand: the game offers that stack once more.
+    private ItemStack taken;
     // Guarded by this.
     private boolean closed;
 
@@ -303,9 +305,16 @@ final class ErisItemUseHooks implements ItemUseHooks, ItemUseMixinSupport.Handle
 
     @Override
     public ItemUseMixinSupport.Naming name(
-            ServerPlayer player, InteractionHand hand, LivingEntity target, Component name) {
+            ServerPlayer player,
+            InteractionHand hand,
+            ItemStack tag,
+            LivingEntity target,
+            Component name) {
         if (PromotionGuard.active()) {
             return ItemUseMixinSupport.Naming.UNEDITED;
+        }
+        if (tag == taken && player.getItemInHand(hand) != tag) {
+            return ItemUseMixinSupport.Naming.REFUSED;
         }
         if (!asking.add(target)) {
             return ItemUseMixinSupport.Naming.REFUSED;
@@ -319,6 +328,9 @@ final class ErisItemUseHooks implements ItemUseHooks, ItemUseMixinSupport.Handle
                     Optional.of(Texts.toJson(name, bridge.server().registryAccess()));
             EntityNaming payload = new EntityNaming(bridge.wrap(player), wrapped, json, true);
             nameHook.fire(payload);
+            if (player.getItemInHand(hand) != held) {
+                taken = held;
+            }
             if (payload.cancelled() || gone(player) || !holds(player, hand, held, count)) {
                 return ItemUseMixinSupport.Naming.REFUSED;
             }

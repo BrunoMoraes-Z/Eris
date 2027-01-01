@@ -432,19 +432,21 @@ public final class ItemUseDrivePlugin extends JavaPlugin implements Listener {
                                             + floor.getY()
                                             + " "
                                             + floor.getZ()
-                                            + " 1 main 180 45");
+                                            + " 1 main 180 35");
                 });
-        report(label, 10, () -> "");
+        // The client reads what the server sends between its two packets, so the use lands late.
+        report(label, 60, () -> "");
     }
 
     private void broken(String label, String how) {
-        set(how, () -> target = spawn(0, 1, EntityType.BOAT));
-        then(
-                10,
+        set(
+                how,
                 () -> {
+                    target = spawn(0, 1, EntityType.BOAT);
                     bot().getInventory().setItemInMainHand(new ItemStack(Material.DIAMOND_SWORD));
-                    bot().sendMessage("wg: attack " + target.getEntityId() + " 1");
                 });
+        // The attack strength of a sword just taken in hand is too low to break a boat.
+        then(30, () -> bot().sendMessage("wg: attack " + target.getEntityId() + " 1"));
         report(label, 10, () -> "");
     }
 

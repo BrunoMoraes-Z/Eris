@@ -29,7 +29,7 @@ abstract class EntityDropItemMixin {
                             target =
                                     "Lnet/minecraft/world/level/Level;addFreshEntity(Lnet/minecraft/world/entity/Entity;)Z"),
             require = 1)
-    private boolean eris$drop(Level level, Entity item) {
+    private boolean eris$entityDrop(Level level, Entity item) {
         return ItemUseMixinSupport.mayDrop((Entity) (Object) this, (ItemEntity) item);
     }
 }

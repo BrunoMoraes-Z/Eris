@@ -1238,7 +1238,7 @@ public final class NoPluginAllocationGameTests {
         if (dev.brms.eris.mc1211.platform.ItemUseMixinSupport.drop() != null) {
             helper.fail("a plugin listens: the measurement needs none");
         }
-        var drop = merged(net.minecraft.world.entity.Entity.class, "eris$drop");
+        var drop = merged(net.minecraft.world.entity.Entity.class, "eris$entityDrop");
         net.minecraft.world.level.Level level = helper.getLevel();
         net.minecraft.world.entity.Entity item =
                 new net.minecraft.world.entity.item.ItemEntity(
