@@ -404,6 +404,11 @@ sourceSets.test.runtimeClasspath =
 tasks.withType(Test).configureEach {
     // Bukkit.setServer can run once per JVM: every test class gets a fresh one.
     forkEvery = 1
+    // So the classes share nothing but the disk: run four JVMs at a time, 512 MB each at most.
+    // The allocation tests measure, and stay one at a time.
+    if (name == 'test') {
+        maxParallelForks = 4
+    }
     // CompatDatabaseTest (ADR-036 3b): the pinned service jars and the test classes the evidence names.
     systemProperty 'eris.servicePins', rootProject.file('test-plugins/service-plugins.properties').absolutePath
     systemProperty 'eris.servicePluginCache', rootProject.file('local/cache/service-plugins').absolutePath
