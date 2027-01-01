@@ -53,7 +53,11 @@ class PlayerMomentDifferentialTest {
     }
 
     private static List<String> rows(DifferentialRun.Observed side) {
-        return side.observations().stream().map(DifferentialRun.Observation::text).toList();
+        // How often and in which order the game announces sleepers is the game's, and differs.
+        return side.observations().stream()
+                .map(DifferentialRun.Observation::text)
+                .filter(text -> !text.contains("<sleep."))
+                .toList();
     }
 
     @Test
