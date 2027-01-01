@@ -1,0 +1,628 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+package dev.brms.eris.mc1211.platform.bridge;
+
+import com.mojang.authlib.GameProfile;
+import dev.brms.eris.bridge.CombatHooks;
+import dev.brms.eris.bridge.ItemBreak;
+import dev.brms.eris.bridge.ItemCooldown;
+import dev.brms.eris.bridge.ItemDamage;
+import dev.brms.eris.bridge.ItemUseHooks;
+import dev.brms.eris.bridge.Resurrect;
+import dev.brms.eris.bridge.Riptide;
+import dev.brms.eris.bridge.ShieldDisable;
+import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.mc1211.platform.ErisPlatform;
+import dev.brms.eris.mc1211.platform.MixinAudit;
+import dev.brms.eris.mc1211.platform.PluginService;
+import dev.brms.eris.mc1211.platform.TestModWear;
+import dev.brms.eris.mc1211.platform.WearMixinSupport;
+import io.netty.channel.embedded.EmbeddedChannel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundCooldownPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingUseTotemEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * ADR-071 track I2: wear, cooldowns, shields, riptide and totems. A test subscribes, acts and
+ * closes in one tick, except where the game needs ticks of its own; those filter by their own
+ * player.
+ */
+@GameTestHolder(ErisPlatform.MOD_ID)
+@PrefixGameTestTemplate(false)
+@SuppressWarnings("try") // held subscriptions
+public final class WearGameTests {
+
+    private static final String BATCH = "eris_wear";
+    private static final String SLOW = "eris_wear_ticking";
+    private static final BlockPos AT = new BlockPos(2, 2, 2);
+
+    private WearGameTests() {}
+
+    private record Mock(ServerPlayer player, EmbeddedChannel channel) {}
+
+    private static ErisGameBridge bridge(GameTestHelper helper) {
+        ErisGameBridge bridge = PluginService.bridge();
+        if (bridge == null) {
+            helper.fail("The plugin service has no live bridge");
+        }
+        return bridge;
+    }
+
+    private static ItemUseHooks items(GameTestHelper helper) {
+        return bridge(helper).hooks().items();
+    }
+
+    private static CombatHooks combat(GameTestHelper helper) {
+        return bridge(helper).entityHooks().combat();
+    }
+
+    private static void require(GameTestHelper helper, boolean condition, String message) {
+        if (!condition) {
+            helper.fail(message);
+        }
+    }
+
+    private static <T> void equal(GameTestHelper helper, T actual, T expected, String what) {
+        require(helper, expected.equals(actual), what + ": " + actual + " instead of " + expected);
+    }
+
+    private static Mock mock(GameTestHelper helper) {
+        UUID id = UUID.randomUUID();
+        CommonListenerCookie cookie =
+                CommonListenerCookie.createInitial(
+                        new GameProfile(id, "eris-w-" + id.toString().substring(0, 8)), false);
+        ServerPlayer player =
+                new ServerPlayer(
+                        helper.getLevel().getServer(),
+                        helper.getLevel(),
+                        cookie.gameProfile(),
+                        cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        EmbeddedChannel channel = new EmbeddedChannel(connection);
+        net.neoforged.neoforge.network.registration.NetworkRegistry.configureMockConnection(
+                connection);
+        helper.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        player.setGameMode(GameType.SURVIVAL);
+        BlockPos at = helper.absolutePos(AT);
+        player.moveTo(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        return new Mock(player, channel);
+    }
+
+    private static void remove(GameTestHelper helper, Mock mock) {
+        helper.getLevel().getServer().getPlayerList().remove(mock.player());
+    }
+
+    /** The durations of the cooldown packets of {@code item} sent since the last call. */
+    private static List<Integer> cooldownPackets(Mock mock, net.minecraft.world.item.Item item) {
+        mock.channel().runPendingTasks();
+        List<Integer> durations = new ArrayList<>();
+        Object packet;
+        while ((packet = mock.channel().readOutbound()) != null) {
+            if (packet instanceof ClientboundCooldownPacket cooldown && cooldown.item() == item) {
+                durations.add(cooldown.duration());
+            }
+        }
+        return durations;
+    }
+
+    private static void wear(ItemStack stack, int amount, LivingEntity holder) {
+        stack.hurtAndBreak(amount, holder, EquipmentSlot.MAINHAND);
+    }
+
+    private static Zombie zombie(GameTestHelper helper) {
+        Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, AT);
+        zombie.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+        zombie.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        zombie.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        return zombie;
+    }
+
+    private static void kill(LivingEntity entity) {
+        entity.invulnerableTime = 0;
+        entity.hurt(entity.damageSources().generic(), 1000);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void wearMixinsApplied(GameTestHelper helper) {
+        for (String mixin :
+                List.of(
+                        "ItemStackWearMixin",
+                        "ItemCooldownsWearMixin",
+                        "ServerItemCooldownsAccess",
+                        "CooldownInstanceAccess",
+                        "ShieldDisableMixin",
+                        "TridentItemWearMixin",
+                        "TotemUseMixin")) {
+            require(helper, MixinAudit.isApplied(mixin), mixin + " was not applied");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void switchesFollowTheSubscribers(GameTestHelper helper) {
+        require(helper, WearMixinSupport.damage() == null, "damage armed without a subscriber");
+        require(helper, WearMixinSupport.totem() == null, "totem armed without a subscriber");
+        try (Subscription damage = items(helper).itemDamage().subscribe(e -> {});
+                Subscription totem = combat(helper).resurrect().subscribe(e -> {})) {
+            require(helper, WearMixinSupport.damage() != null, "damage not armed");
+            require(helper, WearMixinSupport.totem() != null, "totem not armed");
+            require(helper, WearMixinSupport.breaking() == null, "break armed by another hook");
+        }
+        require(helper, WearMixinSupport.damage() == null, "damage stayed armed");
+        require(helper, WearMixinSupport.totem() == null, "totem stayed armed");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void damageIsAskedEditedAndRefused(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        try {
+            ItemStack pickaxe = new ItemStack(Items.IRON_PICKAXE);
+            mock.player().setItemInHand(InteractionHand.MAIN_HAND, pickaxe);
+            List<ItemDamage> asked = new ArrayList<>();
+            try (Subscription s = items(helper).itemDamage().subscribe(asked::add)) {
+                wear(pickaxe, 2, mock.player());
+            }
+            equal(helper, pickaxe.getDamageValue(), 2, "a heard damage");
+            equal(helper, asked.size(), 1, "questions");
+            equal(helper, asked.get(0).originalDamage(), 2, "original");
+            equal(helper, asked.get(0).item().typeKey(), "minecraft:iron_pickaxe", "item");
+            try (Subscription s = items(helper).itemDamage().subscribe(e -> e.cancelled(true))) {
+                wear(pickaxe, 2, mock.player());
+            }
+            equal(helper, pickaxe.getDamageValue(), 2, "a refused damage");
+            try (Subscription s = items(helper).itemDamage().subscribe(e -> e.damage(7))) {
+                wear(pickaxe, 1, mock.player());
+            }
+            equal(helper, pickaxe.getDamageValue(), 9, "an edited damage");
+
+            // Unbreaking comes first: the question carries the damage it left and the one before.
+            ItemStack lasting = new ItemStack(Items.IRON_PICKAXE);
+            lasting.enchant(
+                    helper.getLevel()
+                            .registryAccess()
+                            .lookupOrThrow(Registries.ENCHANTMENT)
+                            .getOrThrow(Enchantments.UNBREAKING),
+                    3);
+            List<ItemDamage> unbreaking = new ArrayList<>();
+            try (Subscription s = items(helper).itemDamage().subscribe(unbreaking::add)) {
+                wear(lasting, 200, mock.player());
+            }
+            equal(helper, unbreaking.get(0).originalDamage(), 200, "before Unbreaking");
+            require(
+                    helper,
+                    unbreaking.get(0).damage() < 200,
+                    "Unbreaking did not run before the question");
+            equal(helper, lasting.getDamageValue(), unbreaking.get(0).damage(), "after it");
+        } finally {
+            remove(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theLastPointBreaksOnlyWhenNotRefused(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        try {
+            ItemStack shears = new ItemStack(Items.SHEARS);
+            shears.setDamageValue(shears.getMaxDamage() - 1);
+            mock.player().setItemInHand(InteractionHand.MAIN_HAND, shears);
+            List<ItemBreak> broke = new ArrayList<>();
+            try (Subscription breaks = items(helper).itemBreak().subscribe(broke::add)) {
+                try (Subscription s =
+                        items(helper).itemDamage().subscribe(e -> e.cancelled(true))) {
+                    wear(shears, 1, mock.player());
+                }
+                equal(helper, shears.getCount(), 1, "a refused last point");
+                equal(helper, broke.size(), 0, "breaks after a refusal");
+                wear(shears, 1, mock.player());
+                equal(helper, shears.getCount(), 0, "broken");
+                equal(helper, broke.size(), 1, "break events");
+                equal(helper, broke.get(0).item().typeKey(), "minecraft:shears", "broken item");
+                equal(helper, broke.get(0).item().count(), 1, "still whole when reported");
+
+                ItemStack fresh = new ItemStack(Items.SHEARS);
+                mock.player().setItemInHand(InteractionHand.MAIN_HAND, fresh);
+                try (Subscription s = items(helper).itemDamage().subscribe(e -> e.damage(10_000))) {
+                    wear(fresh, 1, mock.player());
+                }
+                equal(helper, fresh.getCount(), 0, "broken by an edit");
+                equal(helper, broke.size(), 2, "break events");
+            }
+        } finally {
+            remove(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aMobIsAskedAndAPoweredToolIsNot(GameTestHelper helper) {
+        Zombie zombie = zombie(helper);
+        ItemStack sword = new ItemStack(Items.IRON_SWORD);
+        zombie.setItemSlot(EquipmentSlot.MAINHAND, sword);
+        List<ItemDamage> asked = new ArrayList<>();
+        try (Subscription s =
+                items(helper)
+                        .itemDamage()
+                        .subscribe(e -> {
+                            asked.add(e);
+                            e.cancelled(true);
+                        })) {
+            wear(sword, 1, zombie);
+            equal(helper, asked.size(), 1, "questions about a mob");
+            equal(helper, sword.getDamageValue(), 0, "refused");
+            ItemStack powered = new ItemStack(TestModWear.POWERED);
+            wear(powered, 5, zombie);
+            equal(helper, asked.size(), 1, "a tool that takes its own damage is not asked about");
+            equal(helper, powered.getDamageValue(), 0, "the mod's damage");
+        }
+        zombie.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatTakesTheItemOrTheHolderLosesNothing(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        try {
+            ItemStack pickaxe = new ItemStack(Items.IRON_PICKAXE);
+            mock.player().setItemInHand(InteractionHand.MAIN_HAND, pickaxe);
+            try (Subscription s =
+                    items(helper)
+                            .itemDamage()
+                            .subscribe(e -> {
+                                e.item().setCount(0);
+                            })) {
+                wear(pickaxe, 1, mock.player());
+            }
+            require(helper, mock.player().getMainHandItem().isEmpty(), "the item came back");
+            ItemStack axe = new ItemStack(Items.IRON_AXE);
+            Zombie zombie = zombie(helper);
+            zombie.setItemSlot(EquipmentSlot.MAINHAND, axe);
+            try (Subscription s = items(helper).itemDamage().subscribe(e -> zombie.discard())) {
+                wear(axe, 1, zombie);
+            }
+            equal(helper, axe.getCount(), 1, "the axe of a removed mob");
+        } finally {
+            remove(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void cooldownsAreEditedAndRefused(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        try {
+            var cooldowns = mock.player().getCooldowns();
+            List<ItemCooldown> asked = new ArrayList<>();
+            cooldownPackets(mock, Items.ENDER_PEARL);
+            try (Subscription s =
+                    items(helper)
+                            .cooldown()
+                            .subscribe(e -> {
+                                asked.add(e);
+                                e.cancelled(true);
+                            })) {
+                cooldowns.addCooldown(Items.ENDER_PEARL, 20);
+            }
+            require(helper, !cooldowns.isOnCooldown(Items.ENDER_PEARL), "a refused cooldown runs");
+            equal(helper, cooldownPackets(mock, Items.ENDER_PEARL), List.of(0), "to the client");
+            equal(helper, asked.get(0).itemKey(), "minecraft:ender_pearl", "item");
+            equal(helper, asked.get(0).ticks(), 20, "ticks");
+            try (Subscription s = items(helper).cooldown().subscribe(e -> e.ticks(7))) {
+                cooldowns.addCooldown(Items.ENDER_PEARL, 20);
+            }
+            require(helper, cooldowns.isOnCooldown(Items.ENDER_PEARL), "an edited cooldown");
+            equal(helper, cooldownPackets(mock, Items.ENDER_PEARL), List.of(7), "to the client");
+            try (Subscription s = items(helper).cooldown().subscribe(e -> e.cancelled(true))) {
+                cooldowns.addCooldown(Items.ENDER_PEARL, 40);
+            }
+            equal(
+                    helper,
+                    cooldownPackets(mock, Items.ENDER_PEARL),
+                    List.of(7),
+                    "the older cooldown stays on the client");
+        } finally {
+            remove(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    /** A hit on a raised shield with an axe, once the player can be hurt and the shield blocks. */
+    private static void block(GameTestHelper helper, Consumer<Mock> setup, Consumer<Mock> check) {
+        Mock mock = mock(helper);
+        mock.player().setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+        helper.startSequence()
+                .thenIdle(65)
+                .thenExecute(() -> mock.player().startUsingItem(InteractionHand.OFF_HAND))
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    try {
+                        Zombie attacker = zombie(helper);
+                        attacker.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+                        ServerPlayer player = mock.player();
+                        attacker.moveTo(player.getX(), player.getY(), player.getZ() + 1.5);
+                        player.setYRot(0);
+                        player.setYHeadRot(0);
+                        player.setXRot(0);
+                        require(helper, player.isBlocking(), "the shield is not up");
+                        setup.accept(mock);
+                        player.invulnerableTime = 0;
+                        player.hurt(player.damageSources().mobAttack(attacker), 4);
+                        check.accept(mock);
+                        attacker.discard();
+                    } finally {
+                        remove(helper, mock);
+                    }
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", batch = SLOW, timeoutTicks = 200)
+    public static void aRefusedShieldDisableKeepsTheShieldUp(GameTestHelper helper) {
+        List<ShieldDisable> asked = new ArrayList<>();
+        Subscription[] held = new Subscription[1];
+        block(
+                helper,
+                mock ->
+                        held[0] =
+                                items(helper)
+                                        .shieldDisable()
+                                        .subscribe(e -> {
+                                            asked.add(e);
+                                            e.cancelled(true);
+                                        }),
+                mock -> {
+                    held[0].close();
+                    equal(helper, asked.size(), 1, "questions");
+                    equal(helper, asked.get(0).ticks(), 100, "ticks");
+                    require(helper, mock.player().isUsingItem(), "the shield was lowered");
+                    require(
+                            helper,
+                            !mock.player().getCooldowns().isOnCooldown(Items.SHIELD),
+                            "a cooldown started");
+                });
+    }
+
+    @GameTest(template = "empty", batch = SLOW, timeoutTicks = 200)
+    public static void anEditedShieldDisableReachesTheCooldown(GameTestHelper helper) {
+        List<ItemCooldown> cooldowns = new ArrayList<>();
+        Subscription[] held = new Subscription[2];
+        block(
+                helper,
+                mock -> {
+                    held[0] = items(helper).shieldDisable().subscribe(e -> e.ticks(13));
+                    held[1] = items(helper).cooldown().subscribe(cooldowns::add);
+                },
+                mock -> {
+                    held[0].close();
+                    held[1].close();
+                    equal(helper, cooldowns.size(), 1, "cooldown questions");
+                    equal(helper, cooldowns.get(0).ticks(), 13, "ticks of the cooldown");
+                    require(helper, !mock.player().isUsingItem(), "the shield stayed up");
+                    equal(
+                            helper,
+                            WearMixinSupport.shieldTicks(),
+                            WearMixinSupport.NOT_ASKED,
+                            "the note");
+                });
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void riptideIsReportedWithItsPush(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        BlockPos feet = helper.absolutePos(AT);
+        try {
+            ServerPlayer player = mock.player();
+            helper.setBlock(AT, Blocks.WATER);
+            helper.setBlock(AT.above(), Blocks.WATER);
+            player.moveTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5, 0, 0);
+            player.baseTick();
+            require(helper, player.isInWaterOrRain(), "not in water");
+            ItemStack trident = new ItemStack(Items.TRIDENT);
+            trident.enchant(
+                    helper.getLevel()
+                            .registryAccess()
+                            .lookupOrThrow(Registries.ENCHANTMENT)
+                            .getOrThrow(Enchantments.RIPTIDE),
+                    1);
+            player.setItemInHand(InteractionHand.MAIN_HAND, trident);
+            List<Riptide> asked = new ArrayList<>();
+            try (Subscription s = items(helper).riptide().subscribe(asked::add)) {
+                player.startUsingItem(InteractionHand.MAIN_HAND);
+                trident.releaseUsing(
+                        helper.getLevel(), player, trident.getUseDuration(player) - 20);
+            }
+            equal(helper, asked.size(), 1, "riptide events");
+            require(helper, asked.get(0).velocity().z() > 1, "velocity " + asked.get(0).velocity());
+            equal(helper, asked.get(0).item().typeKey(), "minecraft:trident", "item");
+        } finally {
+            remove(helper, mock);
+            helper.setBlock(AT, Blocks.AIR);
+            helper.setBlock(AT.above(), Blocks.AIR);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aTridentBrokenByAnEditIsNotThrown(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        try {
+            ServerPlayer player = mock.player();
+            ItemStack trident = new ItemStack(Items.TRIDENT);
+            player.setItemInHand(InteractionHand.MAIN_HAND, trident);
+            try (Subscription s = items(helper).itemDamage().subscribe(e -> e.damage(10_000))) {
+                player.startUsingItem(InteractionHand.MAIN_HAND);
+                trident.releaseUsing(
+                        helper.getLevel(), player, trident.getUseDuration(player) - 20);
+            }
+            require(helper, trident.isEmpty(), "the trident did not break");
+            require(helper, player.getInventory().isEmpty(), "something stayed in the inventory");
+            equal(
+                    helper,
+                    helper.getLevel()
+                            .getEntitiesOfClass(
+                                    ThrownTrident.class,
+                                    new AABB(helper.absolutePos(AT)).inflate(4))
+                            .size(),
+                    0,
+                    "thrown tridents");
+        } finally {
+            remove(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    private static int totems(LivingEntity entity) {
+        int count = 0;
+        for (InteractionHand hand : InteractionHand.values()) {
+            if (entity.getItemInHand(hand).is(Items.TOTEM_OF_UNDYING)) {
+                count += entity.getItemInHand(hand).getCount();
+            }
+        }
+        return count;
+    }
+
+    private static Zombie totemHolder(GameTestHelper helper) {
+        Zombie zombie = zombie(helper);
+        zombie.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+        zombie.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+        return zombie;
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aTotemIsAskedOnceAndExactlyOneIsUsed(GameTestHelper helper) {
+        List<Resurrect> asked = new ArrayList<>();
+        Zombie saved = totemHolder(helper);
+        try (Subscription s = combat(helper).resurrect().subscribe(asked::add)) {
+            kill(saved);
+        }
+        require(helper, saved.isAlive(), "the totem did not save");
+        equal(helper, totems(saved), 1, "totems left");
+        equal(helper, asked.size(), 1, "questions");
+        equal(helper, asked.get(0).offHand().orElse(null), false, "hand");
+        require(helper, !asked.get(0).cancelled(), "started cancelled with a totem");
+        saved.discard();
+
+        asked.clear();
+        Zombie refused = totemHolder(helper);
+        try (Subscription s =
+                combat(helper)
+                        .resurrect()
+                        .subscribe(e -> {
+                            asked.add(e);
+                            e.cancelled(true);
+                        })) {
+            kill(refused);
+        }
+        require(helper, refused.isDeadOrDying(), "a refused totem saved");
+        equal(helper, asked.size(), 1, "questions after a refusal");
+        equal(helper, totems(refused), 2, "totems after a refusal");
+        refused.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aDeathWithoutATotemStartsCancelledAndCanBeLifted(GameTestHelper helper) {
+        List<Resurrect> asked = new ArrayList<>();
+        Zombie dies = zombie(helper);
+        try (Subscription s = combat(helper).resurrect().subscribe(asked::add)) {
+            kill(dies);
+        }
+        require(helper, dies.isDeadOrDying(), "saved without anyone asking for it");
+        equal(helper, asked.size(), 1, "questions");
+        require(helper, asked.get(0).cancelled(), "not started cancelled");
+        require(helper, asked.get(0).offHand().isEmpty(), "a hand without a totem");
+        dies.discard();
+
+        Zombie lifted = zombie(helper);
+        try (Subscription s = combat(helper).resurrect().subscribe(e -> e.cancelled(false))) {
+            kill(lifted);
+        }
+        require(helper, lifted.isAlive(), "the lifted death happened");
+        equal(helper, lifted.getHealth(), 1.0F, "health");
+        require(
+                helper,
+                lifted.hasEffect(net.minecraft.world.effect.MobEffects.REGENERATION),
+                "no regeneration");
+        lifted.discard();
+
+        // A source that gets through totems is not asked about.
+        asked.clear();
+        Zombie bypass = zombie(helper);
+        try (Subscription s = combat(helper).resurrect().subscribe(asked::add)) {
+            bypass.hurt(bypass.damageSources().genericKill(), 1000);
+        }
+        equal(helper, asked.size(), 0, "questions about a bypassing source");
+        bypass.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aTotemAModRefusedStaysRefused(GameTestHelper helper) {
+        List<Resurrect> asked = new ArrayList<>();
+        Zombie zombie = totemHolder(helper);
+        Zombie both = totemHolder(helper);
+        Consumer<LivingUseTotemEvent> mod =
+                event -> {
+                    if (event.getEntity() == both
+                            || event.getEntity() == zombie
+                                    && event.getHandHolding() == InteractionHand.MAIN_HAND) {
+                        event.setCanceled(true);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(LivingUseTotemEvent.class, mod);
+        try (Subscription s = combat(helper).resurrect().subscribe(asked::add)) {
+            kill(zombie);
+            require(helper, zombie.isAlive(), "the other totem did not save");
+            equal(helper, asked.size(), 1, "questions");
+            equal(helper, asked.get(0).offHand().orElse(null), true, "the hand the mod allowed");
+            equal(helper, totems(zombie), 1, "one used");
+            asked.clear();
+            kill(both);
+            require(helper, both.isDeadOrDying(), "a totem a mod refused saved");
+            equal(helper, asked.size(), 0, "asked about totems a mod refused");
+            equal(helper, totems(both), 2, "totems");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mod);
+        }
+        zombie.discard();
+        both.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatRemovesTheDyingUsesOneTotem(GameTestHelper helper) {
+        Zombie zombie = totemHolder(helper);
+        try (Subscription s = combat(helper).resurrect().subscribe(e -> zombie.discard())) {
+            kill(zombie);
+        }
+        equal(helper, totems(zombie), 1, "totems");
+        helper.succeed();
+    }
+}

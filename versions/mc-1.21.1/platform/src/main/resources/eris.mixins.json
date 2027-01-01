@@ -6,6 +6,13 @@
   "plugin": "dev.brms.eris.mc1211.platform.mixin.ErisMixinPlugin",
   "mixins": [
     "DispenserMachineMixin",
+    "ItemStackWearMixin",
+    "ItemCooldownsWearMixin",
+    "ServerItemCooldownsAccess",
+    "CooldownInstanceAccess",
+    "ShieldDisableMixin",
+    "TridentItemWearMixin",
+    "TotemUseMixin",
     "DropperMachineMixin",
     "ArmorItemDispenseMixin",
     "WornBehaviourMixin",

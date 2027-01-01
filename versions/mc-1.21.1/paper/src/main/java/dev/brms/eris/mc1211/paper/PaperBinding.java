@@ -884,6 +884,28 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> growth.leavesDecay().subscribe(growthEvents::onLeavesDecay),
                 org.bukkit.event.block.LeavesDecayEvent.class);
+        // ADR-071 track I2: wear and totems.
+        var wear = new WearEvents(server, manager);
+        var wearHooks = hooks.items();
+        lazy(
+                () -> wearHooks.itemDamage().subscribe(wear::onDamage),
+                org.bukkit.event.player.PlayerItemDamageEvent.class,
+                io.papermc.paper.event.entity.EntityDamageItemEvent.class);
+        lazy(
+                () -> wearHooks.itemBreak().subscribe(wear::onBreak),
+                org.bukkit.event.player.PlayerItemBreakEvent.class);
+        lazy(
+                () -> wearHooks.cooldown().subscribe(wear::onCooldown),
+                io.papermc.paper.event.player.PlayerItemCooldownEvent.class);
+        lazy(
+                () -> wearHooks.shieldDisable().subscribe(wear::onShieldDisable),
+                io.papermc.paper.event.player.PlayerShieldDisableEvent.class);
+        lazy(
+                () -> wearHooks.riptide().subscribe(wear::onRiptide),
+                org.bukkit.event.player.PlayerRiptideEvent.class);
+        lazy(
+                () -> combatHooks.resurrect().subscribe(wear::onResurrect),
+                org.bukkit.event.entity.EntityResurrectEvent.class);
         // ADR-071 track X1: experience.
         var experience = hooks.experience();
         var experienceEvents = new ExperienceEvents(server, manager);

@@ -271,6 +271,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.cookingdrive");
     }
 
+    /** The {@code weardrive} fixture plugin: drives the wear and totem events (ADR-071). */
+    public static Path wearDrivePlugin() {
+        return required("eris.test.fixture.weardrive");
+    }
+
     /** The {@code xpdrive} fixture plugin: drives the experience events (ADR-071). */
     public static Path xpDrivePlugin() {
         return required("eris.test.fixture.xpdrive");

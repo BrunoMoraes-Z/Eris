@@ -130,6 +130,14 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.FurnaceStartSmeltEvent.class,
                     org.bukkit.event.inventory.FurnaceSmeltEvent.class,
                     org.bukkit.event.inventory.FurnaceExtractEvent.class,
+                    // ADR-071 track I2: wear and totems.
+                    org.bukkit.event.player.PlayerItemDamageEvent.class,
+                    io.papermc.paper.event.entity.EntityDamageItemEvent.class,
+                    org.bukkit.event.player.PlayerItemBreakEvent.class,
+                    io.papermc.paper.event.player.PlayerItemCooldownEvent.class,
+                    io.papermc.paper.event.player.PlayerShieldDisableEvent.class,
+                    org.bukkit.event.entity.EntityResurrectEvent.class,
+                    org.bukkit.event.player.PlayerRiptideEvent.class,
                     // ADR-071 track X1.
                     com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent.class,
                     org.bukkit.event.player.PlayerExpChangeEvent.class,

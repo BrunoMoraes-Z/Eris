@@ -283,6 +283,14 @@
 - A mod's dispense behaviour that dresses an entity through the game's helper raises `BlockDispenseEvent` and then `BlockDispenseArmorEvent`.
 - `BlockBreakBlockEvent` is asked after the mods' drop events, and not at all when a mod cancelled them.
 
+**Wear and totems (ADR-071 track I2).**
+
+- Items of mods that take damage through their own `IItemExtension#damageItem` or their own code raise no `PlayerItemDamageEvent` for what they absorb.
+- A trident that a plugin's damage breaks at the throw is not thrown.
+- `PlayerItemBreakEvent#getBrokenItem` is a copy: changing it has no effect.
+- A mod that saves an entity from death by its own means (the chorus totem of Artifacts) raises no `EntityResurrectEvent`.
+- Details: ADR-071, "Track I2 as implemented".
+
 ## Material enum extension (stage 2)
 
 - [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.

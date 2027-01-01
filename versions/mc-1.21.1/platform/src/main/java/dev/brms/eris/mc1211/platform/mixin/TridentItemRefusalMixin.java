@@ -24,7 +24,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * Target: {@code addFreshEntity} in {@code TridentItem#releaseUsing}. Reason: a refused throw keeps
  * the trident, as on Paper, and the point of durability the game takes before the throw (Paper
  * takes it only after a successful one). The durability is read around the {@code hurtAndBreak}
- * call. The trident cannot break there: {@code isTooDamagedToUse} refuses the last point.
+ * call. The game cannot break the trident there ({@code isTooDamagedToUse} refuses the last point);
+ * a plugin's damage can, and {@code TridentItemWearMixin} then throws nothing.
  */
 @Mixin(value = TridentItem.class, priority = ProtectionMixinPriority.VALUE)
 abstract class TridentItemRefusalMixin {
