@@ -126,7 +126,7 @@ The rows add up to 1345, not 1515: methods implemented only through a subtype ar
 |---|:---:|---|
 | Vault 1.7.3 | ✅ | Matches Paper |
 | PlaceholderAPI 2.11.7 | ✅ | Matches Paper |
-| EssentialsX + Spawn | 🟡 | The M3 command list, `/tpa`, `/nick`, `/balance`, `/pay`, `/invsee` and six sign types match; recipes, offline statistics and some events missing |
+| EssentialsX + Spawn | 🟡 | The M3 command list, `/tpa`, `/nick`, `/balance`, `/pay`, `/invsee` and six sign types match; `/recipe` not run yet, offline statistics and some events missing |
 | GriefPrevention 16.18.5 | 🟡 | Protection scenario matches |
 | ChestShop 3.12.2 | 🟡 | Shop scenario with real trades matches |
 | WorldGuard 7.0.12 | 🟡 | Scripted region run matches |

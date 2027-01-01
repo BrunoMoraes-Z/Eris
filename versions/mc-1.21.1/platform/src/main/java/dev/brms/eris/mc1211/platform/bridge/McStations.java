@@ -37,6 +37,8 @@ import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.CraftingRecipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.SmithingRecipeInput;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -262,6 +264,23 @@ final class McStations {
                 });
     }
 
+    /** The recipe that matches the grid of a crafting table or of the own screen now. */
+    static Optional<RecipeHolder<CraftingRecipe>> craftingRecipe(AbstractContainerMenu menu) {
+        Player player = viewer(menu);
+        if (player == null) {
+            return Optional.empty();
+        }
+        // The workbench's grid is 3x3, the own screen's 2x2; both start after the result.
+        int width = menu instanceof CraftingMenu ? 3 : 2;
+        List<ItemStack> grid = new ArrayList<>();
+        for (int slot = 1; slot <= width * width; slot++) {
+            grid.add(menu.getSlot(slot).getItem());
+        }
+        Level level = player.level();
+        return level.getRecipeManager()
+                .getRecipeFor(RecipeType.CRAFTING, CraftingInput.of(width, width, grid), level);
+    }
+
     /** The recipe that matches the inputs now; the one used last is not asked. */
     static Optional<String> recipeKey(AbstractContainerMenu menu) {
         Player player = menu == null ? null : viewer(menu);
@@ -270,15 +289,7 @@ final class McStations {
         }
         Level level = player.level();
         if (menu instanceof CraftingMenu || menu instanceof InventoryMenu) {
-            // The workbench's grid is 3x3, the own screen's 2x2; both start after the result.
-            int width = menu instanceof CraftingMenu ? 3 : 2;
-            List<ItemStack> grid = new ArrayList<>();
-            for (int slot = 1; slot <= width * width; slot++) {
-                grid.add(menu.getSlot(slot).getItem());
-            }
-            return level.getRecipeManager()
-                    .getRecipeFor(RecipeType.CRAFTING, CraftingInput.of(width, width, grid), level)
-                    .map(found -> found.id().toString());
+            return craftingRecipe(menu).map(found -> found.id().toString());
         }
         if (menu instanceof SmithingMenu) {
             SmithingRecipeInput input =

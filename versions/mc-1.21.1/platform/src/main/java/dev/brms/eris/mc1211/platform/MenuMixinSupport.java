@@ -2,15 +2,23 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import javax.annotation.Nullable;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.CartographyTableMenu;
+import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.inventory.Slot;
@@ -29,7 +37,13 @@ import net.minecraft.world.item.enchantment.EnchantmentInstance;
  * is asked when the game is done with the items: after every {@code quickMoveStack} (so a
  * shift-click that repeats sees the plugin's answer each time) and at the end of the click. Asking
  * from the middle of a take would hand plugins inputs that are half consumed, and a window closed
- * there would give back items the take still counts on. Everything here is server thread state.
+ * there would give back items the take still counts on.
+ *
+ * <p>A slot changed outside a click and outside a plugin's own write is a mod's: a recipe viewer
+ * takes all the ingredients from the player first and inserts them one by one, and a window closed
+ * after the first insert would swallow the rest. Such a change is owed instead, and asked when the
+ * server has finished the task it came from, or by the next click on that menu, whichever comes
+ * first. Until then the result cannot be picked up. Everything here is server thread state.
  */
 public final class MenuMixinSupport {
 
@@ -83,6 +97,9 @@ public final class MenuMixinSupport {
         int eris$bookshelves();
     }
 
+    /** See {@link #unspent}: a number of items, or the stacks of a crafting grid. */
+    public record Unspent(int count, @Nullable List<ItemStack> grid) {}
+
     /** The click that was running before the current one. */
     public record Scope(@Nullable AbstractContainerMenu menu, boolean pending) {}
 
@@ -94,6 +111,8 @@ public final class MenuMixinSupport {
     private static AbstractContainerMenu clicking;
     private static boolean pending;
     private static AbstractContainerMenu asking;
+    private static final Set<AbstractContainerMenu> owed = new LinkedHashSet<>();
+    private static int pluginWrites;
 
     private MenuMixinSupport() {}
 
@@ -136,33 +155,106 @@ public final class MenuMixinSupport {
 
     /** An enchanting table computed its offers. */
     public static void offered(EnchantmentMenu menu) {
-        if (offers == null || menu == asking) {
-            return; // a handler's own change does not ask again
+        if (offers != null) {
+            slotChange(menu);
+        }
+    }
+
+    /** A station recomputed (or kept) its result after a slot changed. */
+    public static void changed(AbstractContainerMenu menu) {
+        if (handler != null) {
+            slotChange(menu);
+        }
+    }
+
+    /**
+     * A station computed its result for what the player chose in the window, a name or a recipe:
+     * nothing is being moved, so outside a click the plugins are asked at once.
+     */
+    public static void picked(AbstractContainerMenu menu) {
+        if (handler == null || menu == asking) {
+            return;
         }
         if (menu == clicking) {
             pending = true;
         } else {
+            owed.remove(menu);
             ask(menu);
         }
     }
 
-    /** A station recomputed (or kept) its result. */
-    public static void changed(AbstractContainerMenu menu) {
-        Handler current = handler;
-        if (current == null || menu == asking) {
+    private static void slotChange(AbstractContainerMenu menu) {
+        if (menu == asking) {
             return; // a handler's own change does not ask again
         }
         if (menu == clicking) {
             pending = true;
-        } else {
+        } else if (pluginWrites > 0) {
+            owed.remove(menu);
             ask(menu);
+        } else {
+            owe(menu);
         }
+    }
+
+    private static void owe(AbstractContainerMenu menu) {
+        MinecraftServer server = serverOf(menu);
+        if (server == null || !server.isSameThread()) {
+            return; // nobody is asked about such a menu
+        }
+        boolean first = owed.isEmpty();
+        owed.add(menu);
+        if (first) {
+            server.tell(new TickTask(server.getTickCount(), MenuMixinSupport::settle));
+        }
+    }
+
+    /** The server of the real player who has {@code menu}, or null. */
+    @Nullable
+    private static MinecraftServer serverOf(AbstractContainerMenu menu) {
+        for (Slot slot : menu.slots) {
+            if (slot.container instanceof Inventory inventory) {
+                return inventory.player instanceof ServerPlayer player ? player.server : null;
+            }
+        }
+        return null;
+    }
+
+    /** Asks about every owed change; the game tests call it where the server task would. */
+    public static void settle() {
+        List<AbstractContainerMenu> due = new ArrayList<>(owed);
+        owed.clear();
+        due.forEach(MenuMixinSupport::ask);
+    }
+
+    /** Around a write of the plugin API: a plugin sees its own write answered at once. */
+    public static void beginPluginWrite() {
+        pluginWrites++;
+    }
+
+    public static void endPluginWrite() {
+        pluginWrites--;
+    }
+
+    /** Whether {@code slot} is the result of a menu whose plugins have not been asked yet. */
+    public static boolean owed(Slot slot) {
+        if (owed.isEmpty()) {
+            return false;
+        }
+        for (AbstractContainerMenu menu : owed) {
+            int result = resultSlot(menu);
+            if (result >= 0 && menu.getSlot(result) == slot) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static Scope enter(AbstractContainerMenu menu) {
         Scope outer = new Scope(clicking, pending);
         clicking = menu;
-        pending = false;
+        // What a mod changed before this click is asked before the game acts on it.
+        pending = owed.remove(menu);
         return outer;
     }
 
@@ -182,7 +274,9 @@ public final class MenuMixinSupport {
     /** The result slot of a vanilla station that is asked about, or -1. */
     public static int resultSlot(AbstractContainerMenu menu) {
         Class<?> type = menu.getClass();
-        if (type == AnvilMenu.class
+        if (crafting(menu)) {
+            return 0;
+        } else if (type == AnvilMenu.class
                 || type == GrindstoneMenu.class
                 || type == CartographyTableMenu.class) {
             return 2;
@@ -192,27 +286,75 @@ public final class MenuMixinSupport {
         return type == StonecutterMenu.class ? 1 : -1;
     }
 
+    /** Whether {@code menu} is the crafting table or the player's own screen (track X). */
+    public static boolean crafting(AbstractContainerMenu menu) {
+        Class<?> type = menu.getClass();
+        return type == CraftingMenu.class || type == InventoryMenu.class;
+    }
+
+    /** The first input slot of an asked menu. */
+    public static int firstInput(AbstractContainerMenu menu) {
+        return crafting(menu) ? 1 : 0;
+    }
+
+    /** The slot after the last input slot of an asked menu. */
+    public static int endOfInputs(AbstractContainerMenu menu) {
+        if (menu.getClass() == CraftingMenu.class) {
+            return 10;
+        }
+        return menu.getClass() == InventoryMenu.class ? 5 : resultSlot(menu);
+    }
+
     /**
      * What a shift-click on {@code slot} has left to use up: the inputs for the result slot, else
-     * the stack of the slot; -1 where nobody is asked. A shift-click that repeats must lower it
-     * each time the plugins were asked, or a handler that puts things back keeps it going forever.
+     * the stack of the slot; null where nobody is asked. A shift-click that repeats must use some
+     * of it each time the plugins were asked, or a handler that puts things back keeps it going
+     * forever. A crafting grid is compared stack by stack: a recipe that leaves a bucket or a tool
+     * behind uses something up without lowering the number of items.
      */
-    public static int unspent(AbstractContainerMenu menu, int slot) {
+    @Nullable
+    public static Unspent unspent(AbstractContainerMenu menu, int slot) {
         if (menu.getClass() == EnchantmentMenu.class) {
-            return offers == null ? -1 : menu.getSlot(slot).getItem().getCount();
+            return offers == null
+                    ? null
+                    : new Unspent(menu.getSlot(slot).getItem().getCount(), null);
         }
         int result = resultSlot(menu);
         if (handler == null || result < 0) {
-            return -1;
+            return null;
         }
         if (slot != result) {
-            return menu.getSlot(slot).getItem().getCount();
+            return new Unspent(menu.getSlot(slot).getItem().getCount(), null);
+        }
+        if (crafting(menu)) {
+            List<ItemStack> grid = new ArrayList<>();
+            for (int i = firstInput(menu); i < endOfInputs(menu); i++) {
+                grid.add(menu.getSlot(i).getItem().copy());
+            }
+            return new Unspent(0, grid);
         }
         int inputs = 0;
         for (int i = 0; i < result; i++) {
             inputs += menu.getSlot(i).getItem().getCount();
         }
-        return inputs;
+        return new Unspent(inputs, null);
+    }
+
+    /** Whether the move that {@code before} was taken before used nothing up. */
+    public static boolean nothingUsed(Unspent before, AbstractContainerMenu menu, int slot) {
+        Unspent now = unspent(menu, slot);
+        if (now == null) {
+            return false;
+        }
+        if (before.grid() == null) {
+            return now.count() >= before.count();
+        }
+        for (int i = 0; i < before.grid().size(); i++) {
+            if (!ItemStack.matches(before.grid().get(i), now.grid().get(i))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Asks about a noted change of {@code menu}; true when it asked. */

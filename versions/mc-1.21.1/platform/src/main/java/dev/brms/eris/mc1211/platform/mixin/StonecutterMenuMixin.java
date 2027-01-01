@@ -37,6 +37,6 @@ abstract class StonecutterMenuMixin {
             require = 1)
     private void eris$prepareChoice(
             Player player, int button, CallbackInfoReturnable<Boolean> cir) {
-        MenuMixinSupport.changed((AbstractContainerMenu) (Object) this);
+        MenuMixinSupport.picked((AbstractContainerMenu) (Object) this);
     }
 }
