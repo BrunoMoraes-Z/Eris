@@ -53,10 +53,11 @@ class PlayerMomentDifferentialTest {
     }
 
     private static List<String> rows(DifferentialRun.Observed side) {
-        // How often and in which order the game announces sleepers is the game's, and differs.
+        // Paper patches SleepStatus#update to stay silent when the last sleeper gets up; the game,
+        // and so Eris, announces "0 of 1" then.
         return side.observations().stream()
                 .map(DifferentialRun.Observation::text)
-                .filter(text -> !text.contains("<sleep."))
+                .filter(text -> !text.contains("<sleep.players_sleeping"))
                 .toList();
     }
 

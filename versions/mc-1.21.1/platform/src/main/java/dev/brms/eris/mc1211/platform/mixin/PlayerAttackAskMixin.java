@@ -4,8 +4,6 @@ package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import net.minecraft.server.level.ServerPlayer;
@@ -50,7 +48,7 @@ abstract class PlayerAttackAskMixin {
      * asked after the one call the game makes (it has effects of its own, as on Paper). A refused
      * attack is skipped: no damage, no wear, no cooldown reset.
      */
-    @WrapOperation(
+    @ModifyExpressionValue(
             method = "attack(Lnet/minecraft/world/entity/Entity;)V",
             at =
                     @At(
@@ -59,8 +57,7 @@ abstract class PlayerAttackAskMixin {
                                     "Lnet/minecraft/world/entity/Entity;skipAttackInteraction("
                                             + "Lnet/minecraft/world/entity/Entity;)Z"),
             require = 1)
-    private boolean eris$attack(Entity target, Entity attacker, Operation<Boolean> original) {
-        boolean skip = original.call(target, attacker);
+    private boolean eris$askAttack(boolean skip, @Local(argsOnly = true) Entity target) {
         PlayerMomentMixinSupport.Handler hook = PlayerMomentMixinSupport.handler();
         if (hook == null || !PlayerMomentMixinSupport.real((Player) (Object) this)) {
             return skip;
@@ -82,7 +79,7 @@ abstract class PlayerAttackAskMixin {
                                     "Lnet/minecraft/world/entity/Entity;hurt("
                                             + "Lnet/minecraft/world/damagesource/DamageSource;F)Z"),
             require = 1)
-    private boolean eris$hit(boolean hurt) {
+    private boolean eris$landedHit(boolean hurt) {
         if (hurt && PlayerMomentMixinSupport.handler() != null) {
             eris$landed = true;
         }
@@ -102,7 +99,7 @@ abstract class PlayerAttackAskMixin {
                                     "Lnet/minecraft/world/entity/player/Player;"
                                             + "resetAttackStrengthTicker()V"),
             require = 1)
-    private boolean eris$cooldown(Player player, @Local(argsOnly = true) Entity target) {
+    private boolean eris$askCooldown(Player player, @Local(argsOnly = true) Entity target) {
         PlayerMomentMixinSupport.Handler hook = PlayerMomentMixinSupport.handler();
         if (hook == null || !eris$landed) {
             return true;

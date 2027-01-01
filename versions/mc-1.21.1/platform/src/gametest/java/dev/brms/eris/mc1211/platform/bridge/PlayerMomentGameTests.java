@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.BedFail;
 import dev.brms.eris.bridge.ConnectionClosed;
 import dev.brms.eris.bridge.LocationRecord;
@@ -15,14 +16,19 @@ import dev.brms.eris.mc1211.platform.MixinAudit;
 import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.TestModBeds;
+import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.network.ServerLoginPacketListenerImpl;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -42,6 +48,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.BlockHitResult;
@@ -572,11 +579,70 @@ public final class PlayerMomentGameTests {
             ConfigTestConnections.Embedded config = ConfigTestConnections.embedded(helper);
             set(
                     config.connection(),
-                    field(net.minecraft.network.Connection.class, "packetListener"),
+                    field(Connection.class, "packetListener"),
                     config.listener());
             config.channel().close();
             config.connection().handleDisconnection();
             equal(helper, seen.size(), 2, "told after a configuration disconnect");
+            config.connection().handleDisconnection();
+            equal(helper, seen.size(), 2, "told twice");
+
+            // A login is told only once it knows who is logging in.
+            closeLogin(helper, null);
+            equal(helper, seen.size(), 2, "told about a login nobody authenticated");
+            GameProfile profile = new GameProfile(UUID.randomUUID(), "eris-login");
+            closeLogin(helper, profile);
+            equal(helper, seen.size(), 3, "told after a login disconnect");
+            equal(helper, seen.get(2).uuid(), profile.getId(), "who was logging in");
+        }
+        helper.succeed();
+    }
+
+    private static void closeLogin(GameTestHelper helper, GameProfile profile) {
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        EmbeddedChannel channel = new EmbeddedChannel(connection);
+        var login =
+                new ServerLoginPacketListenerImpl(
+                        helper.getLevel().getServer(), connection, false);
+        set(login, field(ServerLoginPacketListenerImpl.class, "authenticatedProfile"), profile);
+        set(connection, field(Connection.class, "packetListener"), login);
+        channel.close();
+        connection.handleDisconnection();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRespawnAnchorNamesItsCause(GameTestHelper helper) {
+        PlayerHooks hooks = hooks(helper);
+        ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
+        require(helper, nether != null, "no nether");
+        BlockPos at = new BlockPos(24, 100, 24);
+        nether.getChunk(at);
+        nether.setBlock(
+                at,
+                Blocks.RESPAWN_ANCHOR
+                        .defaultBlockState()
+                        .setValue(RespawnAnchorBlock.CHARGE, 1),
+                2);
+        ServerPlayer player = player(helper);
+        try {
+            BlockPos before = helper.absolutePos(AT);
+            player.setRespawnPosition(Level.OVERWORLD, before, 0, false, false);
+            player.teleportTo(nether, at.getX(), at.getY() + 1, at.getZ() + 1, 0, 0);
+            List<SpawnPointSet.Cause> seen = new ArrayList<>();
+            try (Subscription s =
+                    hooks.spawnPoint()
+                            .subscribe(
+                                    e -> {
+                                        seen.add(e.cause());
+                                        e.cancelled(true);
+                                    })) {
+                use(nether, at, player);
+            }
+            equal(helper, seen, List.of(SpawnPointSet.Cause.RESPAWN_ANCHOR), "causes");
+            equal(helper, player.getRespawnPosition(), before, "a refused anchor");
+        } finally {
+            nether.setBlock(at, Blocks.AIR.defaultBlockState(), 2);
+            leave(helper, player);
         }
         helper.succeed();
     }

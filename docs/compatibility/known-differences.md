@@ -285,6 +285,8 @@
 
 **Player state events (ADR-071 track B5).**
 
+- When the last sleeper gets up, Eris announces "0 of N sleeping" as the game and NeoForge do; Paper stays silent.
+- For a target of several parts, such as the ender dragon, `PrePlayerAttackEntityEvent` names the parent; Paper names the part that was hit.
 - A refused respawn point still plays the anchor's sound and is still counted by `/spawnpoint`.
 - A mod that cancels an attack, or handles the left click itself, keeps `PrePlayerAttackEntityEvent` from firing.
 - `PlayerAttackEntityCooldownResetEvent` is raised for the direct target of a melee hit only, not for sweep victims or projectiles. The client's swing resets the cooldown all the same, as on Paper.

@@ -586,4 +586,5 @@ Where Eris differs from Paper:
 - `PlayerStopUsingItemEvent` carries a copy of the item.
 - An exploding bed raises no `PlayerBedEnterEvent` before the fail event. A mod's bed that does not go through `BedBlock#useWithoutItem` raises neither bed fail event.
 - A connection inside the process has the loopback address. As on Paper, nothing is raised for a status ping or a login that closes before authentication.
+- For a target of several parts, `PrePlayerAttackEntityEvent` names the parent; Paper names the part that was hit.
 - `Player#setSpectatorTarget` is still not implemented.
