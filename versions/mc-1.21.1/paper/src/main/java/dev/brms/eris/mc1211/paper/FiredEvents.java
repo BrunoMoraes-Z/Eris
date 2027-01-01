@@ -231,6 +231,18 @@ public final class FiredEvents {
                     // ADR-069 track 2: the command list
                     org.bukkit.event.player.PlayerCommandSendEvent.class,
                     com.destroystokyo.paper.event.brigadier.AsyncPlayerSendCommandsEvent.class,
+                    // ADR-071 track B5: player state
+                    org.bukkit.event.player.PlayerSpawnChangeEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerSetSpawnEvent.class,
+                    io.papermc.paper.event.player.PrePlayerAttackEntityEvent.class,
+                    io.papermc.paper.event.player.PlayerStopUsingItemEvent.class,
+                    io.papermc.paper.event.player.PlayerBedFailEnterEvent.class,
+                    io.papermc.paper.event.player.PlayerDeepSleepEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerAttackEntityCooldownResetEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent.class,
+                    org.bukkit.event.player.PlayerRecipeDiscoverEvent.class,
                     // ADR-070: raids
                     org.bukkit.event.raid.RaidTriggerEvent.class,
                     org.bukkit.event.raid.RaidSpawnWaveEvent.class,

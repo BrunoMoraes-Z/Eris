@@ -1160,6 +1160,30 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /** ADR-071 track B5: the sleep counter's hook, the one of that track that runs on a tick. */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void deepSleepAllocatesNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        if (dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport.handler() != null) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+        ServerPlayer player = player(helper);
+        try {
+            var deepSleep =
+                    merged(net.minecraft.world.entity.player.Player.class, "eris$deepSleep");
+            net.minecraft.world.entity.player.Player sleeper = player;
+            long idle = smallestRound(() -> intSink = (int) deepSleep.invokeExact(sleeper, 100));
+            System.out.println(
+                    "ERIS-ALLOC deepSleep idle bytes=" + idle + "/" + PER_CALL_SAMPLES);
+            if (idle != 0) {
+                helper.fail("deepSleep allocates " + idle + " B with no plugin");
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     /**
      * ADR-071 track X1: the orb's value hooks, on every pickup and on every pair the merge scan
      * finds. The level and furnace hooks run only on a change or a broken furnace.

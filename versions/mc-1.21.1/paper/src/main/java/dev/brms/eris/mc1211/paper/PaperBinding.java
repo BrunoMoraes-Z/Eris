@@ -884,6 +884,39 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> growth.leavesDecay().subscribe(growthEvents::onLeavesDecay),
                 org.bukkit.event.block.LeavesDecayEvent.class);
+        // ADR-071 track B5: player state.
+        var moments = new PlayerMomentEvents(server, manager);
+        @SuppressWarnings("deprecation") // PlayerSpawnChangeEvent, which plugins still listen to
+        Class<?> spawnChange = org.bukkit.event.player.PlayerSpawnChangeEvent.class;
+        lazy(
+                () -> hooks.spawnPoint().subscribe(moments::onSpawnPoint),
+                spawnChange,
+                com.destroystokyo.paper.event.player.PlayerSetSpawnEvent.class);
+        lazy(
+                () -> hooks.attack().subscribe(moments::onAttack),
+                io.papermc.paper.event.player.PrePlayerAttackEntityEvent.class);
+        lazy(
+                () -> hooks.stopUsing().subscribe(moments::onStopUsing),
+                io.papermc.paper.event.player.PlayerStopUsingItemEvent.class);
+        lazy(
+                () -> hooks.bedFail().subscribe(moments::onBedFail),
+                io.papermc.paper.event.player.PlayerBedFailEnterEvent.class);
+        lazy(
+                () -> hooks.deepSleep().subscribe(moments::onDeepSleep),
+                io.papermc.paper.event.player.PlayerDeepSleepEvent.class);
+        lazy(
+                () -> hooks.spectate().subscribe(moments::onSpectate),
+                com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent.class,
+                com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent.class);
+        lazy(
+                () -> hooks.attackCooldown().subscribe(moments::onCooldownReset),
+                com.destroystokyo.paper.event.player.PlayerAttackEntityCooldownResetEvent.class);
+        lazy(
+                () -> hooks.disconnected().subscribe(moments::onConnectionClosed),
+                com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent.class);
+        lazy(
+                () -> hooks.recipeDiscover().subscribe(moments::onRecipeDiscover),
+                org.bukkit.event.player.PlayerRecipeDiscoverEvent.class);
         // ADR-071 track X1: experience.
         var experience = hooks.experience();
         var experienceEvents = new ExperienceEvents(server, manager);

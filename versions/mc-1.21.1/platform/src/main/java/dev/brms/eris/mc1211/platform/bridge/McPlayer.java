@@ -2,6 +2,8 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.SpawnPointSet;
+import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import dev.brms.eris.bridge.GameModeChange;
 import dev.brms.eris.bridge.GameModeKind;
 import dev.brms.eris.bridge.InventoryBridge;
@@ -1268,11 +1270,13 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             return;
         }
         if (at == null) {
+            PlayerMomentMixinSupport.note(player, SpawnPointSet.Cause.PLUGIN);
             player.setRespawnPosition(null, null, 0f, false, false);
             return;
         }
         Optional<ServerLevel> level = bridge.levelOf(at.worldKey());
         if (level.isPresent()) {
+            PlayerMomentMixinSupport.note(player, SpawnPointSet.Cause.PLUGIN);
             player.setRespawnPosition(
                     level.get().dimension(),
                     BlockPos.containing(at.x(), at.y(), at.z()),
