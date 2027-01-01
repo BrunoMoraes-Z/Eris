@@ -427,7 +427,9 @@ final class ErisFurnaceHooks
 
     /** The level while this is its server thread, else null: the hook is then left alone. */
     private ServerLevel serverLevel(Level level) {
-        return level instanceof ServerLevel server && bridge.server().isSameThread()
+        return level instanceof ServerLevel server
+                        && bridge.server().isSameThread()
+                        && !PromotionGuard.active()
                 ? server
                 : null;
     }

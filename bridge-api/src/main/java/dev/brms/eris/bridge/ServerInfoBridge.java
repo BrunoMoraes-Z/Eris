@@ -144,4 +144,14 @@ public interface ServerInfoBridge {
     default ServerHooks hooks() {
         return ServerHooks.none();
     }
+
+    /**
+     * A client asked for the server list entry (ADR-069). <b>Not</b> the main thread, unlike {@link
+     * #hooks()}: handlers run on a small platform pool and may block (ADR-009 Amendment G, see
+     * {@link ServerPing}).
+     */
+    @AnyThread
+    default HookPoint<ServerPing> ping() {
+        return HookPoint.none();
+    }
 }

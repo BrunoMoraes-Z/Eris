@@ -7,8 +7,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * A player authenticated and wants to log in. Like {@link PlayerTabComplete}, and unlike every
- * other hook, it fires <b>off the server thread</b>, on a platform thread that exists only while
+ * A player authenticated and wants to log in. One of the few hooks that fire <b>off the server
+ * thread</b> (ADR-009 Amendments A, F, G and H), on a platform thread that exists only while
  * plugins run, after authentication and before the game checks bans, the whitelist or the player
  * limit: the subscribers may block (read a database) without delaying the game, and the connection
  * simply waits. The platform never blocks the network or server thread for it, and the game's own

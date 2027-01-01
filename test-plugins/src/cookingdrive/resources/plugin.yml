@@ -1,0 +1,5 @@
+name: CookingDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.cookingdrive.CookingDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that brews, composts, cooks on campfires and crafts.

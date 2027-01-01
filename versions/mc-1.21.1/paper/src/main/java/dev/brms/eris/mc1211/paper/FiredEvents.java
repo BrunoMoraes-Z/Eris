@@ -67,6 +67,9 @@ public final class FiredEvents {
                     com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent.class,
                     com.destroystokyo.paper.event.server.ServerExceptionEvent.class,
                     org.bukkit.event.server.BroadcastMessageEvent.class,
+                    // ADR-069 track 4: the server list; the two share a handler list.
+                    com.destroystokyo.paper.event.server.PaperServerListPingEvent.class,
+                    org.bukkit.event.server.ServerListPingEvent.class,
                     // M2: worlds, entities, teleports
                     org.bukkit.event.world.WorldInitEvent.class,
                     WorldLoadEvent.class,
@@ -134,8 +137,23 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.FurnaceStartSmeltEvent.class,
                     org.bukkit.event.inventory.FurnaceSmeltEvent.class,
                     org.bukkit.event.inventory.FurnaceExtractEvent.class,
+                    // ADR-071 track X1.
+                    com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent.class,
+                    org.bukkit.event.player.PlayerExpChangeEvent.class,
+                    org.bukkit.event.player.PlayerLevelChangeEvent.class,
+                    org.bukkit.event.player.PlayerExpCooldownChangeEvent.class,
+                    org.bukkit.event.player.PlayerItemMendEvent.class,
+                    com.destroystokyo.paper.event.entity.ExperienceOrbMergeEvent.class,
+                    org.bukkit.event.block.BlockExpEvent.class,
                     org.bukkit.event.inventory.BrewingStandFuelEvent.class,
                     org.bukkit.event.inventory.BrewEvent.class,
+                    // ADR-071 track I7
+                    org.bukkit.event.block.BrewingStartEvent.class,
+                    io.papermc.paper.event.block.CompostItemEvent.class,
+                    io.papermc.paper.event.entity.EntityCompostItemEvent.class,
+                    org.bukkit.event.block.CampfireStartEvent.class,
+                    org.bukkit.event.block.BlockCookEvent.class,
+                    org.bukkit.event.block.CrafterCraftEvent.class,
                     org.bukkit.event.inventory.InventoryPickupItemEvent.class,
                     // M3 blocks half
                     org.bukkit.event.block.BlockBreakEvent.class,
@@ -143,6 +161,13 @@ public final class FiredEvents {
                     // Shares the handler list of BlockPlaceEvent (ADR-022 Amendment I).
                     org.bukkit.event.block.BlockMultiPlaceEvent.class,
                     org.bukkit.event.block.BlockDispenseEvent.class,
+                    // ADR-071 track I5: dispensers, vaults and blocks broken by blocks
+                    org.bukkit.event.block.BlockDispenseArmorEvent.class,
+                    io.papermc.paper.event.block.BlockPreDispenseEvent.class,
+                    io.papermc.paper.event.block.BlockFailedDispenseEvent.class,
+                    org.bukkit.event.block.BlockDispenseLootEvent.class,
+                    org.bukkit.event.block.VaultDisplayItemEvent.class,
+                    io.papermc.paper.event.block.BlockBreakBlockEvent.class,
                     org.bukkit.event.block.BlockDropItemEvent.class,
                     // ADR-039: fire
                     org.bukkit.event.block.BlockIgniteEvent.class,

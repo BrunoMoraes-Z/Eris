@@ -91,7 +91,7 @@ final class ErisLeashHooks implements LeashMixinSupport.Leash, LeashMixinSupport
             boolean offHand,
             boolean drop) {
         try {
-            if (unleash.hasSubscribers()) {
+            if (unleash.hasSubscribers() && !PromotionGuard.active()) {
                 EntityUnleash event =
                         new EntityUnleash(
                                 bridge.entity(entity),

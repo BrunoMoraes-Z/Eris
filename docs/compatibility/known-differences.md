@@ -10,6 +10,14 @@
 - A cancel ends the click; a cancel for water or lava passes it to the block's default interaction, as on Paper.
 - Kept: owner decision.
 
+**Server list ping (ADR-069 track 4, 2026-12-31).**
+
+- `getNumPlayers()` of the ping events starts from the game's answer, which is up to 5 s old; Paper counts live. A player removed through the iterator lowers it, never below 0.
+- The version name is the game's (`1.21.1`), not `Paper 1.21.1`.
+- Clients older than 1.7 get the game's answer: no plugin is asked.
+- A plugin's own `CachedServerIcon` class is ignored; Paper throws. `server-icon.png` is read at the first call, not at boot.
+- At a stop, a queued ping that a pool thread takes up after the plugins were disabled gets the game's answer; one still queued when the bridge closes is closed unanswered.
+
 **Cancelled and re-entrant item drops (ADR-031 row 17, 2026-12-29).**
 
 - A cancelled `PlayerDropItemEvent` returns the stack to the hand or the inventory, as on Paper build 133. Paper discards what does not fit (`addItem`'s leftover); Eris puts it on the free cursor of the clicked window, and otherwise leaves it in the world for that player only to pick up.
@@ -21,7 +29,9 @@
 - An entity a mod adds while a chunk is loading raises no spawn, strike, mount or dismount event; EntityAddToWorldEvent follows within about a tick.
 - Paper build 133 does ask about entities added by code during a load.
 - The same holds for what else a mod does from `ChunkEvent.Load`: no event is raised for the block it forms, ignites, destroys or primes, the fluid it makes flow, its explosion, damage, death (entity or player), effect, healing, fire, conversion, target change, teleport, hit on a hanging, vehicle or object, game mode change, inventory open or drop, portal, weather, world spawn or border change. Nor is the spawn place of a player joined from there asked. The change goes through as if no plugin listened and is not reported later, so a plugin cannot refuse it (ADR-071). Player actions are asked about as usual. Whether Paper raises these is not compared **[to verify]**.
-- `InventoryCloseEvent` is raised, after the load: the menu is already removed, so what a crafting grid or station held is back with the player, and a menu without a container reads as the player's own screen. If a mod removes or kills the player during that same load, or kills them right after it, the event comes too late: items the handler gives the player are lost, and items it takes from a removed player's inventory are still in the save.
+- Nor is an event raised for what a mod does by running a block or entity tick or rolling a loot table there: fire, growth and decay, pistons, note blocks, dispensers, furnaces, brewing stands, hoppers, container loot, item merge and despawn, projectiles, fireworks, fishing bobbers, and what mobs do to blocks; nor for moving the world border. Flows that the post-processing of a new chunk starts are asked about.
+- `InventoryCloseEvent` is raised, after the load: the menu is already removed, so what a crafting grid or station held is back with the player, and a menu without a container reads as the player's own screen. It comes before the player's death and `PlayerDeathEvent`. If a mod kills the player during that same load, before or after closing the menu, the event comes after the death: what a handler gives the player falls where the player lies, and `PlayerDeathEvent` has not listed it. If a mod removes the player during that load, items the handler gives are lost, and items it takes from the player's inventory are still in the save.
+- A handler that causes another such close each time is heard once a tick, not in a loop.
 
 **Entity visibility in a chunk that was just force-loaded (2026-12-24).**
 
@@ -51,6 +61,7 @@
 
 - The menu runs at the player's position, not at the `Location` given to `openWorkbench`, `openAnvil` and the others: an anvil opened over a real anvil does not wear it.
 - A player who dies with such a window open drops its contents when the player respawns or quits; Paper drops them, and fires `InventoryCloseEvent`, at the death.
+- With any menu open, not only these: if the close is heard after the death took the drops (at the respawn or the quit), what an `InventoryCloseEvent` handler gives the player goes to the dead inventory and is lost at the respawn, unless `keepInventory` is on.
 - There is no `openEnchanting`.
 
 **Station inventories and views (ADR-070 P1, 2026-12-28).**
@@ -266,6 +277,13 @@
 - `Raider#getCelebrationSound` of a mod's raider whose sound has no `Sound` constant answers `ENTITY_PILLAGER_CELEBRATE`; the game still plays the mod's sound.
 - A world without players, forced chunks or plugin chunk tickets stops ticking its entities after 300 ticks, as on official NeoForge; Paper's default keeps every world ticking. A world with a plugin ticket keeps ticking, as on Paper.
 - A plugin chunk ticket asked of a world that is being unloaded is refused (`false`).
+
+**Dispensers, vaults and blocks broken by blocks (ADR-071 track I5).**
+
+- A refused `BlockDispenseArmorEvent` keeps the piece in the dispenser (Paper then drops it, asking again), and a cancelled vault `BlockDispenseLootEvent` keeps the key (Paper has used it).
+- The item of `BlockPreDispenseEvent` is a copy: an edit of its amount does not reach the slot.
+- A mod's dispense behaviour that dresses an entity through the game's helper raises `BlockDispenseEvent` and then `BlockDispenseArmorEvent`.
+- `BlockBreakBlockEvent` is asked after the mods' drop events, and not at all when a mod cancelled them.
 
 ## Material enum extension (stage 2)
 

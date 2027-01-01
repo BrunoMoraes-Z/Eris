@@ -167,7 +167,7 @@ final class ErisFireHooks implements FireMixinSupport.Handler {
                     placed = after;
                 }
             }
-            if (spreadHook.hasSubscribers()) {
+            if (spreadHook.hasSubscribers() && !PromotionGuard.active()) {
                 BlockState proposed = placed;
                 BlockSpread payload =
                         new BlockSpread(
@@ -219,7 +219,7 @@ final class ErisFireHooks implements FireMixinSupport.Handler {
     @Override
     public boolean burnRefused(ServerLevel level, BlockPos pos, Direction face) {
         try {
-            if (!burnHook.hasSubscribers()) {
+            if (!burnHook.hasSubscribers() || PromotionGuard.active()) {
                 return false;
             }
             BlockBurn payload =

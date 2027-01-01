@@ -132,6 +132,24 @@ class FiredEventsTest {
                     new dev.brms.eris.bridge.BorderSize(worldBridge, false, 100, 50, 0));
             bridge.bordersHooks.finish.fire(
                     new dev.brms.eris.bridge.BorderFinish(worldBridge, 100, 50, 1000));
+            // ADR-069 track 4: the server list, which fires off the main thread.
+            java.util.concurrent.CompletableFuture.runAsync(() ->
+                            bridge.serverPing.fire(
+                                    new dev.brms.eris.bridge.ServerPing(
+                                            null,
+                                            "localhost",
+                                            25565,
+                                            767,
+                                            new dev.brms.eris.bridge.ServerPing.Answer(
+                                                    "\"motd\"",
+                                                    1,
+                                                    20,
+                                                    false,
+                                                    java.util.List.of(),
+                                                    "1.21.1",
+                                                    767,
+                                                    null))))
+                    .get();
             // ADR-070: profile lookups and fills.
             var named =
                     new dev.brms.eris.bridge.ProfileData(
@@ -184,6 +202,94 @@ class FiredEventsTest {
                             Optional.empty(),
                             false,
                             true));
+            // ADR-071 track I5: dispensers, vaults and blocks broken by blocks.
+            var machine =
+                    new dev.brms.eris.bridge.BlockRef(
+                            overworld.key(), new dev.brms.eris.bridge.BlockCoord(9, 64, 9));
+            var piece = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:iron_chestplate", 1);
+            var machines = bridge.blocks.adr071;
+            machines.machinesPreDispense.fire(
+                    new dev.brms.eris.bridge.PreDispense(machine, piece, 0));
+            machines.machinesFailedDispense.fire(
+                    new dev.brms.eris.bridge.FailedDispense(machine, true));
+            machines.machinesDispenseArmor.fire(
+                    new dev.brms.eris.bridge.DispenseArmor(machine, piece, leashed));
+            machines.machinesDispenseLoot.fire(
+                    new dev.brms.eris.bridge.DispenseLoot(
+                            machine, Optional.of(player), java.util.List.of(piece)));
+            machines.machinesVaultDisplay.fire(
+                    new dev.brms.eris.bridge.VaultDisplay(machine, piece));
+            machines.blockBreakByBlock.fire(
+                    new dev.brms.eris.bridge.BlockBreakBlock(
+                            machine, machine, java.util.List.of(piece), 0));
+            // ADR-071 track I7: composters, brewing starts, campfires and crafters.
+            var bread = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bread", 1);
+            var campfireRecipe =
+                    new dev.brms.eris.bridge.RecipeInfo.Cooking(
+                            "minecraft:cooked_beef_from_campfire_cooking",
+                            "",
+                            "FOOD",
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:cooked_beef", 1),
+                            dev.brms.eris.bridge.CookingKind.CAMPFIRE,
+                            new dev.brms.eris.bridge.RecipeInfo.Ingredient(
+                                    java.util.List.of(bread), false),
+                            0.1f,
+                            600);
+            machines.machinesCompost.fire(
+                    new dev.brms.eris.bridge.Compost(machine, bread, Optional.of(leashed), true));
+            machines.machinesCompost.fire(
+                    new dev.brms.eris.bridge.Compost(machine, bread, Optional.empty(), true));
+            machines.machinesCookStart.fire(
+                    new dev.brms.eris.bridge.CookStart(
+                            machine,
+                            dev.brms.eris.bridge.CookStart.Kind.BREWING,
+                            bread,
+                            Optional.empty(),
+                            400,
+                            400));
+            machines.machinesCookStart.fire(
+                    new dev.brms.eris.bridge.CookStart(
+                            machine,
+                            dev.brms.eris.bridge.CookStart.Kind.CAMPFIRE,
+                            bread,
+                            Optional.of(campfireRecipe),
+                            600,
+                            600));
+            machines.machinesCampfireCook.fire(
+                    new dev.brms.eris.bridge.CampfireCook(
+                            machine, bread, campfireRecipe, campfireRecipe.result()));
+            machines.machinesCrafter.fire(
+                    new dev.brms.eris.bridge.CrafterCraft(machine, "minecraft:bread", bread));
+            // ADR-071 track X1: experience.
+            var experience = bridge.blocks.adr071;
+            var orb =
+                    new FakeWorlds.FakeEntity(
+                            bridge,
+                            "minecraft:experience_orb",
+                            new LocationRecord(overworld.key(), 1, 65, 1, 0, 0));
+            experience.experiencePickup.fire(
+                    new dev.brms.eris.bridge.ExperiencePickup(player, orb));
+            experience.experienceGain.fire(new dev.brms.eris.bridge.ExperienceGain(player, orb, 3));
+            experience.experienceLevel.fire(new dev.brms.eris.bridge.LevelChange(player, 0, 1));
+            experience.experienceCooldown.fire(
+                    new dev.brms.eris.bridge.ExperienceCooldown(
+                            player, dev.brms.eris.bridge.ExperienceCooldown.Reason.PICKUP_ORB, 2));
+            experience.experienceMend.fire(
+                    new dev.brms.eris.bridge.ItemMend(
+                            player,
+                            orb,
+                            new FakeLiveStack(
+                                    bridge,
+                                    null,
+                                    0,
+                                    new FakeStack(
+                                            dev.brms.eris.bridge.ItemSnapshot.of(
+                                                    "minecraft:iron_pickaxe", 1))),
+                            dev.brms.eris.bridge.EquipmentSlotKind.MAIN_HAND,
+                            2,
+                            1));
+            experience.experienceOrbMerge.fire(new dev.brms.eris.bridge.OrbMerge(orb, orb));
+            experience.blockExperience.fire(new dev.brms.eris.bridge.BlockExperience(machine, 4));
             // ADR-071 track B2 and ADR-069 track 2.
             var speed =
                     new dev.brms.eris.bridge.EffectInfo(

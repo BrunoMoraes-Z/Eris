@@ -230,6 +230,7 @@ final class ErisEntityStateHooks
     public boolean refuses(Animal animal, Player tamer) {
         try {
             if (!tame.hasSubscribers()
+                    || PromotionGuard.active()
                     || !(tamer instanceof ServerPlayer player)
                     || player instanceof FakePlayer
                     || !onServerThread(animal)) {

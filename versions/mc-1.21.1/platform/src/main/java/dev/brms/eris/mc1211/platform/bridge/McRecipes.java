@@ -76,12 +76,12 @@ final class McRecipes implements RecipeDirectory {
     public Optional<RecipeInfo> byKey(String key) {
         bridge.requireMainThread("recipe lookup");
         refresh();
-        if (byKey != null) {
-            return Optional.ofNullable(byKey.get(key));
-        }
         ResourceLocation id = ResourceLocation.tryParse(key);
         if (id == null) {
             return Optional.empty();
+        }
+        if (byKey != null) {
+            return Optional.ofNullable(byKey.get(id.toString()));
         }
         return bridge.server().getRecipeManager().byKey(id).map(this::convert);
     }

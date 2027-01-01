@@ -213,6 +213,7 @@ final class ErisCombatHooks implements CombatHooks, EffectMixinSupport.Handler {
     public List<LivingEntity> cloud(AreaEffectCloud cloud, List<LivingEntity> targets) {
         try {
             if (!cloudApply.hasSubscribers()
+                    || PromotionGuard.active()
                     || !(cloud.level() instanceof ServerLevel level)
                     || !level.getServer().isSameThread()) {
                 return targets;

@@ -709,7 +709,7 @@ public final class ErisGameBridge implements GameBridge {
 
     /** Delivers the closes still waiting from a chunk promotion, while the plugins are enabled. */
     public void deliverDeferredCloses() {
-        inventoryHooks.deliverDeferredCloses();
+        inventoryHooks.drainDeferredCloses(null);
     }
 
     ErisInventoryHooks inventoryHooksImpl() {

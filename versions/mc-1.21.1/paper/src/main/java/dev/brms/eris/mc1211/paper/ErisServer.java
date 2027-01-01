@@ -989,6 +989,30 @@ public class ErisServer extends UnsupportedServer {
     /**
      * Paper answers {@code allow-nether} of the running server; read live (ADR-022 Amendment D).
      */
+    private volatile ErisServerIcon serverIcon;
+
+    /** Read from {@code server-icon.png} at the first call, then kept, as Paper keeps its own. */
+    @Override
+    public org.bukkit.util.CachedServerIcon getServerIcon() {
+        ErisServerIcon icon = serverIcon;
+        if (icon == null) {
+            icon = ErisServerIcon.ofDirectory(bridge.serverInfo().worldContainer(), getLogger());
+            serverIcon = icon;
+        }
+        return icon;
+    }
+
+    @Override
+    public org.bukkit.util.CachedServerIcon loadServerIcon(File file) throws Exception {
+        return ErisServerIcon.load(file);
+    }
+
+    @Override
+    public org.bukkit.util.CachedServerIcon loadServerIcon(java.awt.image.BufferedImage image)
+            throws Exception {
+        return ErisServerIcon.load(image);
+    }
+
     @Override
     public boolean getAllowNether() {
         return bridge.serverInfo().allowNether();

@@ -57,6 +57,25 @@ final class BukkitRecipes {
     }
 
     /**
+     * The recipe a machine is about to craft with (ADR-071 I7), never null: one the platform does
+     * not describe, or the API refuses, is a {@link ComplexRecipe} with its key and {@code result},
+     * and so is a special one, which shows what it makes this time.
+     */
+    static CraftingRecipe crafting(
+            ErisServer server, String recipeKey, RecipeInfo info, ItemStack result) {
+        if ((info instanceof RecipeInfo.Shaped || info instanceof RecipeInfo.Shapeless)
+                && recipe(server, info) instanceof CraftingRecipe built) {
+            return built;
+        }
+        Complex made = new Complex(key(recipeKey), result);
+        if (info instanceof RecipeInfo.Special special) {
+            made.setGroup(special.group());
+            made.setCategory(CraftingBookCategory.valueOf(special.category()));
+        }
+        return made;
+    }
+
+    /**
      * The server's recipe of that key, or null. Public for the inventories of the facade. A key the
      * API refuses reads as none, for the same reason as in {@link #recipe}.
      */

@@ -176,7 +176,7 @@ final class ErisProjectileHooks
             }
             ProjectileNote note = (ProjectileNote) projectile;
             note.eris$blockRefused(false);
-            if (byMod || ray.getType() == HitResult.Type.MISS) {
+            if (byMod || ray.getType() == HitResult.Type.MISS || PromotionGuard.active()) {
                 return byMod;
             }
             ProjectileImpact impact = impactOf(projectile, ray);
@@ -241,7 +241,10 @@ final class ErisProjectileHooks
         McEntity arrow = null;
         try {
             // ADR-016: a fake player never fires.
-            if (shooter instanceof FakePlayer || weapon.isEmpty() || !server.isSameThread()) {
+            if (shooter instanceof FakePlayer
+                    || weapon.isEmpty()
+                    || !server.isSameThread()
+                    || PromotionGuard.active()) {
                 return ProjectileMixinSupport.Shot.GO;
             }
             EntityBridge made = bridge.entity(projectile);
@@ -293,7 +296,7 @@ final class ErisProjectileHooks
     @Override
     public ProjectileMixinSupport.Splashed splash(ThrownPotion potion, HitResult ray) {
         try {
-            if (!server.isSameThread()) {
+            if (!server.isSameThread() || PromotionGuard.active()) {
                 return ProjectileMixinSupport.Splashed.UNTOUCHED;
             }
             ProjectileImpact impact = impactOf(potion, ray);
@@ -350,7 +353,7 @@ final class ErisProjectileHooks
         McEntity wrapper = null;
         try {
             ProjectileImpact impact = impactOf(potion, ray);
-            if (!server.isSameThread() || impact == null) {
+            if (!server.isSameThread() || impact == null || PromotionGuard.active()) {
                 return unasked;
             }
             EntityBridge made = bridge.entity(cloud);
@@ -379,7 +382,7 @@ final class ErisProjectileHooks
     public TargetBlockSupport.Verdict hit(
             Level level, BlockHitResult ray, Entity projectile, int strength) {
         try {
-            if (!targetHit.hasSubscribers()) {
+            if (!targetHit.hasSubscribers() || PromotionGuard.active()) {
                 return new TargetBlockSupport.Verdict(false, strength);
             }
             BlockPos at = ray.getBlockPos();
@@ -408,7 +411,7 @@ final class ErisProjectileHooks
                 new ProjectileMixinSupport.Bottle(false, amount, true);
         try {
             ProjectileImpact impact = impactOf(bottle, ray);
-            if (!server.isSameThread() || impact == null) {
+            if (!server.isSameThread() || impact == null || PromotionGuard.active()) {
                 return unasked;
             }
             ExpBottle payload = new ExpBottle(bridge.entity(bottle), impact, amount, true);
@@ -425,7 +428,7 @@ final class ErisProjectileHooks
     public ProjectileMixinSupport.Watered water(ThrownPotion potion, HitResult ray) {
         try {
             ProjectileImpact impact = impactOf(potion, ray);
-            if (!server.isSameThread() || impact == null) {
+            if (!server.isSameThread() || impact == null || PromotionGuard.active()) {
                 return ProjectileMixinSupport.Watered.UNTOUCHED;
             }
             // What ThrownPotion#applyWater is about to do, without doing it.

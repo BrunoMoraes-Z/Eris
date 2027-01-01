@@ -41,6 +41,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.HorseInventoryMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameRules;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -88,7 +90,18 @@ final class ErisInventoryHooks
     private final ActivatingHookPoint<HeldSlotChange> heldHook;
     private final ActivatingHookPoint<ArrowPickup> arrowPickupHook;
     private final Consumer<PlayerContainerEvent.Open> openListener = this::onOpen;
-    private final InventoryMixinSupport.Closing closing = this::onClose;
+    private final InventoryMixinSupport.Closing closing =
+            new InventoryMixinSupport.Closing() {
+                @Override
+                public void closing(ServerPlayer player, AbstractContainerMenu menu) {
+                    onClose(player, menu);
+                }
+
+                @Override
+                public void dying(ServerPlayer player) {
+                    onDying(player);
+                }
+            };
     private final Consumer<ItemTossEvent> tossListener = this::onToss;
     private final Consumer<ItemEntityPickupEvent.Pre> pickupListener = this::onPickup;
     private final Consumer<ServerTickEvent.Post> closeTickListener =
@@ -99,12 +112,24 @@ final class ErisInventoryHooks
     // Server thread only: the players whose deferred close is being delivered.
     private final java.util.Set<ServerPlayer> delivering =
             Collections.newSetFromMap(new IdentityHashMap<>());
+    // Server thread only: the players who died with a close that could not be delivered first.
+    private final java.util.Set<ServerPlayer> diedWaiting =
+            Collections.newSetFromMap(new IdentityHashMap<>());
+    // Server thread only: deliveries running inside one another.
+    private int depth;
+    private boolean leftLogged;
     // Guarded by this: which NeoForge listeners are installed.
     private boolean closeTickOn;
     private boolean openOn;
     private boolean tossOn;
     private boolean pickupOn;
     private boolean closed;
+
+    /** Deliveries nested in deliveries; past this the rest waits for the next tick. */
+    private static final int MAX_NESTING = 8;
+
+    /** Passes over a chain of closes where nothing may be left: a logout and a server stop. */
+    private static final int MAX_PASSES = 256;
 
     ErisInventoryHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
@@ -207,6 +232,7 @@ final class ErisInventoryHooks
         }
         InventoryMixinSupport.closing(null);
         deferred.clear();
+        diedWaiting.clear();
         if (closeTickOn) {
             NeoForge.EVENT_BUS.unregister(closeTickListener);
         }
@@ -408,7 +434,7 @@ final class ErisInventoryHooks
      */
     void closeBeforeLogout(ServerPlayer player) {
         // Before the save: what an earlier close handler moves must be saved too.
-        deliverDeferredCloses();
+        drainDeferredCloses(player);
         if (!close.hasSubscribers() || !player.hasContainerOpen()) {
             return;
         }
@@ -431,8 +457,15 @@ final class ErisInventoryHooks
             if (PromotionGuard.active()) {
                 // Close cannot be refused and plugin GUIs save on it: later, never dropped.
                 deferred.add(new DeferredClose(player, closeOf(player, menu)));
-                // Not execute, which runs a task at once on the server thread.
-                server.tell(new TickTask(server.getTickCount(), this::deliverDeferredCloses));
+                // Killed earlier in this promotion: the game has taken the drops already.
+                if (player.isDeadOrDying()) {
+                    diedWaiting.add(player);
+                }
+                // Not execute, which runs a task at once on the server thread. A close caused by a
+                // delivery waits for the next tick instead, or a chain of them would hold this one.
+                if (depth == 0) {
+                    server.tell(new TickTask(server.getTickCount(), this::deliverDeferredCloses));
+                }
                 return;
             }
             // Built while the menu is whole. An earlier close is heard first; should its handler
@@ -449,30 +482,140 @@ final class ErisInventoryHooks
         return new InventoryClose(bridge.wrap(player), Optional.ofNullable(top(player, menu)));
     }
 
+    private void onDying(ServerPlayer player) {
+        try {
+            if (deferred.isEmpty() || !server.isSameThread()) {
+                return;
+            }
+            deliver(player);
+            // Inside a promotion, or a chain longer than one pass: heard after the death.
+            if (waits(player)) {
+                diedWaiting.add(player);
+            }
+        } catch (Throwable t) {
+            failed("onDying", t);
+        }
+    }
+
     /**
      * Delivers, in order, the closes that happened inside a chunk promotion, unless one is running.
-     * Also called before a later close, open or logout and before the plugins are disabled. The
-     * closed menu has been removed by then: a container keeps its contents, what a crafting grid or
-     * station held is back with the player.
+     * Also called before a later close or open. The closed menu has been removed by then: a
+     * container keeps its contents, what a crafting grid or station held is back with the player.
+     *
+     * <p>One pass: a close that a handler causes meanwhile waits for the next call, at the latest
+     * the next tick, so a handler that causes one each time cannot hold the server.
      *
      * @return whether any was delivered
      */
     boolean deliverDeferredCloses() {
-        if (deferred.isEmpty() || !server.isSameThread() || PromotionGuard.active()) {
+        return deliver(null);
+    }
+
+    /**
+     * As {@link #deliverDeferredCloses}, but pass after pass until none of {@code player}'s waits,
+     * or none at all for null: before a logout's save and before the plugins are disabled, after
+     * which nothing could be delivered. A chain without end is cut after {@link #MAX_PASSES}.
+     */
+    void drainDeferredCloses(ServerPlayer player) {
+        for (int pass = 0; pass < MAX_PASSES; pass++) {
+            if (!deliver(player)) {
+                break;
+            }
+        }
+        // Also at the nesting limit, where no pass runs at all.
+        if (waits(player) && !PromotionGuard.active() && !leftLogged) {
+            leftLogged = true;
+            logger.log(
+                    System.Logger.Level.WARNING,
+                    "InventoryCloseEvent handlers keep causing further closes; what they give the"
+                            + " player after this point may be lost.");
+        }
+    }
+
+    private boolean waits(ServerPlayer player) {
+        for (DeferredClose close : deferred) {
+            if (player == null || close.player() == player) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The first waiting close of {@code player}, or of anyone for null, removed from the queue. */
+    private DeferredClose take(ServerPlayer player) {
+        for (var each = deferred.iterator(); each.hasNext(); ) {
+            DeferredClose next = each.next();
+            if (player == null || next.player() == player) {
+                each.remove();
+                return next;
+            }
+        }
+        return null;
+    }
+
+    /** One pass over what waits now, of {@code only} or of everyone for null. */
+    private boolean deliver(ServerPlayer only) {
+        if (deferred.isEmpty()
+                || depth >= MAX_NESTING
+                || !server.isSameThread()
+                || PromotionGuard.active()) {
             return false;
         }
+        boolean any = false;
         DeferredClose next;
-        while ((next = deferred.poll()) != null) {
-            boolean outer = delivering.add(next.player());
+        for (int left = deferred.size(); left > 0 && (next = take(only)) != null; left--) {
+            ServerPlayer player = next.player();
+            boolean outer = delivering.add(player);
+            depth++;
             try {
-                close.fire(next.close());
+                fireDeferred(player, next.close());
+                any = true;
             } finally {
+                depth--;
                 if (outer) {
-                    delivering.remove(next.player());
+                    delivering.remove(player);
+                }
+                if (!diedWaiting.isEmpty() && !waits(player)) {
+                    diedWaiting.remove(player);
                 }
             }
         }
-        return true;
+        return any;
+    }
+
+    /**
+     * Fires a deferred close. For a player who died before it could be heard, what the handler adds
+     * to the dead inventory is dropped where the player lies: it would be lost at the respawn. The
+     * game keeps the inventory with the game rule and for a spectator, so it stays then.
+     */
+    private void fireDeferred(ServerPlayer player, InventoryClose closed) {
+        if (!diedWaiting.contains(player)
+                || !player.isDeadOrDying()
+                || player.isSpectator()
+                || player.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY)) {
+            close.fire(closed);
+            return;
+        }
+        Inventory inventory = player.getInventory();
+        ItemStack[] before = new ItemStack[inventory.getContainerSize()];
+        for (int slot = 0; slot < before.length; slot++) {
+            before[slot] = inventory.getItem(slot).copy();
+        }
+        close.fire(closed);
+        for (int slot = 0; slot < before.length; slot++) {
+            ItemStack now = inventory.getItem(slot);
+            boolean same = ItemStack.isSameItemSameComponents(now, before[slot]);
+            if (now.isEmpty() || same && now.getCount() <= before[slot].getCount()) {
+                continue;
+            }
+            // Not Player#drop: its ItemTossEvent may be cancelled, which hands the stack back.
+            if (same) {
+                player.spawnAtLocation(now.split(now.getCount() - before[slot].getCount()));
+            } else {
+                inventory.setItem(slot, ItemStack.EMPTY);
+                player.spawnAtLocation(now);
+            }
+        }
     }
 
     /** Holds the player strongly: the bridge object does not, and it may leave before this. */
@@ -540,7 +683,7 @@ final class ErisInventoryHooks
         if (!(event.getPlayer() instanceof ServerPlayer player) || !onServerThread(event)) {
             return;
         }
-        net.minecraft.world.item.ItemStack stack = item.getItem();
+        ItemStack stack = item.getItem();
         // ADR-067: NeoForge posts Pre before the game tests the pickup delay, Paper fires nothing
         // during it. Only the game's own touch is held to the delay: a forced pickup ignores it,
         // and a mod that posts Pre itself (a magnet) may take the item whatever the delay says.
@@ -559,8 +702,7 @@ final class ErisInventoryHooks
         pickup.fire(payload);
         // An equal stack set on the entity changes nothing: the game's own object goes back, so
         // that nobody who read it before the event is left holding a copy.
-        if (item.getItem() != stack
-                && net.minecraft.world.item.ItemStack.matches(item.getItem(), stack)) {
+        if (item.getItem() != stack && ItemStack.matches(item.getItem(), stack)) {
             item.setItem(stack);
         }
         int flags = item.getItem() == stack ? 0 : PickupMixinSupport.REPLACED;
@@ -591,8 +733,7 @@ final class ErisInventoryHooks
 
     /** Called by the arrow Mixin once the projectile may be touched; false refuses the pickup. */
     @Override
-    public boolean pickingUp(
-            Player player, AbstractArrow arrow, net.minecraft.world.item.ItemStack stack) {
+    public boolean pickingUp(Player player, AbstractArrow arrow, ItemStack stack) {
         try {
             return pickingUpImpl(player, arrow, stack);
         } catch (Throwable t) {
@@ -601,8 +742,7 @@ final class ErisInventoryHooks
         }
     }
 
-    private boolean pickingUpImpl(
-            Player player, AbstractArrow arrow, net.minecraft.world.item.ItemStack stack) {
+    private boolean pickingUpImpl(Player player, AbstractArrow arrow, ItemStack stack) {
         if (!arrowPickup.hasSubscribers()
                 || !(player instanceof ServerPlayer serverPlayer)
                 || player instanceof FakePlayer
@@ -663,10 +803,10 @@ final class ErisInventoryHooks
         if (top == null) {
             top = bridge.wrap(player).inventory();
         }
-        net.minecraft.world.item.ItemStack clicked =
+        ItemStack clicked =
                 slot >= 0 && slot < menu.slots.size()
                         ? menu.slots.get(slot).getItem()
-                        : net.minecraft.world.item.ItemStack.EMPTY;
+                        : ItemStack.EMPTY;
         InventoryClick payload =
                 new InventoryClick(
                         bridge.wrap(player),
@@ -779,8 +919,7 @@ final class ErisInventoryHooks
     }
 
     @Override
-    public boolean creative(
-            ServerPlayer player, int slot, net.minecraft.world.item.ItemStack stack) {
+    public boolean creative(ServerPlayer player, int slot, ItemStack stack) {
         try {
             if (!creative.hasSubscribers() || !server.isSameThread()) {
                 return false;

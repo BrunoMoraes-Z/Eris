@@ -1,6 +1,6 @@
 # ADR-069: Offline statistics, recipe listing, command list, server ping and game events
 
-- Status: Accepted as a design by `eris-architect`; track 0 and track 3 (see "Track 3 as implemented") are built; of the rest the recipe types of section 2 exist in `bridge-api` (ADR-070 track C), the hooks and payloads of sections 3, 5 and 6 and `BlockBridge#gameEvents()` exist too (ADR-071 track C); nothing fires or serves them yet
+- Status: Accepted as a design by `eris-architect`; track 0, track 3 (see "Track 3 as implemented") and track 4 (see "Track 4 as implemented", 2026-12-31) are built and section 3 is implemented; of the rest the recipe types of section 2 exist in `bridge-api` (ADR-070 track C), the hooks and payloads of sections 3, 5 and 6 and `BlockBridge#gameEvents()` exist too (ADR-071 track C). Nothing fires or serves sections 5 and 6 yet, and the method of section 1 is not in `bridge-api`
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment G below), ADR-014 (command nodes), ADR-016 (fake players), ADR-022 (workstation menus), ADR-029 (mod materials), ADR-031 (final cancel), ADR-036 (Paper identity), ADR-041 (completion), ADR-067 (server commands)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133 and its API jar, the NeoForge 21.1.268 sources, the decompiled plugin jars of `test-plugins/service-plugins.properties`, or this repository. **[run]** seen on a server. **[scan]** the class files of the 76-mod test pack, nested jars included. **[to verify]** for the implementer
@@ -165,25 +165,35 @@ public final class PlayerCommandList {
 @AnyThread default HookPoint<ServerPing> ping() { return HookPoint.none(); }
 
 public final class ServerPing {
+    public enum Member { MOTD, ONLINE, MAX, HIDE_PLAYERS, SAMPLE, VERSION_NAME, PROTOCOL, ICON }
     public record Listed(UUID uuid, String name) {}
+    /** The game's own answer: the start values. */
+    public record Answer(String motdJson, int online, int max, boolean hidePlayers,
+            List<Listed> sample, String versionName, int protocol, byte[] iconPng) {}
 
-    public InetSocketAddress address();
-    public String hostname();            // as the client typed it, empty when unknown
+    public InetSocketAddress address();  // null for a connection without one
+    public String hostname();            // of the handshake, empty when unknown
+    public int port();                   // of the handshake, 0 when unknown
     public int clientProtocol();
-    // Read and write; the start values are those of the game's own answer.
-    //   String motdJson, int online, int max, boolean hidePlayers, List<Listed> sample,
-    //   String versionName, int protocol, byte[] iconPng (null for none), boolean cancelled
-    public boolean edited();
+    // Read and write: every component of Answer (iconPng null for none) and boolean cancelled
+    public boolean edited(Member member); // differs from the start value
+    public boolean edited();              // any member; a cancel is no edit
 }
 ```
 
+- **Where.** On `ServerInfoBridge` itself, not in `ServerHooks` (ADR-070), whose hooks all fire on the server thread.
+- **Changed when the contract landed (2026-12-31):** the port was added, because Paper gives plugins the typed host only through `StatusClient#getVirtualHost`, an address with a port, while the event's `getHostname()` is empty **[read, API jar]**. `edited(Member)` was added, because one flag cannot say what to change.
 - **Thread.** The API marks the event asynchronous, so Eris may not fire it on the server thread, and a slow listener must not hold the network thread. ADR-009 Amendment G adds this hook to the closed set, with a small pool under the rules of Amendment F.
 - **Overflow closes the connection unanswered**, as a cancel does. Sending the game's answer would let a flood get past a plugin that hides players.
 - **Site:** the `send` of `ServerStatusPacketListenerImpl#handleStatusRequest`, with the status that listener holds. The host and protocol come from the handshake and are noted only while a plugin listens.
 - **Nothing edited:** the original packet goes out, the cached text included, so what a mod put there arrives.
-- **Edited:** change only the edited members in the cached JSON and send that text. Building a new `ServerStatus` would drop `isModded` and any field a mod adds. A status without cached text is encoded first.
+- **Edited:** change only the edited members in the cached JSON and send that text. Building a new `ServerStatus` would drop `isModded` and any field a mod adds. A status without cached text is encoded first; that is the normal case, because the handshake listener passes none **[read, 21.1.268]**. Showing players that the answer left out writes both counts and the sample; a version that was missing is written whole.
 - The version name starts as the game's, not Paper's "Paper 1.21.1".
 - **Binding.** It fires `PaperServerListPingEvent`. `iterator()` walks a copy of the online players taken when the event is made; removing one lowers the count, unless a plugin set the count itself, and takes that player out of the sample too, as on Paper. `CachedServerIcon` does not exist in the binding yet and comes with this track.
+- **Hidden players.** The event answers -1 for both counts while players are hidden **[read, API jar]**. The binding copies `shouldHidePlayers()` first and never writes that -1 back.
+- **MOTD.** The binding compares components and writes `motdJson` only when a plugin changed it; a round trip through JSON can change the text.
+- **Stale count.** The game's answer is refreshed every few seconds, the list of online players is live. Removing a player who just joined must not take the count below 0.
+- **Order.** The pong waits for a status still on the pool (Amendment G, item 5).
 - **Gap:** the ping of clients older than 1.7 (`LegacyQueryHandler`) does not ask plugins.
 
 ### 5. Game event at a block
@@ -222,6 +232,15 @@ Eris keeps telling WorldEdit that it is not Paper. Completion works without it (
 
 The text in `docs/compatibility/plugins.md` was wrong and is corrected with this ADR. The lookup of `op <name>` on an offline-mode server is the game's own behaviour and stays; it is listed as a known difference. A test must make its bot an operator **after** it joined.
 
+## Track 4 as implemented
+
+- **Sites.** `ServerHandshakePacketListenerImplMixin` notes host, port and protocol on the new status listener. `ServerStatusPacketListenerImplMixin` wraps the `send` of `handleStatusRequest` and the whole of `handlePingRequest`. All of it is off (one static read) until a plugin listens. The pool and the edit are in `ErisPingHooks`.
+- **Threads.** The payload is built on the event loop of the connection and fired on the pool; the outcome goes back to that event loop, which alone holds the pending mark and the held ping. No lock.
+- **Unedited** answers are the game's own packet object. An edited one is the game's JSON with the edited members replaced; fields a mod added, inside `players` and `version` too, stay.
+- **Events.** One `PaperServerListPingEvent`; `ServerListPingEvent` listeners hear it through the shared handler list. `Server#getServerIcon` and `loadServerIcon` came with it; the icon file is read at the first call, not at boot.
+- **Differences from Paper.** The count starts from the game's status, up to 5 s old (Paper counts live); iterator removals do not take it below 0. The version name is the game's (`1.21.1`). The legacy (pre-1.7) ping asks no plugin. A `CachedServerIcon` of a plugin's own class is ignored (Paper throws). The host and port of a handshake that arrived while no plugin listened are unknown.
+- **At the stop** plugins are disabled before the bridge closes, so a queued request that a pool thread takes up in between finds no subscriber and gets the game's answer (Amendment G, item 3). One still queued when the bridge closes, both threads being busy, is closed unanswered.
+
 ## Mods of the test pack [scan]
 
 - No Mixin names `ServerStatusPacketListenerImpl`, `PlayerAdvancements` or `handlePlaceRecipe`.
@@ -239,7 +258,7 @@ In this order. Each is small and has one platform and one binding half; 1, 2, 4 
 | **1** Statistics | Section 1 | Read from another thread; old data version; statistic of a missing mod gives no log line; file missing or broken; live value online. `/playtime` and `/balancetop` against Paper |
 | **2** Command list | Section 3 | A label hidden for one player only and still runnable; one packet per player at login; a mod's label; nothing changes with no listener. EssentialsX differential with a player who is no operator |
 | **3** Recipes and guard | Section 2, **after track 0** | `/recipe` and `/condense` against Paper. **Item counts** around a book click, a shift-click, a drag, close, disconnect and death with the `/recipe` window open, and around JEI's transfer packet. A mod's subclass is `Special`; a component ingredient is exact; a recipe that throws is left out; a reload gives a new list |
-| **4** Ping | Section 4 and Amendment G | Unedited bytes equal official NeoForge; `isModded` and an unknown JSON field survive an edit; cancel; overflow; stop with pings waiting. Vanish differential |
+| **4** Ping | Section 4 and Amendment G | Unedited bytes equal official NeoForge; `isModded` and an unknown JSON field survive an edit; cancel; overflow; stop with pings waiting; status and ping requests sent in one write get both answers, in order. Vanish differential |
 | **5** Game event | Section 5 | A mod event has its key; a refusal stays; idle cost in the allocation test |
 | **6** Tests | WorldEdit completion steps in `ClientEventsDifferentialTest`; `op` after the join in the scripts that act as an operator | 0 differences, identity off |
 

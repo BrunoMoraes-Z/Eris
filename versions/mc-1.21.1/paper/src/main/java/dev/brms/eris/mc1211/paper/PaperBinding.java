@@ -700,6 +700,12 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> serverHooks.whitelistCheck().subscribe(serverEvents::onWhitelistCheck),
                 com.destroystokyo.paper.event.profile.ProfileWhitelistVerifyEvent.class);
+        // ADR-069 track 4: the server list, on a platform thread. One handler list.
+        var pingEvents = new PingEvents(manager);
+        lazy(
+                () -> server.bridge().serverInfo().ping().subscribe(pingEvents::onPing),
+                com.destroystokyo.paper.event.server.PaperServerListPingEvent.class,
+                org.bukkit.event.server.ServerListPingEvent.class);
         // ADR-070 track N: profile lookups, on the thread that makes them.
         var profileHooks = server.bridge().profiles().hooks();
         var profileEvents = new ProfileEvents(server, manager);
@@ -878,6 +884,27 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> growth.leavesDecay().subscribe(growthEvents::onLeavesDecay),
                 org.bukkit.event.block.LeavesDecayEvent.class);
+        // ADR-071 track X1: experience.
+        var experience = hooks.experience();
+        var experienceEvents = new ExperienceEvents(server, manager);
+        lazy(
+                () -> experience.pickup().subscribe(experienceEvents::onPickup),
+                com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent.class);
+        lazy(
+                () -> experience.gain().subscribe(experienceEvents::onGain),
+                org.bukkit.event.player.PlayerExpChangeEvent.class);
+        lazy(
+                () -> experience.level().subscribe(experienceEvents::onLevel),
+                org.bukkit.event.player.PlayerLevelChangeEvent.class);
+        lazy(
+                () -> experience.cooldown().subscribe(experienceEvents::onCooldown),
+                org.bukkit.event.player.PlayerExpCooldownChangeEvent.class);
+        lazy(
+                () -> experience.mend().subscribe(experienceEvents::onMend),
+                org.bukkit.event.player.PlayerItemMendEvent.class);
+        lazy(
+                () -> experience.orbMerge().subscribe(experienceEvents::onOrbMerge),
+                com.destroystokyo.paper.event.entity.ExperienceOrbMergeEvent.class);
         // ADR-071 track B4: cauldrons, farmland, fluid levels, sponges and sculk.
         var blockHooks = server.bridge().blocks().hooks();
         var levelChanges = new LevelChangeEvents(server, manager);
@@ -926,6 +953,32 @@ public final class PaperBinding implements AutoCloseable {
             org.bukkit.event.block.BellResonateEvent.class,
             io.papermc.paper.event.block.BellRevealRaiderEvent.class
         };
+        var dispensing = new DispenseEvents(server, manager);
+        var machines = blockHooks.machines();
+        // ADR-071 track I7. The entity compost event has the list of CompostItemEvent.
+        var cooking = new CookingEvents(server, manager);
+        lazy(
+                () -> machines.compost().subscribe(cooking::onCompost),
+                io.papermc.paper.event.block.CompostItemEvent.class,
+                io.papermc.paper.event.entity.EntityCompostItemEvent.class);
+        lazy(
+                () -> machines.crafter().subscribe(cooking::onCrafter),
+                org.bukkit.event.block.CrafterCraftEvent.class);
+        lazy(
+                () -> machines.preDispense().subscribe(dispensing::onPreDispense),
+                io.papermc.paper.event.block.BlockPreDispenseEvent.class);
+        lazy(
+                () -> machines.failedDispense().subscribe(dispensing::onFailedDispense),
+                io.papermc.paper.event.block.BlockFailedDispenseEvent.class);
+        lazy(
+                () -> machines.dispenseLoot().subscribe(dispensing::onDispenseLoot),
+                org.bukkit.event.block.BlockDispenseLootEvent.class);
+        lazy(
+                () -> machines.vaultDisplay().subscribe(dispensing::onVaultDisplay),
+                org.bukkit.event.block.VaultDisplayItemEvent.class);
+        lazy(
+                () -> blockHooks.breakByBlock().subscribe(dispensing::onBreakByBlock),
+                io.papermc.paper.event.block.BlockBreakBlockEvent.class);
         var blockActions = new BlockActionEvents(server, manager);
         lazy(
                 () -> blockHooks.tntPrime().subscribe(blockActions::onTnt),
@@ -1373,6 +1426,15 @@ public final class PaperBinding implements AutoCloseable {
                                                 manager.hasCancelAwareListeners(
                                                         org.bukkit.event.block.BlockDispenseEvent
                                                                 .class)));
+        // Its handler list is BlockDispenseEvent's, so a listener of either wants this hook.
+        var armorEvents = new DispenseEvents(server, manager);
+        follow(
+                org.bukkit.event.block.BlockDispenseArmorEvent.class,
+                () ->
+                        blockHooks
+                                .machines()
+                                .dispenseArmor()
+                                .subscribe(armorEvents::onDispenseArmor));
         // ADR-039: one hook per event, so a plugin that only listens to ignition pays for no
         // spread or burn payload.
         follow(
@@ -1552,12 +1614,30 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.inventory.FurnaceExtractEvent.class,
                 () -> furnaces.extract().subscribe(furnaceEvents::onExtract));
+        // ADR-071 track X1: the same list as FurnaceExtractEvent and BlockBreakEvent.
+        var blockExperience = new ExperienceEvents(server, manager);
+        follow(
+                org.bukkit.event.block.BlockExpEvent.class,
+                () -> blockHooks.experience().subscribe(blockExperience::onBlockExperience));
         follow(
                 org.bukkit.event.inventory.BrewingStandFuelEvent.class,
                 () -> furnaces.brewFuel().subscribe(furnaceEvents::onBrewFuel));
         follow(
                 org.bukkit.event.inventory.BrewEvent.class,
                 () -> furnaces.brew().subscribe(furnaceEvents::onBrew));
+        // ADR-071 track I7: BrewingStartEvent and CampfireStartEvent are in the list of
+        // InventoryBlockStartEvent, the campfire's BlockCookEvent in the list of that class.
+        var cookingEvents = new CookingEvents(server, manager);
+        follow(
+                org.bukkit.event.block.CampfireStartEvent.class,
+                () -> blockHooks.machines().cookStart().subscribe(cookingEvents::onCookStart));
+        follow(
+                org.bukkit.event.block.BlockCookEvent.class,
+                () ->
+                        blockHooks
+                                .machines()
+                                .campfireCook()
+                                .subscribe(cookingEvents::onCampfireCook));
         // ADR-062: one hook each, the vehicle event and the entity event.
         followAny(
                 dev.brms.eris.bridge.EntityMount.class,

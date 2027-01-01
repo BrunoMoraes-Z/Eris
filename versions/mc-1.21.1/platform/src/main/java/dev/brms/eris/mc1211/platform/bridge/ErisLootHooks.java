@@ -110,7 +110,10 @@ final class ErisLootHooks implements LootMixinSupport.Handler {
     private LootFill payload(
             LootTable table, Container container, LootContext context, List<ItemStack> items) {
         ServerLevel level = context.getLevel();
-        if (!loot.hasSubscribers() || !level.getServer().isSameThread() || asked(container)) {
+        if (!loot.hasSubscribers()
+                || PromotionGuard.active()
+                || !level.getServer().isSameThread()
+                || asked(container)) {
             return null;
         }
         // A table a mod builds in code has no key to tell a plugin.

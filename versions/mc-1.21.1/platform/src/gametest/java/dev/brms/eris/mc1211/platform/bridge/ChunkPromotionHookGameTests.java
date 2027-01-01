@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.locks.LockSupport;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -30,6 +31,9 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
@@ -55,10 +59,21 @@ public final class ChunkPromotionHookGameTests {
                     "blocks.gameplay.damage",
                     "blocks.gameplay.explosion",
                     "blocks.hooks.bell",
+                    "blocks.hooks.breakByBlock",
                     "blocks.hooks.destroy",
+                    "blocks.hooks.dispense",
+                    "blocks.hooks.experience",
                     "blocks.hooks.flow",
                     "blocks.hooks.form",
                     "blocks.hooks.ignite",
+                    "blocks.hooks.machines.campfireCook",
+                    "blocks.hooks.machines.compost",
+                    "blocks.hooks.machines.cookStart",
+                    "blocks.hooks.machines.crafter",
+                    "blocks.hooks.machines.dispenseArmor",
+                    "blocks.hooks.machines.dispenseLoot",
+                    "blocks.hooks.machines.failedDispense",
+                    "blocks.hooks.machines.preDispense",
                     "blocks.hooks.sponge",
                     "blocks.hooks.tntPrime",
                     "entityHooks.combat.effect",
@@ -86,7 +101,155 @@ public final class ChunkPromotionHookGameTests {
                     "worldHooks.spawnChange",
                     "worldHooks.weather");
 
+    /** The hooks {@link PromotionTickActions} reaches, all of which hung before the guard. */
+    private static final Set<String> TICKED =
+            Set.of(
+                    "blocks.gameplay.piston",
+                    "blocks.hooks.breakProgress",
+                    "blocks.hooks.burn",
+                    "blocks.hooks.canBuild",
+                    "blocks.hooks.cauldron",
+                    "blocks.hooks.dispense",
+                    "blocks.hooks.fluidLevel",
+                    "blocks.hooks.growth.fade",
+                    "blocks.hooks.growth.fertilize",
+                    "blocks.hooks.growth.grow",
+                    "blocks.hooks.growth.leavesDecay",
+                    "blocks.hooks.growth.structure",
+                    "blocks.hooks.moisture",
+                    "blocks.hooks.note",
+                    "blocks.hooks.sculkBloom",
+                    "blocks.hooks.spread",
+                    "entityHooks.combat.cloudApply",
+                    "entityHooks.combat.fireworkExplode",
+                    "entityHooks.entityState.tame",
+                    "entityHooks.entityWorld.changeBlock",
+                    "entityHooks.entityWorld.formBlock",
+                    "entityHooks.entityWorld.useBlock",
+                    "entityHooks.itemDespawn",
+                    "entityHooks.itemMerge",
+                    "entityHooks.projectiles.expBottle",
+                    "entityHooks.projectiles.hit",
+                    "entityHooks.projectiles.lingeringSplash",
+                    "entityHooks.projectiles.potionSplash",
+                    "entityHooks.projectiles.shootBow",
+                    "entityHooks.projectiles.targetHit",
+                    "entityHooks.projectiles.waterSplash",
+                    "entityHooks.shear",
+                    "entityHooks.unleash",
+                    "entityHooks.vehicles.hitBlock",
+                    "entityHooks.vehicles.hitEntity",
+                    "hooks.eggThrow",
+                    "hooks.fish",
+                    "inventoryHooks.furnaces.brew",
+                    "inventoryHooks.furnaces.brewFuel",
+                    "inventoryHooks.furnaces.burn",
+                    "inventoryHooks.furnaces.smelt",
+                    "inventoryHooks.furnaces.startSmelt",
+                    "inventoryHooks.moveItem",
+                    "inventoryHooks.pickupItem",
+                    "worldHooks.loot",
+                    "worldHooks.border.center",
+                    "worldHooks.portals.enter");
+
     private ChunkPromotionHookGameTests() {}
+
+    /** The same for what a mod reaches by running a tick or rolling a loot table itself. */
+    @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_promotion_hooks")
+    public static void noHookOfATickAsksInsideAChunkPromotion(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Set<String> inside = new TreeSet<>();
+        Set<String> outside = new TreeSet<>();
+        List<Subscription> subscriptions = new ArrayList<>();
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        subscribeAll(
+                PluginService.bridge(),
+                GameBridge.class,
+                "",
+                name -> event -> ask(level, name, inside, outside),
+                subscriptions);
+        try {
+            duringPromotion(helper, () -> PromotionTickActions.run(helper, owner));
+            require(helper, inside.isEmpty(), "asked inside a promotion: " + inside);
+            outside.clear();
+            PromotionTickActions.run(helper, owner);
+            Set<String> missed = new TreeSet<>(TICKED);
+            missed.removeAll(outside);
+            require(helper, missed.isEmpty(), "not asked after the promotion: " + missed);
+        } finally {
+            subscriptions.forEach(Subscription::close);
+            level.getServer().getPlayerList().remove(owner);
+            clear(helper);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The post-processing of a chunk that starts to tick is no promotion: a handler asked from it
+     * may load a chunk, and is asked.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "eris_promotion_hooks")
+    public static void aHandlerMayLoadAChunkWhileAnotherIsPostProcessed(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ChunkPos target = farChunk();
+        int[] asked = new int[1];
+        Subscription flow =
+                PluginService.bridge()
+                        .blocks()
+                        .hooks()
+                        .flow()
+                        .subscribe(event -> {
+                            boolean processing =
+                                    StackWalker.getInstance()
+                                            .walk(stack ->
+                                                    stack.anyMatch(frame ->
+                                                            frame.getMethodName()
+                                                                    .contains(
+                                                                            "postProcessGeneration")));
+                            if (processing && asked[0]++ == 0) {
+                                Thread watchdog = watchdog();
+                                ChunkPos other = farChunk();
+                                level.getChunk(other.x, other.z);
+                                watchdog.interrupt();
+                            }
+                        });
+        java.util.function.Consumer<ChunkEvent.Load> marking =
+                event -> {
+                    if (event.getLevel() == level && event.getChunk().getPos().equals(target)) {
+                        var chunk = (LevelChunk) event.getChunk();
+                        BlockPos water = target.getBlockAt(4, level.getMaxBuildHeight() - 40, 4);
+                        chunk.setBlockState(water.below(), Blocks.STONE.defaultBlockState(), false);
+                        chunk.setBlockState(water, Blocks.WATER.defaultBlockState(), false);
+                        ChunkAccess.getOrCreateOffsetList(
+                                        chunk.getPostProcessing(),
+                                        level.getSectionIndex(water.getY()))
+                                .add(ProtoChunk.packOffsetCoordinates(water));
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(ChunkEvent.Load.class, marking);
+        level.setChunkForced(target.x, target.z, true);
+        // The test server ticks without pause: give the chunk's neighbours time to generate.
+        helper.onEachTick(() -> LockSupport.parkNanos(20_000_000));
+        helper.succeedWhen(() -> {
+            require(helper, asked[0] > 0, "not asked yet");
+            NeoForge.EVENT_BUS.unregister(marking);
+            level.setChunkForced(target.x, target.z, false);
+            flow.close();
+        });
+    }
+
+    private static void ask(
+            ServerLevel level, String name, Set<String> inside, Set<String> outside) {
+        if (RidingMixinSupport.chunkLoading()) {
+            inside.add(name);
+            // Says which hook, should the load hang.
+            System.getLogger("eris-test").log(System.Logger.Level.ERROR, "Asked: {0}", name);
+            ChunkPos other = farChunk();
+            level.getChunk(other.x, other.z);
+        } else {
+            outside.add(name);
+        }
+    }
 
     @GameTest(template = "empty", timeoutTicks = 200, batch = "eris_promotion_hooks")
     public static void noHookAsksInsideAChunkPromotion(GameTestHelper helper) {
@@ -98,19 +261,7 @@ public final class ChunkPromotionHookGameTests {
                 PluginService.bridge(),
                 GameBridge.class,
                 "",
-                name ->
-                        event -> {
-                            if (RidingMixinSupport.chunkLoading()) {
-                                inside.add(name);
-                                // Says which hook, should the load hang.
-                                System.getLogger("eris-test")
-                                        .log(System.Logger.Level.ERROR, "Asked: {0}", name);
-                                ChunkPos other = farChunk();
-                                level.getChunk(other.x, other.z);
-                            } else {
-                                outside.add(name);
-                            }
-                        },
+                name -> event -> ask(level, name, inside, outside),
                 subscriptions);
         float spawnAngle = level.getSharedSpawnAngle();
         BlockPos spawn = level.getSharedSpawnPos();
@@ -237,7 +388,9 @@ public final class ChunkPromotionHookGameTests {
         helper.setBlock(new BlockPos(7, 2, 1), Blocks.DIRT);
         level.destroyBlock(helper.absolutePos(new BlockPos(7, 2, 1)), true);
 
+        machines(helper);
         var cow = helper.spawn(EntityType.COW, new BlockPos(3, 2, 3));
+        cooking(helper, cow);
         cow.hurt(level.damageSources().generic(), 1);
         cow.setHealth(5);
         cow.heal(2);
@@ -309,6 +462,124 @@ public final class ChunkPromotionHookGameTests {
         player.hurt(level.damageSources().genericKill(), 10_000);
         effects.put("the player died", player.isDeadOrDying());
         return cow;
+    }
+
+    /** A mod that composts, brews, cooks and crafts itself. */
+    private static void cooking(GameTestHelper helper, LivingEntity entity) {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = new BlockPos(1, 3, 7);
+        BlockPos pos = helper.absolutePos(at);
+        helper.setBlock(at, Blocks.COMPOSTER);
+        net.minecraft.world.level.block.ComposterBlock.insertItem(
+                entity,
+                helper.getBlockState(at),
+                level,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.PUMPKIN_PIE),
+                pos);
+        helper.setBlock(at, Blocks.BREWING_STAND);
+        net.minecraft.world.level.block.entity.BrewingStandBlockEntity stand =
+                helper.getBlockEntity(at);
+        stand.setItem(
+                0,
+                net.minecraft.world.item.alchemy.PotionContents.createItemStack(
+                        net.minecraft.world.item.Items.POTION,
+                        net.minecraft.world.item.alchemy.Potions.WATER));
+        stand.setItem(
+                3,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHER_WART));
+        stand.setItem(
+                4,
+                new net.minecraft.world.item.ItemStack(
+                        net.minecraft.world.item.Items.BLAZE_POWDER));
+        net.minecraft.world.level.block.entity.BrewingStandBlockEntity.serverTick(
+                level, pos, level.getBlockState(pos), stand);
+        helper.setBlock(at, Blocks.CAMPFIRE);
+        net.minecraft.world.level.block.entity.CampfireBlockEntity campfire =
+                helper.getBlockEntity(at);
+        campfire.placeFood(
+                null,
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BEEF),
+                1);
+        net.minecraft.world.level.block.entity.CampfireBlockEntity.cookTick(
+                level, pos, level.getBlockState(pos), campfire);
+        helper.setBlock(at, Blocks.CRAFTER);
+        net.minecraft.world.level.block.entity.CrafterBlockEntity crafter =
+                helper.getBlockEntity(at);
+        for (int slot : new int[] {0, 3}) {
+            crafter.setItem(
+                    slot,
+                    new net.minecraft.world.item.ItemStack(
+                            net.minecraft.world.item.Items.OAK_PLANKS));
+        }
+        level.getBlockState(pos).tick(level, pos, level.random);
+        helper.setBlock(at, Blocks.AIR);
+    }
+
+    /** A mod that runs machines itself: dispensers, a trial spawner and water on a flower. */
+    private static void machines(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        dispense(
+                helper,
+                new BlockPos(0, 2, 7),
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE));
+        dispense(helper, new BlockPos(2, 2, 7), net.minecraft.world.item.ItemStack.EMPTY);
+        var stand = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(5, 2, 7));
+        dispense(
+                helper,
+                new BlockPos(4, 2, 7),
+                new net.minecraft.world.item.ItemStack(
+                        net.minecraft.world.item.Items.IRON_CHESTPLATE));
+        stand.discard();
+        brokenFurnace(helper);
+        BlockPos spawner = new BlockPos(7, 2, 7);
+        helper.setBlock(spawner, Blocks.TRIAL_SPAWNER);
+        net.minecraft.world.level.block.entity.TrialSpawnerBlockEntity trial =
+                helper.getBlockEntity(spawner);
+        trial.getTrialSpawner()
+                .ejectReward(
+                        level,
+                        helper.absolutePos(spawner),
+                        net.minecraft.resources.ResourceKey.create(
+                                net.minecraft.core.registries.Registries.LOOT_TABLE,
+                                net.minecraft.resources.ResourceLocation.withDefaultNamespace(
+                                        "spawners/trial_chamber/key")));
+        helper.setBlock(new BlockPos(6, 1, 3), Blocks.DIRT);
+        helper.setBlock(new BlockPos(6, 2, 3), Blocks.DANDELION);
+        helper.setBlock(new BlockPos(5, 2, 3), Blocks.WATER);
+        BlockPos water = helper.absolutePos(new BlockPos(5, 2, 3));
+        level.getFluidState(water).tick(level, water);
+    }
+
+    /** A mod that removes a furnace with stored recipes: its experience drops. */
+    private static void brokenFurnace(GameTestHelper helper) {
+        BlockPos at = new BlockPos(6, 2, 7);
+        helper.setBlock(at, Blocks.FURNACE);
+        net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity furnace =
+                helper.getBlockEntity(at);
+        furnace.setRecipeUsed(
+                helper.getLevel()
+                        .getRecipeManager()
+                        .byKey(
+                                net.minecraft.resources.ResourceLocation.withDefaultNamespace(
+                                        "gold_ingot_from_smelting_raw_gold"))
+                        .orElseThrow());
+        helper.setBlock(at, Blocks.AIR);
+    }
+
+    private static void dispense(
+            GameTestHelper helper, BlockPos at, net.minecraft.world.item.ItemStack stack) {
+        helper.setBlock(
+                at,
+                Blocks.DISPENSER
+                        .defaultBlockState()
+                        .setValue(
+                                net.minecraft.world.level.block.DispenserBlock.FACING,
+                                Direction.EAST));
+        net.minecraft.world.level.block.entity.DispenserBlockEntity entity =
+                helper.getBlockEntity(at);
+        entity.setItem(0, stack);
+        BlockPos pos = helper.absolutePos(at);
+        helper.getLevel().getBlockState(pos).tick(helper.getLevel(), pos, helper.getLevel().random);
     }
 
     private static net.minecraft.world.level.block.state.BlockState at(

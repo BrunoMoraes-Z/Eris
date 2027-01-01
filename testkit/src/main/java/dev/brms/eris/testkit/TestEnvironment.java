@@ -236,6 +236,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.cmdevdrive");
     }
 
+    /** The {@code pingdrive} fixture plugin: the server list ping (ADR-069). */
+    public static Path pingdrivePlugin() {
+        return required("eris.test.fixture.pingdrive");
+    }
+
     /** The {@code raiddrive} fixture plugin: drives the raid events (ADR-070). */
     public static Path raidDrivePlugin() {
         return required("eris.test.fixture.raiddrive");
@@ -259,6 +264,21 @@ public final class TestEnvironment {
     /** The {@code signleashdrive} fixture plugin: drives the sign and leash events (ADR-071). */
     public static Path signLeashDrivePlugin() {
         return required("eris.test.fixture.signleashdrive");
+    }
+
+    /** The {@code cookingdrive} fixture plugin: composters, stands, campfires, crafters. */
+    public static Path cookingDrivePlugin() {
+        return required("eris.test.fixture.cookingdrive");
+    }
+
+    /** The {@code xpdrive} fixture plugin: drives the experience events (ADR-071). */
+    public static Path xpDrivePlugin() {
+        return required("eris.test.fixture.xpdrive");
+    }
+
+    /** The {@code dispensedrive} fixture plugin: dispensers and broken blocks (ADR-071). */
+    public static Path dispenseDrivePlugin() {
+        return required("eris.test.fixture.dispensedrive");
     }
 
     /** The {@code primedrive} fixture plugin: TNT, bells, notes, placements (ADR-071). */
