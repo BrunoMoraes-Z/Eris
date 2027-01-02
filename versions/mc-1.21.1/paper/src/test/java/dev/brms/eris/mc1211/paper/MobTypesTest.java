@@ -222,8 +222,16 @@ class MobTypesTest {
         World world = Bukkit.getWorld("world");
         Location at = new Location(world, 0, 64, 0);
         List<String> allowed = new ArrayList<>();
+        // The experience orb is left out until the platform writes its value (ADR-071 G3).
         for (Class<? extends Entity> type :
                 List.<Class<? extends Entity>>of(
+                        org.bukkit.entity.Villager.class,
+                        org.bukkit.entity.WanderingTrader.class,
+                        org.bukkit.entity.Cod.class,
+                        org.bukkit.entity.Salmon.class,
+                        org.bukkit.entity.TropicalFish.class,
+                        org.bukkit.entity.PufferFish.class,
+                        org.bukkit.entity.Tadpole.class,
                         Slime.class,
                         MagmaCube.class,
                         Turtle.class,

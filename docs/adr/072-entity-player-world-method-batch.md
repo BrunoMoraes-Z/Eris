@@ -85,13 +85,13 @@ Silent defaults as in ADR-071 "Mob data": a missing implementation answers a neu
 
 **Threads.** What Paper reads from a plain field is an `@AnyThread` racy snapshot. What asks a block, a mod or a container of the game, and every write, is `@MainThread`. Exceptions: the two reads of a player's file run on the calling thread, and `stop` only sets a flag. Off the server thread the binding follows ADR-009, classes 2 and 3; class 3 covers the calls of `ClientBridge`, which Paper does not guard.
 
-**Coverage cannot hide a default.** With silent defaults the report counts a member as answered once the binding overrides it. So piece A1 adds a platform test that walks the members named in `EntityApiBatchTest` and fails for each one `Mc*` inherits from the interface, except a list of those still open. Each piece takes its names off that list.
+**Coverage cannot hide a default.** With silent defaults the report counts a member as answered once the binding overrides it. `SilentDefaultsTest` in the platform therefore compares every default method of ten bridges that `Mc*` does not override with a list of open names, and each piece takes its names off that list.
 
 ### 2. Plugin state must not fight with mods
 
 One rule for everything the game itself does not know:
 
-1. **It only narrows.** Persistence, collision, visibility by default and awareness are a second condition beside the game's and the mod's answer. `setPersistent(true)` and `setCollidable(true)` only withdraw the plugin's veto; they never make a mod's transient entity be saved, nor a mod's ghost solid. Invisibility is the one exception: the plugin's `true` holds until the plugin takes it back.
+1. **It only narrows.** Persistence, collision, visibility by default and awareness are a second condition beside the game's and the mod's answer. `setPersistent(true)` and `setCollidable(true)` only withdraw the plugin's veto; they never make a mod's transient entity be saved, nor a mod's ghost solid. Invisibility is an exception: the plugin's `true` holds until the plugin takes it back. So is a raised spawn limit (section 3).
 2. **The condition sits at the value the game tests**, never in an override, so the mod's own method is still called.
 3. **Saved only when it differs from the default**, in the entity's root compound under Paper's names (`Bukkit.persist`, `Bukkit.invisible`, `Bukkit.visibleByDefault`, `Bukkit.Aware`). An entity no plugin touched is saved byte for byte as on official NeoForge.
 4. **The persistence test reads the entity's own mark, not whether plugins run**: plugins are disabled before the last save (the exception of ARCHITECTURE section 8.3). The other marks act only while plugins run, and they are kept over a save without plugins.
@@ -105,7 +105,7 @@ One rule for everything the game itself does not know:
 | Collision | results of `LivingEntity#isPushable`, `LivingEntity#isPickable` and `EntitySelector#pushableBy` | Exemptions count for pushing only. A mob class that overrides the first two keeps its answer |
 | Awareness | `Mob#serverAiStep`, after the idle counter | Paper returns there |
 | Spawn reason | the site that records the origin (ADR-051) | Only while plugins run. A plugin's own reason is set before the entity is added and wins |
-| Spawn limits and intervals | the number `NaturalSpawner$SpawnState#canSpawnForCategory` computes, and the category loop of `spawnForChunk` | Read from a small array of the level, null until a plugin writes. **Amends ADR-066 section 6**: Multiverse-Core calls these to close a category in a world, and closing only narrows |
+| Spawn limits and intervals | the number `NaturalSpawner$SpawnState#canSpawnForCategory` computes, and the category loop of `spawnForChunk` | Read from a small array of the level, null until a plugin writes. A raised limit counts for the whole world only: `LocalMobCapCalculator`, the limit around one player, keeps the game's number, as on Paper without its per-player option **[read]**. This is the second exception to rule 1 of section 2. **Amends ADR-066 section 6**: Multiverse-Core calls these to close a category in a world, and closing only narrows |
 | Chunk data | `ChunkDataEvent.Save` and `Load` of NeoForge, no Mixin | Key `ChunkBukkitValues`, as Paper. The data of a chunk is kept and written back also without plugins, or a start without them would delete it. An empty one writes nothing |
 | Health scale | the health packet in `ServerPlayer#doTick` and the maximum-health attribute sent to the player itself | Every other client and the server keep the real numbers |
 | Client brand | the payload Mixin that exists, on the configuration phase too | the game ignores the brand **[read]** |
@@ -143,6 +143,8 @@ One rule for everything the game itself does not know:
 
 Allowed now: `Slime`, `MagmaCube`, `Sheep`, `Shulker`, `Piglin`, `EnderDragon`. `ExperienceOrb` follows with piece G3 of ADR-071, whose platform half writes its value. Still refused: villager, wandering trader, the fish, turtle, witch, warden, strider, elder guardian, bat, evoker, illusioner, skeleton horse, dragon fireball. `MobTypesTest` computes the rule from the wrappers, so whoever adds the last setter of a type must also take it off the list in `ErisWorld`.
 
+The rule says that no setter throws, not that each one reaches the game. Two do not: `Slime#setWander` has no effect until piece G9 of ADR-071, and the piglin's barter and interest lists ignore writes with a warning (refused there). The function of a spawn runs on an entity that is created and not added; the platform's writes reach it, because the bridge holds the object **[read, `McEntity#live`]**.
+
 ### 6. Pieces
 
 Three lanes with files of their own. Lanes run in parallel, the pieces of one lane one after another, because they share its wrapper classes. Each piece has a platform half first and a binding half.
@@ -163,7 +165,7 @@ Three lanes with files of their own. Lanes run in parallel, the pieces of one la
 
 **Order.** Wave 1: A1, B1, C2. Wave 2: A2, B2, C4. Wave 3: A3, B3, C1. Wave 4: B4, C3, but `World#save` and auto save move up into C4 when Multiverse-Core is tested first. After wave 2 the scan has only `Block` and world members left.
 
-**Shared files of every piece:** `eris.mixins.json`, `accesstransformer.cfg`, the GameTest registration, the fakes, `docs/PROGRESS.md`, `docs/compatibility/`.
+**Shared files of every piece:** the list in `SilentDefaultsTest` (a block per bridge), `eris.mixins.json`, `accesstransformer.cfg`, the GameTest registration, the fakes, `docs/PROGRESS.md`, `docs/compatibility/`.
 
 **Facade.** A default method of the Paper API that a wrapper now overrides needs a forward by hand (ADR-055 section 6): `launchProjectile` has none, `getPathfinder` none, but the `sendEquipmentChange`, `lookAt` and `playNote` families and `Chunk` do **[to verify per piece with `OverrideAuditTest`]**.
 
@@ -173,7 +175,7 @@ Every contract member gets one GameTest that the platform answers and one bindin
 
 | Piece | GameTests | Differential (one at most) |
 |---|---|---|
-| A1 | a marked entity is gone after its chunk was unloaded and loaded, also as a rider and at a save without plugins; an entity of a mod that is never saved stays unsaved after `setPersistent(true)`; an entity nobody marked has the same saved bytes as before; invisible through the end of an effect; the pair that pushes and the pair that does not, with a team rule on top; an unaware mob falls and is pushed but does not think | marks, spawn reason and wetness of a zombie, a spawner's zombie and a plugin's |
+| A1 | a marked entity is gone after its chunk was unloaded and loaded, also as a rider and at a save without plugins; an entity of a mod that is never saved stays unsaved after `setPersistent(true)`; an entity nobody marked has the same saved bytes as before; invisible through the end of an effect; a slime created, given size 4 and then added is of size 4; the pair that pushes and the pair that does not, with a team rule on top; an unaware mob falls and is pushed but does not think | marks, spawn reason and wetness of a zombie, a spawner's zombie and a plugin's |
 | A2 | one launch event per shot; a mod's item use event is posted; a worn-out tool breaks once and is gone once | `launchProjectile` of every type: velocity, shooter, events |
 | A3 | a mob walks to a place and stops; a path into an unloaded chunk loads nothing | none |
 | B1 | `breakBlock` refused by a mod's listener leaves block and tool; drops fall once; `dropHeld` at a full and an empty hand conserves the items; a cooldown asks the hook once | cooldown, attack strength, experience, sleep |
@@ -189,7 +191,7 @@ Every contract member gets one GameTest that the platform answers and one bindin
 
 | Members | Reason |
 |---|---|
-| View, send and simulation distance, the writes of `Player` and `World` (6) | Paper's own chunk system. The game sends and ticks one distance; a per-player value would need its chunk tracking replaced, where mods hook too |
+| View, send and simulation distance, the writes of `Player` and `World` (6) | Paper's own chunk system. The game sends and ticks one distance; a per-player value would need its chunk tracking replaced, where mods hook too. They still throw: a plugin that lowers the distance to spare the server must not believe it did. FastAsyncWorldEdit calls it for its experimental dynamic chunk rendering only **[read: the setting guards the class; its default is to verify]** |
 | `setHardcore`, `setMaximumNoDamageTicks`, `setMaximumAir`, `registerAttribute` | as in ADR-066: one level data for all dimensions, a constant, and fields that mods read through their own overrides |
 | `setAffectsSpawning`, flying fall damage, regeneration and starvation rates, void damage, friction, `lockFreezeTicks`, `setPose`, `setNoPhysics` | fields of Paper in code that runs each tick, or state the client overrules; no plugin known that needs them |
 | `Player#loadData` | replaces a live inventory with a saved one: items are lost or doubled |

@@ -996,8 +996,10 @@ public interface WorldBridge {
 
     /**
      * Sets {@link #spawnLimit}; -1 gives the game its number back. 0 stops natural spawns of the
-     * category in this world; spawners, eggs and plugins do not count. Not saved: the plugin sets
-     * it again at each start, as on Paper. Nothing happens for an unknown category.
+     * category in this world; spawners, eggs and plugins do not count. A number above the game's
+     * raises only what the whole world may hold: the game's own limit around each player stays, so
+     * it shows with several players only. Not saved: the plugin sets it again at each start, as on
+     * Paper. Nothing happens for an unknown category.
      */
     @MainThread
     default void setSpawnLimit(String category, int limit) {}
