@@ -30,7 +30,7 @@ public class ErisVillager extends UnsupportedVillager {
         erisServer().objects().ignoreWrite("Villager#setVillagerType");
     }
 
-    // Neither of these makes a plugin destroy or hand out a villager: they answer neutrally.
+    // No contract carries restocks or reputation; these still answer neutrally.
 
     @Override
     public int getRestocksToday() {
