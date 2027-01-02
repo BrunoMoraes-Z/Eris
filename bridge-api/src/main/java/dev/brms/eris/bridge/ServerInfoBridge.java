@@ -154,4 +154,61 @@ public interface ServerInfoBridge {
     default HookPoint<ServerPing> ping() {
         return HookPoint.none();
     }
+
+    // --- ADR-072: silent defaults, so that a call without an implementation does no harm ---------
+
+    /** What the server was started with. Cheap enough to ask each time. */
+    @AnyThread
+    default ServerSettings settings() {
+        return ServerSettings.DEFAULTS;
+    }
+
+    /** The nanoseconds of the last hundred ticks, a copy in the game's order (racy snapshot). */
+    @AnyThread
+    default long[] tickTimes() {
+        return new long[0];
+    }
+
+    /** The data packs the server knows, in the game's order. */
+    @MainThread
+    default List<DataPackInfo> dataPacks() {
+        return List.of();
+    }
+
+    /** Switches the whitelist, as {@code /whitelist on} does, and writes the setting. */
+    @MainThread
+    default void setWhitelistEnabled(boolean enabled) {}
+
+    /** Whether players who are not on the whitelist are kicked when it changes. */
+    @AnyThread
+    default boolean kicksUnlisted() {
+        return false;
+    }
+
+    @MainThread
+    default void setKicksUnlisted(boolean kicks) {}
+
+    /** Reads the whitelist file again. */
+    @MainThread
+    default void reloadWhitelist() {}
+
+    /** Sets the mode of players who join for the first time; written to no file, as on Paper. */
+    @MainThread
+    default void setDefaultGameMode(GameModeKind mode) {}
+
+    /** Sets the message of the day, legacy formatted; written to no file. */
+    @MainThread
+    default void setMotd(String motd) {}
+
+    /** Sets the player limit; written to no file. */
+    @MainThread
+    default void setMaxPlayers(int players) {}
+
+    /** Writes the files of every player who is online. */
+    @MainThread
+    default void savePlayers() {}
+
+    /** Stops the server after this tick, as {@code /stop} does. Callable from any thread. */
+    @AnyThread
+    default void stop() {}
 }

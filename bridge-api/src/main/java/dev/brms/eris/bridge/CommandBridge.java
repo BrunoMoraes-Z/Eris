@@ -122,4 +122,16 @@ public interface CommandBridge {
             CommandSenderBridge sender, String selector) {
         throw new UnsupportedOperationException("selectEntities");
     }
+
+    // --- ADR-072: silent defaults, so that a call without an implementation does no harm ---------
+
+    /**
+     * A sender with the rights of an operator whose feedback goes to the receiver alone, as JSON
+     * components (Paper {@code Bukkit#createCommandSender}). It has no place and no entity.
+     */
+    @MainThread
+    default java.util.Optional<CommandSenderBridge> feedbackSender(
+            java.util.function.Consumer<String> receiver) {
+        return java.util.Optional.empty();
+    }
 }

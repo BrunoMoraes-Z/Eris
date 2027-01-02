@@ -218,9 +218,10 @@ class MobTypesTest {
     }
 
     @Test
-    void aSpawnByClassOfTheseTypesIsStillRefused() {
+    void aSpawnByClassIsAllowedExactlyForTheTypesWhoseOwnSettersAnswer() {
         World world = Bukkit.getWorld("world");
         Location at = new Location(world, 0, 64, 0);
+        List<String> allowed = new ArrayList<>();
         for (Class<? extends Entity> type :
                 List.<Class<? extends Entity>>of(
                         Slime.class,
@@ -240,11 +241,81 @@ class MobTypesTest {
                         Illusioner.class,
                         SkeletonHorse.class)) {
             int before = world.getEntities().size();
-            assertThatThrownBy(() -> world.spawn(at, type))
-                    .as(type.getSimpleName())
-                    .isInstanceOf(UnsupportedOperationException.class);
-            assertThat(world.getEntities()).hasSize(before);
+            List<String> missing = missingSetters(type);
+            if (missing.isEmpty()) {
+                assertThat(world.spawn(at, type)).isInstanceOf(type);
+                assertThat(world.getEntities()).hasSize(before + 1);
+                allowed.add(type.getSimpleName());
+            } else {
+                assertThatThrownBy(() -> world.spawn(at, type))
+                        .as(type.getSimpleName() + " lacks " + missing)
+                        .isInstanceOf(UnsupportedOperationException.class);
+                assertThat(world.getEntities()).hasSize(before);
+            }
         }
+        assertThat(allowed)
+                .contains("Slime", "MagmaCube", "Sheep", "Shulker", "Piglin", "EnderDragon");
+    }
+
+    /**
+     * Interfaces whose gaps do not count, because Eris spawns other types of them by class already
+     * (ADR-072 section 5).
+     */
+    private static final java.util.Set<Class<?>> FAMILIES =
+            java.util.Set.of(
+                    Entity.class,
+                    org.bukkit.entity.LivingEntity.class,
+                    org.bukkit.entity.Mob.class,
+                    org.bukkit.entity.Creature.class,
+                    org.bukkit.entity.Monster.class,
+                    org.bukkit.entity.Animals.class,
+                    org.bukkit.entity.Ageable.class,
+                    org.bukkit.entity.Breedable.class,
+                    org.bukkit.entity.Tameable.class,
+                    org.bukkit.entity.Projectile.class);
+
+    /** Setters a spawn may live without: what fights and moves, and the dragon's podium. */
+    private static final java.util.Set<String> ACCEPTED =
+            java.util.Set.of("setChargingAttack", "setPodium");
+
+    /** The setters of the type's own interfaces that come from a generated stub, so they throw. */
+    private List<String> missingSetters(Class<? extends Entity> type) {
+        String key = "minecraft:" + keyOf(type);
+        Class<?> wrapper =
+                wrap(
+                                org.bukkit.entity.LivingEntity.class.isAssignableFrom(type)
+                                        ? living(key)
+                                        : new FakeWorlds.FakeEntity(game, key, AT))
+                        .getClass();
+        List<String> missing = new ArrayList<>();
+        for (java.lang.reflect.Method method : type.getMethods()) {
+            if (!method.getName().startsWith("set")
+                    || ACCEPTED.contains(method.getName())
+                    || FAMILIES.stream()
+                            .anyMatch(family -> method.getDeclaringClass().isAssignableFrom(family))) {
+                continue;
+            }
+            try {
+                Class<?> body =
+                        wrapper.getMethod(method.getName(), method.getParameterTypes())
+                                .getDeclaringClass();
+                if (body.getSimpleName().startsWith("Unsupported")) {
+                    missing.add(method.getName());
+                }
+            } catch (NoSuchMethodException e) {
+                throw new AssertionError(e);
+            }
+        }
+        return missing;
+    }
+
+    private static String keyOf(Class<? extends Entity> type) {
+        for (org.bukkit.entity.EntityType candidate : org.bukkit.entity.EntityType.values()) {
+            if (candidate.getEntityClass() == type) {
+                return candidate.getKey().getKey();
+            }
+        }
+        throw new AssertionError("no type for " + type);
     }
 
     /** The members of each type, called with plain arguments, as a listener might. */

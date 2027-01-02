@@ -17,6 +17,32 @@ import java.util.UUID;
 
 /** Fixed server facts, with broadcasts delivered to the fake players and the console. */
 final class FakeServerInfo implements ServerInfoBridge {
+    // ADR-072.
+    volatile dev.brms.eris.bridge.ServerSettings settings =
+            dev.brms.eris.bridge.ServerSettings.DEFAULTS;
+    volatile boolean kicksUnlisted;
+    volatile boolean stopAsked;
+
+    @Override
+    public dev.brms.eris.bridge.ServerSettings settings() {
+        return settings;
+    }
+
+    @Override
+    public boolean kicksUnlisted() {
+        return kicksUnlisted;
+    }
+
+    @Override
+    public void setKicksUnlisted(boolean kicks) {
+        kicksUnlisted = kicks;
+    }
+
+    @Override
+    public void stop() {
+        stopAsked = true;
+    }
+
     @Override
     public dev.brms.eris.bridge.ServerHooks hooks() {
         return game.serverHooks;

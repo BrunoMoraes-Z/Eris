@@ -881,4 +881,137 @@ public interface WorldBridge {
     default java.util.Map<String, List<ChunkCoord>> pluginTickets() {
         throw new UnsupportedOperationException("WorldBridge#pluginTickets");
     }
+
+    // --- ADR-072: silent defaults, so that a call without an implementation does no harm ---------
+
+    /** How much the world holds now. Server thread: it walks the loaded chunks. */
+    @MainThread
+    default WorldCounts counts() {
+        return WorldCounts.NONE;
+    }
+
+    /** The players who were sent the chunk; none for a chunk that is not loaded. */
+    @MainThread
+    default List<PlayerBridge> playersSeeing(int chunkX, int chunkZ) {
+        return List.of();
+    }
+
+    /** The biome at the position; empty in a chunk that is not loaded, which is not loaded. */
+    @MainThread
+    default Optional<BlockClimate> climate(int x, int y, int z) {
+        return Optional.empty();
+    }
+
+    /** The ticks of clear weather a command or plugin asked for; 0 for none (racy snapshot). */
+    @AnyThread
+    default int clearWeatherTime() {
+        return 0;
+    }
+
+    /** Sets {@link #clearWeatherTime()}; the weather is shared by the dimensions as the game does. */
+    @MainThread
+    default void setClearWeatherTime(int ticks) {}
+
+    /**
+     * The data plugins stored on the world, in the form of {@link EntityBridge#persistentData}. It
+     * is kept in a file of its own in the world's {@code data} folder, made with the first write,
+     * so a server without plugins neither reads nor loses it.
+     */
+    @MainThread
+    default byte[] persistentData() {
+        return new byte[0];
+    }
+
+    /**
+     * Replaces {@link #persistentData()}; saved with the world.
+     *
+     * @throws IllegalArgumentException when the bytes are null or not one valid compound
+     */
+    @MainThread
+    default void setPersistentData(byte[] nbt) {}
+
+    /**
+     * Makes a falling block of a state, not in the world yet ({@link #addEntity}). No block is
+     * taken away for it, and a block entity of the state has no data.
+     *
+     * @throws IllegalArgumentException when the state is unknown
+     */
+    @MainThread
+    default Optional<EntityBridge> createFallingBlock(LocationRecord at, String state) {
+        return Optional.empty();
+    }
+
+    /**
+     * Rolls what the block would drop, by its loot table with every mod's changes to it. Nothing is
+     * dropped and no event is posted. A container's contents are not among them.
+     *
+     * @param tool an empty stack for none
+     * @param breaker who breaks it; may be {@code null}
+     */
+    @MainThread
+    default List<ItemSnapshot> blockDrops(
+            int x, int y, int z, ItemSnapshot tool, EntityBridge breaker) {
+        return List.of();
+    }
+
+    /**
+     * The boxes of the block at the position, relative to its corner: what stops entities, or the
+     * outline a player sees. Empty for a block without one. Loads the chunk.
+     */
+    @MainThread
+    default List<Box3d> blockShape(int x, int y, int z, boolean collision) {
+        return List.of();
+    }
+
+    /** Whether a block of this state could stand at the position; the block is asked. */
+    @MainThread
+    default boolean canSurvive(int x, int y, int z, String state) {
+        return false;
+    }
+
+    /**
+     * Uses bone meal on a face of the block, without an item; growth is asked as for a player's.
+     *
+     * @return whether something grew
+     */
+    @MainThread
+    default boolean applyBoneMeal(int x, int y, int z, BlockSide face) {
+        return false;
+    }
+
+    /** Ticks the block at the position now. */
+    @MainThread
+    default void tickBlock(int x, int y, int z, BlockTick kind) {}
+
+    /**
+     * How many mobs of a spawn category may live around a player here; -1 when no plugin set it,
+     * and the game's number holds.
+     *
+     * @param category as {@link EntityBridge#spawnCategory()}
+     */
+    @AnyThread
+    default int spawnLimit(String category) {
+        return -1;
+    }
+
+    /**
+     * Sets {@link #spawnLimit}; -1 gives the game its number back. 0 stops natural spawns of the
+     * category in this world; spawners, eggs and plugins do not count. Not saved: the plugin sets
+     * it again at each start, as on Paper. Nothing happens for an unknown category.
+     */
+    @MainThread
+    default void setSpawnLimit(String category, int limit) {}
+
+    /** The ticks between two tries to spawn a category; -1 when no plugin set it. */
+    @AnyThread
+    default int spawnInterval(String category) {
+        return -1;
+    }
+
+    /**
+     * Sets {@link #spawnInterval}; -1 gives the game its own back, and 0 stops natural spawns of
+     * the category. A number below the game's own does not make it try more often. Not saved.
+     */
+    @MainThread
+    default void setSpawnInterval(String category, int ticks) {}
 }

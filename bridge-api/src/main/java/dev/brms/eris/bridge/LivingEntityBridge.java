@@ -445,4 +445,130 @@ public interface LivingEntityBridge extends EntityBridge {
      */
     @MainThread
     default void setArrowsInBody(int count, boolean ask) {}
+
+    // --- ADR-072: silent defaults, so that a call without an implementation does no harm ---------
+
+    /**
+     * What a mob has; present exactly when the entity's game class is the game's {@code Mob} or a
+     * subclass. Fixed per game class and may be kept, see {@link #slime()}.
+     */
+    @AnyThread
+    default java.util.Optional<MobBridge> mob() {
+        return java.util.Optional.empty();
+    }
+
+    /** The item use that is going on (racy snapshot); empty when it uses none. */
+    @AnyThread
+    default java.util.Optional<ItemUse> itemUse() {
+        return java.util.Optional.empty();
+    }
+
+    /** Whether it blocks with a shield, which needs some ticks after raising it (racy snapshot). */
+    @AnyThread
+    default boolean isBlocking() {
+        return false;
+    }
+
+    /** Starts to use the item in a hand, as the game does after a click; mods are asked. */
+    @MainThread
+    default void startUsingItem(boolean offHand) {}
+
+    /** Ends the use without its effect: nothing is eaten and no arrow flies. */
+    @MainThread
+    default void stopUsingItem() {}
+
+    /** Ends the use with its effect, as if its time were over; mods and plugins are asked. */
+    @MainThread
+    default void finishUsingItem() {}
+
+    /** Sets {@link ItemUse#remainingTicks}; does nothing while no item is used. */
+    @MainThread
+    default void setItemUseRemaining(int ticks) {}
+
+    /** Where the body points, in degrees (racy snapshot). */
+    @AnyThread
+    default float bodyYaw() {
+        return 0;
+    }
+
+    /** Turns the body; the game turns it back to the head within a few ticks. */
+    @MainThread
+    default void setBodyYaw(float yaw) {}
+
+    /** Whether it wants to jump (racy snapshot). */
+    @AnyThread
+    default boolean isJumping() {
+        return false;
+    }
+
+    /** Sets {@link #isJumping()}; a mob jumps once, and a player's client overrules it. */
+    @MainThread
+    default void setJumping(boolean jumping) {}
+
+    /** Whether plugins let it be pushed and hit (racy snapshot). True unless one forbade it. */
+    @AnyThread
+    default boolean isCollidable() {
+        return true;
+    }
+
+    /**
+     * Sets {@link #isCollidable()}. With {@code false} it neither pushes nor is pushed, and shots
+     * and clicks pass through it, except with the entities of {@link #collisionExemptions()}. With
+     * {@code true} the game, the teams and the mod decide as ever. Not saved, as on Paper, and it
+     * acts only while plugins run.
+     */
+    @MainThread
+    default void setCollidable(boolean collidable) {}
+
+    /**
+     * The entities for which the opposite of {@link #isCollidable()} holds, a copy. They count for
+     * pushing only.
+     */
+    @AnyThread
+    default java.util.Set<java.util.UUID> collisionExemptions() {
+        return java.util.Set.of();
+    }
+
+    @MainThread
+    default void setCollisionExemptions(java.util.Set<java.util.UUID> entities) {}
+
+    /** Shows every player who sees it the animation of a hurt entity, and the entity itself. */
+    @MainThread
+    default void playHurtAnimation(float yaw) {}
+
+    /** Whether it does not drown; the game asks the entity. */
+    @MainThread
+    default boolean breathesUnderWater() {
+        return false;
+    }
+
+    /**
+     * Wears down what is in a slot, as a blow does: mods, enchantments and {@code
+     * PlayerItemDamageEvent} are asked, and it may break with the sound and animation of it.
+     */
+    @MainThread
+    default void damageEquipment(EquipmentSlotKind slot, int amount) {}
+
+    /**
+     * As {@link #damageEquipment} for a stack that is in no slot.
+     *
+     * @return the worn stack; an empty one when it broke
+     */
+    @MainThread
+    default ItemSnapshot damageItem(ItemSnapshot stack, int amount) {
+        return stack;
+    }
+
+    /**
+     * Makes a projectile as if this entity had shot or thrown it: at its eyes, in the direction it
+     * looks, with the speed and spread the game gives the type, and with the entity as shooter. It
+     * is not in the world yet and nothing was asked: {@link WorldBridge#addEntity} does both.
+     *
+     * @param typeKey an entity type of the game that is a projectile
+     * @return the projectile; empty for any other type and for an entity that is gone
+     */
+    @MainThread
+    default java.util.Optional<EntityBridge> createProjectile(String typeKey) {
+        return java.util.Optional.empty();
+    }
 }

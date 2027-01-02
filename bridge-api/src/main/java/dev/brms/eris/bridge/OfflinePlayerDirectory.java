@@ -27,4 +27,27 @@ public interface OfflinePlayerDirectory {
 
     /** Profile-banned players. */
     List<OfflinePlayerBridge> banned();
+
+    // --- ADR-072: silent defaults, so that a call without an implementation does no harm ---------
+
+    /**
+     * A statistic of any player (ADR-069): the live number of a player who is online, else the one
+     * in the player's file, which is read on the calling thread. 0 when the player, the type or the
+     * value is unknown.
+     *
+     * @param statTypeKey as {@link PlayerBridge#statistic}
+     */
+    @AnyThread
+    default int statistic(UUID uuid, String statTypeKey, String valueKey) {
+        return 0;
+    }
+
+    /**
+     * What the file of a player says, read on the calling thread. Empty when there is no file. For
+     * a player who is online it is as old as the last save: the binding asks the player instead.
+     */
+    @AnyThread
+    default Optional<SavedPlayer> saved(UUID uuid) {
+        return Optional.empty();
+    }
 }

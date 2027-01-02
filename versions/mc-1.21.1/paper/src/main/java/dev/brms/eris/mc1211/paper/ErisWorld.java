@@ -669,8 +669,9 @@ public class ErisWorld extends UnsupportedWorld {
     }
 
     /**
-     * The types of ADR-071 W1 and W2, whose own members are not all implemented: a spawn by class
-     * is for calling them, so it is refused before anything spawns, as before they had a wrapper.
+     * The types of ADR-071 W1 and W2 with a setter of their own that still throws: a spawn by class
+     * is for calling it, so it is refused before anything spawns. A type leaves the list when its
+     * setters answer (ADR-072 section 5); {@code MobTypesTest} fails until it does.
      */
     private static boolean membersMissing(org.bukkit.entity.EntityType type) {
         String name = type.name();
@@ -682,16 +683,10 @@ public class ErisWorld extends UnsupportedWorld {
                 || name.equals("TROPICAL_FISH")
                 || name.equals("PUFFERFISH")
                 || name.equals("TADPOLE")
-                || name.equals("SLIME")
-                || name.equals("MAGMA_CUBE")
                 || name.equals("TURTLE")
                 || name.equals("WITCH")
                 || name.equals("WARDEN")
-                || name.equals("PIGLIN")
-                || name.equals("ENDER_DRAGON")
-                || name.equals("SHEEP")
                 || name.equals("STRIDER")
-                || name.equals("SHULKER")
                 || name.equals("ELDER_GUARDIAN")
                 || name.equals("BAT")
                 || name.equals("EVOKER")

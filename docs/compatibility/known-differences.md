@@ -269,7 +269,7 @@
 - Answered for real: a strider's saddle, whether a piglin or zombified piglin is a baby, a beacon's custom name, a fireball's direction, acceleration and power (the velocity), a fish's bucket item, whether a trial spawner is ominous.
 - Still throwing: `PiglinAbstract#getConversionTime` of one that is not converting and the zombified piglin's (as Paper), the dragon's podium, a trial spawner's two configurations, and the members every entity, living entity or mob shares that Eris does not implement.
 - Differences: `Piglin#isAbleToHunt` answers what its name says (Paper answers the opposite); a piglin's inventory cannot be opened.
-- A spawn by class of these types is refused; `spawnEntity` works.
+- A spawn by class works for the slime, magma cube, sheep, shulker, piglin and ender dragon, and is refused for the others of these types, which have setters that still throw (ADR-072); `spawnEntity` works for all.
 - Differences from Paper: a horse, donkey, mule, llama, camel or zombie horse is an `AbstractHorse` only, not its own subtype; a vanilla guardian is not a `Guardian` (the elder is); `openInventory` with a horse's inventory opens nothing.
 - GriefPrevention clears the inventory of an untamed horse on a right click, as on Paper; that now includes a mod's horse that carries items.
 

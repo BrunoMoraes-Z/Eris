@@ -14,6 +14,22 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** An in-memory player directory: players that never joined are unknown but always resolvable. */
 final class FakeDirectory implements OfflinePlayerDirectory {
+    /** What the players' files say (ADR-072). */
+    final Map<UUID, dev.brms.eris.bridge.SavedPlayer> files = new ConcurrentHashMap<>();
+
+    /** The numbers in the players' files, by {@code uuid|type|value}. */
+    final Map<String, Integer> statistics = new ConcurrentHashMap<>();
+
+    @Override
+    public Optional<dev.brms.eris.bridge.SavedPlayer> saved(UUID uuid) {
+        return Optional.ofNullable(files.get(uuid));
+    }
+
+    @Override
+    public int statistic(UUID uuid, String statTypeKey, String valueKey) {
+        return statistics.getOrDefault(uuid + "|" + statTypeKey + "|" + valueKey, 0);
+    }
+
 
     /** One known player. */
     static final class Entry implements OfflinePlayerBridge {

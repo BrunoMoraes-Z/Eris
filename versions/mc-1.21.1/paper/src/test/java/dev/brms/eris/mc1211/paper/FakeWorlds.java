@@ -99,6 +99,61 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     static final class FakeWorld implements WorldBridge {
+        // ADR-072: kept as the platform keeps them.
+        volatile byte[] worldData = new byte[0];
+
+        @Override
+        public byte[] persistentData() {
+            return worldData;
+        }
+
+        @Override
+        public void setPersistentData(byte[] value) {
+            worldData = value;
+        }
+
+        volatile int clearWeatherTime = 0;
+
+        @Override
+        public int clearWeatherTime() {
+            return clearWeatherTime;
+        }
+
+        @Override
+        public void setClearWeatherTime(int value) {
+            clearWeatherTime = value;
+        }
+
+        volatile dev.brms.eris.bridge.WorldCounts counts = dev.brms.eris.bridge.WorldCounts.NONE;
+
+        @Override
+        public dev.brms.eris.bridge.WorldCounts counts() {
+            return counts;
+        }
+
+        final Map<String, Integer> spawnLimits = new ConcurrentHashMap<>();
+        final Map<String, Integer> spawnIntervals = new ConcurrentHashMap<>();
+
+        @Override
+        public int spawnLimit(String category) {
+            return spawnLimits.getOrDefault(category, -1);
+        }
+
+        @Override
+        public void setSpawnLimit(String category, int limit) {
+            spawnLimits.put(category, limit);
+        }
+
+        @Override
+        public int spawnInterval(String category) {
+            return spawnIntervals.getOrDefault(category, -1);
+        }
+
+        @Override
+        public void setSpawnInterval(String category, int ticks) {
+            spawnIntervals.put(category, ticks);
+        }
+
         /** The world sounds of ADR-056: what was played, where or from whom, and the seed. */
         final List<String> sounds = new CopyOnWriteArrayList<>();
 
@@ -1043,6 +1098,39 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     static final class FakeChunk implements ChunkBridge {
+        // ADR-072: kept as the platform keeps them.
+        volatile byte[] chunkData = new byte[0];
+
+        @Override
+        public byte[] persistentData() {
+            return chunkData;
+        }
+
+        volatile long inhabitedTime = 0;
+
+        @Override
+        public long inhabitedTime() {
+            return inhabitedTime;
+        }
+
+        @Override
+        public void setInhabitedTime(long value) {
+            inhabitedTime = value;
+        }
+
+        volatile String status = "ENTITY_TICKING";
+
+        @Override
+        public String status() {
+            return status;
+        }
+
+        @Override
+        public boolean setPersistentData(byte[] nbt) {
+            chunkData = nbt;
+            return true;
+        }
+
         final FakeWorld world;
         final ChunkCoord coord;
 
@@ -1291,6 +1379,95 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     static class FakeEntity implements EntityBridge {
+        // ADR-072: kept as the platform keeps them.
+        volatile boolean invisible = false;
+
+        @Override
+        public boolean isInvisible() {
+            return invisible;
+        }
+
+        @Override
+        public void setInvisible(boolean value) {
+            invisible = value;
+        }
+
+        volatile boolean persistent = true;
+
+        @Override
+        public boolean isPersistent() {
+            return persistent;
+        }
+
+        @Override
+        public void setPersistent(boolean value) {
+            persistent = value;
+        }
+
+        volatile boolean visibleByDefault = true;
+
+        @Override
+        public boolean isVisibleByDefault() {
+            return visibleByDefault;
+        }
+
+        @Override
+        public void setVisibleByDefault(boolean value) {
+            visibleByDefault = value;
+        }
+
+        volatile boolean visualFire = false;
+
+        @Override
+        public boolean hasVisualFire() {
+            return visualFire;
+        }
+
+        @Override
+        public void setVisualFire(boolean value) {
+            visualFire = value;
+        }
+
+        volatile Optional<dev.brms.eris.bridge.SpawnSource> spawnSource = Optional.empty();
+
+        @Override
+        public Optional<dev.brms.eris.bridge.SpawnSource> spawnSource() {
+            return spawnSource;
+        }
+
+        volatile String spawnCategory = "misc";
+
+        @Override
+        public String spawnCategory() {
+            return spawnCategory;
+        }
+
+        volatile String pose = "STANDING";
+
+        @Override
+        public String pose() {
+            return pose;
+        }
+
+        volatile dev.brms.eris.bridge.Wetness wetness = dev.brms.eris.bridge.Wetness.DRY;
+
+        @Override
+        public dev.brms.eris.bridge.Wetness wetness() {
+            return wetness;
+        }
+
+        @Override
+        public void setSpawnSource(dev.brms.eris.bridge.SpawnSource source) {
+            spawnSource = Optional.of(source);
+        }
+
+        final List<Integer> broadcastEvents = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void broadcastEvent(int event) {
+            broadcastEvents.add(event);
+        }
+
         FakeBridge game;
 
         /** Non-null for an experience orb of the game's kind. */
@@ -1949,6 +2126,134 @@ final class FakeWorlds implements WorldDirectory {
         }
     }
 
+    /** What a mob has (ADR-072); looks and moves are recorded. */
+    static final class FakeMob implements dev.brms.eris.bridge.MobBridge {
+        volatile boolean leftHanded = false;
+
+        @Override
+        public boolean isLeftHanded() {
+            return leftHanded;
+        }
+
+        @Override
+        public void setLeftHanded(boolean value) {
+            leftHanded = value;
+        }
+
+        volatile boolean aggressive = false;
+
+        @Override
+        public boolean isAggressive() {
+            return aggressive;
+        }
+
+        @Override
+        public void setAggressive(boolean value) {
+            aggressive = value;
+        }
+
+        volatile boolean aware = true;
+
+        @Override
+        public boolean isAware() {
+            return aware;
+        }
+
+        @Override
+        public void setAware(boolean value) {
+            aware = value;
+        }
+
+        volatile boolean inDaylight = false;
+
+        @Override
+        public boolean isInDaylight() {
+            return inDaylight;
+        }
+
+        volatile Optional<dev.brms.eris.bridge.MobPath> path = Optional.empty();
+
+        @Override
+        public Optional<dev.brms.eris.bridge.MobPath> path() {
+            return path;
+        }
+
+        /** What the mob was told, in order. */
+        final List<String> calls = new CopyOnWriteArrayList<>();
+
+        /** Whether the next search finds a way. */
+        volatile boolean findsPath = true;
+
+        private final java.util.Set<PathOption> options =
+                java.util.EnumSet.of(PathOption.PASS_DOORS);
+
+        @Override
+        public void lookAt(dev.brms.eris.bridge.Vec3d place, float yawSpeed, float pitchSpeed) {
+            calls.add("look " + place + " " + yawSpeed + " " + pitchSpeed);
+        }
+
+        @Override
+        public int headYawSpeed() {
+            return 10;
+        }
+
+        @Override
+        public int maxHeadPitch() {
+            return 40;
+        }
+
+        @Override
+        public int experienceReward() {
+            return 5;
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.MobPath> findPath(dev.brms.eris.bridge.Vec3d place) {
+            return findsPath
+                    ? Optional.of(new dev.brms.eris.bridge.MobPath(List.of(place), 0, true))
+                    : Optional.empty();
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.MobPath> findPath(EntityBridge target) {
+            LocationRecord at = target.location();
+            return findPath(new dev.brms.eris.bridge.Vec3d(at.x(), at.y(), at.z()));
+        }
+
+        @Override
+        public boolean moveTo(dev.brms.eris.bridge.Vec3d place, double speed) {
+            calls.add("move " + place + " " + speed);
+            path = findPath(place);
+            return path.isPresent();
+        }
+
+        @Override
+        public boolean moveTo(EntityBridge target, double speed) {
+            calls.add("follow " + target.uuid() + " " + speed);
+            path = findPath(target);
+            return path.isPresent();
+        }
+
+        @Override
+        public void stopMoving() {
+            path = Optional.empty();
+        }
+
+        @Override
+        public boolean pathOption(PathOption option) {
+            return options.contains(option);
+        }
+
+        @Override
+        public void setPathOption(PathOption option, boolean allowed) {
+            if (allowed) {
+                options.add(option);
+            } else {
+                options.remove(option);
+            }
+        }
+    }
+
     /** ADR-071 "Mob data". */
     static final class FakeSlime implements dev.brms.eris.bridge.SlimeBridge {
         private final FakeBridge game;
@@ -2309,6 +2614,88 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     static class FakeLiving extends FakeEntity implements LivingEntityBridge {
+        // ADR-072: kept as the platform keeps them.
+        /** Non-null for a mob of the game's kind. */
+        volatile FakeMob mob;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.MobBridge> mob() {
+            return Optional.ofNullable(mob);
+        }
+
+        volatile Optional<dev.brms.eris.bridge.ItemUse> itemUse = Optional.empty();
+
+        @Override
+        public Optional<dev.brms.eris.bridge.ItemUse> itemUse() {
+            return itemUse;
+        }
+
+        volatile boolean blocking = false;
+
+        @Override
+        public boolean isBlocking() {
+            return blocking;
+        }
+
+        volatile float bodyYaw = 0;
+
+        @Override
+        public float bodyYaw() {
+            return bodyYaw;
+        }
+
+        @Override
+        public void setBodyYaw(float value) {
+            bodyYaw = value;
+        }
+
+        volatile boolean jumping = false;
+
+        @Override
+        public boolean isJumping() {
+            return jumping;
+        }
+
+        @Override
+        public void setJumping(boolean value) {
+            jumping = value;
+        }
+
+        volatile boolean collidable = true;
+
+        @Override
+        public boolean isCollidable() {
+            return collidable;
+        }
+
+        @Override
+        public void setCollidable(boolean value) {
+            collidable = value;
+        }
+
+        volatile java.util.Set<UUID> collisionExemptions = java.util.Set.of();
+
+        @Override
+        public java.util.Set<UUID> collisionExemptions() {
+            return collisionExemptions;
+        }
+
+        @Override
+        public void setCollisionExemptions(java.util.Set<UUID> entities) {
+            collisionExemptions = java.util.Set.copyOf(entities);
+        }
+
+        /** The types asked for, in order; each is made where the shooter stands. */
+        final List<String> projectiles = new CopyOnWriteArrayList<>();
+
+        @Override
+        public Optional<EntityBridge> createProjectile(String typeKey) {
+            projectiles.add(typeKey);
+            FakeEntity made = new FakeEntity(game, typeKey, location());
+            made.setShooter(uuid());
+            return Optional.of(made);
+        }
+
         /** Non-null for a raider of the game's kind. */
         volatile FakeRaider raider;
 

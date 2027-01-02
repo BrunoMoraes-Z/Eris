@@ -205,4 +205,15 @@ public interface ItemBridge {
      */
     @AnyThread
     int itemRawId(String itemKey);
+
+    // --- ADR-072 -------------------------------------------------------------------------------
+
+    /**
+     * As {@link #dropItem}, but the item is not in the world yet: {@link WorldBridge#addEntity}
+     * puts it there.
+     */
+    @MainThread
+    default Optional<EntityBridge> createItemEntity(LocationRecord at, ItemSnapshot stack) {
+        return Optional.empty();
+    }
 }

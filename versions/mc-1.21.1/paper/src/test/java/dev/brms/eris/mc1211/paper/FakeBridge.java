@@ -98,6 +98,139 @@ final class FakeBridge implements GameBridge {
     }
 
     static final class FakePlayer extends FakeWorlds.FakeLiving implements PlayerBridge {
+        // ADR-072: kept as the platform keeps them.
+        final FakeClient client = new FakeClient();
+
+        @Override
+        public Optional<dev.brms.eris.bridge.ClientBridge> client() {
+            return Optional.of(client);
+        }
+
+        volatile boolean sprinting = false;
+
+        @Override
+        public boolean isSprinting() {
+            return sprinting;
+        }
+
+        @Override
+        public void setSprinting(boolean value) {
+            sprinting = value;
+        }
+
+        volatile java.util.OptionalDouble healthScale = java.util.OptionalDouble.empty();
+
+        @Override
+        public java.util.OptionalDouble healthScale() {
+            return healthScale;
+        }
+
+        @Override
+        public void setHealthScale(java.util.OptionalDouble value) {
+            healthScale = value;
+        }
+
+        volatile int sleepTicks = 0;
+
+        @Override
+        public int sleepTicks() {
+            return sleepTicks;
+        }
+
+        volatile int clientViewDistance = 2;
+
+        @Override
+        public int clientViewDistance() {
+            return clientViewDistance;
+        }
+
+        volatile Optional<String> clientBrand = Optional.empty();
+
+        @Override
+        public Optional<String> clientBrand() {
+            return clientBrand;
+        }
+
+        volatile Optional<dev.brms.eris.bridge.ResourcePackStatus.Status> packAnswer = Optional.empty();
+
+        @Override
+        public Optional<dev.brms.eris.bridge.ResourcePackStatus.Status> resourcePackStatus() {
+            return packAnswer;
+        }
+
+        volatile Optional<dev.brms.eris.bridge.LocationRecord> lastDeathPoint = Optional.empty();
+
+        @Override
+        public Optional<dev.brms.eris.bridge.LocationRecord> lastDeathPoint() {
+            return lastDeathPoint;
+        }
+
+        @Override
+        public void setLastDeathPoint(dev.brms.eris.bridge.LocationRecord place) {
+            lastDeathPoint = Optional.ofNullable(place);
+        }
+
+        final java.util.Map<String, Integer> itemCooldowns =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
+        @Override
+        public int itemCooldown(String itemKey) {
+            return itemCooldowns.getOrDefault(itemKey, 0);
+        }
+
+        @Override
+        public void setItemCooldown(String itemKey, int ticks) {
+            itemCooldowns.put(itemKey, ticks);
+        }
+
+        final java.util.Set<String> recipeBook = new java.util.TreeSet<>();
+
+        @Override
+        public List<String> knownRecipes() {
+            return List.copyOf(recipeBook);
+        }
+
+        @Override
+        public int changeRecipes(java.util.Collection<String> keys, boolean known) {
+            int changed = 0;
+            for (String key : keys) {
+                if (known ? recipeBook.add(key) : recipeBook.remove(key)) {
+                    changed++;
+                }
+            }
+            return changed;
+        }
+
+        /** The entities with a rule of their own for this player. */
+        final java.util.Map<UUID, Boolean> entityRules =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
+        @Override
+        public boolean canSeeEntity(dev.brms.eris.bridge.EntityBridge entity) {
+            return entityRules.getOrDefault(entity.uuid(), entity.isVisibleByDefault());
+        }
+
+        @Override
+        public void setCanSeeEntity(dev.brms.eris.bridge.EntityBridge entity, boolean canSee) {
+            entityRules.put(entity.uuid(), canSee);
+        }
+
+        final java.util.Set<UUID> unlisted = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+        @Override
+        public boolean isListed(PlayerBridge other) {
+            return !unlisted.contains(other.uuid());
+        }
+
+        @Override
+        public void setListed(PlayerBridge other, boolean listed) {
+            if (listed) {
+                unlisted.remove(other.uuid());
+            } else {
+                unlisted.add(other.uuid());
+            }
+        }
+
         /** A player has no pickup switch of its own. */
         @Override
         public java.util.Optional<Boolean> canPickUpItems() {

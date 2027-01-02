@@ -685,4 +685,117 @@ public interface EntityBridge {
     default Optional<ExperienceOrbBridge> experienceOrb() {
         return Optional.empty();
     }
+
+    // --- ADR-072: silent defaults, so that a call without an implementation does no harm ---------
+
+    /** Whether the entity is invisible now, by an effect or by itself (racy snapshot). */
+    @AnyThread
+    default boolean isInvisible() {
+        return false;
+    }
+
+    /**
+     * Makes the entity invisible. It then stays so when the game or a mod would show it again, for
+     * example when an effect ends, until a plugin sets {@code false}; the game's own state holds
+     * from then on. It is saved with the entity under Paper's key, only when {@code true}, and
+     * keeps the entity invisible only while plugins run.
+     */
+    @MainThread
+    default void setInvisible(boolean invisible) {}
+
+    /** Whether plugins let the entity be saved (racy snapshot). True unless one forbade it. */
+    @AnyThread
+    default boolean isPersistent() {
+        return true;
+    }
+
+    /**
+     * Sets {@link #isPersistent()}. With {@code false} the entity is not written when its chunk is
+     * saved, so it is gone after an unload or a restart, also when no plugin runs at the last save.
+     * With {@code true} the game and the mod decide as ever: an entity they do not save is not
+     * saved. Nothing happens to a player. The state is kept with a copy of the entity, for example
+     * after a change of dimension.
+     */
+    @MainThread
+    default void setPersistent(boolean persistent) {}
+
+    /** Whether players see it who have no rule of their own for it (racy snapshot). */
+    @AnyThread
+    default boolean isVisibleByDefault() {
+        return true;
+    }
+
+    /**
+     * Sets {@link #isVisibleByDefault()}. With {@code false} only players to whom it was shown with
+     * {@link PlayerBridge#setCanSeeEntity} are told about it. It is saved under Paper's key, only
+     * when {@code false}, and hides the entity only while plugins run.
+     */
+    @MainThread
+    default void setVisibleByDefault(boolean visible) {}
+
+    /**
+     * Why it first came into a world. Empty when it came while no plugin ran, or before Eris wrote
+     * it down. The spawner's position is not saved, so after a restart only the reason is there.
+     */
+    @AnyThread
+    default Optional<SpawnSource> spawnSource() {
+        return Optional.empty();
+    }
+
+    /**
+     * Sets {@link #spawnSource()}, for an entity a plugin makes: called before {@link
+     * WorldBridge#addEntity}, with the reason the plugin gave as the lower-case name of Bukkit's
+     * constant. The game's own reason does not replace it.
+     */
+    @MainThread
+    default void setSpawnSource(SpawnSource source) {}
+
+    /**
+     * The game's spawn category of the entity's type, in lower case as {@code MobCategory} names
+     * it, such as {@code monster} or {@code water_ambient}. A mod may add its own. Fixed per type.
+     */
+    @AnyThread
+    default String spawnCategory() {
+        return "misc";
+    }
+
+    /** What the entity stands in. Server thread: the answer reads the blocks and the weather. */
+    @MainThread
+    default Wetness wetness() {
+        return Wetness.DRY;
+    }
+
+    /** The enum name of its pose, as in {@link PoseChange} (racy snapshot). */
+    @AnyThread
+    default String pose() {
+        return "STANDING";
+    }
+
+    /** Whether it looks as if it burned, without being on fire (racy snapshot). */
+    @AnyThread
+    default boolean hasVisualFire() {
+        return false;
+    }
+
+    @MainThread
+    default void setVisualFire(boolean fire) {}
+
+    /**
+     * Whether the entity would touch a block or another solid entity if it had this box; itself and
+     * what it rides do not count.
+     */
+    @MainThread
+    default boolean collidesIn(Box3d box) {
+        return false;
+    }
+
+    /** The players whose clients know the entity now; a player is not in its own list. */
+    @MainThread
+    default List<PlayerBridge> trackedBy() {
+        return List.of();
+    }
+
+    /** Sends an entity event to every player who sees it, and to itself when it is a player. */
+    @MainThread
+    default void broadcastEvent(int event) {}
 }

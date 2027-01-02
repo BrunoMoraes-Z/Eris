@@ -54,4 +54,22 @@ public interface BlockBridge {
     default List<GameEventInfo> gameEvents() {
         return List.of();
     }
+
+    // --- ADR-072: silent defaults, so that a call without an implementation does no harm ---------
+
+    /** Facts about a state in the form of {@link WorldBridge#blockState}; empty when unknown. */
+    @AnyThread
+    default Optional<BlockStateInfo> stateInfo(String state) {
+        return Optional.empty();
+    }
+
+    /**
+     * Whether a tool gets the drops of a state: the state needs no tool, or this is a right one.
+     *
+     * @param tool an empty stack for the bare hand
+     */
+    @AnyThread
+    default boolean isPreferredTool(String state, ItemSnapshot tool) {
+        return true;
+    }
 }

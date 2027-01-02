@@ -2,6 +2,7 @@
 
 - Status: Accepted; both tracks implemented and reviewed
 - Date: 2026-12-26
+- Continued by: [ADR-072](072-entity-player-world-method-batch.md), which amends section 6 (collision, persistence, invisibility, spawn limits and ticks, the next batch)
 - Relates to: ADR-009 (threads), ADR-012 and ADR-055 section 6 (facade), ADR-028 (mod veto), ADR-043 (healing), ADR-051 (entity calls), ADR-056 (sounds)
 - Evidence: Paper facts were read with `javap` in 1.21.1 build 133, game facts in the NeoForge 21.1.268 patched sources. Nothing was run. **[to verify]** marks what the implementer checks
 

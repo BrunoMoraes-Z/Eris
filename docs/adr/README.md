@@ -71,6 +71,7 @@ Each significant decision gets one file: `NNN-short-title.md`, numbered in order
 | [069](069-statistics-recipes-command-list-and-ping.md) | Offline statistics, recipe listing, command list, server ping and game event for plugins | Accepted; the command list and the server ping are implemented, contracts for recipes and game events landed |
 | [070](070-event-families.md) | Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle; contracts, deferred events and tracks; the members of `Raider` (Amendment A, implemented) | Accepted |
 | [071](071-entity-player-block-events.md) | Entity, player and block events: the remaining 211, grouped by hook site, with contracts and tracks |
+| [072](072-entity-player-world-method-batch.md) | Second batch of Paper API methods, ranked by use: entity marks, item use, player state, client-only packets, blocks, server, worlds, stored data and spawn rules; contracts, hooks, refusals, pieces; the rule for a spawn by class |
 
 ## Template
 

@@ -63,4 +63,59 @@ public interface ChunkBridge {
      */
     @MainThread
     Object nativeHandle();
+
+    // --- ADR-072: silent defaults, so that a call without an implementation does no harm ---------
+
+    /** How long players have been in the chunk, in ticks; 0 when it is not loaded. */
+    @MainThread
+    default long inhabitedTime() {
+        return 0;
+    }
+
+    /** Sets {@link #inhabitedTime()}; does nothing when the chunk is not loaded. */
+    @MainThread
+    default void setInhabitedTime(long ticks) {}
+
+    /**
+     * The data plugins stored on the chunk, in the form of {@link EntityBridge#persistentData}. It
+     * is saved in the chunk as Paper does, under the key {@code ChunkBukkitValues}, also by a server
+     * that has no plugins at the time. Empty when the chunk is not loaded; the binding loads it.
+     */
+    @MainThread
+    default byte[] persistentData() {
+        return new byte[0];
+    }
+
+    /**
+     * Replaces {@link #persistentData()} and marks the chunk to be saved.
+     *
+     * @return {@code false} when the chunk is not loaded and nothing was written
+     * @throws IllegalArgumentException when the bytes are null or not one valid compound
+     */
+    @MainThread
+    default boolean setPersistentData(byte[] nbt) {
+        return false;
+    }
+
+    /**
+     * How much of the chunk ticks, the enum name of the game's {@code FullChunkStatus}: {@code
+     * INACCESSIBLE} (also when it is not loaded), {@code FULL}, {@code BLOCK_TICKING} or {@code
+     * ENTITY_TICKING}.
+     */
+    @MainThread
+    default String status() {
+        return "INACCESSIBLE";
+    }
+
+    /** Whether the palettes of the chunk may hold the state; {@code false} when not loaded. */
+    @MainThread
+    default boolean mayContainState(String state) {
+        return false;
+    }
+
+    /** Whether the chunk holds the biome somewhere; {@code false} when not loaded. */
+    @MainThread
+    default boolean mayContainBiome(String biomeKey) {
+        return false;
+    }
 }

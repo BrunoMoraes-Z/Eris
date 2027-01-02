@@ -544,4 +544,267 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
      */
     @MainThread
     default void setExperienceCooldown(int ticks) {}
+
+    // --- ADR-072: silent defaults, so that a call without an implementation does no harm ---------
+
+    /** What can be shown to this client alone; empty for a machine. May be kept. */
+    @AnyThread
+    default Optional<ClientBridge> client() {
+        return Optional.empty();
+    }
+
+    /** Whether the player sprints (racy snapshot). */
+    @AnyThread
+    default boolean isSprinting() {
+        return false;
+    }
+
+    /** Sets {@link #isSprinting()} without an event; the client overrules it with its next input. */
+    @MainThread
+    default void setSprinting(boolean sprinting) {}
+
+    /**
+     * How far the attack has recovered, 0 to 1 (racy snapshot).
+     *
+     * @param ticksAhead for a moment this many ticks from now; Bukkit's {@code getAttackCooldown}
+     *     is 0.5
+     */
+    @AnyThread
+    default float attackStrength(float ticksAhead) {
+        return 1;
+    }
+
+    /** The ticks an attack needs to recover with the item in hand (racy snapshot). */
+    @AnyThread
+    default float attackPeriod() {
+        return 5;
+    }
+
+    /** Starts the recovery anew, as after a blow. */
+    @MainThread
+    default void resetAttackStrength() {}
+
+    /** The ticks until the player may use the item again; 0 when there is no wait. */
+    @MainThread
+    default int itemCooldown(String itemKey) {
+        return 0;
+    }
+
+    /** Sets {@link #itemCooldown}; {@link ItemUseHooks} is asked as for the game's own. */
+    @MainThread
+    default void setItemCooldown(String itemKey, int ticks) {}
+
+    /** The exhaustion, the reverse of {@link #setExhaustion} (racy snapshot). */
+    @AnyThread
+    default float exhaustion() {
+        return 0;
+    }
+
+    /** The game mode before the last change (racy snapshot). */
+    @AnyThread
+    default Optional<GameModeKind> previousGameMode() {
+        return Optional.empty();
+    }
+
+    /** Where the player died last, which the recovery compass shows (racy snapshot). */
+    @AnyThread
+    default Optional<LocationRecord> lastDeathPoint() {
+        return Optional.empty();
+    }
+
+    /** Sets {@link #lastDeathPoint()} to the block of a place; {@code null} forgets it. */
+    @MainThread
+    default void setLastDeathPoint(LocationRecord place) {}
+
+    /** How long the player has slept (racy snapshot). */
+    @AnyThread
+    default int sleepTicks() {
+        return 0;
+    }
+
+    /** The bed the player lies in; empty when awake (racy snapshot). */
+    @AnyThread
+    default Optional<BlockCoord> bed() {
+        return Optional.empty();
+    }
+
+    /**
+     * Lays the player into the bed at the position, as a click does: mods and plugins are asked.
+     *
+     * @param force whether the time of day, monsters and the distance do not count
+     * @return whether the player sleeps now
+     */
+    @MainThread
+    default boolean sleepAt(int x, int y, int z, boolean force) {
+        return false;
+    }
+
+    /** Wakes the player; does nothing when awake. */
+    @MainThread
+    default void wakeUp(boolean setRespawnPoint) {}
+
+    /** The hook of the player's fishing rod that is out. */
+    @MainThread
+    default Optional<EntityBridge> fishingHook() {
+        return Optional.empty();
+    }
+
+    /** The entity through whose eyes the player looks; empty for its own. */
+    @MainThread
+    default Optional<EntityBridge> spectated() {
+        return Optional.empty();
+    }
+
+    /**
+     * Sets {@link #spectated()} through the game, which asks plugins; {@code null} ends it. Does
+     * nothing for a player who is not a spectator.
+     */
+    @MainThread
+    default void setSpectated(EntityBridge entity) {}
+
+    /** Gives or takes levels through the game, mods and plugins included. */
+    @MainThread
+    default void giveLevels(int levels) {}
+
+    /** The experience from the present level to the next, as the game computes it. */
+    @MainThread
+    default int experienceToNextLevel() {
+        return 0;
+    }
+
+    /** The milliseconds since the player last did something (racy snapshot). */
+    @AnyThread
+    default long idleMillis() {
+        return 0;
+    }
+
+    @MainThread
+    default void resetIdle() {}
+
+    /** The view distance the client asked for, in chunks (racy snapshot). */
+    @AnyThread
+    default int clientViewDistance() {
+        return 2;
+    }
+
+    /**
+     * What the client calls itself. Kept from the login on while plugins run; empty before that and
+     * for a client that did not say. The text is the client's own and proves nothing.
+     */
+    @AnyThread
+    default Optional<String> clientBrand() {
+        return Optional.empty();
+    }
+
+    /**
+     * Breaks a block as the player would with the item in hand: mods and plugins are asked, the
+     * tool wears and the drops fall. The distance and the time to dig do not count.
+     *
+     * @return whether the block is gone
+     */
+    @MainThread
+    default boolean breakBlock(int x, int y, int z) {
+        return false;
+    }
+
+    /** The part of a block the player digs in a tick, 1 for at once; mods are asked. */
+    @MainThread
+    default float digSpeed(int x, int y, int z) {
+        return 0;
+    }
+
+    /**
+     * Drops the held item, one or the whole stack, as the key does; plugins are asked.
+     *
+     * @return whether something fell
+     */
+    @MainThread
+    default boolean dropHeld(boolean all) {
+        return false;
+    }
+
+    /** The keys of the recipes the player's book shows, a copy. */
+    @MainThread
+    default java.util.List<String> knownRecipes() {
+        return java.util.List.of();
+    }
+
+    /**
+     * Adds recipes to the player's book or takes them out. Keys the server has no recipe for are
+     * left out.
+     *
+     * @return how many changed
+     */
+    @MainThread
+    default int changeRecipes(java.util.Collection<String> keys, boolean known) {
+        return 0;
+    }
+
+    /**
+     * Opens the editor of a sign, after {@link SignOpen} with {@link SignOpen.Cause#PLUGIN}. The
+     * player is then the one who may write on it. The game still ignores the text for a waxed sign
+     * and for a player who is too far away.
+     *
+     * @return {@code false} when there is no sign, or it was refused
+     */
+    @MainThread
+    default boolean openSign(int x, int y, int z, boolean front) {
+        return false;
+    }
+
+    /** Turns the player to a place, seen from the eyes or from the feet. */
+    @MainThread
+    default void lookAt(Vec3d place, boolean fromEyes) {}
+
+    /** As {@link #canSee}, for any entity (racy snapshot). */
+    @AnyThread
+    default boolean canSeeEntity(EntityBridge entity) {
+        return true;
+    }
+
+    /**
+     * As {@link #setCanSee}, for any entity: the client is no longer told about it, and it cannot
+     * be tracked again. With {@code true} the entity is shown although {@link
+     * EntityBridge#isVisibleByDefault()} is {@code false}. Which plugin hid it is the binding's
+     * matter. A rule lasts until the player leaves or the entity is gone for good.
+     */
+    @MainThread
+    default void setCanSeeEntity(EntityBridge entity, boolean canSee) {}
+
+    /** Whether the other player is in this client's tab list (racy snapshot). */
+    @AnyThread
+    default boolean isListed(PlayerBridge other) {
+        return true;
+    }
+
+    /**
+     * Takes another player out of this client's tab list or puts it back; the player itself stays
+     * visible. It lasts until one of the two leaves.
+     */
+    @MainThread
+    default void setListed(PlayerBridge other, boolean listed) {}
+
+    /** The health the client shows as full, when plugins set one (racy snapshot). */
+    @AnyThread
+    default java.util.OptionalDouble healthScale() {
+        return java.util.OptionalDouble.empty();
+    }
+
+    /**
+     * Shows the client its health and its maximum in proportion to this number of half hearts;
+     * empty shows the real ones. The real health and every mod's reading of it stay as they are.
+     * It lasts through a respawn until the player leaves.
+     */
+    @MainThread
+    default void setHealthScale(java.util.OptionalDouble scale) {}
+
+    /** The client's last answer about a resource pack since the login (racy snapshot). */
+    @AnyThread
+    default Optional<ResourcePackStatus.Status> resourcePackStatus() {
+        return Optional.empty();
+    }
+
+    /** Writes the player's file now, as the game's own save does. */
+    @MainThread
+    default void saveData() {}
 }
