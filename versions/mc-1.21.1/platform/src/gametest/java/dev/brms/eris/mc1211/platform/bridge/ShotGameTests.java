@@ -931,8 +931,7 @@ public final class ShotGameTests {
         }
         // Track I2 is not here yet.
         var notYet =
-                java.util.Set.of(
-                        "itemDamage", "itemBreak", "cooldown", "shieldDisable", "riptide");
+                java.util.Set.of("itemDamage", "itemBreak", "cooldown", "shieldDisable", "riptide");
         require(helper, silent.equals(notYet), "silent: " + silent);
         helper.succeed();
     }
