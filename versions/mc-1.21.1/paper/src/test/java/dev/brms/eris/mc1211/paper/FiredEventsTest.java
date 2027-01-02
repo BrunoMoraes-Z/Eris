@@ -768,8 +768,8 @@ class FiredEventsTest {
             bridge.recipes.recipes.add(
                     new dev.brms.eris.bridge.RecipeInfo.Stonecutting(
                             "minecraft:slab",
-                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:diamond", 1),
                             "",
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:diamond", 1),
                             new dev.brms.eris.bridge.RecipeInfo.Ingredient(
                                     java.util.List.of(
                                             dev.brms.eris.bridge.ItemSnapshot.of(
