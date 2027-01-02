@@ -1,0 +1,8 @@
+name: RocketDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.rocketdrive.RocketDrivePlugin
+api-version: '1.21'
+description: Eris fixture that powers dispensers written by a plugin and reports what they do.
+commands:
+  rocketdrive:
+    description: Sets up a dispenser, powers it and reports each few ticks.

@@ -336,6 +336,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.statedrive");
     }
 
+    /** The {@code rocketdrive} fixture plugin: powers dispensers a plugin sets up. */
+    public static Path rocketDrivePlugin() {
+        return required("eris.test.fixture.rocketdrive");
+    }
+
     /** The {@code horsedrive} fixture plugin: calls the AbstractHorse members (ADR-071 W2). */
     public static Path horseDrivePlugin() {
         return required("eris.test.fixture.horsedrive");

@@ -783,4 +783,58 @@ public final class DispenseEventGameTests {
         sweep(helper);
         helper.succeed();
     }
+
+    /**
+     * The whole path of a rocket a plugin sets up: the block and the redstone written through the
+     * bridge, the game's own neighbour update and scheduled tick, with every dispense hook heard.
+     */
+    @GameTest(template = "empty", batch = "eris_dispense_events", timeoutTicks = 60)
+    public static void aPluginPoweredDispenserFiresARocket(GameTestHelper helper) {
+        var machines = machines(helper);
+        var blocks = PluginService.bridge().blocks().hooks();
+        var world = PluginService.bridge().worlds().byKey("minecraft:overworld").orElseThrow();
+        sweep(helper);
+        helper.setBlock(AT, Blocks.AIR);
+        BlockPos at = helper.absolutePos(AT);
+        BlockPos power = at.east();
+        require(
+                helper,
+                world.setBlockState(
+                        at.getX(), at.getY(), at.getZ(), "minecraft:dispenser[facing=up]", true),
+                "placed");
+        DispenserBlockEntity entity = helper.getBlockEntity(AT);
+        entity.setItem(0, new ItemStack(Items.FIREWORK_ROCKET));
+        List<BlockDispense> asked = new ArrayList<>();
+        Subscription generic = blocks.dispense().subscribe(asked::add);
+        Subscription pre = machines.preDispense().subscribe(e -> {});
+        world.setBlockState(
+                power.getX(), power.getY(), power.getZ(), "minecraft:redstone_block", true);
+        helper.runAfterDelay(
+                8,
+                () -> {
+                    generic.close();
+                    pre.close();
+                    boolean fired =
+                            !helper.getLevel()
+                                    .getEntitiesOfClass(
+                                            net.minecraft.world.entity.projectile
+                                                    .FireworkRocketEntity.class,
+                                            new AABB(at).inflate(40))
+                                    .isEmpty();
+                    String state =
+                            "state "
+                                    + helper.getBlockState(AT)
+                                    + " holds "
+                                    + entity.getItem(0)
+                                    + " asked "
+                                    + asked.size()
+                                    + " rocket "
+                                    + fired;
+                    helper.setBlock(AT.east(), Blocks.AIR);
+                    helper.setBlock(AT, Blocks.AIR);
+                    require(helper, entity.getItem(0).isEmpty() && fired, state);
+                    require(helper, asked.size() == 1, state);
+                    helper.succeed();
+                });
+    }
 }
