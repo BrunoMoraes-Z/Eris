@@ -2,17 +2,21 @@
 
 package dev.brms.eris.mc1211.platform.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.brms.eris.mc1211.platform.ErisKickState;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import dev.brms.eris.mc1211.platform.bridge.KickDelivery;
 import dev.brms.eris.mc1211.platform.bridge.LoginFlow;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
 
 /**
  * Target: {@code ServerCommonPacketListenerImpl#disconnect(DisconnectionDetails)}, the one method
@@ -24,7 +28,11 @@ import org.spongepowered.asm.mixin.Unique;
  * reason and set the message of the later "left the game" broadcast, which {@link
  * ServerGamePacketListenerImplMixin} applies.
  *
- * <p>With no plugins {@link PlatformHooks#KICK} is off and the handler calls the original.
+ * <p>Second target: the {@code executeBlocking(handleDisconnection)} call in the same method, which
+ * removes and saves the player inline when the channel is already closed. Reason: inside a plugin
+ * handler the removal waits until the action that raised the event is over ({@link KickDelivery}).
+ *
+ * <p>With no plugins {@link PlatformHooks#KICK} is off and both handlers call the original.
  */
 @Mixin(value = ServerCommonPacketListenerImpl.class, priority = 1000)
 abstract class ServerCommonPacketListenerImplMixin implements ErisKickState {
@@ -32,6 +40,23 @@ abstract class ServerCommonPacketListenerImplMixin implements ErisKickState {
     @Unique private Component eris$leave;
     @Unique private boolean eris$kicked;
     @Unique private boolean eris$inKick;
+    @Unique private boolean eris$leaving;
+
+    @WrapWithCondition(
+            method = "disconnect(Lnet/minecraft/network/DisconnectionDetails;)V",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/MinecraftServer;executeBlocking(Ljava/lang/Runnable;)V"),
+            require = 1)
+    private boolean eris$removeNow(MinecraftServer server, Runnable removal) {
+        if (KickDelivery.later((ServerCommonPacketListenerImpl) (Object) this)) {
+            eris$leaving = true;
+            return false;
+        }
+        return true;
+    }
 
     @WrapMethod(method = "disconnect(Lnet/minecraft/network/DisconnectionDetails;)V", require = 1)
     private void eris$kick(DisconnectionDetails details, Operation<Void> original) {
@@ -61,6 +86,11 @@ abstract class ServerCommonPacketListenerImplMixin implements ErisKickState {
         }
         eris$kicked = true;
         original.call(decision.details() != null ? decision.details() : details);
+    }
+
+    @Override
+    public boolean eris$leaving() {
+        return eris$leaving;
     }
 
     @Override
