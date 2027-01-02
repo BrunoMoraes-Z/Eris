@@ -1340,9 +1340,10 @@ public final class NoPluginAllocationGameTests {
             helper.fail("a plugin listens: the measurement needs none");
         }
         ServerPlayer player = player(helper);
-        var zombie = helper.spawnWithNoFreeWill(
-                net.minecraft.world.entity.EntityType.ZOMBIE,
-                new net.minecraft.core.BlockPos(1, 2, 1));
+        var zombie =
+                helper.spawnWithNoFreeWill(
+                        net.minecraft.world.entity.EntityType.ZOMBIE,
+                        new net.minecraft.core.BlockPos(1, 2, 1));
         try {
             var entity = net.minecraft.world.entity.Entity.class;
             var updated = merged(net.minecraft.world.entity.LivingEntity.class, "eris$updated");
@@ -1360,27 +1361,43 @@ public final class NoPluginAllocationGameTests {
             java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
             calls.put(
                     "glide update",
-                    () -> intSink = (boolean) updated.invokeExact(living, living, 7, false) ? 1 : 0);
+                    () ->
+                            intSink =
+                                    (boolean) updated.invokeExact(living, living, 7, false)
+                                            ? 1
+                                            : 0);
             calls.put(
                     "glide land",
                     () -> intSink = (boolean) landed.invokeExact(living, living, 7, false) ? 1 : 0);
             calls.put(
                     "glide fly",
-                    () -> intSink = (boolean) flying.invokeExact(looking, looking, 7, false) ? 1 : 0);
+                    () ->
+                            intSink =
+                                    (boolean) flying.invokeExact(looking, looking, 7, false)
+                                            ? 1
+                                            : 0);
             calls.put(
-                    "swim",
-                    () -> intSink = (boolean) swim.invokeExact(any, any, 4, false) ? 1 : 0);
+                    "swim", () -> intSink = (boolean) swim.invokeExact(any, any, 4, false) ? 1 : 0);
             calls.put(
                     "pose",
                     () -> intSink = (boolean) pose.invokeExact(any, data, key, standing) ? 1 : 0);
             java.util.List<String> failures = new java.util.ArrayList<>();
-            var mobs = PluginService.bridge().entityHooks().mobs();
+            // The switches on, as with a plugin that listens: this server has no plugin runtime.
+            // Nothing changes in these calls, so the handler may never be reached.
+            var support = dev.brms.eris.mc1211.platform.MobMovementMixinSupport.class;
+            var type = dev.brms.eris.mc1211.platform.MobMovementMixinSupport.Handler.class;
+            var reached =
+                    (dev.brms.eris.mc1211.platform.MobMovementMixinSupport.Handler)
+                            java.lang.reflect.Proxy.newProxyInstance(
+                                    support.getClassLoader(),
+                                    new Class<?>[] {type},
+                                    (proxy, method, arguments) -> {
+                                        throw new AssertionError("asked without a change");
+                                    });
             for (boolean listening : new boolean[] {false, true}) {
-                var held = new java.util.ArrayList<dev.brms.eris.bridge.Subscription>();
                 if (listening) {
-                    held.add(mobs.glide().subscribe(event -> {}));
-                    held.add(mobs.swim().subscribe(event -> {}));
-                    held.add(mobs.pose().subscribe(event -> {}));
+                    dev.brms.eris.mc1211.platform.MobMovementMixinSupport.set(
+                            reached, reached, reached, null, null, null, null, null);
                 }
                 try {
                     for (var entry : calls.entrySet()) {
@@ -1398,7 +1415,8 @@ public final class NoPluginAllocationGameTests {
                         }
                     }
                 } finally {
-                    held.forEach(dev.brms.eris.bridge.Subscription::close);
+                    dev.brms.eris.mc1211.platform.MobMovementMixinSupport.set(
+                            null, null, null, null, null, null, null, null);
                 }
             }
             if (!failures.isEmpty()) {

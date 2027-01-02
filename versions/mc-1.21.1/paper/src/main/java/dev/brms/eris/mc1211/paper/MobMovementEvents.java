@@ -29,7 +29,10 @@ import org.bukkit.event.entity.PigZombieAngerEvent;
  * listener before it builds anything. A mob whose wrapper has not the type an event needs, such as
  * a mod's own, raises none.
  */
-@SuppressWarnings({"deprecation", "removal"}) // Paper marks some of these events and still fires them
+@SuppressWarnings({
+    "deprecation",
+    "removal"
+}) // Paper marks some of these events and still fires them
 final class MobMovementEvents {
 
     private final ErisServer server;

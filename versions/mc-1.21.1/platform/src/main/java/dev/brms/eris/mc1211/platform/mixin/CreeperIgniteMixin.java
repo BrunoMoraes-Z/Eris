@@ -69,10 +69,7 @@ abstract class CreeperIgniteMixin {
     /** Target: the fire charge taken by {@code Creeper#mobInteract}. */
     @WrapWithCondition(
             method = "mobInteract",
-            at =
-                    @At(
-                            value = "INVOKE",
-                            target = "Lnet/minecraft/world/item/ItemStack;shrink(I)V"),
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemStack;shrink(I)V"),
             require = 1)
     private boolean eris$consume(ItemStack stack, int amount) {
         return !eris$refused;

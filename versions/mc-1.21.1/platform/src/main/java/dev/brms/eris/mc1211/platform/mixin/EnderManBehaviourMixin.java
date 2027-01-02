@@ -25,8 +25,8 @@ abstract class EnderManBehaviourMixin {
     @Unique private boolean eris$stays;
 
     /**
-     * Target: the last return of {@code EnderMan#isLookingAtMe}, the look itself. The earlier return
-     * is a mod's or a mask's refusal, after which nothing is asked.
+     * Target: the last return of {@code EnderMan#isLookingAtMe}, the look itself. The earlier
+     * return is a mod's or a mask's refusal, after which nothing is asked.
      */
     @ModifyReturnValue(method = "isLookingAtMe", at = @At("TAIL"), require = 1)
     private boolean eris$stare(boolean looking, Player player) {
@@ -86,9 +86,7 @@ abstract class EnderManBehaviourMixin {
                             target = "Lnet/minecraft/world/entity/monster/EnderMan;teleport()Z"),
             require = 1)
     private boolean eris$dodge(
-            EnderMan self,
-            Operation<Boolean> original,
-            @Share("dodge") LocalIntRef answer) {
+            EnderMan self, Operation<Boolean> original, @Share("dodge") LocalIntRef answer) {
         MobMovementMixinSupport.Handler handler = MobMovementMixinSupport.escape();
         // 0 not asked, 1 allowed, 2 refused.
         if (handler != null && answer.get() == 0 && !self.level().isClientSide) {

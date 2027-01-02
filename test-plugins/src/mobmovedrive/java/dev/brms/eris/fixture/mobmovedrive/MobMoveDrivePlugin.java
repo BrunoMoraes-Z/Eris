@@ -15,12 +15,10 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.AbstractHorse;
-import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Creeper;
 import org.bukkit.entity.Enderman;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
-import org.bukkit.entity.Horse;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.PigZombie;
 import org.bukkit.entity.Player;
@@ -173,7 +171,7 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
     public void on(EndermanEscapeEvent event) {
         if (watched(event.getEntity())) {
             record("escape " + event.getReason());
-            if (answer.equals("cancel")) {
+            if (answer.equals("cancel") || answer.equals("cancel-escape")) {
                 event.setCancelled(true);
             }
         }
@@ -201,7 +199,12 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                 .runTaskLater(
                         this,
                         () -> {
-                            step.run();
+                            try {
+                                step.run();
+                            } catch (RuntimeException e) {
+                                // Named, so that one run shows every step that fails.
+                                say("step failed: " + e);
+                            }
                             run();
                         },
                         waits.poll());
@@ -231,8 +234,8 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
         out.write(value);
     }
 
-    private <T extends LivingEntity> T spawn(Class<T> type, Location at) {
-        T mob = home.getWorld().spawn(at, type);
+    private <T extends LivingEntity> T spawn(Class<T> type, EntityType entity, Location at) {
+        T mob = type.cast(home.getWorld().spawnEntity(at, entity));
         mob.setRemoveWhenFarAway(false);
         return mob;
     }
@@ -288,6 +291,7 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     mode,
                     () -> {
                         bot.getInventory().setChestplate(new ItemStack(Material.ELYTRA));
+                        bot.teleport(home.clone().add(0, 20, 0));
                         subject = bot;
                     });
             then(
@@ -310,6 +314,7 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     () -> {
                         seen.clear();
                         bot.setGliding(false);
+                        bot.teleport(home);
                         subject = null;
                     });
         }
@@ -319,15 +324,15 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
         then(10, () -> {});
         end("sneak", () -> "sneaking=" + bot.isSneaking());
         for (String mode : new String[] {"accept", "cancel"}) {
-            Horse[] horse = new Horse[1];
+            AbstractHorse[] horse = new AbstractHorse[1];
             begin(
                     bot,
                     mode,
                     () -> {
-                        horse[0] = spawn(Horse.class, home);
+                        horse[0] = spawn(AbstractHorse.class, EntityType.HORSE, home);
                         horse[0].setAdult();
                         horse[0].setTamed(true);
-                        horse[0].getInventory().setSaddle(new ItemStack(Material.SADDLE));
+                        horse[0].getInventory().setItem(0, new ItemStack(Material.SADDLE));
                         horse[0].addPassenger(bot);
                         subject = horse[0];
                     });
@@ -380,7 +385,7 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     bot,
                     mode,
                     () -> {
-                        creeper[0] = spawn(Creeper.class, at(beside));
+                        creeper[0] = spawn(Creeper.class, EntityType.CREEPER, at(beside));
                         creeper[0].setAI(false);
                         subject = creeper[0];
                         bot.getInventory()
@@ -400,8 +405,11 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     bot,
                     mode,
                     () -> {
-                        piglin[0] = spawn(PigZombie.class, at(new Location(null, 0.5, Y, 8.5)));
-                        piglin[0].setAdult();
+                        piglin[0] =
+                                spawn(
+                                        PigZombie.class,
+                                        EntityType.ZOMBIFIED_PIGLIN,
+                                        at(new Location(null, 0.5, Y, 8.5)));
                         subject = piglin[0];
                         bot.setNoDamageTicks(2000);
                     });
@@ -440,7 +448,10 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     () -> {
                         bot.setNoDamageTicks(2000);
                         bot.teleport(facing(9.5, mode.equals("make") ? 180 : 0));
-                        enderman[0] = spawn(Enderman.class, at(new Location(null, 0.5, Y, 9.5)));
+                        enderman[0] = spawn(
+                                Enderman.class,
+                                EntityType.ENDERMAN,
+                                at(new Location(null, 0.5, Y, 9.5)));
                         subject = enderman[0];
                     });
             then(40, () -> {});
@@ -453,7 +464,10 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     bot,
                     mode,
                     () -> {
-                        enderman[0] = spawn(Enderman.class, at(new Location(null, 6.5, Y, 6.5)));
+                        enderman[0] = spawn(
+                                Enderman.class,
+                                EntityType.ENDERMAN,
+                                at(new Location(null, 6.5, Y, 6.5)));
                         enderman[0].setAI(false);
                         from[0] = enderman[0].getLocation();
                         subject = enderman[0];
@@ -462,14 +476,9 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     10,
                     () -> {
                         seen.clear();
-                        Arrow arrow =
-                                home.getWorld()
-                                        .spawnArrow(
-                                                from[0].clone().add(0, 1.5, -3),
-                                                new Vector(0, 0, 1),
-                                                2.0F,
-                                                0.0F);
-                        arrow.setDamage(1);
+                        home.getWorld()
+                                .spawnEntity(from[0].clone().add(0, 1.5, -3), EntityType.ARROW)
+                                .setVelocity(new Vector(0, 0, 2));
                     });
             then(10, () -> {});
             end("shot " + mode, () -> "moved=" + (enderman[0].getLocation().distance(from[0]) > 2));
@@ -477,11 +486,14 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
         Enderman[] close = new Enderman[1];
         begin(
                 bot,
-                "cancel",
+                "cancel-escape",
                 () -> {
                     bot.setNoDamageTicks(2000);
                     bot.teleport(facing(3.5, 0));
-                    close[0] = spawn(Enderman.class, at(new Location(null, 0.5, Y, 3.5)));
+                    close[0] = spawn(
+                                Enderman.class,
+                                EntityType.ENDERMAN,
+                                at(new Location(null, 0.5, Y, 3.5)));
                     subject = close[0];
                 });
         then(40, () -> {});

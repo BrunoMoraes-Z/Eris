@@ -25,8 +25,7 @@ abstract class LivingEntityGlideMixin {
             at =
                     @At(
                             value = "INVOKE",
-                            target =
-                                    "Lnet/minecraft/world/entity/LivingEntity;setSharedFlag(IZ)V"),
+                            target = "Lnet/minecraft/world/entity/LivingEntity;setSharedFlag(IZ)V"),
             require = 1)
     private boolean eris$updated(LivingEntity self, int flag, boolean on) {
         MobMovementMixinSupport.Handler handler = MobMovementMixinSupport.glide();
@@ -43,8 +42,7 @@ abstract class LivingEntityGlideMixin {
             at =
                     @At(
                             value = "INVOKE",
-                            target =
-                                    "Lnet/minecraft/world/entity/LivingEntity;setSharedFlag(IZ)V"),
+                            target = "Lnet/minecraft/world/entity/LivingEntity;setSharedFlag(IZ)V"),
             require = 1)
     private boolean eris$landed(LivingEntity self, int flag, boolean on) {
         MobMovementMixinSupport.Handler handler = MobMovementMixinSupport.glide();

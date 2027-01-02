@@ -51,9 +51,9 @@ abstract class PlayerGlideMixin {
     }
 
     /**
-     * Target: {@code Player#stopFallFlying}, called when a client could not start. Reason: it ends a
-     * glide under way. Asked only then; a player who does not glide is only corrected, as the game
-     * does.
+     * Target: {@code Player#stopFallFlying}, called when a client could not start. Reason: it ends
+     * a glide under way. Asked only then; a player who does not glide is only corrected, as the
+     * game does.
      */
     @WrapMethod(method = "stopFallFlying", require = 1)
     private void eris$stop(Operation<Void> original) {

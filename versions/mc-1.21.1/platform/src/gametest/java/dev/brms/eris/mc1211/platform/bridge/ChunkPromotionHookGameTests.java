@@ -393,6 +393,8 @@ public final class ChunkPromotionHookGameTests {
         var enderman = helper.spawn(EntityType.ENDERMAN, new BlockPos(3, 2, 3));
         var arrow = helper.spawn(EntityType.ARROW, new BlockPos(3, 2, 3));
         enderman.hurt(level.damageSources().arrow(arrow, null), 1);
+        // An enderman that ran leaves the area the test clears.
+        enderman.discard();
     }
 
     /** The changes a mod might make; {@code pass} keeps the second run from being a no-op. */

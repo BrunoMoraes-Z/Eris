@@ -34,6 +34,7 @@ import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
@@ -111,12 +112,13 @@ public final class MobMovementGameTests {
         List<Boolean> asked = new ArrayList<>();
         boolean[] refuse = {true};
         try (Subscription glide =
-                hooks().glide().subscribe(event -> {
-                    if (is(event.entity(), player)) {
-                        asked.add(event.on());
-                        event.cancelled(refuse[0]);
-                    }
-                })) {
+                hooks().glide()
+                        .subscribe(event -> {
+                            if (is(event.entity(), player)) {
+                                asked.add(event.on());
+                                event.cancelled(refuse[0]);
+                            }
+                        })) {
             player.getEntityData().packDirty();
             player.startFallFlying();
             require(helper, !player.isFallFlying(), "a refused glide started");
@@ -148,12 +150,13 @@ public final class MobMovementGameTests {
         var living = PluginService.bridge().living(zombie);
         List<Boolean> asked = new ArrayList<>();
         try (Subscription glide =
-                hooks().glide().subscribe(event -> {
-                    if (is(event.entity(), zombie)) {
-                        asked.add(event.on());
-                        event.cancelled(true);
-                    }
-                })) {
+                hooks().glide()
+                        .subscribe(event -> {
+                            if (is(event.entity(), zombie)) {
+                                asked.add(event.on());
+                                event.cancelled(true);
+                            }
+                        })) {
             // No elytra: the game wants to stop the glide a plugin set.
             living.setGliding(true);
             zombie.getEntityData().packDirty();
@@ -182,11 +185,12 @@ public final class MobMovementGameTests {
         var living = PluginService.bridge().living(zombie);
         List<Boolean> asked = new ArrayList<>();
         try (Subscription glide =
-                hooks().glide().subscribe(event -> {
-                    if (is(event.entity(), zombie)) {
-                        asked.add(event.on());
-                    }
-                })) {
+                hooks().glide()
+                        .subscribe(event -> {
+                            if (is(event.entity(), zombie)) {
+                                asked.add(event.on());
+                            }
+                        })) {
             living.setGliding(true);
             zombie.setOnGround(false);
             zombie.aiStep();
@@ -210,14 +214,17 @@ public final class MobMovementGameTests {
         int[] asked = new int[2];
         boolean[] refuse = {true};
         try (Subscription glide =
-                hooks().glide().subscribe(event -> {
-                    if (is(event.entity(), zombie) || is(event.entity(), player)) {
-                        asked[is(event.entity(), zombie) ? 0 : 1]++;
-                        event.cancelled(refuse[0]);
-                    }
-                })) {
+                hooks().glide()
+                        .subscribe(event -> {
+                            if (is(event.entity(), zombie) || is(event.entity(), player)) {
+                                asked[is(event.entity(), zombie) ? 0 : 1]++;
+                                event.cancelled(refuse[0]);
+                            }
+                        })) {
+            // A floor under the zombie: travel moves it and sees whether it landed.
+            helper.setBlock(AT.pos().below(), Blocks.STONE);
             living.setGliding(true);
-            zombie.setOnGround(true);
+            zombie.setDeltaMovement(0, -0.5, 0);
             zombie.travel(Vec3.ZERO);
             require(helper, asked[0] > 0 && zombie.isFallFlying(), "landing: " + asked[0]);
             PluginService.bridge().living(player).setGliding(true);
@@ -227,7 +234,7 @@ public final class MobMovementGameTests {
             refuse[0] = false;
             player.travel(Vec3.ZERO);
             require(helper, !player.isFallFlying(), "flight did not end the glide");
-            zombie.setOnGround(true);
+            zombie.setDeltaMovement(0, -0.5, 0);
             zombie.travel(Vec3.ZERO);
             require(helper, !zombie.isFallFlying(), "landing did not end the glide");
         } finally {
@@ -243,12 +250,13 @@ public final class MobMovementGameTests {
         List<Boolean> asked = new ArrayList<>();
         boolean[] refuse = {true};
         try (Subscription swim =
-                hooks().swim().subscribe(event -> {
-                    if (is(event.entity(), zombie)) {
-                        asked.add(event.on());
-                        event.cancelled(refuse[0]);
-                    }
-                })) {
+                hooks().swim()
+                        .subscribe(event -> {
+                            if (is(event.entity(), zombie)) {
+                                asked.add(event.on());
+                                event.cancelled(refuse[0]);
+                            }
+                        })) {
             zombie.setSwimming(false);
             require(helper, asked.isEmpty(), "asked without a change");
             zombie.setSwimming(true);
@@ -275,11 +283,12 @@ public final class MobMovementGameTests {
         var unadded = EntityType.ZOMBIE.create(helper.getLevel());
         List<String> seen = new ArrayList<>();
         try (Subscription pose =
-                hooks().pose().subscribe(event -> {
-                    if (is(event.entity(), zombie) || is(event.entity(), unadded)) {
-                        seen.add(event.pose());
-                    }
-                })) {
+                hooks().pose()
+                        .subscribe(event -> {
+                            if (is(event.entity(), zombie) || is(event.entity(), unadded)) {
+                                seen.add(event.pose());
+                            }
+                        })) {
             zombie.setPose(Pose.CROUCHING);
             zombie.setPose(Pose.CROUCHING);
             zombie.setPose(Pose.STANDING);
@@ -298,12 +307,13 @@ public final class MobMovementGameTests {
         List<Float> seen = new ArrayList<>();
         boolean[] refuse = {true};
         try (Subscription jump =
-                hooks().horseJump().subscribe(event -> {
-                    if (is(event.horse(), horse)) {
-                        seen.add(event.power());
-                        event.cancelled(refuse[0]);
-                    }
-                })) {
+                hooks().horseJump()
+                        .subscribe(event -> {
+                            if (is(event.horse(), horse)) {
+                                seen.add(event.power());
+                                event.cancelled(refuse[0]);
+                            }
+                        })) {
             horse.handleStartJump(45);
             require(helper, !horse.isStanding(), "a refused jump reared");
             refuse[0] = false;
@@ -323,12 +333,13 @@ public final class MobMovementGameTests {
         int[] asked = {0};
         boolean[] refuse = {true};
         try (Subscription ignite =
-                hooks().ignite().subscribe(event -> {
-                    if (is(event.creeper(), creeper)) {
-                        asked[0]++;
-                        event.cancelled(refuse[0]);
-                    }
-                })) {
+                hooks().ignite()
+                        .subscribe(event -> {
+                            if (is(event.creeper(), creeper)) {
+                                asked[0]++;
+                                event.cancelled(refuse[0]);
+                            }
+                        })) {
             ItemStack flint = new ItemStack(Items.FLINT_AND_STEEL);
             player.setItemInHand(InteractionHand.MAIN_HAND, flint);
             player.interactOn(creeper, InteractionHand.MAIN_HAND);
@@ -365,14 +376,15 @@ public final class MobMovementGameTests {
         int[] asked = {0};
         boolean[] refuse = {true};
         try (Subscription anger =
-                hooks().anger().subscribe(event -> {
-                    if (is(event.entity(), piglin)) {
-                        asked[0]++;
-                        require(helper, event.target().isPresent(), "no target");
-                        event.newAnger(55);
-                        event.cancelled(refuse[0]);
-                    }
-                })) {
+                hooks().anger()
+                        .subscribe(event -> {
+                            if (is(event.entity(), piglin)) {
+                                asked[0]++;
+                                require(helper, event.target().isPresent(), "no target");
+                                event.newAnger(55);
+                                event.cancelled(refuse[0]);
+                            }
+                        })) {
             piglin.setTarget(player);
             piglin.updatePersistentAnger(helper.getLevel(), true);
             require(helper, piglin.getPersistentAngerTarget() == null, "still angry at someone");
@@ -406,14 +418,15 @@ public final class MobMovementGameTests {
         int[] asked = {0};
         int[] early = {0};
         Subscription anger =
-                hooks().anger().subscribe(event -> {
-                    if (is(event.entity(), first)
-                            || is(event.entity(), second)
-                            || is(event.entity(), third)) {
-                        asked[0]++;
-                        event.cancelled(true);
-                    }
-                });
+                hooks().anger()
+                        .subscribe(event -> {
+                            if (is(event.entity(), first)
+                                    || is(event.entity(), second)
+                                    || is(event.entity(), third)) {
+                                asked[0]++;
+                                event.cancelled(true);
+                            }
+                        });
         helper.runAfterDelay(
                 2, () -> first.hurt(helper.getLevel().damageSources().playerAttack(player), 1));
         helper.runAfterDelay(60, () -> early[0] = asked[0]);
@@ -456,14 +469,15 @@ public final class MobMovementGameTests {
         List<Boolean> started = new ArrayList<>();
         boolean[] flip = {false};
         try (Subscription stare =
-                hooks().stare().subscribe(event -> {
-                    if (is(event.enderman(), enderman)) {
-                        started.add(event.cancelled());
-                        if (flip[0]) {
-                            event.cancelled(!event.cancelled());
-                        }
-                    }
-                })) {
+                hooks().stare()
+                        .subscribe(event -> {
+                            if (is(event.enderman(), enderman)) {
+                                started.add(event.cancelled());
+                                if (flip[0]) {
+                                    event.cancelled(!event.cancelled());
+                                }
+                            }
+                        })) {
             lookAt(player, enderman);
             require(helper, looks(enderman, player), "an untouched stare was lost");
             flip[0] = true;
@@ -500,12 +514,13 @@ public final class MobMovementGameTests {
         boolean[] refuse = {true};
         var arrow = spawn(helper, EntityType.ARROW);
         try (Subscription escape =
-                hooks().escape().subscribe(event -> {
-                    if (is(event.enderman(), enderman)) {
-                        asked.add(event.reason());
-                        event.cancelled(refuse[0]);
-                    }
-                })) {
+                hooks().escape()
+                        .subscribe(event -> {
+                            if (is(event.enderman(), enderman)) {
+                                asked.add(event.reason());
+                                event.cancelled(refuse[0]);
+                            }
+                        })) {
             var source = helper.getLevel().damageSources().arrow(arrow, null);
             enderman.hurt(source, 1);
             require(helper, asked.equals(List.of(EndermanEscape.Reason.INDIRECT)), "" + asked);
@@ -531,12 +546,13 @@ public final class MobMovementGameTests {
         ServerPlayer player = join(helper);
         List<EndermanEscape.Reason> asked = new ArrayList<>();
         try (Subscription escape =
-                hooks().escape().subscribe(event -> {
-                    if (is(event.enderman(), enderman)) {
-                        asked.add(event.reason());
-                        event.cancelled(true);
-                    }
-                })) {
+                hooks().escape()
+                        .subscribe(event -> {
+                            if (is(event.enderman(), enderman)) {
+                                asked.add(event.reason());
+                                event.cancelled(true);
+                            }
+                        })) {
             Vec3 before = enderman.position();
             var goal =
                     enderman.targetSelector.getAvailableGoals().stream()
@@ -559,8 +575,7 @@ public final class MobMovementGameTests {
 
             asked.clear();
             enderman.setTarget(player);
-            Method step =
-                    EnderMan.class.getDeclaredMethod("customServerAiStep");
+            Method step = EnderMan.class.getDeclaredMethod("customServerAiStep");
             step.setAccessible(true);
             enderman.tickCount = 1000;
             for (int i = 0; i < 2000 && asked.isEmpty(); i++) {
