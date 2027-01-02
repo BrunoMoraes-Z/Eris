@@ -52,11 +52,27 @@ abstract class ExperienceOrbDataMixin implements ExperienceOrbData {
         return eris$keepValue;
     }
 
-    /** Target: the tail of {@code addAdditionalSaveData}. Reason: the game writes a short. */
+    /**
+     * Target: the tail of {@code addAdditionalSaveData}. Reason: the game writes a short, which a
+     * larger value would turn negative. The short is written as its maximum, so that a server
+     * without Eris still pays something, and the whole value beside it.
+     */
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"), require = 1)
     private void eris$save(CompoundTag tag, CallbackInfo ci) {
         if (eris$keepValue && value > Short.MAX_VALUE) {
+            tag.putShort("Value", Short.MAX_VALUE);
             tag.putInt(ERIS_KEY, value);
+        }
+    }
+
+    /**
+     * Target: the tail of {@code merge}. Reason: the orb that stays may be one a mod wrote and the
+     * one that goes one a plugin wrote; the value must stay kept.
+     */
+    @Inject(method = "merge", at = @At("TAIL"), require = 1)
+    private void eris$keepOnMerge(ExperienceOrb source, CallbackInfo ci) {
+        if (((ExperienceOrbData) source).eris$valueWritten()) {
+            eris$keepValue = true;
         }
     }
 
@@ -68,7 +84,7 @@ abstract class ExperienceOrbDataMixin implements ExperienceOrbData {
     private void eris$load(CompoundTag tag, CallbackInfo ci) {
         if (tag.contains(ERIS_KEY, Tag.TAG_INT)) {
             int whole = tag.getInt(ERIS_KEY);
-            if (whole > Short.MAX_VALUE && (short) whole == value) {
+            if (whole > Short.MAX_VALUE && value == Short.MAX_VALUE) {
                 value = whole;
                 eris$keepValue = true;
             }

@@ -247,6 +247,21 @@ class MobTypesTest {
         }
     }
 
+    /** Its value and count are carried (ADR-071 G3), so a plugin spawns it by class. */
+    @Test
+    void anExperienceOrbIsSpawnedByClass() {
+        World world = Bukkit.getWorld("world");
+        Location at = new Location(world, 0, 64, 0);
+
+        org.bukkit.entity.ExperienceOrb orb =
+                world.spawn(
+                        at, org.bukkit.entity.ExperienceOrb.class, made -> made.setExperience(11));
+
+        assertThat(orb.getExperience()).isEqualTo(11);
+        assertThat(world.getEntities()).contains(orb);
+        orb.remove();
+    }
+
     /** The members of each type, called with plain arguments, as a listener might. */
     @Test
     void noReadOfATypePluginsRecogniseThrows() throws Exception {

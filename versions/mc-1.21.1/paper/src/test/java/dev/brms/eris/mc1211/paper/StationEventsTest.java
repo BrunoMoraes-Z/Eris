@@ -218,6 +218,20 @@ class StationEventsTest {
         assertThat(purchase.editedOffer()).isEmpty();
     }
 
+    /** As {@code event.setTrade(villager.getRecipe(i))}: the offer itself on Paper. */
+    @Test
+    void theMerchantsOwnRecipeReadAnewReplacesNothing() {
+        listen(PlayerPurchaseEvent.class);
+        also =
+                e ->
+                        ((PlayerPurchaseEvent) e)
+                                .setTrade(Traders.recipe((ErisServer) Bukkit.getServer(), bread()));
+        MerchantPurchase purchase = purchase();
+
+        assertThat(purchase.tradeReplaced()).isFalse();
+        assertThat(purchase.editedOffer()).isEmpty();
+    }
+
     @Test
     void anUntouchedPurchaseNeitherEditsNorReplaces() {
         listen(PlayerPurchaseEvent.class);

@@ -852,7 +852,7 @@ The platform side of the mob views: `slime()`, `sheep()`, `shulker()`, `piglin()
 `ExperienceOrb#getExperience`, `setExperience`, `getCount`, `setCount` and `Player#getExpCooldown`, `setExpCooldown` answer; compared by `ExperienceDifferentialTest`.
 
 - The orb view reads a removed orb and writes only a live one. A value below 0 is taken as 0 and a count below 1 as 1: the game removes an orb at exactly 0.
-- **A large value over a save.** The game writes `Value` as a short. Only an orb a plugin wrote also writes `ErisValue`, and only above 32767; on load it counts only while the short still is the one it was written beside, so `/data merge` wins. An orb no plugin wrote saves exactly as on NeoForge, and a value a mod or a command set is cut as before. A Paper world's integer `Value` is read as NeoForge reads it.
+- **A large value over a save.** The game writes `Value` as a short. Only an orb a plugin wrote also writes `ErisValue`, and only above 32767, with `Value` then 32767; on load it counts only while `Value` still is 32767, so `/data merge` wins. A merge carries the mark over. An orb no plugin wrote saves exactly as on NeoForge, and a value a mod or a command set is cut as before. A Paper world's integer `Value` is read as NeoForge reads it.
 - **Cooldown.** The platform asks `PlayerExpCooldownChangeEvent` with reason `PLUGIN` once and writes the answer, never below 0; without a listener it writes the ticks given.
 - **Merge.** An orb pair with different values, one of them written by a plugin (a handler of the merge event included), is not merged: the count of one would be paid with the value of the other. Paper merges it. Pairs a mod merges unequal are left alone.
 
