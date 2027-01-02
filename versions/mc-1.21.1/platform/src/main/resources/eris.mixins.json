@@ -444,7 +444,18 @@
     "BeehiveRemoveCauseMixin",
     "ProjectileHitRemoveCauseMixin",
     "BaseSpawnerSpawnMixin",
-    "TrialSpawnerSpawnMixin"
+    "TrialSpawnerSpawnMixin",
+    "PlayerSpawnPointMixin",
+    "RespawnAnchorSpawnCauseMixin",
+    "SetSpawnCommandCauseMixin",
+    "PlayerListRespawnPointMixin",
+    "PlayerAttackAskMixin",
+    "BedFailMixin",
+    "DeepSleepMixin",
+    "SpectateMixin",
+    "ConnectionClosedMixin",
+    "LoginProfileAccess",
+    "RecipeDiscoverMixin"
   ],
   "injectors": {
     "defaultRequire": 1

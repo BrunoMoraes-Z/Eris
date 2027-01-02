@@ -10,6 +10,8 @@ import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.ParticleBurst;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.SpawnPointSet;
+import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -1268,17 +1270,24 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             return;
         }
         if (at == null) {
-            player.setRespawnPosition(null, null, 0f, false, false);
+            PlayerMomentMixinSupport.withCause(
+                    player,
+                    SpawnPointSet.Cause.PLUGIN,
+                    () -> player.setRespawnPosition(null, null, 0f, false, false));
             return;
         }
         Optional<ServerLevel> level = bridge.levelOf(at.worldKey());
         if (level.isPresent()) {
-            player.setRespawnPosition(
-                    level.get().dimension(),
-                    BlockPos.containing(at.x(), at.y(), at.z()),
-                    at.yaw(),
-                    force,
-                    false);
+            PlayerMomentMixinSupport.withCause(
+                    player,
+                    SpawnPointSet.Cause.PLUGIN,
+                    () ->
+                            player.setRespawnPosition(
+                                    level.get().dimension(),
+                                    BlockPos.containing(at.x(), at.y(), at.z()),
+                                    at.yaw(),
+                                    force,
+                                    false));
         }
     }
 

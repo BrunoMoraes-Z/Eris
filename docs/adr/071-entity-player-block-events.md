@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5, I7 and X1 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5, I7, X1 and B5 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -579,3 +579,36 @@ The nine events fire; no change to `bridge-api`. Sites read with `javap` in the 
 - Differences from Paper: a handler that itself changes what is asked about refuses the exchange; a refused pick resends the held slot and an impossible slot is left to the game; a refused page returns the click as handled; machine players are not asked; a mod's lectern menu without a block entity and a mod's armour stand with its own entity type raise nothing; an edited book replaces the stack in the slot.
 - A player a handler kicked or killed gets a result that consumes the click, also where a plain refusal answers PASS (the pot), so that the game does not go on to use the held item. A frame edited on a turn or a removal first takes the old framed map's marker off its map.
 - The `Lectern` of the page event is made for the event, with the book and the page before the turn. Outside events `Block#getState` of a lectern is not a `Lectern` yet, and `ItemFrame#getRotation` is not implemented.
+
+## Track B5 as implemented
+
+The eleven events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources; compared by `PlayerMomentDifferentialTest`, and tested in `PlayerMomentGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerSetSpawnEvent`, `PlayerSpawnChangeEvent` | NeoForge's `onPlayerSpawnSet` in `ServerPlayer#setRespawnPosition`, after the mods; for a point whose bed or anchor is gone, `PlayerList#respawn` right after `PlayerRespawnPositionEvent`. Causes are notes of `startSleepInBed`, the anchor, `/spawnpoint` and the plugin call |
+| `PrePlayerAttackEntityEvent` | The `isAttackable` and `skipAttackInteraction` calls of `Player#attack`, each evaluated once |
+| `PlayerAttackEntityCooldownResetEvent` | The `resetAttackStrengthTicker` at the end of `Player#attack`, where NeoForge moved it, for a direct hit that landed on a living entity |
+| `PlayerStopUsingItemEvent` | NeoForge `LivingEntityUseItemEvent.Stop`, at `LOWEST`, also when a mod cancelled it |
+| `PlayerBedFailEnterEvent` | The `startSleepInBed` call of `BedBlock#useWithoutItem`; and before the `removeBlock` of a bed that explodes |
+| `PlayerDeepSleepEvent` | The read of `sleepCounter` in `Player#tick`, when it reaches 100; a value handler, 0 B without a listener |
+| `PlayerStartSpectatingEntityEvent`, `PlayerStopSpectatingEntityEvent` | Around `ServerPlayer#setCamera`; a refusal leaves the camera and sends nothing |
+| `PlayerConnectionCloseEvent` | After `onDisconnect` in `Connection#handleDisconnection`: configuration, play, and a login past authentication |
+| `PlayerRecipeDiscoverEvent` | The `isSpecial` test of `ServerRecipeBook#addRecipes` |
+
+- **The appendix is wrong about three sites.** NeoForge has no reset in `LivingEntity#actuallyHurt` (Paper's own change), explodes a bed before any sleep is tried, and drops a lost respawn point without calling `setRespawnPosition`.
+- **The respawn copy is not a change.** NeoForge builds a new player object and copies the point to it; `copyRespawnPosition` asks nobody.
+- **Order with mods.** A mod that cancels NeoForge's `PlayerSetSpawnEvent` or `AttackEntityEvent`, or takes the click with `onLeftClickEntity`, wins: the plugins are not asked.
+- **Test pack, jars scanned only:** Sophisticated Backpacks listens to NeoForge's `PlayerSetSpawnEvent` and can cancel it (sleeping bag); Twilight Forest, and the Infiniverse library inside Ars Nouveau, call `setRespawnPosition` (cause `UNKNOWN`). Tombstone only reads the point; Waystones does neither. Nothing was run with them.
+- **A lost point is asked before the new player is built,** so what a handler does to the player is carried over by `restoreFrom`. A respawn point set inside that handler is kept only when the event is cancelled: otherwise the event's own location is written over it, as on Paper.
+- A handler of `PlayerStopUsingItemEvent` that kicks the player stops the release: nothing is used up after the player was saved.
+
+Where Eris differs from Paper:
+
+- A refused spawn point still plays the anchor's sound and is still counted by `/spawnpoint`: NeoForge's method answers nothing (the same as a mod's refusal).
+- The cooldown event is raised for the direct target of a melee hit only; Paper raises it for every entity a player damages, sweep victims and the player's projectiles included.
+- `PlayerStopUsingItemEvent` carries a copy of the item.
+- An exploding bed raises no `PlayerBedEnterEvent` before the fail event. A mod's bed that does not go through `BedBlock#useWithoutItem` raises neither bed fail event.
+- A connection inside the process has the loopback address. As on Paper, nothing is raised for a status ping or a login that closes before authentication.
+- For a target of several parts, `PrePlayerAttackEntityEvent` names the parent; Paper names the part that was hit.
+- `Player#setSpectatorTarget` is still not implemented.
