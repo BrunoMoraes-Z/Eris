@@ -39,8 +39,8 @@ class PhysicsPerfTest {
     /**
      * {@code -Deris.physics.modes}, {@code .targets} and {@code .runs} narrow and repeat the
      * measurement; the target {@code BEFORE} is Eris from the jar {@code -Deris.physics.before}, to
-     * compare two builds in one run; {@code -Deris.physics.jfr=<directory>} records each server with JFR while its
-     * windows are measured.
+     * compare two builds in one run; {@code -Deris.physics.jfr=<directory>} records each server
+     * with JFR while its windows are measured.
      */
     @Test
     void redstoneAndWater() throws Exception {

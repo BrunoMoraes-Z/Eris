@@ -17,11 +17,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-071 H1: the test pack on Eris with WorldGuard 7.0.12 and WorldEdit, idle and with the redstone
- * and water scene of {@link PhysicsPerfTest}, each against the same pack without them. Opt-in like
- * {@link TestPackPerfTest}; {@code -Deris.perf.runs} interleaved rounds (default 3). Reported, not
- * asserted. The scene runs in a world of its own, deleted afterwards, so that the pack's world never
- * holds the clocks.
+ * ADR-071 H1: the test pack on Eris with WorldGuard 7.0.12 and WorldEdit, idle and with the
+ * redstone and water scene of {@link PhysicsPerfTest}, each against the same pack without them.
+ * Opt-in like {@link TestPackPerfTest}; {@code -Deris.perf.runs} interleaved rounds (default 3).
+ * Reported, not asserted. The scene runs in a world of its own, deleted afterwards, so that the
+ * pack's world never holds the clocks.
  */
 @Tag("perf")
 class TestPackPhysicsPerfTest {
@@ -64,7 +64,8 @@ class TestPackPhysicsPerfTest {
         try {
             if (variant.worldGuard()) {
                 PackFixtureState.placeJar(dir, TestEnvironment.worldEditPlugin(), "worldedit.jar");
-                PackFixtureState.placeJar(dir, TestEnvironment.worldGuardPlugin(), "worldguard.jar");
+                PackFixtureState.placeJar(
+                        dir, TestEnvironment.worldGuardPlugin(), "worldguard.jar");
                 Path config = dir.resolve("plugins/WorldEdit/config.yml");
                 if (!Files.exists(config)) {
                     Files.createDirectories(config.getParent());
@@ -89,8 +90,7 @@ class TestPackPhysicsPerfTest {
                     for (int window = 1; window <= 5; window++) {
                         String wanted = "load: window " + window + " ";
                         String line =
-                                server.awaitLine(
-                                        0, l -> l.contains(wanted), Duration.ofMinutes(5));
+                                server.awaitLine(0, l -> l.contains(wanted), Duration.ofMinutes(5));
                         report.add(prefix + line.substring(line.indexOf(wanted)));
                     }
                 }

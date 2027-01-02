@@ -84,9 +84,7 @@ final class ErisPhysicsHooks implements PhysicsMixinSupport.Handler {
             BlockRef block = ref(key, pos);
             BlockPhysics payload =
                     new BlockPhysics(
-                            block,
-                            text(reported),
-                            source.equals(pos) ? block : ref(key, source));
+                            block, text(reported), source.equals(pos) ? block : ref(key, source));
             // A handler's own writes are not part of a capture of a mod or the game around this.
             boolean capturing = server.captureBlockSnapshots;
             server.captureBlockSnapshots = false;
