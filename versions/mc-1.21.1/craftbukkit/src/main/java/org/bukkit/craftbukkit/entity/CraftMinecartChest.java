@@ -24,4 +24,10 @@ public class CraftMinecartChest extends CraftMinecartChestBase {
     protected final StorageMinecart cartDelegate() {
         return cart;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.vehicle.AbstractMinecartContainer getHandle() {
+        return (net.minecraft.world.entity.vehicle.AbstractMinecartContainer) super.getHandle();
+    }
 }

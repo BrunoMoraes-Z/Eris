@@ -26,4 +26,10 @@ public class CraftFirework extends CraftFireworkBase {
     protected final Firework typedDelegate() {
         return typed;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.FireworkRocketEntity getHandle() {
+        return (net.minecraft.world.entity.projectile.FireworkRocketEntity) super.getHandle();
+    }
 }

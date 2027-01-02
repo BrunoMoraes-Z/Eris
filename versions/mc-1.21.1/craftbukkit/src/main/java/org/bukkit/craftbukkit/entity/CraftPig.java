@@ -18,4 +18,10 @@ public class CraftPig extends CraftPigBase {
     protected final org.bukkit.entity.Pig pigDelegate() {
         return (org.bukkit.entity.Pig) livingDelegate();
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.animal.Pig getHandle() {
+        return (net.minecraft.world.entity.animal.Pig) super.getHandle();
+    }
 }

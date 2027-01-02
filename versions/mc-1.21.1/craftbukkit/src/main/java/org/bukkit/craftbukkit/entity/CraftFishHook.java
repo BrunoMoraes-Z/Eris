@@ -25,4 +25,10 @@ public class CraftFishHook extends CraftFishHookBase {
     protected final org.bukkit.entity.FishHook fishHookDelegate() {
         return fishHook;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.FishingHook getHandle() {
+        return (net.minecraft.world.entity.projectile.FishingHook) super.getHandle();
+    }
 }

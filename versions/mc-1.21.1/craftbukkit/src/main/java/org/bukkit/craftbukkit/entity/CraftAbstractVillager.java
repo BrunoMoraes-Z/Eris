@@ -20,4 +20,10 @@ public class CraftAbstractVillager extends CraftAbstractVillagerBase {
     protected final AbstractVillager traderDelegate() {
         return (AbstractVillager) livingDelegate();
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.npc.AbstractVillager getHandle() {
+        return (net.minecraft.world.entity.npc.AbstractVillager) super.getHandle();
+    }
 }

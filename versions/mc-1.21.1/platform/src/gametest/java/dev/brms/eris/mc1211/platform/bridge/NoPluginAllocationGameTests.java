@@ -127,7 +127,7 @@ public final class NoPluginAllocationGameTests {
     static final long ENTITY_SAVE_BUDGET_BYTES = 1080;
 
     /** ADR-070: the game's own figure, measured with the two Mixins left out. */
-    static final long FURNACE_TICK_BUDGET_BYTES = 328;
+    static final long FURNACE_TICK_BUDGET_BYTES = 288;
 
     /** ADR-071 B4: the game's own figures, measured with the two level Mixins left out. */
     static final long FLUID_TICK_BUDGET_BYTES = 1128;
@@ -394,6 +394,18 @@ public final class NoPluginAllocationGameTests {
         lit.setInt(furnace, 1000);
         var furnaceState = level.getBlockState(furnaceAt).setValue(AbstractFurnaceBlock.LIT, true);
         level.setBlock(furnaceAt, furnaceState, 2 | 16);
+        // A tick that smelts ends in setChanged, which for a state that is not air walks the six
+        // neighbours (Level#updateNeighbourForOutputSignal): 40 B for Direction.values() and six
+        // BlockPos of 24 B that the compiler removes only when it inlines the neighbour calls. That
+        // depends on what else this server has run, and read as 328 B or 472 B, with and without
+        // the furnace Mixins. The state handed to the tick is read only there (the lit state does
+        // not change), so air leaves the walk out. The one Eris hook on the walk is asked below.
+        var noNeighbours = Blocks.AIR.defaultBlockState();
+        var chunks = level.getChunkSource();
+        long[] chunkTest =
+                perCall(() -> {
+                    booleanSink = chunks.hasChunk(furnaceAt.getX() >> 4, furnaceAt.getZ() >> 4);
+                });
         long[] smelting =
                 perCall(() -> {
                     try {
@@ -404,7 +416,7 @@ public final class NoPluginAllocationGameTests {
                     }
                     input.setCount(64);
                     furnace.setItem(2, ItemStack.EMPTY);
-                    AbstractFurnaceBlockEntity.serverTick(level, furnaceAt, furnaceState, furnace);
+                    AbstractFurnaceBlockEntity.serverTick(level, furnaceAt, noNeighbours, furnace);
                 });
         var standState = level.getBlockState(standAt);
         long[] idle =
@@ -412,6 +424,9 @@ public final class NoPluginAllocationGameTests {
                         BrewingStandBlockEntity.serverTick(level, standAt, standState, stand));
         System.out.println("ERIS-ALLOC-CALL furnaceTick " + describe(smelting));
         System.out.println("ERIS-ALLOC-CALL idleStandTick " + describe(idle));
+        if (chunkTest[2] > 0) {
+            helper.fail("hasChunk allocates " + describe(chunkTest));
+        }
         if (furnace.getItem(2).isEmpty()) {
             helper.fail("the measured furnace never smelted");
         }
