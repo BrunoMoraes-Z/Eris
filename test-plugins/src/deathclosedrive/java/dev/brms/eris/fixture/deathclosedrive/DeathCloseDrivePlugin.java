@@ -3,12 +3,16 @@
 package dev.brms.eris.fixture.deathclosedrive;
 
 import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
+import io.papermc.paper.entity.TeleportFlag;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.GameRule;
+import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.block.Chest;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Item;
@@ -18,6 +22,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -27,7 +32,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * window's diamonds to the player. One case with {@code keepInventory} on, one with it off; each
  * prints the order of the two events and, on a line of its own, where the diamonds ended. Then the
  * respawn cases: what the two respawn events give the player, and an inventory saved at the death
- * and written back at the respawn.
+ * and written back at the respawn. Last the close reasons (piece G4): each case closes a window one
+ * way and prints the reasons heard, with how far the player had moved.
  */
 public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener {
 
@@ -35,6 +41,23 @@ public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener 
 
     private final List<String> events = new ArrayList<>();
     private Inventory loot;
+    private boolean quitting;
+
+    // The close reason cases: what each close said, and where they are measured from.
+    private static final List<String> REASON_CASES =
+            List.of(
+                    "plugin",
+                    "given",
+                    "open-new",
+                    "client",
+                    "gone",
+                    "teleport",
+                    "retain",
+                    "own",
+                    "death",
+                    "quit");
+    private final List<String> heard = new ArrayList<>();
+    private Location base;
 
     // The respawn case that runs: null outside one.
     private String kit;
@@ -112,18 +135,7 @@ public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener 
     }
 
     private void kits() {
-        kit(
-                "give",
-                true,
-                () ->
-                        kit(
-                                "give",
-                                false,
-                                () ->
-                                        kit(
-                                                "restore",
-                                                false,
-                                                () -> player().sendMessage("dc: done"))));
+        kit("give", true, () -> kit("give", false, () -> kit("restore", false, () -> reasons(0))));
     }
 
     @SuppressWarnings("deprecation")
@@ -219,6 +231,77 @@ public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener 
         }
     }
 
+    @SuppressWarnings("deprecation")
+    private void reasons(int index) {
+        Player player = player();
+        String name = REASON_CASES.get(index);
+        player.getWorld().setGameRule(GameRule.KEEP_INVENTORY, true);
+        player.closeInventory();
+        if (base == null) {
+            base = player.getLocation().getBlock().getLocation().add(0.5, 0, 0.5);
+        }
+        later(
+                10,
+                () -> {
+                    loot = null;
+                    player().teleport(base);
+                    later(
+                            10,
+                            () -> {
+                                heard.clear();
+                                loot = Bukkit.createInventory(null, 9, "Loot");
+                                if (name.equals("quit")) {
+                                    // The harness disconnects on the line that follows.
+                                    player().openInventory(loot);
+                                    quitting = true;
+                                    player().sendMessage("dc: done");
+                                    return;
+                                }
+                                act(name);
+                                later(
+                                        15,
+                                        () -> {
+                                            say("reason " + name + " " + heard);
+                                            if (name.equals("death")) {
+                                                player().spigot().respawn();
+                                            }
+                                            later(10, () -> reasons(index + 1));
+                                        });
+                            });
+                });
+    }
+
+    @SuppressWarnings("deprecation")
+    private void act(String name) {
+        Player player = player();
+        if (!name.equals("own") && !name.equals("gone")) {
+            player.openInventory(loot);
+        }
+        switch (name) {
+            case "plugin" -> player.closeInventory();
+            case "given" -> player.closeInventory(InventoryCloseEvent.Reason.UNLOADED);
+            case "open-new" -> {
+                player.openInventory(Bukkit.createInventory(null, 9, "Other"));
+            }
+            case "client" -> later(5, () -> player.sendMessage("wg: closewindow 1"));
+            case "gone" -> {
+                Block block = base.getBlock().getRelative(2, 0, 0);
+                block.setType(Material.CHEST);
+                player.openInventory(((Chest) block.getState()).getBlockInventory());
+                later(5, () -> block.setType(Material.AIR));
+            }
+            case "teleport" -> player.teleport(base.clone().add(3, 0, 0));
+            case "retain" ->
+                    player.teleport(
+                            base.clone().add(3, 0, 0),
+                            PlayerTeleportEvent.TeleportCause.PLUGIN,
+                            TeleportFlag.EntityState.RETAIN_OPEN_INVENTORY);
+            case "own" -> player.teleport(base.clone().add(3, 0, 0));
+            case "death" -> player.setHealth(0);
+            default -> throw new IllegalStateException(name);
+        }
+    }
+
     private static int count(Inventory inventory, Material type) {
         int found = 0;
         for (ItemStack stack : inventory.getContents()) {
@@ -249,6 +332,19 @@ public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener 
 
     @EventHandler
     public void onClose(InventoryCloseEvent event) {
+        if (base != null) {
+            heard.add(
+                    event.getReason()
+                            + " "
+                            + event.getInventory().getType()
+                            + " moved="
+                            + (int) Math.round(event.getPlayer().getLocation().distance(base)));
+            if (quitting) {
+                say("reason quit " + heard);
+                quitting = false;
+            }
+            return;
+        }
         if (loot == null || !event.getInventory().equals(loot)) {
             return;
         }

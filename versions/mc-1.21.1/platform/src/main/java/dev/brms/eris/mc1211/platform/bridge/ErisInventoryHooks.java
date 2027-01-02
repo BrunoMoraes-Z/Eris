@@ -94,8 +94,11 @@ final class ErisInventoryHooks
     private final InventoryMixinSupport.Closing closing =
             new InventoryMixinSupport.Closing() {
                 @Override
-                public void closing(ServerPlayer player, AbstractContainerMenu menu) {
-                    onClose(player, menu);
+                public void closing(
+                        ServerPlayer player,
+                        AbstractContainerMenu menu,
+                        InventoryClose.Reason reason) {
+                    onClose(player, menu, reason);
                 }
 
                 @Override
@@ -437,7 +440,8 @@ final class ErisInventoryHooks
         InventoryOpen payload = new InventoryOpen(bridge.wrap(player), top, title);
         PromotionGuard.fire(open, payload);
         if (payload.cancelled()) {
-            player.closeContainer();
+            InventoryMixinSupport.closeAs(
+                    player, InventoryClose.Reason.PLUGIN, player::closeContainer);
         }
     }
 
@@ -454,7 +458,8 @@ final class ErisInventoryHooks
             return;
         }
         try {
-            player.doCloseContainer();
+            InventoryMixinSupport.closeAs(
+                    player, InventoryClose.Reason.DISCONNECT, player::doCloseContainer);
         } catch (Throwable t) {
             player.containerMenu = player.inventoryMenu;
             failed("closeBeforeLogout", t);
@@ -479,7 +484,8 @@ final class ErisInventoryHooks
         ServerPlayer outer = closingDead;
         closingDead = player;
         try {
-            player.closeContainer();
+            InventoryMixinSupport.closeAs(
+                    player, InventoryClose.Reason.DEATH, player::closeContainer);
         } catch (Throwable t) {
             // Not run again by the respawn or the quit.
             player.containerMenu = player.inventoryMenu;
@@ -548,7 +554,8 @@ final class ErisInventoryHooks
                 || player.level().getGameRules().getBoolean(GameRules.RULE_KEEPINVENTORY);
     }
 
-    private void onClose(ServerPlayer player, AbstractContainerMenu menu) {
+    private void onClose(
+            ServerPlayer player, AbstractContainerMenu menu, InventoryClose.Reason reason) {
         try {
             if (!close.hasSubscribers()
                     || !server.isSameThread()
@@ -558,7 +565,7 @@ final class ErisInventoryHooks
             }
             if (PromotionGuard.active()) {
                 // Close cannot be refused and plugin GUIs save on it: later, never dropped.
-                deferred.add(new DeferredClose(player, menu, closeOf(player, menu)));
+                deferred.add(new DeferredClose(player, menu, closeOf(player, menu, reason)));
                 // Killed earlier in this promotion: the game has taken the drops already.
                 if (player.isDeadOrDying()) {
                     diedWaiting.add(player);
@@ -572,7 +579,7 @@ final class ErisInventoryHooks
             }
             // Built while the menu is whole. An earlier close is heard first; should its handler
             // open a menu, that removes this one and the Mixin closes the new one.
-            InventoryClose closed = closeOf(player, menu);
+            InventoryClose closed = closeOf(player, menu, reason);
             deliverDeferredCloses();
             if (closingDead == player && !keepsInventory(player)) {
                 fireOverTheDead(player, menu, closed);
@@ -584,8 +591,10 @@ final class ErisInventoryHooks
         }
     }
 
-    private InventoryClose closeOf(ServerPlayer player, AbstractContainerMenu menu) {
-        return new InventoryClose(bridge.wrap(player), Optional.ofNullable(top(player, menu)));
+    private InventoryClose closeOf(
+            ServerPlayer player, AbstractContainerMenu menu, InventoryClose.Reason reason) {
+        return new InventoryClose(
+                bridge.wrap(player), Optional.ofNullable(top(player, menu)), reason);
     }
 
     private void onDying(ServerPlayer player) {

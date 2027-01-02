@@ -66,7 +66,7 @@
 - A handler that gives the player copies of its window's stacks without taking them out of the window loses them at a death, as on Paper: nothing left the window, so nothing falls.
 - A window that shows the contents of an item (a bag that stores them in its item components) can duplicate them at a death: if a keep or grave mod or plugin already took a copy of that item and a close handler moves the contents to the player, they fall and the copy still holds them. Measured with a simulated bag, not seen with a real mod.
 - A `PlayerDeathEvent` handler that closes the window itself is heard at once, before the drops: what the close handler then puts in the inventory is discarded, as on Paper.
-- `InventoryCloseEvent#getReason` does not answer `DEATH`: the close reason is not carried to the plugin.
+- `InventoryCloseEvent#getReason` never answers `UNLOADED` by itself: no window is closed when its chunk or entity unloads. A window opened by a plugin whose open it then cancels is closed with reason `PLUGIN`; Paper never opens it and raises no close.
 - A menu closed by anything else after the death took the drops still hands the handler the dead inventory, which the respawn discards (not with `keepInventory`).
 - There is no `openEnchanting`.
 
