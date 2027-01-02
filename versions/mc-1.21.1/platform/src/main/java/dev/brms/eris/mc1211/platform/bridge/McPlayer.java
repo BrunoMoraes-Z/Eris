@@ -650,6 +650,11 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         if (inventory.isHorseInventory()) {
             return false;
         }
+        // The game keeps a mob's carried container valid for ever: a window over it would outlive
+        // the mob and give out items that are saved with the mob too (ADR-071 "Mob data").
+        if (inventory.isCarriedInventory()) {
+            return false;
+        }
         net.minecraft.world.Container game = inventory.container();
         // Your own inventory as the top of a menu would show every slot twice, and a shift click
         // would merge a stack with itself (ADR-020).

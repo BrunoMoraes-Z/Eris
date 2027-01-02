@@ -669,8 +669,8 @@ public class ErisWorld extends UnsupportedWorld {
     }
 
     /**
-     * The types of ADR-071 W1, whose own members are not implemented: a spawn by class is for
-     * calling them, so it is refused before anything spawns, as before they had a wrapper.
+     * The types of ADR-071 W1 and W2, whose own members are not all implemented: a spawn by class
+     * is for calling them, so it is refused before anything spawns, as before they had a wrapper.
      */
     private static boolean membersMissing(org.bukkit.entity.EntityType type) {
         String name = type.name();
@@ -681,7 +681,23 @@ public class ErisWorld extends UnsupportedWorld {
                 || name.equals("SALMON")
                 || name.equals("TROPICAL_FISH")
                 || name.equals("PUFFERFISH")
-                || name.equals("TADPOLE");
+                || name.equals("TADPOLE")
+                || name.equals("SLIME")
+                || name.equals("MAGMA_CUBE")
+                || name.equals("TURTLE")
+                || name.equals("WITCH")
+                || name.equals("WARDEN")
+                || name.equals("PIGLIN")
+                || name.equals("ENDER_DRAGON")
+                || name.equals("SHEEP")
+                || name.equals("STRIDER")
+                || name.equals("SHULKER")
+                || name.equals("ELDER_GUARDIAN")
+                || name.equals("BAT")
+                || name.equals("EVOKER")
+                || name.equals("ILLUSIONER")
+                || name.equals("SKELETON_HORSE")
+                || name.equals("DRAGON_FIREBALL");
     }
 
     /**

@@ -449,6 +449,51 @@ final class ErisObjects {
         if ("minecraft:tadpole".equals(typeKey)) {
             return new ErisTadpole(server, entity);
         }
+        if ("minecraft:slime".equals(typeKey)) {
+            return new ErisSlime(server, entity);
+        }
+        if ("minecraft:magma_cube".equals(typeKey)) {
+            return new ErisMagmaCube(server, entity);
+        }
+        if ("minecraft:turtle".equals(typeKey)) {
+            return new ErisTurtle(server, entity);
+        }
+        if ("minecraft:witch".equals(typeKey)) {
+            return new ErisWitch(server, entity);
+        }
+        if ("minecraft:warden".equals(typeKey)) {
+            return new ErisWarden(server, entity);
+        }
+        if ("minecraft:piglin".equals(typeKey)) {
+            return new ErisPiglin(server, entity);
+        }
+        if ("minecraft:ender_dragon".equals(typeKey)) {
+            return new ErisEnderDragon(server, entity);
+        }
+        if ("minecraft:sheep".equals(typeKey)) {
+            return new ErisSheep(server, entity);
+        }
+        if ("minecraft:strider".equals(typeKey)) {
+            return new ErisStrider(server, entity);
+        }
+        if ("minecraft:shulker".equals(typeKey)) {
+            return new ErisShulker(server, entity);
+        }
+        if ("minecraft:elder_guardian".equals(typeKey)) {
+            return new ErisElderGuardian(server, entity);
+        }
+        if ("minecraft:bat".equals(typeKey)) {
+            return new ErisBat(server, entity);
+        }
+        if ("minecraft:evoker".equals(typeKey)) {
+            return new ErisEvoker(server, entity);
+        }
+        if ("minecraft:illusioner".equals(typeKey)) {
+            return new ErisIllusioner(server, entity);
+        }
+        if ("minecraft:skeleton_horse".equals(typeKey)) {
+            return new ErisSkeletonHorse(server, entity);
+        }
         return null;
     }
 
@@ -493,6 +538,9 @@ final class ErisObjects {
         }
         if (shape == EntityShape.VEHICLE) {
             return org.bukkit.entity.Vehicle.class;
+        }
+        if (shape == EntityShape.ABSTRACT_HORSE) {
+            return org.bukkit.entity.AbstractHorse.class;
         }
         if (shape == EntityShape.TAMEABLE) {
             return Tameable.class;
@@ -595,6 +643,9 @@ final class ErisObjects {
         }
         if (facade == null && "minecraft:fireball".equals(entity.typeKey())) {
             return new ErisLargeFireball(server, entity);
+        }
+        if (facade == null && "minecraft:dragon_fireball".equals(entity.typeKey())) {
+            return new ErisDragonFireball(server, entity);
         }
         if (facade == null
                 && shapeOf(entity) == EntityShape.PROJECTILE
@@ -731,7 +782,55 @@ final class ErisObjects {
         if ("minecraft:tadpole".equals(typeKey)) {
             return ErisTadpole.class;
         }
+        if ("minecraft:slime".equals(typeKey)) {
+            return ErisSlime.class;
+        }
+        if ("minecraft:magma_cube".equals(typeKey)) {
+            return ErisMagmaCube.class;
+        }
+        if ("minecraft:turtle".equals(typeKey)) {
+            return ErisTurtle.class;
+        }
+        if ("minecraft:witch".equals(typeKey)) {
+            return ErisWitch.class;
+        }
+        if ("minecraft:warden".equals(typeKey)) {
+            return ErisWarden.class;
+        }
+        if ("minecraft:piglin".equals(typeKey)) {
+            return ErisPiglin.class;
+        }
+        if ("minecraft:ender_dragon".equals(typeKey)) {
+            return ErisEnderDragon.class;
+        }
+        if ("minecraft:sheep".equals(typeKey)) {
+            return ErisSheep.class;
+        }
+        if ("minecraft:strider".equals(typeKey)) {
+            return ErisStrider.class;
+        }
+        if ("minecraft:shulker".equals(typeKey)) {
+            return ErisShulker.class;
+        }
+        if ("minecraft:elder_guardian".equals(typeKey)) {
+            return ErisElderGuardian.class;
+        }
+        if ("minecraft:bat".equals(typeKey)) {
+            return ErisBat.class;
+        }
+        if ("minecraft:evoker".equals(typeKey)) {
+            return ErisEvoker.class;
+        }
+        if ("minecraft:illusioner".equals(typeKey)) {
+            return ErisIllusioner.class;
+        }
+        if ("minecraft:skeleton_horse".equals(typeKey)) {
+            return ErisSkeletonHorse.class;
+        }
         if (living) {
+            if (shape == EntityShape.ABSTRACT_HORSE) {
+                return ErisAbstractHorse.class;
+            }
             if (shape == EntityShape.TAMEABLE) {
                 return ErisTameable.class;
             }
@@ -760,6 +859,9 @@ final class ErisObjects {
         }
         if ("minecraft:fireball".equals(typeKey)) {
             return ErisLargeFireball.class;
+        }
+        if ("minecraft:dragon_fireball".equals(typeKey)) {
+            return ErisDragonFireball.class;
         }
         if (shape == EntityShape.MINECART) {
             return ErisMinecart.class;
@@ -882,6 +984,9 @@ final class ErisObjects {
         if (Projectile.class.isAssignableFrom(type)) {
             return EntityShape.PROJECTILE;
         }
+        if (org.bukkit.entity.AbstractHorse.class.isAssignableFrom(type)) {
+            return EntityShape.ABSTRACT_HORSE;
+        }
         if (Tameable.class.isAssignableFrom(type)) {
             return EntityShape.TAMEABLE;
         }
@@ -924,6 +1029,11 @@ final class ErisObjects {
         if (kind == dev.brms.eris.bridge.EntityKind.VEHICLE) {
             return EntityShape.VEHICLE;
         }
+        if (living
+                && (kind == dev.brms.eris.bridge.EntityKind.HORSE
+                        || kind == dev.brms.eris.bridge.EntityKind.HORSE_RELATIVE)) {
+            return EntityShape.ABSTRACT_HORSE;
+        }
         // An if chain, not a switch: a switch on the enum would add a synthetic class to this one.
         if (category == dev.brms.eris.bridge.EntityCategory.ANIMAL) {
             return tameable ? EntityShape.TAMEABLE : EntityShape.ANIMALS;
@@ -951,6 +1061,9 @@ final class ErisObjects {
         // An if chain, not a switch: a switch on the enum shares one synthetic class with the other
         // enum switches of this one, and that class would initialise InventoryType.
         EntityShape shape = shapeOf(living);
+        if (shape == EntityShape.ABSTRACT_HORSE) {
+            return new ErisAbstractHorse(server, living);
+        }
         if (shape == EntityShape.TAMEABLE) {
             return new ErisTameable(server, living);
         }
@@ -1151,6 +1264,8 @@ final class ErisObjects {
             case "BREWING_STAND" ->
                     new ErisBrewingStand(
                             block, data, placed, pluginData(block, data, placed, held));
+            case "BEACON" ->
+                    new ErisBeacon(block, data, placed, pluginData(block, data, placed, held));
             case "END_GATEWAY" ->
                     new ErisEndGateway(block, data, placed, pluginData(block, data, placed, held));
             case "TRIAL_SPAWNER" ->
@@ -1183,6 +1298,7 @@ final class ErisObjects {
                 switch (held.entity().type()) {
                     case EntityData.SPAWNER -> new ErisCreatureSpawner(null, data, false, held);
                     case EntityData.BANNER -> new ErisBanner(null, data, false, held);
+                    case EntityData.BEACON -> new ErisBeacon(null, data, false, held);
                     default -> null;
                 };
         ErisBlockState state;

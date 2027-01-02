@@ -311,3 +311,17 @@ Until the removal the player is online: `isOnline` answers true, the action the 
 Not covered: an event the binding raises inside a plugin's API call made outside any handler. The removal is then inline, as on Paper, and the binding method must check the player again after the event. The same call made inside a handler is covered by the outer hook.
 
 Without plugins the guard is off. While the server is stopping the removal stays inline.
+
+## Amendment J: a player's handle off the server thread after a respawn (2027-01-02, ruling of `eris-architect`, not implemented)
+
+`CraftPlayer#getHandle()` off the server thread answers the last handle seen on the server thread. Paper reuses the player's game object at a respawn **[read, build 133, `PlayerList#respawn`]**; NeoForge builds a new one. So an async task, or ProtocolLib on a Netty thread, gets the dead body until something on the server thread asks for the handle. The wrapper also keeps that body, with its inventory and world, in memory.
+
+**Options.** (a) *Mark `nativeHandle` `@AnyThread`.* Rejected: it does not help. The bridge holds a reference to the old object too, and finding the new one searches the player list, a plain map that only the server thread may read. It would also weaken the rule for worlds and chunks. (b) *Wait for the server thread.* Rejected by decision 3. (c) **Push the new object to the wrapper: chosen.** It exists for every other entity (`RetainedWrapper#heldBy`, ADR-059 decision 8).
+
+**Ruling.**
+
+1. `nativeHandle()` stays `@MainThread` on every bridge.
+2. The binding gives a player's wrapper to `retainWrapper` when it admits the player. The platform keeps it for the player and calls `heldBy` with the new object where the player's bridge is pointed at it (`McEntity#refresh`), not at `PlayerEvent.Clone`: before that point a call on the server thread would still write the old object back. A machine is never given one.
+3. That point must be reached for every respawn (death and End return) as soon as the new object is in the player list, whoever listens. The wrapper of a player who left is let go of.
+4. Between the removal of the old object and that point, every thread gets the old one.
+5. The facade does not change: `CraftEntity#heldBy` stores the handle in a volatile field.

@@ -1,0 +1,8 @@
+name: HorseDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.horsedrive.HorseDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071 W2) that calls the AbstractHorse members on each vanilla horse.
+commands:
+  horsedrive:
+    description: Spawns each vanilla horse, reads and writes its members and reports them.

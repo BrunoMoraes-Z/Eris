@@ -105,6 +105,14 @@ final class FakeBlocks implements BlockBridge {
         }
         add("fire", Map.of("age", range(0, 15)), false, false, false, false, null);
         add(
+                "tnt",
+                Map.of("unstable", List.of("false", "true")),
+                false,
+                true,
+                true,
+                false,
+                "minecraft:tnt");
+        add(
                 "oak_log",
                 Map.of("axis", List.of("y", "x", "z")),
                 false,
@@ -166,6 +174,7 @@ final class FakeBlocks implements BlockBridge {
         add("furnace", Map.of(), false, true, true, true, "minecraft:furnace");
         add("brewing_stand", Map.of(), false, false, true, true, "minecraft:brewing_stand");
         add("end_gateway", Map.of(), false, false, false, true, "minecraft:air");
+        add("beacon", Map.of(), false, false, false, true, "minecraft:beacon");
         add(
                 "powder_snow_cauldron",
                 Map.of("level", List.of("1", "2", "3")),

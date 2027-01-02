@@ -63,6 +63,8 @@ public class CraftTileState extends CraftTileStateBase {
                     new CraftEndGateway(craft, data, placed, typed);
             case dev.brms.eris.mc1211.paper.ErisTrialSpawner typed ->
                     new CraftTrialSpawner(craft, data, placed, typed);
+            case dev.brms.eris.mc1211.paper.ErisBeacon typed ->
+                    new CraftBeacon(craft, data, placed, typed);
             default -> new CraftTileState(craft, data, placed, state);
         };
     }

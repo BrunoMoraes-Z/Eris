@@ -75,7 +75,7 @@
 - Types, classes, slots and `getContents` of the vanilla stations (workbench, anvil, smithing table, grindstone, stonecutter, loom, cartography table, enchanting table, trading) are Paper's, placed or opened by a plugin.
 - `getRecipe()` of a crafting inventory answers the matching recipe, or `null` for one the listing cannot describe (see below); `getRecipe()` of a smithing inventory answers `null` without a recipe and throws `UnsupportedOperationException` with one.
 - Not there: `StonecutterView` and `LoomView` members, `setMaximumRepairCost` (the getter answers 40), `bypassEnchantmentLevelRestriction(true)`, `Server#createInventory` of a station type. `getSelectedRecipe` is found by the shown result.
-- `getHolder()` of a trading window is `null`: Paper answers the villager or wandering trader, whose `getInventory()` Eris cannot answer yet.
+- `getHolder()` of a trading window is `null`: Paper answers the villager or wandering trader.
 - A menu class a mod derives from a vanilla station keeps the type `CHEST`.
 - The player's own screen has Paper's view: the crafting inventory (result and 2x2 grid) on top, its slot numbers and slot types (ADR-070 P2). `setCurrentItem`, or a write through the view, on a slot a mod appended to that menu (raw slot 46 and above) throws `IndexOutOfBoundsException`; such a slot reads `null` and belongs to no inventory.
 - `openInventory` of the own crafting inventory or view opens nothing (Paper returns to the own menu). The crafting events are below.
@@ -107,9 +107,9 @@
 
 - `TradeSelectEvent` is asked for the vanilla merchant menu only; a mod's subclass of it is not. It is not fired for a window that is no longer valid, nor again for a selection made from inside it.
 - A handler that closes or reopens the window, removes the villager, kills or disconnects the player, refuses the selection: nothing moves and the window is resent.
-- `event.getMerchant()` and `MerchantInventory#getMerchant()` answer (ADR-071 W1). The recipes of a villager or trader can be read only while a player trades with it and throw otherwise; they cannot be written, and the recipes handed out are copies.
-- A villager's `getInventory()` throws, and a spawn by class of an experience orb, villager, wandering trader or fish is refused. `isTrading()` and `getTrader()` throw off the server thread.
-- Writing a villager's profession or type, or a tropical fish's pattern or colours, is ignored with one warning; reading them, and a villager's level, throws.
+- `event.getMerchant()` and `MerchantInventory#getMerchant()` answer (ADR-071 W1). The recipes of a villager or trader can be read only while a player trades with it (otherwise there are none); they cannot be written, and the recipes handed out are copies.
+- A villager's `getInventory()` is the one it carries, and cannot be opened. A spawn by class of an experience orb, villager, wandering trader or fish is refused. `isTrading()` and `getTrader()` throw off the server thread.
+- Writing a villager's profession or type, or a tropical fish's pattern or colours, is ignored with one warning; reading them answers a neutral value (see the mob types below).
 
 **Destroying and mining (ADR-067, 2026-12-27).**
 
@@ -198,7 +198,7 @@
 
 - A mod's entity type and a mod's or datapack's biome have their own `EntityType` and `Biome` constants with the real key, in `values()`, `valueOf` and `Registry`.
 - `EntityTags`, which Paper fills by constant name (`HORSES`, `MINECARTS`), stays as on Paper: a mod's name never puts its entity there (track 2 adds mod horses and carts by their game class, below).
-- Today a mod horse is `Tameable` but not `AbstractHorse`, and vanilla horses have the same gap (track 5; carts are done, below).
+- Horses and carts have their interfaces (track 5, below).
 - This is meant to stop WorldGuard throwing on the spawn of a mod's mob and `//setbiome` failing over a mod biome; **not yet proven with real plugins** (track 3).
 - Covered by unit and binding tests, one GameTest for the key lists, and the WorldEdit and WorldGuard differentials as regressions with no mod entries.
 - Differences from Paper: datapack biomes get constants instead of `CUSTOM`; Gson writes `null` for an added constant; the class and flags of an added entity type are those of track 2, below.
@@ -208,7 +208,6 @@
 - `isAlive()` and `isSpawnable()` of a mod's constant are the game's answers, entity types have translation keys (vanilla ones too), and `getEntityClass()` is `LivingEntity` or `Entity` until a first entity of the type is seen, then that entity's interface.
 - A mod's horse or minecart is in `EntityTags.HORSES` or `MINECARTS` from that moment, told by its game class (`EntityBridge#entityKind()`), never by its name; before it, the tags are Paper's.
 - No entity is created to find out.
-- `instanceof AbstractHorse` is still track 5 (`Minecart` is done, below).
 - Covered by GameTests on the platform and tests over a fake bridge; not run with real plugins or mods.
 
 **Boats and vehicles (ADR-062 tracks V0 and V1, 2026-12-26).**
@@ -252,14 +251,27 @@
 - `MinecartDifferentialTest` compares the members on the seven vanilla carts with Paper build 133; mod carts are covered by tests over a fake bridge and the platform GameTests.
 - Differences from Paper: the TNT cart is an `ExplosiveMinecart`, so protection plugins recognise it, but its fuse members, `ignite` and `explode` throw; a plain cart is not a `RideableMinecart`, and the furnace, spawner and command block carts are not their exact subtypes; `getDisplayBlock()` names the modern material, not the legacy one; `setDisplayBlock(MaterialData)` ignores the data byte, and a `LEGACY_` material whose modern name differs (`LEGACY_MOB_SPAWNER`) shows air where Paper converts it; a non-finite velocity factor is ignored; on rails the speed stops at the cart's own cap (1.2 by default); the Y velocity is held within the level height.
 - Not tried with a real cart plugin or cart mod.
-- Horses are steps 3 and 4.
+- Horses are below.
 
 **Horses, platform (ADR-057 track 5 step 3, 2026-12-25).**
 
 - `EntityBridge#horse()` answers for every `AbstractHorse`, mod ones included, with the maximum domestication and an inventory in Paper's layout (saddle, armour, chest) that asks the live horse on every operation.
 - The open horse screen is that same view in events and `OpenView`; before, it was the bare container, one slot off from the chest on.
-- `instanceof AbstractHorse`, `getHolder()` on that inventory and the Paper differential are step 4.
+- `instanceof AbstractHorse` and `getHolder()` on that inventory are step 4, below.
 - Covered by GameTests; not run with real plugins, mods or a client.
+
+**Mob types and the beacon state (ADR-071 W2, with ADR-057 track 5 step 4).**
+
+- Slime, magma cube, turtle, witch, warden, piglin, ender dragon, dragon fireball, sheep, strider, shulker, elder guardian, bat, evoker, illusioner, every `AbstractHorse` (a mod's by its game class, whatever its category) and skeleton horse have their own interfaces, and a beacon's state is a `Beacon`.
+- `HorseDifferentialTest` compares, with Paper build 133 and with the CraftBukkit facade off and on, the members of the eight vanilla horses and their inventory, and each other type from a spawn, `World#getEntities` and `EntitySpawnEvent`.
+- A read of these types' own members never throws: a protection listener that meets an exception lifts its protection. Where the bridge has a view (slime, sheep, shulker, piglin, dragon, orb, carried inventory, arrows in body) the answer is the game's; until the platform provides it (ADR-071 G3), and for what no contract carries, the answer is neutral. The writes with a view reach the game; the piglin's barter and interest lists are empty and their writes ignored with one warning. Other writes the bridge lacks still throw.
+- Neutral answers: slime size 1 and wandering; sheep white and not sheared; shulker no colour, closed, attached down; dragon hovering, no boss bar, parts or battle; orb value 0, count 1, reason unknown; villager without profession, plains, level 1, empty reputation; piglin and villager inventory with no slot (an added item is returned as a leftover); turtle's home its own place; warden calm; witch not drinking; bat not awake; evoker and illusioner no spell; elder guardian no laser; strider no boost, not shivering; zombified piglin no anger; fish school of one, not from a bucket, tropical fish white `KOB`; large and small fireball yield 1 and incendiary; TNT yield 4, fuse 80; beacon tier 0, no effects, not locked; end gateway no exit; trial spawner cooldown 36000, range 14, nothing tracked; breeding members of animals: not in love, no breed item.
+- Answered for real: a strider's saddle, whether a piglin or zombified piglin is a baby, a beacon's custom name, a fireball's direction, acceleration and power (the velocity), a fish's bucket item, whether a trial spawner is ominous.
+- Still throwing: `PiglinAbstract#getConversionTime` of one that is not converting and the zombified piglin's (as Paper), the dragon's podium, a trial spawner's two configurations, and the members every entity, living entity or mob shares that Eris does not implement.
+- Differences: `Piglin#isAbleToHunt` answers what its name says (Paper answers the opposite); a piglin's inventory cannot be opened.
+- A spawn by class of these types is refused; `spawnEntity` works.
+- Differences from Paper: a horse, donkey, mule, llama, camel or zombie horse is an `AbstractHorse` only, not its own subtype; a vanilla guardian is not a `Guardian` (the elder is); `openInventory` with a horse's inventory opens nothing.
+- GriefPrevention clears the inventory of an untamed horse on a right click, as on Paper; that now includes a mod's horse that carries items.
 
 **World init, tags and watchdog for WorldEdit (ADR-059 tracks B and C, 2026-12-25).**
 
@@ -334,6 +346,11 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - `PlayerItemBreakEvent#getBrokenItem` is a copy: changing it has no effect.
 - A mod that saves an entity from death by its own means (the chorus totem of Artifacts) raises no `EntityResurrectEvent`.
 - Details: ADR-071, "Track I2 as implemented".
+
+## Mob data (ADR-071, piece G1)
+
+- What a piglin, pillager, villager, wandering trader or allay carries cannot be opened as a window: the game keeps that container valid for ever, so the window would outlive the mob. Paper opens it and closes it when the mob unloads.
+- Whether a slime wanders is not acted on yet: it answers `true` and a write does nothing.
 
 ## Shot events (ADR-071, track I3)
 

@@ -278,6 +278,27 @@ public class ErisLivingEntity extends UnsupportedLivingEntity {
     }
 
     @Override
+    public int getArrowsInBody() {
+        return living.arrowsInBody();
+    }
+
+    /** As {@code CraftLivingEntity}: without the flag nobody is asked. */
+    @Override
+    public void setArrowsInBody(int count) {
+        setArrowsInBody(count, false);
+    }
+
+    @Override
+    public void setArrowsInBody(int count, boolean fireEvent) {
+        com.google.common.base.Preconditions.checkArgument(
+                count >= 0, "New arrow amount must be >= 0");
+        AsyncGuard.run(
+                erisServer(),
+                "LivingEntity#setArrowsInBody",
+                () -> living.setArrowsInBody(count, fireEvent));
+    }
+
+    @Override
     public int getMaximumAir() {
         return living.maximumAir();
     }

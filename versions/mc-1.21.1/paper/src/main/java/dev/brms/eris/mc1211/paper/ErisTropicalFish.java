@@ -31,4 +31,36 @@ public class ErisTropicalFish extends UnsupportedTropicalFish {
     public void setPatternColor(org.bukkit.DyeColor color) {
         erisServer().objects().ignoreWrite("TropicalFish#setPatternColor");
     }
+
+    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
+
+    @Override
+    public int getSchoolSize() {
+        return 1;
+    }
+
+    @Override
+    public int getMaxSchoolSize() {
+        return 8;
+    }
+
+    @Override
+    public io.papermc.paper.entity.SchoolableFish getSchoolLeader() {
+        return null;
+    }
+
+    @Override
+    public org.bukkit.DyeColor getBodyColor() {
+        return org.bukkit.DyeColor.WHITE;
+    }
+
+    @Override
+    public org.bukkit.DyeColor getPatternColor() {
+        return org.bukkit.DyeColor.WHITE;
+    }
+
+    @Override
+    public org.bukkit.entity.TropicalFish.Pattern getPattern() {
+        return org.bukkit.entity.TropicalFish.Pattern.KOB;
+    }
 }

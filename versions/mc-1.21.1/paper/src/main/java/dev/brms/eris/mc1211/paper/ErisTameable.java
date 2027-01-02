@@ -58,4 +58,31 @@ public class ErisTameable extends UnsupportedTameable {
         UUID owner = tamer == null ? null : tamer.getUniqueId();
         AsyncGuard.run(server, "Tameable#setOwner", () -> bridge.setOwner(owner));
     }
+
+    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
+
+    @Override
+    public int getLoveModeTicks() {
+        return 0;
+    }
+
+    @Override
+    public boolean isLoveMode() {
+        return false;
+    }
+
+    @Override
+    public java.util.UUID getBreedCause() {
+        return null;
+    }
+
+    @Override
+    public boolean isBreedItem(org.bukkit.inventory.ItemStack stack) {
+        return false;
+    }
+
+    @Override
+    public boolean isBreedItem(org.bukkit.Material material) {
+        return false;
+    }
 }

@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.mixin;
 
+import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
@@ -23,4 +24,13 @@ public interface LivingEntityAccess {
 
     @Accessor("dead")
     boolean eris$dead();
+
+    /**
+     * The synced arrow count. Reason: Bukkit's {@code setArrowsInBody} without the event writes it
+     * past {@code setArrowCount}, where Eris asks the plugins (ADR-071 "Mob data").
+     */
+    @Accessor("DATA_ARROW_COUNT_ID")
+    static EntityDataAccessor<Integer> eris$arrowCountData() {
+        throw new AssertionError();
+    }
 }
