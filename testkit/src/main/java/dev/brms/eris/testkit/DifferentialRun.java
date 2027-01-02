@@ -180,46 +180,11 @@ public final class DifferentialRun {
     public static Result both(FixtureScript script) throws IOException, InterruptedException {
         Observed reference = run(script, Target.PAPER);
         Observed eris = run(script, Target.ERIS);
-        return report(script, reference, eris);
-    }
-
-    private static Result report(FixtureScript script, Observed reference, Observed eris)
-            throws IOException {
         Result result = new Result(script, reference, eris, compare(reference, eris));
         Path reports = Files.createDirectories(TestEnvironment.reportsDir());
         Files.writeString(
                 reports.resolve("differential-" + script.name() + ".md"), result.markdown());
         return result;
-    }
-
-    /** Physical memory two servers of up to 4 GB each need next to everything else. */
-    private static final long BOTH_AT_ONCE_BYTES = 10L << 30;
-
-    /**
-     * {@link #both}, with the two servers side by side when the machine has the memory for them
-     * now, else one after the other. For scripts whose sides share nothing: each has its own
-     * directory, port and client.
-     */
-    public static Result bothTogetherIfTheyFit(FixtureScript script)
-            throws IOException, InterruptedException {
-        long free =
-                ((com.sun.management.OperatingSystemMXBean)
-                                java.lang.management.ManagementFactory.getOperatingSystemMXBean())
-                        .getFreeMemorySize();
-        System.out.println(
-                "Differential run '" + script.name() + "': free memory " + (free >> 20) + " MB");
-        if (free < BOTH_AT_ONCE_BYTES) {
-            return both(script);
-        }
-        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var reference = pool.submit(() -> run(script, Target.PAPER));
-            var eris = pool.submit(() -> run(script, Target.ERIS));
-            try {
-                return report(script, reference.get(), eris.get());
-            } catch (java.util.concurrent.ExecutionException e) {
-                throw new IllegalStateException("A side of the run failed", e.getCause());
-            }
-        }
     }
 
     /**
