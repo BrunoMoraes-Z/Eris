@@ -1116,6 +1116,18 @@ public final class PaperBinding implements AutoCloseable {
                 org.bukkit.event.block.TNTPrimeEvent.class,
                 paperPrime);
         lazy(() -> blockHooks.bell().subscribe(blockActions::onBell), bells);
+        // ADR-071 track E6: beacons and locks.
+        var beaconEvents = new BeaconEvents(server, manager);
+        lazy(
+                () -> blockHooks.beacon().subscribe(beaconEvents::onToggle),
+                io.papermc.paper.event.block.BeaconActivatedEvent.class,
+                io.papermc.paper.event.block.BeaconDeactivatedEvent.class);
+        lazy(
+                () -> blockHooks.beaconEffect().subscribe(beaconEvents::onEffect),
+                com.destroystokyo.paper.event.block.BeaconEffectEvent.class);
+        lazy(
+                () -> blockHooks.lockCheck().subscribe(beaconEvents::onLockCheck),
+                io.papermc.paper.event.block.BlockLockCheckEvent.class);
         lazy(
                 () -> blockHooks.note().subscribe(blockActions::onNote),
                 org.bukkit.event.block.NotePlayEvent.class);

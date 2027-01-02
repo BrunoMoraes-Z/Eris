@@ -401,6 +401,11 @@ public final class FiredEvents {
                     org.bukkit.event.block.NotePlayEvent.class,
                     org.bukkit.event.block.BlockCanBuildEvent.class,
                     io.papermc.paper.event.block.BlockBreakProgressUpdateEvent.class,
+                    // ADR-071 track E6: beacons and locks
+                    io.papermc.paper.event.block.BeaconActivatedEvent.class,
+                    io.papermc.paper.event.block.BeaconDeactivatedEvent.class,
+                    com.destroystokyo.paper.event.block.BeaconEffectEvent.class,
+                    io.papermc.paper.event.block.BlockLockCheckEvent.class,
                     // ADR-071 track A3: spawn, tracking and respawn
                     org.bukkit.event.entity.SpawnerSpawnEvent.class,
                     org.bukkit.event.entity.TrialSpawnerSpawnEvent.class,

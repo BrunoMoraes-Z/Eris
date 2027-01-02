@@ -98,6 +98,7 @@ final class ErisBlockHooks
     private final ErisDispenseHooks dispensers;
     private final ErisCookingHooks cooking;
     private final ErisMachineBlockHooks machines;
+    private final ErisBeaconHooks beacons;
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     private final Consumer<ServerTickEvent.Post> tickEndListener =
             event -> PlacementFrames.discard();
@@ -142,6 +143,7 @@ final class ErisBlockHooks
         this.actions = new ErisBlockActionHooks(bridge, logger);
         this.dispensers = new ErisDispenseHooks(bridge, logger);
         this.cooking = new ErisCookingHooks(bridge, logger);
+        this.beacons = new ErisBeaconHooks(bridge, logger);
         this.machines = new ErisMachineBlockHooks(dispensers, cooking);
     }
 
@@ -217,6 +219,7 @@ final class ErisBlockHooks
         actions.close();
         dispensers.close();
         cooking.close();
+        beacons.close();
         PlacementFrames.close(this);
         if (tickEndOn) {
             NeoForge.EVENT_BUS.unregister(tickEndListener);
@@ -247,6 +250,21 @@ final class ErisBlockHooks
                             + "' failed and was skipped (the game goes on): "
                             + t);
         }
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BeaconToggle> beacon() {
+        return beacons.beacon();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BeaconEffect> beaconEffect() {
+        return beacons.beaconEffect();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.LockCheck> lockCheck() {
+        return beacons.lockCheck();
     }
 
     @Override
