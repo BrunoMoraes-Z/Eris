@@ -382,7 +382,6 @@ public final class RespawnKeepGameTests {
             ServerPlayer player = player(helper);
             player.setGameMode(GameType.CREATIVE);
             UUID id = player.getUUID();
-            sweep(helper, Items.EMERALD);
             player.kill();
             Consumer<PlayerEvent.PlayerRespawnEvent> mod =
                     e -> {
@@ -408,7 +407,18 @@ public final class RespawnKeepGameTests {
                 NeoForge.EVENT_BUS.unregister(mod);
                 NeoForge.EVENT_BUS.unregister(veto);
             }
-            equal(helper, sweep(helper, Items.EMERALD), 5, why + ": on the ground");
+            // The new player stands at the world's spawn, not by the test.
+            var lying =
+                    player.serverLevel()
+                            .getEntitiesOfClass(
+                                    ItemEntity.class, player.getBoundingBox().inflate(8));
+            lying.removeIf(entity -> !entity.getItem().is(Items.EMERALD));
+            equal(
+                    helper,
+                    lying.stream().mapToInt(entity -> entity.getItem().getCount()).sum(),
+                    5,
+                    why + ": on the ground");
+            lying.forEach(Entity::discard);
             equal(helper, held(player, Items.EMERALD), 0, why + ": held");
             leave(helper, player);
         }
