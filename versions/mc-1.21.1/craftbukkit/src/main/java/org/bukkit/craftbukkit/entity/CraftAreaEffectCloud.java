@@ -24,4 +24,10 @@ public class CraftAreaEffectCloud extends CraftAreaEffectCloudBase {
     protected final AreaEffectCloud cloudDelegate() {
         return cloud;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.AreaEffectCloud getHandle() {
+        return (net.minecraft.world.entity.AreaEffectCloud) super.getHandle();
+    }
 }

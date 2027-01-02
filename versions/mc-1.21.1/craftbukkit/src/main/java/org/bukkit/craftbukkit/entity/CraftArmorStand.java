@@ -27,4 +27,10 @@ public class CraftArmorStand extends CraftArmorStandBase {
     protected final ArmorStand standDelegate() {
         return stand;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.decoration.ArmorStand getHandle() {
+        return (net.minecraft.world.entity.decoration.ArmorStand) super.getHandle();
+    }
 }

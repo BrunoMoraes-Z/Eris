@@ -19,4 +19,10 @@ public class CraftSalmon extends CraftSalmonBase {
     protected final Salmon salmonDelegate() {
         return (Salmon) livingDelegate();
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.animal.Salmon getHandle() {
+        return (net.minecraft.world.entity.animal.Salmon) super.getHandle();
+    }
 }

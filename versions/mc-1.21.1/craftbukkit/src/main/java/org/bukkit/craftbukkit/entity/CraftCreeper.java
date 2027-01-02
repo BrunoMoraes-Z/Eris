@@ -18,4 +18,10 @@ public class CraftCreeper extends CraftCreeperBase {
     protected final org.bukkit.entity.Creeper creeperDelegate() {
         return (org.bukkit.entity.Creeper) livingDelegate();
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.monster.Creeper getHandle() {
+        return (net.minecraft.world.entity.monster.Creeper) super.getHandle();
+    }
 }

@@ -18,4 +18,10 @@ public class CraftPigZombie extends CraftPigZombieBase {
     protected final org.bukkit.entity.PigZombie pigZombieDelegate() {
         return (org.bukkit.entity.PigZombie) livingDelegate();
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.monster.ZombifiedPiglin getHandle() {
+        return (net.minecraft.world.entity.monster.ZombifiedPiglin) super.getHandle();
+    }
 }

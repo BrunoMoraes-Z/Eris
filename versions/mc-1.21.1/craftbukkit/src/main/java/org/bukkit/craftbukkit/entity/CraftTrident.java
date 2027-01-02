@@ -26,4 +26,10 @@ public class CraftTrident extends CraftTridentBase {
     protected final Trident typedDelegate() {
         return typed;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.ThrownTrident getHandle() {
+        return (net.minecraft.world.entity.projectile.ThrownTrident) super.getHandle();
+    }
 }

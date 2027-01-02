@@ -26,4 +26,10 @@ public class CraftArrow extends CraftArrowBase {
     protected final Arrow typedDelegate() {
         return typed;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.Arrow getHandle() {
+        return (net.minecraft.world.entity.projectile.Arrow) super.getHandle();
+    }
 }

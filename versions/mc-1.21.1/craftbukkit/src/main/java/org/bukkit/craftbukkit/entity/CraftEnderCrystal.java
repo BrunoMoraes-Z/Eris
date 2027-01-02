@@ -24,4 +24,10 @@ public class CraftEnderCrystal extends CraftEnderCrystalBase {
     protected final EnderCrystal crystalDelegate() {
         return crystal;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.boss.enderdragon.EndCrystal getHandle() {
+        return (net.minecraft.world.entity.boss.enderdragon.EndCrystal) super.getHandle();
+    }
 }

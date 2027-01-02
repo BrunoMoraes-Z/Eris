@@ -22,4 +22,10 @@ public class CraftExperienceOrb extends CraftExperienceOrbBase {
     protected final ExperienceOrb orbDelegate() {
         return orb;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.ExperienceOrb getHandle() {
+        return (net.minecraft.world.entity.ExperienceOrb) super.getHandle();
+    }
 }

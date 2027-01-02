@@ -29,7 +29,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 | 📜 Paper API | 🟡 | 32.7% of the whole API, 73.7% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 95 of 784 class names |
-| 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
+| 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members in progress. Spigot remapper: done, nightly gate open |
 | 📡 Packets (ProtocolLib) | 🟡 | Works in tests; no real NeoForge client yet |
 | 📚 Plugin libraries and JDBC drivers | ✅ | Same as Paper in differential tests |
 | 🔐 Permissions across plugins and mods | 🟡 | Works; Maven release and provider order open |

@@ -228,6 +228,54 @@ public final class NmsGameTests {
         helper.succeed();
     }
 
+    /**
+     * ADR-012: the classes of an exact type have Paper's typed {@code getHandle()}, resolved as a
+     * compiled call resolves it. A mod's entity is wrapped by its shape, also when its spawn
+     * category (a hound is a CREATURE) says less than its class, and keeps the untyped handle.
+     */
+    @GameTest(template = "empty")
+    public static void typedHandlesOfExactTypesOnly(GameTestHelper helper) throws Throwable {
+        ClassLoader layer = PluginService.layerLoader();
+        Class<?> bukkit = Class.forName("org.bukkit.Bukkit", true, layer);
+        var at = new net.minecraft.core.BlockPos(1, 2, 1);
+        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, at);
+        var hound = helper.spawn(TestModEntities.HOUND, at);
+        var grumbler = helper.spawn(TestModEntities.GRUMBLER, at);
+        var steed = helper.spawn(TestModEntities.STEED, at);
+        try {
+            Object world =
+                    bukkit.getMethod("getWorld", java.util.UUID.class)
+                            .invoke(null, pigWorldUuid(helper, layer));
+            var byUuid = world.getClass().getMethod("getEntity", java.util.UUID.class);
+            Object wrappedPig = byUuid.invoke(world, pig.getUUID());
+            var typed =
+                    java.lang.invoke.MethodHandles.publicLookup()
+                            .findVirtual(
+                                    wrappedPig.getClass(),
+                                    "getHandle",
+                                    java.lang.invoke.MethodType.methodType(
+                                            net.minecraft.world.entity.animal.Pig.class));
+            require(helper, typed.invoke(wrappedPig) == pig, "CraftPig#getHandle():Pig");
+            for (var entity :
+                    new net.minecraft.world.entity.LivingEntity[] {hound, grumbler, steed}) {
+                Object wrapper = byUuid.invoke(world, entity.getUUID());
+                var handle = wrapper.getClass().getMethod("getHandle");
+                String name = wrapper.getClass().getSimpleName();
+                require(
+                        helper,
+                        handle.getReturnType() == net.minecraft.world.entity.LivingEntity.class,
+                        name + " narrows getHandle to " + handle.getReturnType());
+                require(helper, handle.invoke(wrapper) == entity, name + "#getHandle");
+            }
+        } finally {
+            pig.discard();
+            hound.discard();
+            grumbler.discard();
+            steed.discard();
+        }
+        helper.succeed();
+    }
+
     private static java.util.UUID pigWorldUuid(GameTestHelper helper, ClassLoader layer)
             throws ReflectiveOperationException {
         // The game test level is the overworld: the Bukkit world with this dimension key.

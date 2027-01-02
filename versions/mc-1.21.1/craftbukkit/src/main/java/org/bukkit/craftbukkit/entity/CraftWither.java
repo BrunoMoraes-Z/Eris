@@ -26,4 +26,10 @@ public class CraftWither extends CraftWitherBase {
     protected final Wither witherDelegate() {
         return mob;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.boss.wither.WitherBoss getHandle() {
+        return (net.minecraft.world.entity.boss.wither.WitherBoss) super.getHandle();
+    }
 }
