@@ -412,6 +412,8 @@ Paper removes a kicked player inside `Player#kick`. Eris, when the kick comes fr
 - `Player#isConnected` answers what `isOnline` does: no bridge member tells a closed connection from a player still listed, so it is still true in `PlayerQuitEvent`.
 - `Player#lookAt(Entity, ...)` sends the client the point where the entity is, not the entity itself.
 - `Player#breakBlock` for the block whose `BlockBreakEvent` is running answers false and does nothing (Paper asks again). For another block it works as on Paper.
+- `breakBlock` from inside a break handler goes 64 breaks deep; further ones answer false and break nothing, since no plugin could be asked about them. Paper has no such limit.
+- `saveData`, `dropItem`, `breakBlock` and `sleep` do nothing once the quit save is written (a dismount handler of the quit, for one): Paper does them and can lose the mount or double the held stack.
 - `Player#dropItem` does nothing and answers false for a dead player. A mod that cancels `ItemTossEvent` has taken the stack, as with the drop key.
 - `sleep(location, true)` clears the game's reasons before the mods are asked; a mod's own refusal stands. A mod's bed counts as a bed.
 - `setExperienceLevelAndProgress` and `calculateTotalExperiencePoints` use the curve of the game; a mod that changes the points per level is followed for the progress, not for the total.

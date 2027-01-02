@@ -31,15 +31,23 @@ final class BridgeReentry {
         }
     }
 
-    /** Depth cap over all kinds (ADR-028 section 7). */
+    /** Depth cap over all kinds but breaks (ADR-028 section 7). */
     static final int MAX_DEPTH = 8;
 
+    /**
+     * Depth cap of breaks, counted apart (ADR-072): a plugin that mines a tree or a vein calls
+     * {@code breakBlock} from its own break handler, once per block.
+     */
+    static final int MAX_BREAK_DEPTH = 64;
+
     private static final System.Logger LOGGER = System.getLogger("eris.bridge.reentry");
-    private static final Kind[] KINDS = new Kind[MAX_DEPTH];
-    private static final Object[] SUBJECTS = new Object[MAX_DEPTH];
-    private static final long[] POSITIONS = new long[MAX_DEPTH];
+    private static final Kind[] KINDS = new Kind[MAX_DEPTH + MAX_BREAK_DEPTH];
+    private static final Object[] SUBJECTS = new Object[MAX_DEPTH + MAX_BREAK_DEPTH];
+    private static final long[] POSITIONS = new long[MAX_DEPTH + MAX_BREAK_DEPTH];
     private static final boolean[] WARNED = new boolean[Kind.values().length];
     private static int depth;
+    // How many of the entries are breaks.
+    private static int breaks;
 
     /** Receives the WARN text; replaced only by tests, on the main thread. */
     static java.util.function.Consumer<String> warnSink =
@@ -49,8 +57,9 @@ final class BridgeReentry {
 
     /**
      * Pushes the key. Returns false, and pushes nothing, when the same key is already on the stack
-     * or the stack is full: the caller then returns without firing plugins and must not call {@link
-     * #exit}. Returns true otherwise; the caller must call {@link #exit()} in a {@code finally}.
+     * or the cap of its kind is reached: the caller then returns without firing plugins and must
+     * not call {@link #exit}. Returns true otherwise; the caller must call {@link #exit()} in a
+     * {@code finally}.
      */
     static boolean enter(Kind kind, Object subject, long position) {
         for (int i = 0; i < depth; i++) {
@@ -58,7 +67,7 @@ final class BridgeReentry {
                 return false;
             }
         }
-        if (depth >= MAX_DEPTH) {
+        if (full(kind)) {
             if (!WARNED[kind.ordinal()]) {
                 WARNED[kind.ordinal()] = true;
                 warnSink.accept("Bridge re-entry limit reached for " + kind.hook);
@@ -69,6 +78,9 @@ final class BridgeReentry {
         SUBJECTS[depth] = subject;
         POSITIONS[depth] = position;
         depth++;
+        if (kind == Kind.BLOCK_BREAK) {
+            breaks++;
+        }
         return true;
     }
 
@@ -82,10 +94,18 @@ final class BridgeReentry {
         return false;
     }
 
+    /** Whether {@link #enter} of this kind would find no room. */
+    static boolean full(Kind kind) {
+        return kind == Kind.BLOCK_BREAK ? breaks >= MAX_BREAK_DEPTH : depth - breaks >= MAX_DEPTH;
+    }
+
     static void exit() {
         if (depth > 0) {
             depth--;
             SUBJECTS[depth] = null;
+            if (KINDS[depth] == Kind.BLOCK_BREAK) {
+                breaks--;
+            }
         }
     }
 
@@ -94,6 +114,7 @@ final class BridgeReentry {
         java.util.Arrays.fill(SUBJECTS, null);
         java.util.Arrays.fill(WARNED, false);
         depth = 0;
+        breaks = 0;
     }
 
     /** The current depth, for tests. */

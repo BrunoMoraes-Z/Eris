@@ -1656,8 +1656,11 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     public void saveData() {
         bridge.requireMainThread("player save");
         ServerPlayer player = current();
-        // Only the object the player list holds: a stale one would write over newer files.
-        if (player != null && server.getPlayerList().getPlayer(uuid()) == player) {
+        // Only the object the player list holds: a stale one would write over newer files. After
+        // the quit save the mount is already off and would not be written with the player again.
+        if (player != null
+                && server.getPlayerList().getPlayer(uuid()) == player
+                && !McPlayerActions.saved(player)) {
             ((dev.brms.eris.mc1211.platform.mixin.PlayerListSaveInvoker) server.getPlayerList())
                     .eris$save(player);
         }

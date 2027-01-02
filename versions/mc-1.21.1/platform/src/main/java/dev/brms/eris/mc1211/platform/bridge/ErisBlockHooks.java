@@ -125,13 +125,16 @@ final class ErisBlockHooks
 
     /**
      * Runs a break that a plugin asks for in the middle of another one (ADR-072): what is pending
-     * for the outer break is kept, so its experience and {@code setDropItems(false)} still apply.
+     * for the outer break is kept, so its experience and {@code setDropItems(false)} still apply,
+     * and so is the take-down of a mod's tool.
      */
     boolean nestedBreak(java.util.function.BooleanSupplier destroy) {
         PendingDrops outer = pending;
+        ModBreakSupport.Saved takeDown = ModBreakSupport.suspend();
         try {
             return destroy.getAsBoolean();
         } finally {
+            ModBreakSupport.resume(takeDown);
             pending = outer;
         }
     }

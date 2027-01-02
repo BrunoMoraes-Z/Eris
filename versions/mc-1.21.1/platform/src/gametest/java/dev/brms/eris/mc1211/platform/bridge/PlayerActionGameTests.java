@@ -8,6 +8,7 @@ import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
+import dev.brms.eris.mc1211.platform.ModBreakSupport;
 import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
@@ -414,6 +415,204 @@ public final class PlayerActionGameTests {
             equal(helper, player.getInventory().getItem(slot).getCount(), 5, "a dead hand");
         } finally {
             clearItems(helper, at);
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A vein miner: each break handler breaks the next block of a column. Returns the heights asked
+     * about; the claimed one refuses.
+     */
+    private static List<Integer> mine(
+            GameTestHelper helper, PlayerBridge bridge, BlockPos foot, int height, int claimed) {
+        var level = helper.getLevel();
+        for (int i = 1; i <= height; i++) {
+            level.setBlock(foot.above(i - 1), Blocks.STONE.defaultBlockState(), 2);
+        }
+        List<Integer> asked = new ArrayList<>();
+        try (Subscription s =
+                bridge(helper)
+                        .blocks()
+                        .hooks()
+                        .breakBlock()
+                        .subscribe(e -> {
+                            int at = e.y() - foot.getY() + 1;
+                            asked.add(at);
+                            if (at == claimed) {
+                                e.cancelled(true);
+                            } else if (at < height) {
+                                bridge.breakBlock(e.x(), e.y() + 1, e.z());
+                            }
+                        })) {
+            bridge.breakBlock(foot.getX(), foot.getY(), foot.getZ());
+        }
+        return asked;
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_chain")
+    public static void aChainOfBreaksNeverBreaksABlockUnasked(GameTestHelper helper) {
+        Joined joined = join(helper);
+        ServerPlayer player = joined.player();
+        BlockPos foot = helper.absolutePos(new BlockPos(3, 2, 3));
+        var level = helper.getLevel();
+        try {
+            // Past the old cap of the shared stack.
+            List<Integer> asked = mine(helper, joined.bridge(), foot, 12, 9);
+            require(helper, asked.contains(9), "9 was not asked: " + asked);
+            require(helper, level.getBlockState(foot.above(8)).is(Blocks.STONE), "9 broke");
+            require(helper, level.getBlockState(foot.above(7)).isAir(), "8 stands");
+
+            int deep = BridgeReentry.MAX_BREAK_DEPTH;
+            asked = mine(helper, joined.bridge(), foot, deep + 6, deep + 2);
+            equal(helper, asked.size(), deep, "asked");
+            require(helper, level.getBlockState(foot.above(deep - 1)).isAir(), "the last asked");
+            for (int i = deep; i < deep + 6; i++) {
+                require(
+                        helper,
+                        level.getBlockState(foot.above(i)).is(Blocks.STONE),
+                        "broken unasked: " + (i + 1));
+            }
+            equal(helper, BridgeReentry.depth(), 0, "unwound");
+        } finally {
+            for (int i = 0; i < BridgeReentry.MAX_BREAK_DEPTH + 6; i++) {
+                level.setBlock(foot.above(i), Blocks.AIR.defaultBlockState(), 2);
+            }
+            clearItems(helper, foot);
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPluginsBreakDuringAWrenchClickIsItsOwn(GameTestHelper helper) {
+        Joined joined = join(helper);
+        ServerPlayer player = joined.player();
+        PlayerBridge bridge = joined.bridge();
+        var level = helper.getLevel();
+        BlockPos taken = helper.absolutePos(new BlockPos(3, 2, 2));
+        BlockPos other = helper.absolutePos(new BlockPos(1, 2, 2));
+        level.setBlock(taken, Blocks.IRON_BLOCK.defaultBlockState(), 3);
+        level.setBlock(other, Blocks.DIRT.defaultBlockState(), 3);
+        try (Subscription s =
+                bridge(helper)
+                        .blocks()
+                        .hooks()
+                        .breakBlock()
+                        .subscribe(e -> {
+                            if (e.x() == taken.getX()) {
+                                bridge.breakBlock(other.getX(), other.getY(), other.getZ());
+                            } else {
+                                e.dropItems(false);
+                            }
+                        })) {
+            ModBreakSupport.wrenching(player);
+            require(helper, !ModBreakSupport.refused(level, taken, player), "refused");
+            require(helper, level.getBlockState(other).isAir(), "the nested break");
+            equal(helper, count(helper, other), 0, "its drops");
+            require(helper, ModBreakSupport.isWrenching(player), "the wrench was forgotten");
+            require(helper, !ModBreakSupport.isSilencing(), "the wrench's hand-out would vanish");
+        } finally {
+            ModBreakSupport.wrenching(null);
+            clearItems(helper, other);
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void airIsAskedAboutAndNotBroken(GameTestHelper helper) {
+        Joined joined = join(helper);
+        BlockPos at = helper.absolutePos(new BlockPos(3, 3, 2));
+        try {
+            AtomicInteger asked = new AtomicInteger();
+            try (Subscription s =
+                    bridge(helper)
+                            .blocks()
+                            .hooks()
+                            .breakBlock()
+                            .subscribe(e -> asked.incrementAndGet())) {
+                require(
+                        helper,
+                        !joined.bridge().breakBlock(at.getX(), at.getY(), at.getZ()),
+                        "air was broken");
+            }
+            equal(helper, asked.get(), 1, "asked");
+        } finally {
+            leave(helper, joined.player());
+        }
+        helper.succeed();
+    }
+
+    /** The dismount of a quit comes after the player's file was written. */
+    @GameTest(template = "empty", batch = BATCH + "_quit")
+    public static void nothingIsSavedOrDroppedAfterTheQuitSave(GameTestHelper helper) {
+        Joined joined = join(helper);
+        ServerPlayer player = joined.player();
+        PlayerBridge bridge = joined.bridge();
+        var server = helper.getLevel().getServer();
+        var boat = helper.spawn(net.minecraft.world.entity.EntityType.CHEST_BOAT, STAND);
+        BlockPos at = player.blockPosition();
+        clearItems(helper, at);
+        player.getInventory().setItem(player.getInventory().selected, new ItemStack(Items.DIRT, 5));
+        require(helper, player.startRiding(boat, true), "setup");
+        List<Boolean> dropped = new ArrayList<>();
+        try (Subscription s =
+                bridge(helper)
+                        .entityHooks()
+                        .vehicles()
+                        .dismount()
+                        .subscribe(e -> {
+                            bridge.saveData();
+                            dropped.add(bridge.dropHeld(true));
+                        })) {
+            server.getPlayerList().remove(player);
+        } finally {
+            if (server.getPlayerList().getPlayer(player.getUUID()) != null) {
+                leave(helper, player);
+            }
+        }
+        require(helper, !dropped.isEmpty(), "the dismount was not asked");
+        equal(helper, dropped.get(0), false, "dropped after the save");
+        equal(helper, count(helper, at), 0, "items in the world");
+        var file =
+                server.getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR)
+                        .resolve(player.getStringUUID() + ".dat");
+        try {
+            var saved =
+                    net.minecraft.nbt.NbtIo.readCompressed(
+                            file, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+            require(helper, saved.contains("RootVehicle"), "the mount left the player's file");
+        } catch (java.io.IOException e) {
+            helper.fail("no player file: " + e);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH + "_dead")
+    public static void aDeadPlayerIsNotPutToSleepInAModsBed(GameTestHelper helper) {
+        Joined joined = join(helper);
+        ServerPlayer player = joined.player();
+        BlockPos at = helper.absolutePos(new BlockPos(3, 2, 2));
+        helper.getLevel()
+                .setBlock(at, dev.brms.eris.mc1211.platform.TestModBeds.COT.defaultBlockState(), 2);
+        // As a mod whose bed has no facing: the game's own test for a dead sleeper is not reached.
+        Consumer<CanPlayerSleepEvent> mod =
+                e -> {
+                    if (e.getEntity() == player) {
+                        e.setProblem(null);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(CanPlayerSleepEvent.class, mod);
+        try {
+            player.setHealth(0);
+            require(
+                    helper,
+                    !joined.bridge().sleepAt(at.getX(), at.getY(), at.getZ(), false),
+                    "a dead player sleeps");
+            require(helper, !player.isSleeping(), "asleep");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mod);
             leave(helper, player);
         }
         helper.succeed();

@@ -13,7 +13,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** ADR-067: the place of a login, and the note that a player is leaving. */
 @Mixin(value = PlayerList.class, priority = ProtectionMixinPriority.VALUE)
@@ -45,6 +47,24 @@ abstract class PlayerListLoginMixin {
             return level;
         }
         return hook.place(player, level);
+    }
+
+    /**
+     * Target: the {@code save} call of {@code remove}. Reason (ADR-072): what changes the player or
+     * its items after it is not in the file, so a plugin's write is refused from here on.
+     */
+    @Inject(
+            method = "remove(Lnet/minecraft/server/level/ServerPlayer;)V",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/players/PlayerList;save("
+                                            + "Lnet/minecraft/server/level/ServerPlayer;)V",
+                            shift = At.Shift.AFTER),
+            require = 1)
+    private void eris$noteQuitSave(ServerPlayer player, CallbackInfo callback) {
+        ((LifeNotes) player).eris$noteQuitSave();
     }
 
     /**

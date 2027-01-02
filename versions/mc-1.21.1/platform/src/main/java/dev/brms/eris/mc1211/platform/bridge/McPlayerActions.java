@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.mc1211.platform.LifeNotes;
 import dev.brms.eris.mc1211.platform.mixin.CooldownInstanceAccess;
 import dev.brms.eris.mc1211.platform.mixin.ShotCooldownsAccess;
 import java.util.Optional;
@@ -14,6 +15,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 
@@ -24,6 +26,15 @@ import net.neoforged.neoforge.event.entity.player.CanPlayerSleepEvent;
 final class McPlayerActions {
 
     private McPlayerActions() {}
+
+    /**
+     * Whether the player's files were written for the last time: a quit is under way and what is
+     * changed now is lost, or doubled. Not {@code hasDisconnected}, which is true in the quit event
+     * already, before the save.
+     */
+    static boolean saved(ServerPlayer player) {
+        return ((LifeNotes) player).eris$quitSaved();
+    }
 
     private static Optional<Item> item(String key) {
         ResourceLocation id = ResourceLocation.tryParse(key);
@@ -52,16 +63,29 @@ final class McPlayerActions {
     }
 
     /**
-     * Refused for a dead or removed player, and for the block whose {@code BlockBreakEvent} is
-     * running: the plugins would not be asked again, and the tool would wear for each break.
+     * Refused for a dead, removed or saved player, and whenever the plugins could not be asked: for
+     * the block whose {@code BlockBreakEvent} is running, and past the depth of nested breaks. Air
+     * is asked about and not broken, as on Paper.
      */
     static boolean breakBlock(ErisGameBridge bridge, ServerPlayer player, BlockPos pos) {
+        ServerLevel level = player.serverLevel();
         if (!player.isAlive()
-                || BridgeReentry.holds(
-                        BridgeReentry.Kind.BLOCK_BREAK, player.serverLevel(), pos.asLong())) {
+                || saved(player)
+                || BridgeReentry.holds(BridgeReentry.Kind.BLOCK_BREAK, level, pos.asLong())
+                || BridgeReentry.full(BridgeReentry.Kind.BLOCK_BREAK)) {
             return false;
         }
-        return bridge.mcBlocks().hooksImpl().nestedBreak(() -> player.gameMode.destroyBlock(pos));
+        return bridge.mcBlocks()
+                .hooksImpl()
+                .nestedBreak(() -> {
+                    BlockState state = level.getBlockState(pos);
+                    if (state.isAir()) {
+                        CommonHooks.fireBlockBreak(
+                                level, player.gameMode.getGameModeForPlayer(), player, pos, state);
+                        return false;
+                    }
+                    return player.gameMode.destroyBlock(pos);
+                });
     }
 
     static float digSpeed(ServerPlayer player, BlockPos pos) {
@@ -76,7 +100,7 @@ final class McPlayerActions {
      */
     static boolean dropHeld(ServerPlayer player, boolean all) {
         // A dead player's items are the death drops; tossing one now would hand it out twice.
-        if (player.isRemoved() || player.isDeadOrDying()) {
+        if (player.isRemoved() || player.isDeadOrDying() || saved(player)) {
             return false;
         }
         try {
@@ -113,7 +137,10 @@ final class McPlayerActions {
     static boolean sleepAt(ServerPlayer player, BlockPos pos, boolean force) {
         ServerLevel level = player.serverLevel();
         // The game accepts any block without a facing; only a bed is slept in.
-        if (player.isRemoved() || !level.getBlockState(pos).isBed(level, pos, player)) {
+        // A bed taken after the quit save would stay occupied.
+        if (!player.isAlive()
+                || saved(player)
+                || !level.getBlockState(pos).isBed(level, pos, player)) {
             return false;
         }
         if (!force) {
