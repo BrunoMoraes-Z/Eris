@@ -32,6 +32,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -204,6 +205,8 @@ final class ErisItemUseHooks implements ItemUseHooks, ItemUseMixinSupport.Handle
             }
             // An empty bucket would take the water bucket and the entity for nothing.
             ItemStack edited = bridge.itemCodec().toStack(payload.result());
+            // A stack over 99 cannot be saved, and the player with it.
+            edited.limitSize(Item.ABSOLUTE_MAX_STACK_SIZE);
             return edited.isEmpty() ? null : edited;
         } catch (Throwable t) {
             failed("bucketEntity", t);

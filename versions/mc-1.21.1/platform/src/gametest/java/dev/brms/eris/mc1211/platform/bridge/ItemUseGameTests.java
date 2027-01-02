@@ -238,6 +238,17 @@ public final class ItemUseGameTests {
             require(helper, held(player, Items.WATER_BUCKET) == 1, "removed: water bucket");
             require(helper, held(player, Items.COD_BUCKET) == 0, "removed: fish bucket");
 
+            Entity fifth = fish(helper, EntityType.COD);
+            hold(player, new ItemStack(Items.WATER_BUCKET));
+            try (Subscription s =
+                    hooks().bucketEntity()
+                            .subscribe(e -> e.result(snapshot(Items.COD_BUCKET, 200)))) {
+                player.interactOn(fifth, InteractionHand.MAIN_HAND);
+            }
+            require(helper, held(player, Items.COD_BUCKET) == 99, "a stack that can be saved");
+            player.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+            hold(player, new ItemStack(Items.WATER_BUCKET));
+
             // An axolotl goes the same way, without the fish.
             Entity axolotl = fish(helper, EntityType.AXOLOTL);
             try (Subscription s = hooks().bucketEntity().subscribe(e -> e.cancelled(true))) {

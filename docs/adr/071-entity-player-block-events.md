@@ -641,7 +641,7 @@ Where Eris differs from Paper:
 - A mod that calls `spawnAtLocation` is asked about too, and one that captures an entity's drops for itself is not.
 - A bucket edited to nothing refuses the catch.
 - A drop made while 8 drop events are already on the stack is not asked about.
-- A machine player raises none of these (ADR-016).
+- A machine player raises none of these (ADR-016), except `EntityDropItemEvent` for an item it drops itself as an entity. Item frames and paintings override the drop and raise no `EntityDropItemEvent`, as on Paper.
 - **Not covered:** `EntityChangeBlockEvent` when a player picks glow berries from cave vines; Paper asks it before `PlayerHarvestBlockEvent`.
 - **Not compared with Paper:** the drops of villagers, cats, sniffers, wither roses and destroyed containers.
 - **Not covered:** a mod's own bucket, shears site, placement or drop that does not go through the methods above.
