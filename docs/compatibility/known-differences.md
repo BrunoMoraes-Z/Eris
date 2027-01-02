@@ -69,6 +69,7 @@
 - `InventoryCloseEvent#getReason` never answers `UNLOADED` by itself: no window is closed when its chunk or entity unloads. A window opened by a plugin whose open it then cancels is closed with reason `PLUGIN`; Paper never opens it and raises no close.
 - A window a plugin opens over a block's inventory is closed (`CANT_USE`) once the block is removed or the player is out of reach, also right after opening it for a distant chest. Paper leaves it open: it does not test a plugin's window for reach. Windows of `Bukkit.createInventory` stay open on both.
 - When a client disconnects with a window open, `getReason` answers `DISCONNECT`. Paper often answers `CANT_USE`: its tick closes the window of a dead connection first.
+- `closeInventory(Reason.TELEPORT)` closes a window only: with just the player's own screen open it raises no close (Paper raises one), and inside the open event of a window it leaves that window alone.
 - A menu closed by anything else after the death took the drops still hands the handler the dead inventory, which the respawn discards (not with `keepInventory`).
 - There is no `openEnchanting`.
 
