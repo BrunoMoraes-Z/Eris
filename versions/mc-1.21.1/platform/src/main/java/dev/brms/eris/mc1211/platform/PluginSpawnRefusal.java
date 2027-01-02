@@ -90,10 +90,13 @@ public final class PluginSpawnRefusal {
     }
 
     /**
-     * Whether a handler kicked the player: it was saved and removed on the spot, so the use of an
-     * item must end there. The answer to give is one that consumes the click.
+     * Whether a handler kicked or killed the player, so that the use of an item must end there.
+     * Only to refuse a launch or a shot: {@code hasDisconnected} is already true while a quit is
+     * still being handled, so nothing else may hang on it. The answer to give is one that consumes
+     * the click.
      */
     public static boolean gone(Player player) {
-        return player instanceof ServerPlayer real && real.hasDisconnected();
+        return player instanceof ServerPlayer real
+                && (real.hasDisconnected() || !real.isAlive());
     }
 }

@@ -33,11 +33,11 @@ import net.minecraft.server.network.ServerConfigurationPacketListenerImpl;
  * Real configuration listeners for the GameTests of the send queue: over an embedded channel (runs
  * on the calling thread) or over a pair of local channels with real event loops.
  */
-final class ConfigTestConnections {
+public final class ConfigTestConnections {
 
     private ConfigTestConnections() {}
 
-    record Embedded(
+    public record Embedded(
             ServerConfigurationPacketListenerImpl listener,
             Connection connection,
             EmbeddedChannel channel) {
@@ -77,7 +77,7 @@ final class ConfigTestConnections {
                         new GameProfile(id, "eris-d-" + id.toString().substring(0, 8)), false));
     }
 
-    static Embedded embedded(GameTestHelper helper) {
+    public static Embedded embedded(GameTestHelper helper) {
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         EmbeddedChannel channel = new EmbeddedChannel(connection);
         return new Embedded(listener(helper, connection), connection, channel);

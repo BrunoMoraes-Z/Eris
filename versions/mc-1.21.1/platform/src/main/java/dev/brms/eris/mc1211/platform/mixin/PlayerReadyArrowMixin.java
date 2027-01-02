@@ -34,7 +34,7 @@ abstract class PlayerReadyArrowMixin {
             Predicate<ItemStack> supported, @Local(argsOnly = true) ItemStack weapon) {
         return ShotMixinSupport.ready() == null
                 ? supported
-                : ShotMixinSupport.filter((Player) (Object) this, weapon, supported);
+                : ShotMixinSupport.filter((Player) (Object) this, weapon, supported, true);
     }
 
     /** Target: the test of the rest of the inventory. */
@@ -51,7 +51,7 @@ abstract class PlayerReadyArrowMixin {
             Predicate<ItemStack> supported, @Local(argsOnly = true) ItemStack weapon) {
         return ShotMixinSupport.ready() == null
                 ? supported
-                : ShotMixinSupport.filter((Player) (Object) this, weapon, supported);
+                : ShotMixinSupport.filter((Player) (Object) this, weapon, supported, false);
     }
 
     /** Target: the arrow a creative player shoots out of nothing. */

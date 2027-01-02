@@ -98,8 +98,8 @@ abstract class TridentItemRefusalMixin {
         } else {
             added = original.call(level, entity);
         }
-        if (added
-                && verdict == ShotMixinSupport.Launch.KEEP
+        // Whether the trident is kept does not depend on a mod letting it join.
+        if (verdict == ShotMixinSupport.Launch.KEEP
                 && thrower instanceof Player player
                 && !player.hasInfiniteMaterials()) {
             keep.set(true);
@@ -110,6 +110,13 @@ abstract class TridentItemRefusalMixin {
             if (entity instanceof ThrownTrident thrown) {
                 KeptTrident.mark(thrown);
             }
+        }
+        // As Paper: the projectile carries the stack as the handler left it.
+        if (shots != null
+                && verdict != ShotMixinSupport.Launch.REFUSED
+                && !trident.isEmpty()
+                && entity instanceof ThrownTrident thrown) {
+            ((ShotArrowAccess) thrown).eris$pickupStack(trident.copy());
         }
         if (!added && PluginSpawnRefusal.refused(entity)) {
             if (before.get() > 0) {

@@ -26,6 +26,7 @@ import net.minecraft.world.inventory.SmithingMenu;
 import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
+import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
  * Entry of the station menu Mixins into the bridge (ADR-070, tracks A, E and T). Each handler field
@@ -43,7 +44,8 @@ import net.minecraft.world.item.enchantment.EnchantmentInstance;
  * takes all the ingredients from the player first and inserts them one by one, and a window closed
  * after the first insert would swallow the rest. Such a change is owed instead, and asked when the
  * server has finished the task it came from, or by the next click on that menu, whichever comes
- * first. Until then the result cannot be picked up. Everything here is server thread state.
+ * first. Until then the result cannot be picked up. A menu nobody would be asked about ({@link
+ * #askable}) is never held. Everything here is server thread state.
  */
 public final class MenuMixinSupport {
 
@@ -212,12 +214,34 @@ public final class MenuMixinSupport {
     /** The server of the real player who has {@code menu}, or null. */
     @Nullable
     private static MinecraftServer serverOf(AbstractContainerMenu menu) {
+        ServerPlayer player = realViewer(menu);
+        return player == null ? null : player.server;
+    }
+
+    /** The connected player, not a fake one, whose inventory {@code menu} shows, or null. */
+    @Nullable
+    private static ServerPlayer realViewer(AbstractContainerMenu menu) {
         for (Slot slot : menu.slots) {
             if (slot.container instanceof Inventory inventory) {
-                return inventory.player instanceof ServerPlayer player ? player.server : null;
+                return inventory.player instanceof ServerPlayer player
+                                && !(player instanceof FakePlayer)
+                                && !player.hasDisconnected()
+                        ? player
+                        : null;
             }
         }
         return null;
+    }
+
+    /**
+     * Whether plugins would be asked about {@code menu} now: a real player's open window, or his
+     * own screen, which is asked about also while another window is open. A change is noted for a
+     * window not open yet too, which may be opened before the server task.
+     */
+    public static boolean askable(AbstractContainerMenu menu) {
+        ServerPlayer player = realViewer(menu);
+        return player != null
+                && (menu.getClass() == InventoryMenu.class || player.containerMenu == menu);
     }
 
     /** Asks about every owed change; the game tests call it where the server task would. */
@@ -243,7 +267,7 @@ public final class MenuMixinSupport {
         }
         for (AbstractContainerMenu menu : owed) {
             int result = resultSlot(menu);
-            if (result >= 0 && menu.getSlot(result) == slot) {
+            if (result >= 0 && menu.getSlot(result) == slot && askable(menu)) {
                 return true;
             }
         }
@@ -268,7 +292,11 @@ public final class MenuMixinSupport {
      * asked about its latest change. Nothing may be taken from it then.
      */
     public static boolean unasked(AbstractContainerMenu menu, Slot slot) {
-        return handler != null && pending && menu == clicking && slot.index == resultSlot(menu);
+        return handler != null
+                && pending
+                && menu == clicking
+                && slot.index == resultSlot(menu)
+                && askable(menu);
     }
 
     /** The result slot of a vanilla station that is asked about, or -1. */

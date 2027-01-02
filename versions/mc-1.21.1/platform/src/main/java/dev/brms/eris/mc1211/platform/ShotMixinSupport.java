@@ -53,6 +53,10 @@ public final class ShotMixinSupport {
     private static LivingEntity freeShooter;
     private static ItemStack accepted;
     private static boolean asking;
+    // Of the lookup under way: the hand that held the weapon when it began, and whether a plugin
+    // was asked since.
+    private static InteractionHand holding;
+    private static boolean asked;
 
     private ShotMixinSupport() {}
 
@@ -101,16 +105,40 @@ public final class ShotMixinSupport {
 
     /**
      * The game's test of what {@code weapon} can take, with the plugins' answer. A lookup made from
-     * inside a plugin's handler is the game's own.
+     * inside a plugin's handler is the game's own. {@code begins} marks the first test of a
+     * lookup.
      */
     public static Predicate<ItemStack> filter(
-            Player player, ItemStack weapon, Predicate<ItemStack> supported) {
+            Player player, ItemStack weapon, Predicate<ItemStack> supported, boolean begins) {
         Handler hook = ready;
         if (hook == null || asking || player.level().isClientSide()) {
             return supported;
         }
         accepted = null;
-        return candidate -> supported.test(candidate) && ask(hook, player, weapon, candidate);
+        if (begins) {
+            asked = false;
+            holding =
+                    player.getItemInHand(InteractionHand.MAIN_HAND) == weapon
+                            ? InteractionHand.MAIN_HAND
+                            : player.getItemInHand(InteractionHand.OFF_HAND) == weapon
+                                    ? InteractionHand.OFF_HAND
+                                    : null;
+        }
+        return candidate ->
+                supported.test(candidate)
+                        && !lost(player, weapon)
+                        && ask(hook, player, weapon, candidate);
+    }
+
+    /**
+     * Whether a handler of this lookup took the player or the weapon away: there is nothing left to
+     * shoot with, and nothing further to ask about.
+     */
+    private static boolean lost(Player player, ItemStack weapon) {
+        return asked
+                && (PluginSpawnRefusal.gone(player)
+                        || weapon.isEmpty()
+                        || holding != null && player.getItemInHand(holding) != weapon);
     }
 
     /** {@code ammo} is the game's creative fallback, which nobody is asked about. */
@@ -131,11 +159,15 @@ public final class ShotMixinSupport {
         }
         ItemStack known = accepted;
         accepted = null;
-        // A kicked player shoots nothing, the creative fallback included.
-        if (PluginSpawnRefusal.gone(player)) {
+        // Nothing is left to shoot with, the creative fallback included.
+        if (lost(player, weapon)) {
             return ItemStack.EMPTY;
         }
-        if (ammo.isEmpty() || ammo == known || ask(hook, player, weapon, ammo)) {
+        // A copy of the stack accepted, as a quiver mod may answer, is the same question.
+        if (ammo.isEmpty()
+                || ammo == known
+                || known != null && ItemStack.isSameItemSameComponents(ammo, known)
+                || ask(hook, player, weapon, ammo)) {
             accepted = null;
             return ammo;
         }
@@ -144,8 +176,9 @@ public final class ShotMixinSupport {
 
     private static boolean ask(Handler hook, Player player, ItemStack weapon, ItemStack ammo) {
         asking = true;
+        asked = true;
         try {
-            boolean allowed = hook.ready(player, weapon, ammo);
+            boolean allowed = hook.ready(player, weapon, ammo) && !lost(player, weapon);
             if (allowed) {
                 accepted = ammo;
             }

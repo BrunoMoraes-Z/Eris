@@ -20,6 +20,7 @@ import net.minecraft.world.item.EggItem;
 import net.minecraft.world.item.EnderEyeItem;
 import net.minecraft.world.item.EnderpearlItem;
 import net.minecraft.world.item.ExperienceBottleItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SnowballItem;
 import net.minecraft.world.item.ThrowablePotionItem;
@@ -63,6 +64,13 @@ abstract class ThrownItemRefusalMixin {
             @Local(argsOnly = true) InteractionHand hand,
             @Share("keep") LocalBooleanRef keep,
             @Cancellable CallbackInfoReturnable<InteractionResultHolder<ItemStack>> ci) {
+        // The cooldown as the game left it, to tell it from one a handler sets.
+        Item item = (Item) (Object) this;
+        boolean cools = item instanceof EnderpearlItem || item instanceof WindChargeItem;
+        Object cooling =
+                cools && PluginSpawnRefusal.armed() || cools && ShotMixinSupport.launch() != null
+                        ? ((ShotCooldownsAccess) player.getCooldowns()).eris$entries().get(item)
+                        : null;
         // Paper asks before the spawn, and not for an eye of ender.
         ShotMixinSupport.Handler shots = ShotMixinSupport.launch();
         ShotMixinSupport.Launch verdict = ShotMixinSupport.Launch.GO;
@@ -79,13 +87,12 @@ abstract class ThrownItemRefusalMixin {
         }
         if (!added && PluginSpawnRefusal.refused(entity)) {
             PluginSpawnRefusal.resync(player);
-            // The pearl's cooldown is set before the throw; Paper sets none for a refused one.
-            if ((Object) this instanceof EnderpearlItem pearl) {
-                player.getCooldowns().removeCooldown(pearl);
-            }
-            // The client has set one for its own throw; this sends it a cooldown of zero.
-            if ((Object) this instanceof WindChargeItem charge) {
-                player.getCooldowns().removeCooldown(charge);
+            // The pearl's cooldown is set before the throw, and the client has set one for its
+            // own wind charge: both are taken back, as Paper does, unless a handler set its own.
+            if (cools
+                    && ((ShotCooldownsAccess) player.getCooldowns()).eris$entries().get(item)
+                            == cooling) {
+                player.getCooldowns().removeCooldown(item);
             }
             ItemStack held = player.getItemInHand(hand);
             ci.setReturnValue(

@@ -122,6 +122,8 @@ abstract class MenuClickScopeMixin {
     private ItemStack eris$afterQuickMove(
             AbstractContainerMenu menu, Player player, int slot, Operation<ItemStack> original) {
         MenuMixinSupport.Unspent before = MenuMixinSupport.unspent(menu, slot);
+        // Not menu: a mod's window may forward its clicks to a menu that is never the open one.
+        AbstractContainerMenu open = player.containerMenu;
         ItemStack moved = original.call(menu, player, slot);
         // A dead player takes nothing more: what a repeat moved would stay with him past the
         // death drops. The game's death does not close the window.
@@ -133,7 +135,7 @@ abstract class MenuClickScopeMixin {
         // So does a handler that put back what the move took: the game would move it again and ask
         // again, without end.
         if (MenuMixinSupport.flush(menu)
-                && (player.containerMenu != menu
+                && (player.containerMenu != open
                         || !player.isAlive()
                         || before != null && MenuMixinSupport.nothingUsed(before, menu, slot))) {
             return ItemStack.EMPTY;

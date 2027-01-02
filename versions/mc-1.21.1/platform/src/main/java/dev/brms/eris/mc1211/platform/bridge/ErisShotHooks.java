@@ -176,24 +176,18 @@ final class ErisShotHooks implements ShotMixinSupport.Handler {
             if (!(shooter instanceof ServerPlayer player) || silent(player)) {
                 return true;
             }
-            // Kicked by the handler asked about an earlier stack: no further question.
-            if (PluginSpawnRefusal.gone(player)) {
-                return false;
-            }
             int slot = slotOf(player, arrow);
-            InteractionHand hand = handOf(player, weapon);
             ReadyArrow payload =
                     new ReadyArrow(
                             (PlayerBridge) bridge.entity(player),
                             bridge.itemCodec().snapshot(weapon),
                             bridge.itemCodec().snapshot(arrow));
             readyArrow.fire(payload);
-            // A handler that took the weapon or the arrow away leaves nothing to shoot.
+            // A handler that took the arrow away leaves nothing to shoot; the caller looks at
+            // the player and the weapon, over the whole lookup.
             return !payload.cancelled()
-                    && !PluginSpawnRefusal.gone(player)
                     && !arrow.isEmpty()
-                    && (slot < 0 || player.getInventory().getItem(slot) == arrow)
-                    && (hand == null || player.getItemInHand(hand) == weapon);
+                    && (slot < 0 || player.getInventory().getItem(slot) == arrow);
         } catch (Throwable t) {
             failed("arrow choice", t);
             return true;
@@ -312,15 +306,6 @@ final class ErisShotHooks implements ShotMixinSupport.Handler {
             }
         }
         return -1;
-    }
-
-    private static InteractionHand handOf(ServerPlayer player, ItemStack stack) {
-        for (InteractionHand hand : InteractionHand.values()) {
-            if (player.getItemInHand(hand) == stack) {
-                return hand;
-            }
-        }
-        return null;
     }
 
     /** A view of the thrown stack itself, in its slot when it has one. */

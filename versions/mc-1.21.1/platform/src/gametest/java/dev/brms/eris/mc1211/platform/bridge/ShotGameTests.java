@@ -31,6 +31,7 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
@@ -38,6 +39,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -49,6 +51,7 @@ import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.storage.LevelResource;
@@ -57,6 +60,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingGetProjectileEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -444,18 +448,6 @@ public final class ShotGameTests {
                     player.getInventory().countItem(Items.SNOWBALL) == 3,
                     "moved: " + player.getInventory().countItem(Items.SNOWBALL));
             require(helper, projectiles(helper).isEmpty(), "moved: it flies");
-
-            player.setItemInHand(InteractionHand.MAIN_HAND, stack);
-            try (Subscription plugin =
-                    onLaunch(
-                            helper,
-                            player,
-                            launch -> player.connection.disconnect(Component.literal("out")))) {
-                stack.use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
-            }
-            require(helper, player.hasDisconnected(), "not kicked");
-            require(helper, stack.getCount() == 3, "kicked: " + stack.getCount());
-            require(helper, projectiles(helper).isEmpty(), "kicked: it flies");
         } finally {
             clear(helper);
             leave(player);
@@ -494,12 +486,13 @@ public final class ShotGameTests {
     }
 
     /**
-     * A handler that kicks: what was saved is everything, and nothing of it is also in the world.
-     * The answer consumes the click, so that the game does not go on with it.
+     * A handler that kicks. The removal, inside the call or after the action, saves the player; in
+     * both cases what the save holds and what is in the world add up to what there was.
      */
     @GameTest(template = "empty", batch = BATCH)
-    public static void aKickDuringALaunchSavesTheItemAndSpawnsNothing(GameTestHelper helper) {
+    public static void aKickDuringALaunchDoublesNothing(GameTestHelper helper) {
         helper.setBlock(FLOOR, Blocks.STONE);
+        List<Runnable> checks = new ArrayList<>();
         for (String how : new String[] {"throw", "placed", "boost", "trident"}) {
             clear(helper);
             ServerPlayer player = player(helper);
@@ -547,48 +540,63 @@ public final class ShotGameTests {
                                     helper.getLevel(), player, stack.getUseDuration(player) - 20);
                 }
             }
-            require(helper, player.hasDisconnected(), how + ": not kicked");
-            require(
-                    helper,
-                    saved(helper, player, item) == had,
-                    how + ": saved " + saved(helper, player, item));
-            require(helper, stack.getCount() == had, how + ": left " + stack.getCount());
-            require(helper, projectiles(helper).isEmpty(), how + ": it flies too");
-            require(helper, stack.getDamageValue() == 0, how + ": durability taken");
+            int flying = projectiles(helper).size();
+            clear(helper);
+            checks.add(() -> {
+                require(helper, player.hasDisconnected(), how + ": not kicked");
+                int kept = saved(helper, player, item);
+                require(
+                        helper,
+                        kept + flying == had,
+                        how + ": saved " + kept + ", flying " + flying);
+            });
         }
         helper.setBlock(FLOOR, Blocks.AIR);
-        helper.succeed();
+        afterRemoval(helper, checks);
+    }
+
+    /** The removal may wait for the action: the saved files are read two ticks later. */
+    private static void afterRemoval(GameTestHelper helper, List<Runnable> checks) {
+        helper.runAfterDelay(
+                2,
+                () -> {
+                    checks.forEach(Runnable::run);
+                    helper.succeed();
+                });
+    }
+
+    /** Arrows of both kinds the save holds, plus those in the world, are the six there were. */
+    private static Runnable arrowsAddUp(
+            GameTestHelper helper, ServerPlayer player, int flying, int loaded, String name) {
+        return () -> {
+            require(helper, player.hasDisconnected(), name + ": not kicked");
+            int kept =
+                    saved(helper, player, Items.ARROW)
+                            + saved(helper, player, Items.SPECTRAL_ARROW);
+            require(
+                    helper,
+                    kept + flying + loaded == 6,
+                    name + ": saved " + kept + ", flying " + flying + ", loaded " + loaded);
+        };
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void aKickWhileTheArrowIsChosenShootsNothing(GameTestHelper helper) {
+    public static void aKickWhileTheArrowIsChosenDoublesNothing(GameTestHelper helper) {
+        List<Runnable> checks = new ArrayList<>();
         for (GameType mode : new GameType[] {GameType.SURVIVAL, GameType.CREATIVE}) {
             clear(helper);
             ServerPlayer player = player(helper);
             player.setGameMode(mode);
             quiver(player, new ItemStack(Items.BOW));
-            List<ReadyArrow> seen = new ArrayList<>();
-            try (Subscription plugin =
-                    onArrow(
-                            helper,
-                            player,
-                            ready -> {
-                                seen.add(ready);
-                                kick(helper, player);
-                            })) {
+            try (Subscription plugin = onArrow(helper, player, ready -> kick(helper, player))) {
                 shootBow(helper, player);
             }
-            require(helper, player.hasDisconnected(), mode + ": not kicked");
-            require(helper, seen.size() == 1, mode + ": asked " + seen.size() + " times");
-            require(helper, saved(helper, player, Items.ARROW) == 3, mode + ": arrows saved");
-            require(
-                    helper,
-                    saved(helper, player, Items.SPECTRAL_ARROW) == 3,
-                    mode + ": spectral saved");
-            require(helper, count(player, Items.ARROW) == 3, mode + ": arrows left");
-            require(helper, projectiles(helper).isEmpty(), mode + ": an arrow flies");
+            // A creative arrow is never paid for.
+            int flying = mode == GameType.CREATIVE ? 0 : projectiles(helper).size();
+            clear(helper);
+            checks.add(arrowsAddUp(helper, player, flying, 0, mode.getName()));
         }
-        helper.succeed();
+        afterRemoval(helper, checks);
     }
 
     /**
@@ -596,37 +604,25 @@ public final class ShotGameTests {
      * mode, as the packet does.
      */
     @GameTest(template = "empty", batch = BATCH)
-    public static void aKickWhileTheClickLooksForAnArrowKeepsEverything(GameTestHelper helper) {
+    public static void aKickWhileTheClickLooksForAnArrowDoublesNothing(GameTestHelper helper) {
+        List<Runnable> checks = new ArrayList<>();
         for (Item weapon : new Item[] {Items.BOW, Items.CROSSBOW}) {
             ServerPlayer player = player(helper);
             ItemStack held = new ItemStack(weapon);
             quiver(player, held);
-            List<ReadyArrow> seen = new ArrayList<>();
-            try (Subscription plugin =
-                    onArrow(
-                            helper,
-                            player,
-                            ready -> {
-                                seen.add(ready);
-                                kick(helper, player);
-                            })) {
+            try (Subscription plugin = onArrow(helper, player, ready -> kick(helper, player))) {
                 player.gameMode.useItem(player, helper.getLevel(), held, InteractionHand.MAIN_HAND);
             }
-            require(helper, player.hasDisconnected() && seen.size() == 1, weapon + ": asked");
-            require(helper, !player.isUsingItem(), weapon + ": the draw started");
-            require(helper, saved(helper, player, Items.ARROW) == 3, weapon + ": arrows saved");
-            require(
-                    helper,
-                    saved(helper, player, Items.SPECTRAL_ARROW) == 3,
-                    weapon + ": spectral saved");
-            require(helper, saved(helper, player, weapon) == 1, weapon + ": weapon saved");
-            require(helper, projectiles(helper).isEmpty(), weapon + ": an arrow flies");
+            checks.add(arrowsAddUp(helper, player, 0, 0, weapon.toString()));
+            checks.add(() ->
+                    require(helper, saved(helper, player, weapon) == 1, weapon + ": weapon saved"));
         }
-        helper.succeed();
+        afterRemoval(helper, checks);
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void aKickDuringACrossbowLoadKeepsTheArrows(GameTestHelper helper) {
+    public static void aKickDuringACrossbowLoadDoublesNothing(GameTestHelper helper) {
+        List<Runnable> checks = new ArrayList<>();
         // From either question the load asks.
         for (boolean choosing : new boolean[] {false, true}) {
             ServerPlayer player = player(helper);
@@ -653,10 +649,254 @@ public final class ShotGameTests {
                 crossbow.releaseUsing(helper.getLevel(), player, 0);
             }
             String name = choosing ? "arrow choice" : "load";
-            require(helper, player.hasDisconnected(), name + ": not kicked");
-            require(helper, saved(helper, player, Items.ARROW) == 3, name + ": arrows saved");
-            require(helper, count(player, Items.ARROW) == 3, name + ": arrows left");
-            require(helper, loaded(crossbow).isEmpty(), name + ": loaded");
+            checks.add(arrowsAddUp(helper, player, 0, loaded(crossbow).size(), name));
+        }
+        afterRemoval(helper, checks);
+    }
+
+    /** A handler that drops the weapon empties the very object the lookup was asked with. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aWeaponDroppedWhileTheArrowIsChosenShootsNothing(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        try {
+            for (GameType mode : new GameType[] {GameType.SURVIVAL, GameType.CREATIVE}) {
+                for (String how : new String[] {"drop", "move", "packet"}) {
+                    clear(helper);
+                    player.setGameMode(mode);
+                    player.getInventory().selected = 0;
+                    ItemStack bow = new ItemStack(Items.BOW);
+                    quiver(player, bow);
+                    List<ReadyArrow> seen = new ArrayList<>();
+                    try (Subscription plugin =
+                            onArrow(
+                                    helper,
+                                    player,
+                                    ready -> {
+                                        seen.add(ready);
+                                        if (how.equals("move")) {
+                                            player.getInventory().setItem(20, bow);
+                                            player.getInventory().setItem(0, ItemStack.EMPTY);
+                                        } else {
+                                            player.drop(true);
+                                        }
+                                    })) {
+                        if (how.equals("packet")) {
+                            player.startUsingItem(InteractionHand.MAIN_HAND);
+                            for (int tick = 0; tick < 25; tick++) {
+                                player.doTick();
+                            }
+                            player.connection.handlePlayerAction(
+                                    new ServerboundPlayerActionPacket(
+                                            ServerboundPlayerActionPacket.Action.RELEASE_USE_ITEM,
+                                            BlockPos.ZERO,
+                                            Direction.DOWN));
+                        } else {
+                            shootBow(helper, bow, player);
+                        }
+                    }
+                    String name = mode + " " + how;
+                    require(helper, seen.size() == 1, name + ": asked " + seen.size() + " times");
+                    require(helper, count(player, Items.ARROW) == 3, name + ": arrows used");
+                    require(
+                            helper,
+                            count(player, Items.SPECTRAL_ARROW) == 3,
+                            name + ": spectral used");
+                    require(helper, projectiles(helper).isEmpty(), name + ": it flies");
+                    helper.getLevel()
+                            .getEntitiesOfClass(
+                                    ItemEntity.class, player.getBoundingBox().inflate(8))
+                            .forEach(Entity::discard);
+                }
+            }
+        } finally {
+            clear(helper);
+            leave(player);
+        }
+        helper.succeed();
+    }
+
+    /** A mod's cancel of the join does not decide whether the thrower keeps the item. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKeptThrowAModCancelsStillKeepsTheItem(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        Consumer<EntityJoinLevelEvent> mod =
+                event -> {
+                    if (event.getEntity() instanceof Projectile projectile
+                            && projectile.getOwner() == player) {
+                        event.setCanceled(true);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(EntityJoinLevelEvent.class, mod);
+        try (Subscription plugin =
+                onLaunch(helper, player, answering(Answer.KEEP, new ArrayList<>()))) {
+            throwTrident(helper, player, new ItemStack(Items.TRIDENT));
+            require(helper, tridents(player) == 1, "the kept trident is gone");
+            require(helper, player.getMainHandItem().getDamageValue() == 0, "durability taken");
+            ItemStack balls = new ItemStack(Items.SNOWBALL, 3);
+            player.setItemInHand(InteractionHand.MAIN_HAND, balls);
+            balls.use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+            require(helper, count(player, Items.SNOWBALL) == 3, "snowball used");
+            require(helper, projectiles(helper).isEmpty(), "the mod's cancel was lost");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mod);
+            leave(player);
+        }
+        helper.succeed();
+    }
+
+    /** What a handler writes on the trident is on the one that flies, as on Paper. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anEditOfTheThrownTridentReachesTheProjectile(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        try {
+            for (Answer answer : new Answer[] {Answer.ACCEPT, Answer.KEEP}) {
+                clear(helper);
+                player.getInventory().clearContent();
+                try (Subscription plugin =
+                        onLaunch(
+                                helper,
+                                player,
+                                launch -> {
+                                    player.getMainHandItem()
+                                            .set(
+                                                    DataComponents.CUSTOM_NAME,
+                                                    Component.literal("marked"));
+                                    launch.consume(answer != Answer.KEEP);
+                                })) {
+                    throwTrident(helper, player, new ItemStack(Items.TRIDENT));
+                }
+                var thrown = (ThrownTrident) projectiles(helper).get(0);
+                require(
+                        helper,
+                        thrown.getPickupItemStackOrigin().has(DataComponents.CUSTOM_NAME),
+                        answer + ": the edit did not reach the projectile");
+            }
+        } finally {
+            clear(helper);
+            leave(player);
+        }
+        helper.succeed();
+    }
+
+    /** A cancel takes back the game's cooldown, never one a plugin set itself. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCancelLeavesThePluginsCooldown(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        try {
+            for (Item item : new Item[] {Items.ENDER_PEARL, Items.WIND_CHARGE}) {
+                ItemStack stack = new ItemStack(item, 3);
+                player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                try (Subscription plugin =
+                        onLaunch(
+                                helper,
+                                player,
+                                launch -> {
+                                    player.getCooldowns().addCooldown(item, 200);
+                                    launch.cancelled(true);
+                                })) {
+                    stack.use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+                }
+                require(helper, stack.getCount() == 3, item + ": used");
+                require(
+                        helper,
+                        player.getCooldowns().isOnCooldown(item),
+                        item + ": the plugin's cooldown is gone");
+            }
+        } finally {
+            leave(player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * With keepInventory a handler may kill and respawn the thrower: the inventory went to the new
+     * player, so the old one launches nothing.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_keep_inventory")
+    public static void aThrowerKilledByItsHandlerLaunchesNothing(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var rule = server.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY);
+        boolean before = rule.get();
+        rule.set(true, server);
+        try {
+            for (boolean respawn : new boolean[] {false, true}) {
+                for (Item item : new Item[] {Items.SNOWBALL, Items.TRIDENT}) {
+                    clear(helper);
+                    ServerPlayer player = player(helper);
+                    ServerPlayer[] next = {player};
+                    ItemStack stack = new ItemStack(item, item == Items.TRIDENT ? 1 : 3);
+                    int had = stack.getCount();
+                    player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                    String name = item + (respawn ? " respawned" : " dead");
+                    try (Subscription plugin =
+                            onLaunch(
+                                    helper,
+                                    player,
+                                    launch -> {
+                                        player.hurt(
+                                                helper.getLevel().damageSources().genericKill(),
+                                                10_000);
+                                        if (respawn) {
+                                            next[0] =
+                                                    server.getPlayerList()
+                                                            .respawn(
+                                                                    player,
+                                                                    false,
+                                                                    Entity.RemovalReason.KILLED);
+                                        }
+                                    })) {
+                        if (item == Items.TRIDENT) {
+                            stack.releaseUsing(
+                                    helper.getLevel(), player, stack.getUseDuration(player) - 20);
+                        } else {
+                            var answer =
+                                    player.gameMode.useItem(
+                                            player,
+                                            helper.getLevel(),
+                                            stack,
+                                            InteractionHand.MAIN_HAND);
+                            require(helper, answer.consumesAction(), name + ": " + answer);
+                        }
+                    } finally {
+                        leave(next[0]);
+                    }
+                    require(
+                            helper,
+                            count(next[0], item) == had,
+                            name + ": " + count(next[0], item));
+                    require(helper, projectiles(helper).isEmpty(), name + ": it flies too");
+                }
+            }
+        } finally {
+            rule.set(before, server);
+        }
+        helper.succeed();
+    }
+
+    /** Neither launches a projectile an item is used up for, so neither is asked, as on Paper. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aFishingRodAndARiptideRaiseNoLaunch(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        List<ProjectileLaunch> seen = new ArrayList<>();
+        try (Subscription plugin = onLaunch(helper, player, seen::add)) {
+            ItemStack rod = new ItemStack(Items.FISHING_ROD);
+            player.setItemInHand(InteractionHand.MAIN_HAND, rod);
+            rod.use(helper.getLevel(), player, InteractionHand.MAIN_HAND);
+            require(helper, player.fishing != null, "no hook");
+            player.fishing.discard();
+
+            helper.setBlock(FLOOR.above(2), Blocks.WATER);
+            player.doTick();
+            require(helper, player.isInWaterOrRain(), "not in water");
+            ItemStack trident =
+                    enchanted(helper, new ItemStack(Items.TRIDENT), Enchantments.RIPTIDE);
+            throwTrident(helper, player, trident);
+            require(helper, player.isAutoSpinAttack(), "no riptide");
+            require(helper, tridents(player) == 1, "the trident left");
+            require(helper, seen.isEmpty(), "asked " + seen.size() + " times");
+        } finally {
+            helper.setBlock(FLOOR.above(2), Blocks.AIR);
+            leave(player);
         }
         helper.succeed();
     }
@@ -713,7 +953,10 @@ public final class ShotGameTests {
     }
 
     private static void shootBow(GameTestHelper helper, ServerPlayer player) {
-        ItemStack bow = player.getMainHandItem();
+        shootBow(helper, player.getMainHandItem(), player);
+    }
+
+    private static void shootBow(GameTestHelper helper, ItemStack bow, ServerPlayer player) {
         bow.releaseUsing(helper.getLevel(), player, bow.getUseDuration(player) - 30);
     }
 
@@ -817,6 +1060,31 @@ public final class ShotGameTests {
                 require(helper, found.isEmpty(), "answered " + found);
             }
             require(helper, quivered.getCount() == 4, "the quiver lost arrows");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mod);
+            leave(player);
+        }
+        helper.succeed();
+    }
+
+    /** A quiver mod may answer with a copy of the arrow already chosen. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCopyOfTheChosenArrowIsNotAskedAboutAgain(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        Consumer<LivingGetProjectileEvent> mod =
+                event -> {
+                    if (event.getEntity() == player) {
+                        event.setProjectileItemStack(event.getProjectileItemStack().copy());
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(LivingGetProjectileEvent.class, mod);
+        try {
+            quiver(player, new ItemStack(Items.BOW));
+            List<ReadyArrow> seen = new ArrayList<>();
+            try (Subscription plugin = onArrow(helper, player, seen::add)) {
+                player.getProjectile(player.getMainHandItem());
+            }
+            require(helper, seen.size() == 1, "asked " + seen.size() + " times");
         } finally {
             NeoForge.EVENT_BUS.unregister(mod);
             leave(player);
