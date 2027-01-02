@@ -6,7 +6,7 @@
 
 **Current stage:**
 
-- 297 of 403 fire.
+- 304 of 403 fire.
 - Wear and totems (ADR-071 track I2: `PlayerItemDamageEvent`, `EntityDamageItemEvent`, `PlayerItemBreakEvent`, `PlayerItemCooldownEvent`, `PlayerShieldDisableEvent`, `EntityResurrectEvent`, `PlayerRiptideEvent`) are compared with Paper build 133 by `WearDifferentialTest`; riptide is covered by GameTests only. Differences from Paper are listed in ADR-071, "Track I2 as implemented".
 - Hands, stands, frames, pots, lecterns and books (ADR-071 track I1: `PlayerSwapHandItemsEvent`, `PlayerArmorChangeEvent`, `PlayerPickItemEvent`, `PlayerArmorStandManipulateEvent`, `PlayerItemFrameChangeEvent`, `PlayerFlowerPotManipulateEvent`, `PlayerInsertLecternBookEvent`, `PlayerLecternPageChangeEvent`, `PlayerEditBookEvent`) are compared with Paper build 133 by `HandItemDifferentialTest`. Differences from Paper are listed in ADR-071, "Track I1 as implemented".
 - Shots (ADR-071 track I3: `PlayerLaunchProjectileEvent`, `PlayerElytraBoostEvent`, `PlayerReadyArrowEvent`, `EntityLoadCrossbowEvent`, `ArrowBodyCountChangeEvent`) are compared with Paper build 133 by `ShotDifferentialTest`; mobs loading a crossbow and the reset at a respawn are covered by GameTests only. A cancel and "do not consume" keep the ammunition. `getArrowsInBody` is not implemented. Differences from Paper are listed in ADR-071, "Track I3 as implemented".
