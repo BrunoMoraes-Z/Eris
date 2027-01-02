@@ -101,16 +101,14 @@ class TypedWrappersTest {
         assertThat(wrap("squid")).isNotInstanceOf(Fish.class);
     }
 
-    /** The bridge has no orb value or villager inventory: a clear error, not a made-up answer. */
+    /** With no view, a read answers a neutral value and never throws (ADR-071, Mob data). */
     @Test
-    void whatTheBridgeDoesNotCarryThrows() {
+    void whatTheBridgeDoesNotCarryAnswersNeutrally() {
         ExperienceOrb orb = (ExperienceOrb) wrap("experience_orb");
-        assertThatThrownBy(orb::getExperience).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(orb.getExperience()).isZero();
         Villager villager = (Villager) wrap("villager");
-        assertThatThrownBy(villager::getProfession)
-                .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(villager::getInventory)
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThat(villager.getProfession()).isEqualTo(Villager.Profession.NONE);
+        assertThat(villager.getInventory().getSize()).isZero();
         assertThat(villager.isTrading()).isFalse();
     }
 
@@ -124,10 +122,8 @@ class TypedWrappersTest {
         fish.setPattern(TropicalFish.Pattern.KOB);
         fish.setBodyColor(org.bukkit.DyeColor.RED);
         fish.setPatternColor(org.bukkit.DyeColor.BLUE);
-        assertThatThrownBy(villager::getVillagerType)
-                .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(villager::getVillagerLevel)
-                .isInstanceOf(UnsupportedOperationException.class);
+        assertThat(villager.getVillagerType()).isEqualTo(Villager.Type.PLAINS);
+        assertThat(villager.getVillagerLevel()).isEqualTo(1);
     }
 
     /** A spawn by class is for calling members that are missing: nothing may be left behind. */

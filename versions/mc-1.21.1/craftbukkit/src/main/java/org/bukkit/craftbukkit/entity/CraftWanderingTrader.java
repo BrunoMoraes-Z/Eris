@@ -19,4 +19,10 @@ public class CraftWanderingTrader extends CraftWanderingTraderBase {
     protected final WanderingTrader wanderingTraderDelegate() {
         return (WanderingTrader) livingDelegate();
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.npc.WanderingTrader getHandle() {
+        return (net.minecraft.world.entity.npc.WanderingTrader) super.getHandle();
+    }
 }

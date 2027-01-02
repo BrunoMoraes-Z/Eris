@@ -122,4 +122,10 @@ public class CraftItem extends CraftEntity implements Item {
     public void setFrictionState(net.kyori.adventure.util.TriState state) {
         throw Unsupported.method("Frictional#setFrictionState(FrictionState)");
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.item.ItemEntity getHandle() {
+        return (net.minecraft.world.entity.item.ItemEntity) super.getHandle();
+    }
 }

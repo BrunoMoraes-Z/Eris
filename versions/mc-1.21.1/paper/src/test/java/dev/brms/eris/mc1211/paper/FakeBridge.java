@@ -304,6 +304,18 @@ final class FakeBridge implements GameBridge {
         volatile float exp;
         volatile int level;
         volatile int totalExperience;
+        volatile int experienceCooldown;
+
+        @Override
+        public int experienceCooldown() {
+            return experienceCooldown;
+        }
+
+        @Override
+        public void setExperienceCooldown(int ticks) {
+            game.requireMain("experience cooldown");
+            experienceCooldown = ticks;
+        }
 
         /** The experience calls (ADR-055); mending takes {@link #mendingUses} points. */
         final List<String> experienceCalls = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -690,10 +702,15 @@ final class FakeBridge implements GameBridge {
 
         @Override
         public void closeInventory() {
+            closeInventory(InventoryClose.Reason.PLUGIN);
+        }
+
+        @Override
+        public void closeInventory(InventoryClose.Reason reason) {
             OpenView old = view;
             view = new OpenView(Optional.empty(), "Crafting", null);
             old.top().ifPresent(top -> ((FakeItems.FakeInventory) top).viewers.remove(this));
-            game.inventoryHooks.close.fire(new InventoryClose(this, old.top()));
+            game.inventoryHooks.close.fire(new InventoryClose(this, old.top(), reason));
         }
 
         @Override

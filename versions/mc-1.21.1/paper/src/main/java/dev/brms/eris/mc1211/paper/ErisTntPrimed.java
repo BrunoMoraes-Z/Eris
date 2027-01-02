@@ -29,4 +29,28 @@ public class ErisTntPrimed extends UnsupportedTNTPrimed {
     public Entity getSource() {
         return bridge.primedBy().map(owner -> server.objects().entity(owner)).orElse(null);
     }
+
+    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
+
+    /** The game's explosion power. */
+    @Override
+    public float getYield() {
+        return 4.0F;
+    }
+
+    @Override
+    public boolean isIncendiary() {
+        return false;
+    }
+
+    /** The fuse a primed TNT starts with; the bridge does not carry what is left. */
+    @Override
+    public int getFuseTicks() {
+        return 80;
+    }
+
+    @Override
+    public org.bukkit.block.data.BlockData getBlockData() {
+        return org.bukkit.Material.TNT.createBlockData();
+    }
 }

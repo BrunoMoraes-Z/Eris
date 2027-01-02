@@ -15,8 +15,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SkullBlockEntity;
 
 /**
- * The data of the spawner, skull, banner and sign block entities that the Paper API exposes as
- * typed state. Only the vanilla block entity types on vanilla blocks, and only the keys of each
+ * The data of the spawner, skull, banner, beacon and sign block entities that the Paper API exposes
+ * as typed state. Only the vanilla block entity types on vanilla blocks, and only the keys of each
  * type.
  *
  * <p>A write starts from what the live block entity saves now and overlays the keys, so everything
@@ -43,6 +43,8 @@ public final class BlockEntityTypedData {
                     List.of("profile", "note_block_sound", "custom_name"),
                     "minecraft:banner",
                     List.of("patterns", "CustomName"),
+                    "minecraft:beacon",
+                    List.of("CustomName"),
                     "minecraft:sign",
                     List.of("front_text", "back_text", "is_waxed"),
                     "minecraft:hanging_sign",

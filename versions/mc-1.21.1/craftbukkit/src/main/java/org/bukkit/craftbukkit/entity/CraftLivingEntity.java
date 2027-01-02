@@ -46,4 +46,9 @@ public class CraftLivingEntity extends CraftLivingEntityBase {
     public LivingEntity getHandle() {
         return (LivingEntity) super.getHandle();
     }
+
+    @Override
+    public void setArrowsInBody(int count) {
+        livingDelegate().setArrowsInBody(count);
+    }
 }

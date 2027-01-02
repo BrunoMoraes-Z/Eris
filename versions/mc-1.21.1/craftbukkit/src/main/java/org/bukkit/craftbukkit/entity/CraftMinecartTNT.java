@@ -24,4 +24,10 @@ public class CraftMinecartTNT extends CraftMinecartTNTBase {
     protected final ExplosiveMinecart cartDelegate() {
         return cart;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.vehicle.MinecartTNT getHandle() {
+        return (net.minecraft.world.entity.vehicle.MinecartTNT) super.getHandle();
+    }
 }

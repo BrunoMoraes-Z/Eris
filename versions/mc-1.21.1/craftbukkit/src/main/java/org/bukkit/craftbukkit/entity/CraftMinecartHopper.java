@@ -24,4 +24,10 @@ public class CraftMinecartHopper extends CraftMinecartHopperBase {
     protected final HopperMinecart cartDelegate() {
         return cart;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.vehicle.MinecartHopper getHandle() {
+        return (net.minecraft.world.entity.vehicle.MinecartHopper) super.getHandle();
+    }
 }

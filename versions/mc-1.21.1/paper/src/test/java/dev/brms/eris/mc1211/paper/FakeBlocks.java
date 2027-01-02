@@ -105,6 +105,14 @@ final class FakeBlocks implements BlockBridge {
         }
         add("fire", Map.of("age", range(0, 15)), false, false, false, false, null);
         add(
+                "tnt",
+                Map.of("unstable", List.of("false", "true")),
+                false,
+                true,
+                true,
+                false,
+                "minecraft:tnt");
+        add(
                 "oak_log",
                 Map.of("axis", List.of("y", "x", "z")),
                 false,

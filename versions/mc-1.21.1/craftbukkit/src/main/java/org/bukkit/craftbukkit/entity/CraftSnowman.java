@@ -26,4 +26,10 @@ public class CraftSnowman extends CraftSnowmanBase {
     protected final Snowman snowmanDelegate() {
         return mob;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.animal.SnowGolem getHandle() {
+        return (net.minecraft.world.entity.animal.SnowGolem) super.getHandle();
+    }
 }

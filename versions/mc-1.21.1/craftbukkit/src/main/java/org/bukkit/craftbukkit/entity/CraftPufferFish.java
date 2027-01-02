@@ -19,4 +19,10 @@ public class CraftPufferFish extends CraftPufferFishBase {
     protected final PufferFish pufferFishDelegate() {
         return (PufferFish) livingDelegate();
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.animal.Pufferfish getHandle() {
+        return (net.minecraft.world.entity.animal.Pufferfish) super.getHandle();
+    }
 }

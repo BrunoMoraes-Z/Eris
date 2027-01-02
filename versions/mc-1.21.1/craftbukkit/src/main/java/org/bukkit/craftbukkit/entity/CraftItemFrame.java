@@ -26,4 +26,10 @@ public class CraftItemFrame extends CraftItemFrameBase {
     protected final ItemFrame frameDelegate() {
         return typed;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.decoration.ItemFrame getHandle() {
+        return (net.minecraft.world.entity.decoration.ItemFrame) super.getHandle();
+    }
 }

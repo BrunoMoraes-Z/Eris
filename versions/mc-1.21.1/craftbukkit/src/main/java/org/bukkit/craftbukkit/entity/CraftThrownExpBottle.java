@@ -27,4 +27,10 @@ public class CraftThrownExpBottle extends CraftThrownExpBottleBase {
     protected final ThrownExpBottle typedDelegate() {
         return typed;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.ThrownExperienceBottle getHandle() {
+        return (net.minecraft.world.entity.projectile.ThrownExperienceBottle) super.getHandle();
+    }
 }

@@ -15,7 +15,7 @@
 | Measure | Value | Source |
 |---|---|---|
 | CraftBukkit top-level classes in Paper 1.21.1 | 784 (block 305, entity 174, inventory 106, util 41, root 29, legacy 27, others 102) | pinned Paper build 133 jar |
-| Present in Eris | 95 top-level class names of Paper's 784 (compared by name: source files of the `craftbukkit` module against the pinned jar). How many are functional was not re-measured. Eris also has helper classes that are not Paper's | pinned Paper build 133 jar; `FacadeShapeTest`, `NmsGameTests`, `NmsFacadeTest` |
+| Present in Eris | 108 of Paper's 784 top-level class names (entity 57, block 22, inventory 17, root 5, util 5, potion 1, command 1), compared by name: the `craftbukkit` module's source files against the pinned jar. How many are functional was not re-measured. Eris also has helper classes that are not Paper's. The number is not a goal (ADR-012, facade amendment) | pinned Paper build 133 jar; `FacadeShapeTest`, `NmsGameTests`, `NmsFacadeTest` |
 | Members implemented | `CraftServer#getServer/getHandle`, `CraftWorld#getHandle` (`ServerLevel`), `CraftChunk#getHandle(ChunkStatus)`, `CraftEntity#getHandle/getHandleRaw`, the covariant `getHandle()` chain down to `CraftPlayer#getHandle` (`ServerPlayer`), `CraftHumanEntity#perm`, and every `LivingEntity` and `Player` member of the binding by forwarding | same, plus `NmsGameTests.craftEntitiesOfMobsAndWorlds` |
 | Classes plugins actually need | not measured; first list comes from target-plugin call sites (N1/N2) | PLUGIN-ROADMAP §4.1 |
 | Cost with no granted plugin | 0: no facade loader, no extraction (`.eris/runtime/craftbukkit` absent), no log line; `PluginService` checks one optional file | `PluginAcceptanceTest` |
@@ -37,7 +37,7 @@ Missing:
   - Driven by WorldEdit, SkinsRestorer and EssentialsX call sites.
 - [ ] Call-site report of which `Craft*` members the target plugins use, to turn the 784 into a measurable target.
 
-- 95 of the 784 top-level class names of Paper present, compared by name against the pinned jar, among them `CraftServer`, `CraftWorld`, `CraftChunk`, the entity, block, item and inventory classes; how many are functional was not re-measured (`VanillaCommandWrapper` has only `getListener`)
+- 108 of the 784 top-level class names of Paper present, compared by name against the pinned jar, among them `CraftServer`, `CraftWorld`, `CraftChunk`, the entity, block, item and inventory classes; how many are functional was not re-measured (`VanillaCommandWrapper` has only `getListener`)
 
 N2 classes started: `CraftItemStack`, `CraftInventory`, `CraftInventoryPlayer`, `CraftItem`, `CraftMagicNumbers`, `CraftBlock`, `CraftBlockState`, `CraftBlockData`.
 
@@ -69,7 +69,7 @@ Missing:
 - [x] The allow-list lives in `[plugins] nms-plugins` of `eris.toml` (ADR-032); an old `nms-plugins.txt` is migrated.
 - [ ] Paper-only members on Minecraft classes that target plugins call.
 - [ ] Mixin audit on ATM10 with the facade active (no Mixin was added by N1; run `MixinAuditTest` with a grant before merging).
-- [ ] **L1** Optional remapper for Spigot-mapped or obfuscated plugins (ADR-017).
+- [x] **L1** Spigot remapper done, nightly gate open (C4 below). Optional remapper for Spigot-mapped or obfuscated plugins (ADR-017).
   - Done: the per-jar stage, and (Amendment C, C1 to C3) the run-time reflection proxy for everything Paper build 133 rewrites: `Class.forName`, `getField`, `getDeclaredField`, `getMethod`, `getDeclaredMethod`, the `MethodHandles.Lookup` family (`findStatic`, `findVirtual`, `findSpecial`, `findClass`, `findGetter`, `findSetter`, `findStaticGetter`, `findStaticSetter`, `findVarHandle`, `findStaticVarHandle`, `bind`), `LambdaMetafactory` and `ConstantBootstraps` called directly, `MethodType.fromMethodDescriptorString`, method references to those methods (Paper rewrites the `invokedynamic` implementation handle, so Eris does), and the class bytes given to `ClassLoader#defineClass`; plus the labelled supersets (3-argument `forName`, `ClassLoader.loadClass`).
   - Names built at run time and receivers known only at run time follow Paper.
   - Switch `[plugins] reflection-remap` (default true) and `-Dpaper.disablePluginRemapping`.
@@ -77,7 +77,7 @@ Missing:
   - Not covered, as on Paper: `Lookup#defineClass(byte[])` (Paper builds that rewrite and drops it), `findConstructor`, condy bootstrap arguments, names read back from reflection, `getClass().getName()` parsing, JDK-internal reflection.
   - Not yet: the nightly gate update (C4).
 
-- Per-plugin NMS access decided automatically (a curated list of tested plugins, then a conservative scan of the jar; `nms-plugins` forces it, `nms-deny` blocks it, `nms-auto = false` turns it off, in `[plugins]` of `eris.toml`); Paper identity for tested jars only (`paper-identity`, `paper-identity-deny`, `paper-identity-auto`); Spigot-mapped plugins are remapped at load and reflective lookups (`Class`, `MethodHandles.Lookup`, method references, `defineClass` bytes) are mapped at run time as Paper does (L1, in progress)
+- Per-plugin NMS access decided automatically (a curated list of tested plugins, then a conservative scan of the jar; `nms-plugins` forces it, `nms-deny` blocks it, `nms-auto = false` turns it off, in `[plugins]` of `eris.toml`); Paper identity for tested jars only (`paper-identity`, `paper-identity-deny`, `paper-identity-auto`); Spigot-mapped plugins are remapped at load and reflective lookups (`Class`, `MethodHandles.Lookup`, method references, `defineClass` bytes) are mapped at run time as Paper does (L1: Spigot remapper done, nightly gate open)
 
 ## Packets
 

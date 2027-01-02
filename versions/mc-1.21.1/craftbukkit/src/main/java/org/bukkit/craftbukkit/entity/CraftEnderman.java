@@ -26,4 +26,10 @@ public class CraftEnderman extends CraftEndermanBase {
     protected final Enderman endermanDelegate() {
         return mob;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.monster.EnderMan getHandle() {
+        return (net.minecraft.world.entity.monster.EnderMan) super.getHandle();
+    }
 }

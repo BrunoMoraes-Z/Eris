@@ -5,21 +5,29 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.AttributeBridge;
 import dev.brms.eris.bridge.DamageRequest;
 import dev.brms.eris.bridge.EffectInfo;
+import dev.brms.eris.bridge.EnderDragonBridge;
 import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.EntityHit;
 import dev.brms.eris.bridge.EquipmentSlotKind;
 import dev.brms.eris.bridge.HealthRegain;
+import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.LocationRecord;
+import dev.brms.eris.bridge.PiglinBridge;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.PotionEffectChange;
+import dev.brms.eris.bridge.SheepBridge;
+import dev.brms.eris.bridge.ShulkerBridge;
+import dev.brms.eris.bridge.SlimeBridge;
 import dev.brms.eris.bridge.Vec3d;
 import dev.brms.eris.mc1211.platform.EffectMixinSupport;
 import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
 import dev.brms.eris.mc1211.platform.TargetMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.EntityAccess;
+import dev.brms.eris.mc1211.platform.mixin.LivingEntityAccess;
 import dev.brms.eris.mc1211.platform.mixin.PigAccess;
+import dev.brms.eris.mc1211.platform.mixin.StriderAccess;
 import java.util.Optional;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -37,6 +45,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.Strider;
 import net.minecraft.world.entity.monster.Zoglin;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
@@ -50,14 +59,20 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public boolean isSaddled() {
-        return live() instanceof Pig pig && pig.isSaddled();
+        // handle(), not live(): a damage or death listener asks the one that is going. Not
+        // Saddleable, which a horse is too: its saddle is an item of HorseBridge#inventory().
+        Entity entity = handle();
+        return entity instanceof Pig pig && pig.isSaddled()
+                || entity instanceof Strider strider && strider.isSaddled();
     }
 
     @Override
     public void setSaddled(boolean saddled) {
         bridge.requireMainThread("entity state change");
-        if (live() instanceof Pig pig) {
+        if (writable() instanceof Pig pig) {
             ((PigAccess) pig).eris$steering().setSaddle(saddled);
+        } else if (writable() instanceof Strider strider) {
+            ((StriderAccess) strider).eris$steering().setSaddle(saddled);
         }
     }
 
@@ -742,5 +757,61 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
     public final boolean isRiptiding() {
         LivingEntity living = living();
         return living != null && living.isAutoSpinAttack();
+    }
+
+    // --- ADR-071 "Mob data": one view per mob, made when asked for ----------------------------
+
+    @Override
+    public final Optional<SlimeBridge> slime() {
+        return traits.mobs().slime() ? Optional.of(new McSlime(this)) : Optional.empty();
+    }
+
+    @Override
+    public final Optional<SheepBridge> sheep() {
+        return traits.mobs().sheep() ? Optional.of(new McSheep(this)) : Optional.empty();
+    }
+
+    @Override
+    public final Optional<ShulkerBridge> shulker() {
+        return traits.mobs().shulker() ? Optional.of(new McShulker(this)) : Optional.empty();
+    }
+
+    @Override
+    public final Optional<PiglinBridge> piglin() {
+        return traits.mobs().piglin() ? Optional.of(new McPiglin(this)) : Optional.empty();
+    }
+
+    @Override
+    public final Optional<EnderDragonBridge> enderDragon() {
+        return traits.mobs().dragon() ? Optional.of(new McEnderDragon(this)) : Optional.empty();
+    }
+
+    @Override
+    public final Optional<InventoryBridge> carriedInventory() {
+        return traits.mobs().carrier()
+                ? Optional.of(McInventory.ofCarrier(bridge, this))
+                : Optional.empty();
+    }
+
+    @Override
+    public final int arrowsInBody() {
+        // handle(), not living(): a death listener reads the one that is going.
+        return handle() instanceof LivingEntity living ? living.getArrowCount() : 0;
+    }
+
+    @Override
+    public final void setArrowsInBody(int count, boolean ask) {
+        bridge.requireMainThread("entity arrows");
+        LivingEntity living = writableLiving();
+        if (living == null) {
+            return;
+        }
+        int wanted = Math.max(0, count);
+        if (ask) {
+            living.setArrowCount(wanted);
+        } else {
+            // Past setArrowCount, whose argument hook would ask (ADR-071 "Mob data").
+            living.getEntityData().set(LivingEntityAccess.eris$arrowCountData(), wanted);
+        }
     }
 }

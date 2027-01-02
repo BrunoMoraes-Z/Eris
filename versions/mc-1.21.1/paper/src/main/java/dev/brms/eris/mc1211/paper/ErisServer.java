@@ -129,7 +129,11 @@ public class ErisServer extends UnsupportedServer {
         this.simplePluginManager = pluginManager.simple();
         this.scheduler = scheduler;
         this.threaded = new ErisThreadedSchedulers(scheduler);
+        installed();
     }
+
+    /** Called once the plugin manager and the scheduler exist; the facade keeps both in fields. */
+    protected void installed() {}
 
     GameBridge bridge() {
         return bridge;

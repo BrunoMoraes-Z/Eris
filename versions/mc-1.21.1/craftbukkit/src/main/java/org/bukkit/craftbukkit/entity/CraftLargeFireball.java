@@ -26,4 +26,10 @@ public class CraftLargeFireball extends CraftLargeFireballBase {
     protected final org.bukkit.entity.LargeFireball fireballDelegate() {
         return fireball;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.LargeFireball getHandle() {
+        return (net.minecraft.world.entity.projectile.LargeFireball) super.getHandle();
+    }
 }

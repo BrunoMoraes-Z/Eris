@@ -69,3 +69,7 @@ On Paper 1.21.1 build 133 an item's persistent data container is the compound `P
 - A modded effect in a vanilla potion (a mod that changes one) does not make `isInstant` true: the binding only knows the vanilla instant effects, as `PotionEffectType#isInstant` does.
 - Verified by `ItemBridgeGameTests` (registry reads), `ItemMetaTest` (binding over the fake bridge) and `ItemMetaDifferentialTest` (every `PotionType` against Paper).
 - Not covered: an arrow in flight is a plain `Projectile` on Eris, not an `Arrow`, so WorldGuard skips tipped arrows without an error. `Arrow#getBasePotionType`, `ThrownPotion`, `AreaEffectCloud` and the splash and cloud events (ADR-039, next slice) need their own contract.
+
+## Amendment B: `CrossbowMeta` (2027-01-02, ruling of `eris-architect`, not implemented)
+
+No contract: the loaded projectiles are the component `minecraft:charged_projectiles`, a list of stacks, and `ItemSnapshot#set` carries it as SNBT like every other. `CrossbowMeta` is a subtype by item key (`MetaKind`, `minecraft:crossbow`) that reads and writes that one component with the codec the binding has for nested stacks; the rest of the patch is untouched. As on Paper (`CraftMetaCrossbow`, build 133): a null or empty list takes the component away, a null or empty item in it throws, and any other item is accepted. Each projectile keeps every component of its own, a mod's included, and the order is kept. A mod's crossbow keeps the generic meta (decision 1).

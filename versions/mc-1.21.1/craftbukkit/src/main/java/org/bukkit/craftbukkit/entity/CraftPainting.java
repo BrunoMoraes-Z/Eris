@@ -26,4 +26,10 @@ public class CraftPainting extends CraftPaintingBase {
     protected final Painting paintingDelegate() {
         return typed;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.decoration.Painting getHandle() {
+        return (net.minecraft.world.entity.decoration.Painting) super.getHandle();
+    }
 }

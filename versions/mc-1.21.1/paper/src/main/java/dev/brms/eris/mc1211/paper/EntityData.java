@@ -25,6 +25,7 @@ final class EntityData {
     static final String SKULL = "minecraft:skull";
     static final String BANNER = "minecraft:banner";
     static final String SIGN = "minecraft:sign";
+    static final String BEACON = "minecraft:beacon";
     static final String HANGING_SIGN = "minecraft:hanging_sign";
 
     private static final java.util.Set<String> SKULLS =
@@ -61,6 +62,9 @@ final class EntityData {
         String name = blockKey.substring("minecraft:".length());
         if (name.equals("spawner")) {
             return SPAWNER;
+        }
+        if (name.equals("beacon")) {
+            return BEACON;
         }
         if (name.endsWith("_hanging_sign")) {
             return HANGING_SIGN;
