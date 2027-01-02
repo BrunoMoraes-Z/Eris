@@ -354,20 +354,68 @@ public final class PlayerMomentGameTests {
 
     @GameTest(template = "empty", batch = BATCH)
     public static void aHandlerThatKicksAtTheReleaseOfABowKeepsTheArrows(GameTestHelper helper) {
-        ErisGameBridge bridge = PluginService.bridge();
-        PlayerHooks hooks = hooks(helper);
         ServerPlayer player = player(helper);
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
         player.getInventory().setItem(9, new ItemStack(Items.ARROW, 4));
+        kickAtRelease(
+                helper, player, Items.ARROW, net.minecraft.world.entity.projectile.Arrow.class, 4);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatKicksAtTheReleaseOfATridentLeavesOne(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TRIDENT));
+        kickAtRelease(
+                helper,
+                player,
+                Items.TRIDENT,
+                net.minecraft.world.entity.projectile.ThrownTrident.class,
+                1);
+    }
+
+    /**
+     * The removal comes after the release (ADR-009 amendment I): once it happened, the saved player
+     * and the world together hold what there was.
+     */
+    private static void kickAtRelease(
+            GameTestHelper helper,
+            ServerPlayer player,
+            net.minecraft.world.item.Item item,
+            Class<? extends net.minecraft.world.entity.projectile.Projectile> projectile,
+            int total) {
+        PlayerHooks hooks = hooks(helper);
         player.startUsingItem(InteractionHand.MAIN_HAND);
         // Long enough for a shot, without ticking.
         set(player, field(LivingEntity.class, "useItemRemaining"), 72000 - 40);
+        var near = player.getBoundingBox().inflate(4);
+        var before = helper.getLevel().getEntitiesOfClass(projectile, near);
         try (Subscription s = hooks.stopUsing().subscribe(e -> e.player().kick("bye"))) {
             player.releaseUsingItem();
         }
-        require(helper, player.isRemoved(), "the handler did not kick");
-        equal(helper, player.getInventory().countItem(Items.ARROW), 4, "arrows after the kick");
-        helper.succeed();
+        var made = helper.getLevel().getEntitiesOfClass(projectile, near);
+        made.removeAll(before);
+        made.forEach(net.minecraft.world.entity.Entity::discard);
+        int flying = made.size();
+        helper.runAfterDelay(
+                10,
+                () -> {
+                    var players = helper.getLevel().getServer().getPlayerList();
+                    require(helper, players.getPlayer(player.getUUID()) == null, "still listed");
+                    var data = players.load(player).orElseThrow();
+                    String id =
+                            net.minecraft.core.registries.BuiltInRegistries.ITEM
+                                    .getKey(item)
+                                    .toString();
+                    int saved = 0;
+                    for (var tag : data.getList("Inventory", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+                        var stack = (net.minecraft.nbt.CompoundTag) tag;
+                        if (stack.getString("id").equals(id)) {
+                            saved += stack.getInt("count");
+                        }
+                    }
+                    equal(helper, saved + flying, total, "saved " + saved + " and in the world");
+                    helper.succeed();
+                });
     }
 
     @GameTest(template = "empty", batch = BATCH)

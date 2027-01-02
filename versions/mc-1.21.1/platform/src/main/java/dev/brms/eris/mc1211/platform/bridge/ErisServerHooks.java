@@ -153,6 +153,7 @@ final class ErisServerHooks implements ServerHooks {
         }
     }
 
+    // KickDelivery matches this method by name (ADR-009 amendment I).
     private void onTickStart(ServerTickEvent.Pre event) {
         if (event.getServer() == server) {
             // The game counts the tick before this event, so this is the number the end reports.
@@ -160,6 +161,7 @@ final class ErisServerHooks implements ServerHooks {
         }
     }
 
+    // KickDelivery matches this method by name (ADR-009 amendment I).
     private void onTickEnd(ServerTickEvent.Post event) {
         long start = startNanos;
         if (event.getServer() != server || start == 0) {

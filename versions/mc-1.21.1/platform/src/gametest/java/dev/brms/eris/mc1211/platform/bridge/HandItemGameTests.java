@@ -188,8 +188,8 @@ public final class HandItemGameTests {
         try (Subscription one = on(helper, hooks(helper).swapHands(), e -> kick(player))) {
             swap(player);
         }
-        require(helper, count(player, Items.STONE) == 5, "stones " + count(player, Items.STONE));
-        require(helper, player.getOffhandItem().isEmpty(), "swapped after the kick");
+        int stones = removed(helper, player, Items.STONE);
+        require(helper, stones == 5, "stones saved " + stones);
         finish(helper, player);
     }
 
@@ -289,8 +289,10 @@ public final class HandItemGameTests {
         try (Subscription one = on(helper, hooks(helper).armorStand(), e -> kick(player))) {
             second.interactAt(player, Vec3.ZERO, InteractionHand.MAIN_HAND);
         }
-        require(helper, count(player, Items.IRON_BOOTS) == 1, "the boots left the kicked player");
-        require(helper, second.getItemBySlot(EquipmentSlot.FEET).isEmpty(), "on the stand");
+        int boots =
+                removed(helper, player, Items.IRON_BOOTS)
+                        + second.getItemBySlot(EquipmentSlot.FEET).getCount();
+        require(helper, boots == 1, "boots " + boots);
         second.discard();
         finish(helper, player);
     }
@@ -482,8 +484,9 @@ public final class HandItemGameTests {
         try (Subscription one = on(helper, hooks(helper).frame(), e -> kick(player))) {
             second.interact(player, InteractionHand.MAIN_HAND);
         }
-        require(helper, count(player, Items.STONE) == 3, "paid after the kick");
-        require(helper, second.getItem().isEmpty(), "framed");
+        int stones =
+                removed(helper, player, Items.STONE) + (second.getItem().is(Items.STONE) ? 1 : 0);
+        require(helper, stones == 3, "stones " + stones);
         second.discard();
         finish(helper, player);
     }
@@ -548,33 +551,36 @@ public final class HandItemGameTests {
         try (Subscription one = on(helper, hooks(helper).flowerPot(), e -> kick(player))) {
             use(helper, player);
         }
-        require(helper, count(player, Items.ALLIUM) == 2, "paid after the kick");
-        require(helper, helper.getBlockState(AT).is(Blocks.FLOWER_POT), "planted");
+        int alliums =
+                removed(helper, player, Items.ALLIUM)
+                        + (helper.getBlockState(AT).is(Blocks.POTTED_ALLIUM) ? 1 : 0);
+        require(helper, alliums == 2, "alliums " + alliums);
         finish(helper, player);
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void aPlayerKickedFromAPotPlacesNothing(GameTestHelper helper) {
+    public static void aPlayerKickedFromAPotLosesNothing(GameTestHelper helper) {
         ServerPlayer player = join(helper);
         helper.setBlock(AT, Blocks.POTTED_POPPY);
         hands(player, new ItemStack(Items.DIAMOND_BLOCK, 4), ItemStack.EMPTY);
         try (Subscription one = on(helper, hooks(helper).flowerPot(), e -> kick(player))) {
             click(helper, player, InteractionHand.MAIN_HAND);
         }
-        require(
-                helper,
-                count(player, Items.DIAMOND_BLOCK) == 4 && helper.getBlockState(AT.above()).isAir(),
-                "blocks "
-                        + count(player, Items.DIAMOND_BLOCK)
-                        + " and one above the pot: "
-                        + helper.getBlockState(AT.above()));
-        require(helper, helper.getBlockState(AT).is(Blocks.POTTED_POPPY), "emptied");
+        int blocks =
+                removed(helper, player, Items.DIAMOND_BLOCK)
+                        + (helper.getBlockState(AT.above()).is(Blocks.DIAMOND_BLOCK) ? 1 : 0);
+        require(helper, blocks == 4, "blocks " + blocks);
+        int poppies =
+                saved(helper, player, Items.POPPY)
+                        + lying(helper, Items.POPPY)
+                        + (helper.getBlockState(AT).is(Blocks.POTTED_POPPY) ? 1 : 0);
+        require(helper, poppies == 1, "poppies " + poppies);
         helper.setBlock(AT.above(), Blocks.AIR);
         finish(helper, player);
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void aKickDuringAnyExchangeMovesNothingWithEitherHand(GameTestHelper helper) {
+    public static void aKickDuringAnyExchangeLosesNothingWithEitherHand(GameTestHelper helper) {
         for (InteractionHand hand : InteractionHand.values()) {
             String with = " with the " + hand;
 
@@ -584,8 +590,8 @@ public final class HandItemGameTests {
                     hand,
                     Items.POPPY,
                     hooks(helper).flowerPot(),
-                    p -> click(helper, p, hand));
-            require(helper, helper.getBlockState(AT).is(Blocks.FLOWER_POT), "planted" + with);
+                    p -> click(helper, p, hand),
+                    () -> helper.getBlockState(AT).is(Blocks.POTTED_POPPY) ? 1 : 0);
 
             helper.setBlock(AT, Blocks.LECTERN.defaultBlockState());
             kicked(
@@ -593,11 +599,8 @@ public final class HandItemGameTests {
                     hand,
                     Items.WRITABLE_BOOK,
                     hooks(helper).lecternInsert(),
-                    p -> click(helper, p, hand));
-            require(
-                    helper,
-                    !helper.getBlockState(AT).getValue(LecternBlock.HAS_BOOK),
-                    "on the lectern" + with);
+                    p -> click(helper, p, hand),
+                    () -> helper.getBlockState(AT).getValue(LecternBlock.HAS_BOOK) ? 1 : 0);
             helper.setBlock(AT, Blocks.AIR);
 
             ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, AT.south(2));
@@ -609,11 +612,8 @@ public final class HandItemGameTests {
                     p ->
                             p.connection.handleInteract(
                                     ServerboundInteractPacket.createInteractionPacket(
-                                            stand, false, hand, new Vec3(0, 1.8, 0))));
-            require(
-                    helper,
-                    stand.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),
-                    "on the stand" + with);
+                                            stand, false, hand, new Vec3(0, 1.8, 0))),
+                    () -> stand.getItemBySlot(EquipmentSlot.HEAD).getCount());
             stand.discard();
 
             ItemFrame frame = frame(helper);
@@ -622,11 +622,12 @@ public final class HandItemGameTests {
                             p.connection.handleInteract(
                                     ServerboundInteractPacket.createInteractionPacket(
                                             frame, false, hand));
-            kicked(helper, hand, Items.DIAMOND_BLOCK, hooks(helper).frame(), use);
-            require(helper, frame.getItem().isEmpty(), "framed" + with);
+            java.util.function.IntSupplier framed =
+                    () -> frame.getItem().is(Items.DIAMOND_BLOCK) ? 1 : 0;
+            kicked(helper, hand, Items.DIAMOND_BLOCK, hooks(helper).frame(), use, framed);
+            // A turn and a knock move only the framed apple, which is the only one there is.
             frame.setItem(new ItemStack(Items.APPLE));
-            kicked(helper, hand, Items.DIAMOND_BLOCK, hooks(helper).frame(), use);
-            require(helper, frame.getRotation() == 0, "turned" + with);
+            kicked(helper, hand, Items.DIAMOND_BLOCK, hooks(helper).frame(), use, framed);
             kicked(
                     helper,
                     hand,
@@ -634,9 +635,11 @@ public final class HandItemGameTests {
                     hooks(helper).frame(),
                     p ->
                             p.connection.handleInteract(
-                                    ServerboundInteractPacket.createAttackPacket(frame, false)));
-            require(helper, frame.getItem().is(Items.APPLE), "knocked out" + with);
-            require(helper, drops(helper).isEmpty(), "something lies there" + with);
+                                    ServerboundInteractPacket.createAttackPacket(frame, false)),
+                    framed);
+            int apples = lying(helper, Items.APPLE) + (frame.getItem().is(Items.APPLE) ? 1 : 0);
+            require(helper, apples == 1, "apples " + apples + with);
+            drops(helper).forEach(ItemEntity::discard);
             frame.discard();
         }
         helper.setBlock(AT.north(), Blocks.AIR);
@@ -644,14 +647,16 @@ public final class HandItemGameTests {
     }
 
     /**
-     * A new player with three of {@code item} does {@code action} and is kicked at the question.
+     * A new player with some of {@code item} does {@code action} and is kicked at the question. The
+     * action goes on: the saved count plus what {@code world} counts is what was held.
      */
     private static <T> void kicked(
             GameTestHelper helper,
             InteractionHand hand,
             Item item,
             HookPoint<T> hook,
-            Consumer<ServerPlayer> action) {
+            Consumer<ServerPlayer> action,
+            java.util.function.IntSupplier world) {
         ServerPlayer player = join(helper);
         ItemStack held = new ItemStack(item, item == Items.WRITABLE_BOOK ? 1 : 3);
         player.setItemInHand(hand, held);
@@ -668,14 +673,32 @@ public final class HandItemGameTests {
             action.accept(player);
         }
         require(helper, asked[0] == 1, item + " with the " + hand + " asked " + asked[0]);
+        int kept = removed(helper, player, item);
+        int there = world.getAsInt();
         require(
                 helper,
-                count(player, item) == before,
-                item + " with the " + hand + " left " + count(player, item));
-        require(
-                helper,
-                helper.getBlockState(AT.above()).isAir(),
-                "placed above after the kick: " + helper.getBlockState(AT.above()));
+                kept + there == before,
+                item + " with the " + hand + ": saved " + kept + ", world " + there);
+    }
+
+    /** What the server does once the action is over (ADR-009 amendment I); the saved count. */
+    private static int removed(GameTestHelper helper, ServerPlayer player, Item item) {
+        player.connection.getConnection().handleDisconnection();
+        require(helper, player.hasDisconnected(), "still connected");
+        return saved(helper, player, item);
+    }
+
+    private static int saved(GameTestHelper helper, ServerPlayer player, Item item) {
+        var data = helper.getLevel().getServer().getPlayerList().load(player).orElseThrow();
+        String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString();
+        int count = 0;
+        for (var tag : data.getList("Inventory", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            var stack = (net.minecraft.nbt.CompoundTag) tag;
+            if (stack.getString("id").equals(id)) {
+                count += stack.getInt("count");
+            }
+        }
+        return count;
     }
 
     @GameTest(template = "empty", batch = BATCH)
@@ -795,8 +818,12 @@ public final class HandItemGameTests {
         try (Subscription one = on(helper, hooks(helper).lecternInsert(), e -> kick(player))) {
             use(helper, player);
         }
-        require(helper, book.getCount() == 1, "paid after the kick");
-        require(helper, !helper.getBlockState(AT).getValue(LecternBlock.HAS_BOOK), "placed");
+        int books =
+                removed(helper, player, Items.WRITABLE_BOOK)
+                        + (helper.getBlockState(AT).getValue(LecternBlock.HAS_BOOK) ? 1 : 0);
+        require(helper, books == 1, "books " + books);
+        helper.setBlock(AT, Blocks.AIR);
+        helper.setBlock(AT, Blocks.LECTERN.defaultBlockState());
         ServerPlayer second = join(helper);
         hands(second, new ItemStack(Items.WRITABLE_BOOK), ItemStack.EMPTY);
         try (Subscription one =
@@ -919,7 +946,8 @@ public final class HandItemGameTests {
                     require(helper, written.is(Items.WRITTEN_BOOK), "not signed");
                     require(helper, count(signer, Items.WRITABLE_BOOK) == 0, "a second");
                     require(helper, count(signer, Items.WRITTEN_BOOK) == 1, "books");
-                    require(helper, pages(lost) == 0, "written after the kick");
+                    int kept = removed(helper, kicked, Items.WRITABLE_BOOK);
+                    require(helper, kept == 1, "books of the kicked player " + kept);
                     require(
                             helper,
                             seen.stream().anyMatch(e -> e.slot() == -1 && e.signing()),
