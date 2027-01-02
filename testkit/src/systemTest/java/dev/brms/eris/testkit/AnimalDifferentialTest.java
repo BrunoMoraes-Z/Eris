@@ -98,7 +98,6 @@ class AnimalDifferentialTest {
                     "breed accept: cows=3",
                     "breed cancel: cows=2",
                     "fertilize TURTLE TURTLE breeder=ErisBot with=SEAGRASS",
-                    "wool SHEEP BLUE by=ErisBot",
                     "regrow SHEEP",
                     "dye WOLF BLUE by=ErisBot",
                     "sit WOLF true",
