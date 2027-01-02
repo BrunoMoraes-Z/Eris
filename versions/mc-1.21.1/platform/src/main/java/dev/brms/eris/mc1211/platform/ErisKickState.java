@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 /**
  * Implemented by {@code ServerCommonPacketListenerImpl} through a Mixin: carries what a {@code
@@ -21,4 +22,17 @@ public interface ErisKickState {
     boolean eris$kicked();
 
     void eris$kicked(boolean kicked);
+
+    /** Whether the player was kicked from a handler and is still waiting to be removed. */
+    boolean eris$leaving();
+
+    /**
+     * Whether a handler kicked {@code player}, who is still waiting to be removed. A hook that
+     * takes a kick for a refusal asks this: the player is not yet disconnected.
+     */
+    static boolean leaving(ServerPlayer player) {
+        return player.connection != null
+                && (Object) player.connection instanceof ErisKickState state
+                && state.eris$leaving();
+    }
 }

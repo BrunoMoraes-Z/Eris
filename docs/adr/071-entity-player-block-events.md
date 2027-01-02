@@ -459,7 +459,7 @@ The eight events fire and `CreatureSpawnEvent` has a reason; no change to `bridg
   - **Not covered:** a close that something else makes after the death took the drops still hands the handler the dead inventory, which the respawn discards (not with `keepInventory`). The close reason is not in `InventoryClose` (`bridge-api`), so `getReason` cannot answer `DEATH`. `WindowContents` takes what left the window as gone: a window over the contents of an item, of which a keep or grave mod or plugin already holds a copy, gives a second copy when a handler empties it (simulated: 5 diamonds become 10).
   - **Bound:** one delivery takes one pass over what waits; a close a handler causes meanwhile waits for the next tick. Deliveries nest 8 deep at most. A logout and a server stop repeat passes until nothing waits, 256 at most, and warn past that.
   - **Limits:** a menu without a container reads as the player's own screen (the view type is read from the player at delivery; fixing it needs a `bridge-api` field); a player that a mod removes within the promotion itself is saved before the close is delivered, so what the handler gives that player is not saved, and what it takes from that player's inventory is still in the save.
-- **Open:** `/kick` run through `Bukkit.dispatchCommand` from a respawn's add handler is not deferred.
+- **Open [to verify]:** `/kick` run through `Bukkit.dispatchCommand` from a respawn's add handler does not take the deferral of `Player#kick`. Since ADR-009 amendment I its removal waits for the connection tick, as any kick from a handler does; not tested.
 - **Performance:** without a listener the injections count an integer; adding and removing an entity, a section change and `ChunkMap#tick` allocate what they do without the Mixins (`NoPluginAllocationGameTests`).
 
 ## Track I5 as implemented
@@ -641,3 +641,36 @@ Where Eris differs from Paper:
 - `PlayerItemBreakEvent#getBrokenItem` is a copy (the contract carries a snapshot).
 - The cooldown of a disabled shield goes to the item in use, as NeoForge does for a mod's shield; Paper always gives it to `SHIELD`.
 - A mod that saves an entity by its own injection (the chorus totem of Artifacts 13.2.5, read) raises no `EntityResurrectEvent`.
+
+## Track I4 as implemented
+
+The seven events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources (a scan of the jar finds no site outside the appendix), compared by `ItemUseDifferentialTest`, item counts in `ItemUseGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerBucketEntityEvent`, `PlayerBucketFishEvent` | The `saveToBucketTag` of `Bucketable#bucketMobPickup`, before `createFilledResult`; the pickup sound waits for the answer |
+| `PlayerHarvestBlockEvent` | The `popResource` of `CaveVines#use` and of `SweetBerryBushBlock#useWithoutItem` |
+| `PlayerShearBlockEvent` | The shears test of `PumpkinBlock#useItemOn` and `BeehiveBlock#useItemOn` |
+| `PlayerNameEntityEvent` | The `isAlive` test of `NameTagItem#interactLivingEntity` |
+| `EntityPlaceEvent` | Before the entity joins in `ArmorStandItem`, `BoatItem`, `EndCrystalItem` and `MinecartItem` |
+| `EntityDropItemEvent` | The `addFreshEntity` of `Entity#spawnAtLocation`, `BehaviorUtils#throwItem`, `Cat$CatRelaxOnOwnerGoal#giveMorningGift`, `Sniffer#dropSeed`, `LivingEntity#createWitherRose` and `ItemUtils#onContainerDestroyed` |
+
+- **Death drops** are collected by `captureDrops` before `spawnAtLocation` adds anything, so they are not asked about.
+- **A refusal keeps one side.** A bucket keeps the water bucket and the entity; a placement and a name tag keep the item; a refused harvest or shear leaves the block, the tool and its durability.
+- **A handler that changes what was asked about refuses it:** the entity removed, the block changed, the stack in the hand replaced or its count changed, the player gone.
+- **A refused name tag is offered twice** by the game (`Mob#interact`, then `Player#interactOn`), so a handler can be asked twice, as on Paper. A tag a handler took out of the hand is refused the second time without asking. In creative the second offer is a copy, so there the handler is asked again; nothing is consumed.
+- **A handler that kicks** (or kills) the player refuses the action, and the use answers `CONSUME` instead of Paper's `FAIL`, `PASS` or `SKIP_DEFAULT_BLOCK_INTERACTION`: `ServerPlayerGameMode` would go on to use the held stack after the inventory was saved. A refused harvest already answers `SUCCESS`.
+- **Eris's own give-back** of a player's stack (`ItemUseMixinSupport#dropUnasked`) asks nobody: a refusal would lose it.
+- **Promotion.** Nothing is asked inside a chunk promotion (`ChunkPromotionHookGameTests`). That includes the older `PlayerInteractEntityEvent` hook (`ErisGameplayHooks#fireEntityInteract`), which hung the server when a mod had a player use an entity there.
+- **Performance:** without a listener each site reads one volatile field. The drop condition, the only site not tied to a player's use, allocates 0 B (`NoPluginAllocationGameTests#entityDropHookAllocatesNothingWithoutPlugins`).
+
+Where Eris differs from Paper:
+
+- A refused drop still answers the item entity to the caller of `spawnAtLocation`, outside the world; Paper answers null. The dropper's stack is gone in both.
+- A mod that calls `spawnAtLocation` is asked about too, and one that captures an entity's drops for itself is not.
+- A bucket edited to nothing refuses the catch.
+- A drop made while 8 drop events are already on the stack is not asked about.
+- A machine player raises none of these (ADR-016), except `EntityDropItemEvent` for an item it drops itself as an entity. Item frames and paintings override the drop and raise no `EntityDropItemEvent`, as on Paper.
+- **Not covered:** `EntityChangeBlockEvent` when a player picks glow berries from cave vines; Paper asks it before `PlayerHarvestBlockEvent`.
+- **Not compared with Paper:** the drops of villagers, cats, sniffers, wither roses and destroyed containers.
+- **Not covered:** a mod's own bucket, shears site, placement or drop that does not go through the methods above.

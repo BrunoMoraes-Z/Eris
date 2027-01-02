@@ -466,6 +466,10 @@ final class ErisGameplayHooks implements GameplayHooks, GameplayMixinSupport.Han
      */
     private boolean fireEntityInteract(
             PlayerInteractEvent event, Entity target, Vec3d at, boolean mod) {
+        // A mod that has a player use an entity while a chunk is promoted (ADR-071 I4 test).
+        if (PromotionGuard.active()) {
+            return false;
+        }
         if (mod ? !interactEntity.wantsCancelled() : !interactEntity.hasSubscribers()) {
             return false;
         }

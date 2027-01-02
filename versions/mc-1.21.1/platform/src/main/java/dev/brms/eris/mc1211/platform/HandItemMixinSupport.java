@@ -203,7 +203,10 @@ public final class HandItemMixinSupport {
      * or killed them leaves them. A disconnect saves the player at once, so nothing may move after.
      */
     public static boolean gone(ServerPlayer player) {
-        return !player.isAlive() || player.isRemoved() || player.hasDisconnected();
+        return !player.isAlive()
+                || player.isRemoved()
+                || player.hasDisconnected()
+                || ErisKickState.leaving(player);
     }
 
     /** {@link #asked(Player)} for a site that any living entity reaches. */

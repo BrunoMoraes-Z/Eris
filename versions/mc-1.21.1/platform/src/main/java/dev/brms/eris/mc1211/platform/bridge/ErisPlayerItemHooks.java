@@ -6,6 +6,11 @@ import dev.brms.eris.bridge.ArmorChange;
 import dev.brms.eris.bridge.ArmorStandManipulate;
 import dev.brms.eris.bridge.BookEdit;
 import dev.brms.eris.bridge.FlowerPot;
+import dev.brms.eris.bridge.BucketEntity;
+import dev.brms.eris.bridge.BlockHarvest;
+import dev.brms.eris.bridge.BlockShear;
+import dev.brms.eris.bridge.EntityNaming;
+import dev.brms.eris.bridge.EntityPlacement;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.ItemBreak;
 import dev.brms.eris.bridge.ItemCooldown;
@@ -75,6 +80,33 @@ final class ErisPlayerItemHooks implements ItemUseHooks {
     @Override
     public HookPoint<BookEdit> editBook() {
         return bridge.handItems().editBook();
+    }
+
+    // ADR-071 track I4: items used on entities and blocks.
+
+    @Override
+    public HookPoint<BucketEntity> bucketEntity() {
+        return bridge.itemUse().bucketEntity();
+    }
+
+    @Override
+    public HookPoint<BlockHarvest> harvest() {
+        return bridge.itemUse().harvest();
+    }
+
+    @Override
+    public HookPoint<BlockShear> shearBlock() {
+        return bridge.itemUse().shearBlock();
+    }
+
+    @Override
+    public HookPoint<EntityNaming> nameEntity() {
+        return bridge.itemUse().nameEntity();
+    }
+
+    @Override
+    public HookPoint<EntityPlacement> placeEntity() {
+        return bridge.itemUse().placeEntity();
     }
 
     // ADR-071 track I2: wear.
