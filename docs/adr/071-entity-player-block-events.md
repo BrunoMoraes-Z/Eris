@@ -910,3 +910,21 @@ One solo run after the fixes (2027-01-02; `BEFORE` is the jar without them, in t
 Eris before and after run the same code with no listener and read 1.4 ms/tick apart, so one run does not establish the gain, about 1.6 to 1.9 ms/tick. Allocation with WorldGuard went from 26.1 to 20.8 MB/tick; with an empty listener it is unchanged (19.3 and 19.5). The target, Paper's figures with a listener, is not met: Eris is about 4 ms/tick above Paper in this scene. Two more runs are to come.
 
 **Open.** The time gain rests on that one run until the two repetitions are made. Choice 4 (a switch in `eris.toml`) stays the owner's, open, with these figures: Eris is about 4 ms/tick above Paper with WorldGuard in this scene, and the test pack with WorldGuard is not yet measured.
+
+### Owed before H1 lands
+
+Two more runs of the measurement and the pack run with WorldGuard, each with nothing else running on the machine (about 20 minutes per measurement run). Neither was made.
+
+Twice, for the repetitions. `BEFORE` is the jar of commit `1d1ce4077`: build it there with `./gradlew :distribution:jar` and copy `distribution/build/libs/eris-*.jar` aside.
+
+```
+./gradlew --no-configuration-cache :testkit:perfTest -Peris.differentials=PhysicsPerfTest \
+    -Deris.physics.targets=PAPER,BEFORE,ERIS -Deris.physics.before=<absolute path of that jar>
+```
+
+Once, the pack run (`TestPackPhysicsPerfTest` has been compiled and never run). It must pass before H1 lands.
+
+```
+./gradlew --no-configuration-cache :testkit:perfTest -Peris.differentials=TestPackPhysicsPerfTest \
+    -Deris.test.pack=<repository>/local/testpack
+```
