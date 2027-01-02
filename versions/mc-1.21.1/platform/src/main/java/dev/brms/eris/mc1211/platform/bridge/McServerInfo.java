@@ -4,29 +4,40 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.BanEntry;
+import dev.brms.eris.bridge.DataPackInfo;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.ProfileBan;
+import dev.brms.eris.bridge.ResourcePack;
 import dev.brms.eris.bridge.ServerHooks;
 import dev.brms.eris.bridge.ServerInfoBridge;
 import dev.brms.eris.bridge.ServerPing;
+import dev.brms.eris.bridge.ServerSettings;
 import dev.brms.eris.bridge.TickStats;
+import dev.brms.eris.mc1211.platform.mixin.PlayerListLimitAccessorMixin;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedServer;
+import net.minecraft.server.dedicated.DedicatedServerProperties;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraft.server.players.BanListEntry;
 import net.minecraft.server.players.IpBanList;
 import net.minecraft.server.players.IpBanListEntry;
 import net.minecraft.server.players.UserBanList;
 import net.minecraft.server.players.UserBanListEntry;
+import net.minecraft.world.level.DataPackConfig;
+import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
@@ -58,6 +69,162 @@ final class McServerInfo implements ServerInfoBridge {
     @Override
     public int spawnProtectionRadius() {
         return server.getSpawnProtectionRadius();
+    }
+
+    // --- ADR-072 ----------------------------------------------------------------------------
+
+    /** The parts of {@link #settings()} that do not change while the server runs. */
+    private record Fixed(
+            List<String> enabledPacks,
+            List<String> disabledPacks,
+            Optional<ResourcePack> resourcePack) {}
+
+    private volatile Fixed fixed;
+
+    @Override
+    public ServerSettings settings() {
+        Fixed now = fixed;
+        if (now == null) {
+            now = readFixed();
+            fixed = now;
+        }
+        // server.properties exists on a dedicated server only; elsewhere the game's defaults.
+        DedicatedServerProperties file =
+                server instanceof DedicatedServer dedicated ? dedicated.getProperties() : null;
+        ServerSettings defaults = ServerSettings.DEFAULTS;
+        String type = file == null ? null : file.properties.getProperty("level-type");
+        return new ServerSettings(
+                server.getPlayerList().getViewDistance(),
+                server.getPlayerList().getSimulationDistance(),
+                type == null ? defaults.worldType() : type,
+                server.getWorldData().worldGenOptions().generateStructures(),
+                server.isFlightAllowed(),
+                server.isHardcore(),
+                server.hidesOnlinePlayers(),
+                server.logIPs(),
+                server.enforceSecureProfile(),
+                server.acceptsTransfers(),
+                file == null ? defaults.maxWorldSize() : file.maxWorldSize,
+                now.enabledPacks(),
+                now.disabledPacks(),
+                now.resourcePack());
+    }
+
+    private Fixed readFixed() {
+        List<String> enabled = ServerSettings.DEFAULTS.enabledPacks();
+        List<String> disabled = ServerSettings.DEFAULTS.disabledPacks();
+        if (server instanceof DedicatedServer dedicated) {
+            DataPackConfig packs = dedicated.getProperties().initialDataPackConfiguration;
+            enabled = List.copyOf(packs.getEnabled());
+            disabled = List.copyOf(packs.getDisabled());
+        }
+        return new Fixed(
+                enabled,
+                disabled,
+                server.getServerResourcePack()
+                        .map(pack ->
+                                new ResourcePack(
+                                        pack.id(),
+                                        pack.url(),
+                                        pack.hash(),
+                                        Optional.ofNullable(pack.prompt())
+                                                .map(prompt ->
+                                                        Texts.toJson(
+                                                                prompt, server.registryAccess())),
+                                        pack.isRequired())));
+    }
+
+    @Override
+    public long[] tickTimes() {
+        return server.getTickTimesNanos().clone();
+    }
+
+    /**
+     * The selected packs in the order the game applies them, then the others in its order of
+     * available packs. Hidden packs (a mod's children of the mod data pack) are left out, as in
+     * {@code /datapack list}. The repository is not read again: a read changes nothing.
+     */
+    @Override
+    public List<DataPackInfo> dataPacks() {
+        requireMainThread.accept("data pack read");
+        PackRepository repository = server.getPackRepository();
+        Set<Pack> selected = new LinkedHashSet<>(repository.getSelectedPacks());
+        Set<Pack> all = new LinkedHashSet<>(selected);
+        all.addAll(repository.getAvailablePacks());
+        List<DataPackInfo> result = new ArrayList<>();
+        for (Pack pack : all) {
+            if (!pack.isHidden()) {
+                result.add(
+                        new DataPackInfo(
+                                pack.getId(),
+                                Texts.toJson(pack.getTitle(), server.registryAccess()),
+                                Texts.toJson(pack.getDescription(), server.registryAccess()),
+                                pack.getCompatibility().name(),
+                                selected.contains(pack),
+                                pack.isRequired()));
+            }
+        }
+        return result;
+    }
+
+    /** The dedicated server's list stores {@code white-list} itself, as Paper writes it. */
+    @Override
+    public void setWhitelistEnabled(boolean enabled) {
+        requireMainThread.accept("whitelist write");
+        server.getPlayerList().setUsingWhiteList(enabled);
+    }
+
+    @Override
+    public boolean kicksUnlisted() {
+        return server.isEnforceWhitelist();
+    }
+
+    @Override
+    public void setKicksUnlisted(boolean kicks) {
+        requireMainThread.accept("whitelist write");
+        server.setEnforceWhitelist(kicks);
+    }
+
+    @Override
+    public void reloadWhitelist() {
+        requireMainThread.accept("whitelist write");
+        server.getPlayerList().reloadWhiteList();
+    }
+
+    @Override
+    public void setDefaultGameMode(dev.brms.eris.bridge.GameModeKind mode) {
+        requireMainThread.accept("default game mode write");
+        server.setDefaultGameType(
+                switch (mode) {
+                    case SURVIVAL -> GameType.SURVIVAL;
+                    case CREATIVE -> GameType.CREATIVE;
+                    case ADVENTURE -> GameType.ADVENTURE;
+                    case SPECTATOR -> GameType.SPECTATOR;
+                });
+    }
+
+    @Override
+    public void setMotd(String motd) {
+        requireMainThread.accept("message of the day write");
+        server.setMotd(motd);
+    }
+
+    @Override
+    public void setMaxPlayers(int players) {
+        requireMainThread.accept("player limit write");
+        ((PlayerListLimitAccessorMixin) server.getPlayerList()).eris$setMaxPlayers(players);
+    }
+
+    @Override
+    public void savePlayers() {
+        requireMainThread.accept("player save");
+        server.getPlayerList().saveAll();
+    }
+
+    /** {@code halt(false)} only clears the running flag; the loop stops after the tick. */
+    @Override
+    public void stop() {
+        server.halt(false);
     }
 
     private final MinecraftServer server;

@@ -525,6 +525,10 @@ public final class ErisGameBridge implements GameBridge {
             }
             return wrap(player);
         }
+        // A plugin's own feedback sender (ADR-072) is answered as itself.
+        if (source.source instanceof McFeedbackSender feedback && source.getEntity() == null) {
+            return feedback;
+        }
         // `/execute as <entity>` keeps the console as the origin but makes the entity the sender.
         return source.source == server && source.getEntity() == null
                 ? console

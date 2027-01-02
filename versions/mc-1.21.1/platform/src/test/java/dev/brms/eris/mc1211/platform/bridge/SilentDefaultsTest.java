@@ -157,19 +157,7 @@ class SilentDefaultsTest {
                     new Row(
                             dev.brms.eris.bridge.ServerInfoBridge.class,
                             McServerInfo.class,
-                            Set.of(
-                                    "dataPacks",
-                                    "kicksUnlisted",
-                                    "reloadWhitelist",
-                                    "savePlayers",
-                                    "setDefaultGameMode",
-                                    "setKicksUnlisted",
-                                    "setMaxPlayers",
-                                    "setMotd",
-                                    "setWhitelistEnabled",
-                                    "settings",
-                                    "stop",
-                                    "tickTimes")),
+                            Set.of()),
                     new Row(
                             dev.brms.eris.bridge.OfflinePlayerDirectory.class,
                             McOfflinePlayers.class,
@@ -181,7 +169,7 @@ class SilentDefaultsTest {
                     new Row(
                             dev.brms.eris.bridge.CommandBridge.class,
                             BrigadierCommands.class,
-                            Set.of("feedbackSender")));
+                            Set.of()));
 
     @Test
     void everyMemberLeftToItsDefaultIsOnTheList() {

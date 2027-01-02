@@ -326,6 +326,13 @@ final class BrigadierCommands implements CommandBridge {
     }
 
     @Override
+    public java.util.Optional<CommandSenderBridge> feedbackSender(
+            java.util.function.Consumer<String> receiver) {
+        Objects.requireNonNull(receiver, "receiver");
+        return java.util.Optional.of(new McFeedbackSender(server, receiver));
+    }
+
+    @Override
     public String permissionTarget(String label) {
         String name = label.toLowerCase(Locale.ROOT);
         if (name.startsWith(MINECRAFT_PREFIX)) {

@@ -11,6 +11,7 @@
     "ServerItemCooldownsAccess",
     "CooldownInstanceAccess",
     "ShieldDisableMixin",
+    "PlayerListLimitAccessorMixin",
     "TridentItemWearMixin",
     "TotemUseMixin",
     "EnderpearlWearMixin",
