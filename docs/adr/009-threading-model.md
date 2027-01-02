@@ -298,7 +298,7 @@ Paper removes inline (`disconnect0` calls `onDisconnect`) and guards the sites: 
 
 **Decision.** One guard at the removal instead of one at each hook:
 
-1. A disconnect of a play connection made on the server thread while a plugin handler is on the stack (a frame of `SimpleHookPoint#fire`, the tick hooks excepted because the plugin scheduler runs under them) skips the inline removal. It covers `Player#kick`, bans, `/kick` run by a handler, a mod disconnecting under a handler, and every hook present or added later.
+1. A disconnect of a play connection made on the server thread while a plugin handler is on the stack (a frame of `SimpleHookPoint#fire`, the tick start and end events excepted because they fire between actions) skips the inline removal. It covers `Player#kick`, bans, `/kick` run by a handler, a mod disconnecting under a handler, and every hook present or added later.
 2. `PlayerKickEvent`, its cancel and the disconnect packet stay where they were.
 3. The game's connection tick removes the player; a connection it does not tick is removed by a server task.
 4. Nothing more that the player sends is handled.

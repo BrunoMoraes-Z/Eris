@@ -417,7 +417,7 @@ public final class KickInHandlerGameTests {
         helper.succeed();
     }
 
-    /** The plugin scheduler runs under the tick hook: its tasks are not a game action. */
+    /** A tick event fires between actions: there is nothing to finish. */
     @GameTest(template = "empty", batch = TICK_BATCH)
     public static void aKickFromTheTickHookStaysImmediate(GameTestHelper helper) {
         ServerPlayer player = join(helper);
@@ -434,6 +434,32 @@ public final class KickInHandlerGameTests {
                                 gone[0] = !listed(helper, player);
                             }
                         });
+        helper.runAfterDelay(
+                3,
+                () -> {
+                    ticking.close();
+                    require(helper, calls[0] > 0, "no tick");
+                    require(helper, gone[0], "deferred");
+                    helper.succeed();
+                });
+    }
+
+    /** A scheduled task is no event handler. */
+    @GameTest(template = "empty", batch = TICK_BATCH)
+    public static void aKickFromTheSchedulersTickStaysImmediate(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        boolean[] gone = new boolean[1];
+        int[] calls = new int[1];
+        Subscription ticking =
+                bridge(helper)
+                        .ticks()
+                        .subscribe(
+                                () -> {
+                                    if (calls[0]++ == 0) {
+                                        bridge(helper).wrap(player).kick("bye");
+                                        gone[0] = !listed(helper, player);
+                                    }
+                                });
         helper.runAfterDelay(
                 3,
                 () -> {

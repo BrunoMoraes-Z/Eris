@@ -59,8 +59,9 @@ public final class KickDelivery {
 
     /**
      * Whether a plugin handler is on the stack. Every handler runs under {@link
-     * SimpleHookPoint#fire}, so no hook has to say so itself. The tick hooks do not count: the
-     * plugin scheduler runs under them, with no game action to finish.
+     * SimpleHookPoint#fire}, so no hook has to say so itself. The tick events do not count: they
+     * fire between actions, with nothing to finish. (The plugin scheduler is not a hook: it runs
+     * from its own tick listener, {@code ServerTicks}.)
      */
     private static boolean inHandler() {
         return StackWalker.getInstance()
