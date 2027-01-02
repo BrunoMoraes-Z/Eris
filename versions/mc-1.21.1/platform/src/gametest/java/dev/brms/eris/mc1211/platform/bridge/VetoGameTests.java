@@ -256,8 +256,9 @@ public final class VetoGameTests {
         }
         require(
                 helper,
-                pushed == BridgeReentry.MAX_DEPTH && BridgeReentry.depth() == pushed,
-                "the stack is capped at " + BridgeReentry.MAX_DEPTH + ": " + pushed);
+                // The one damage entry counts for the other cap.
+                pushed == BridgeReentry.MAX_BREAK_DEPTH + 1 && BridgeReentry.depth() == pushed,
+                "breaks are capped at " + BridgeReentry.MAX_BREAK_DEPTH + ": " + pushed);
         for (int i = 0; i < pushed; i++) {
             BridgeReentry.exit();
         }
@@ -742,11 +743,11 @@ public final class VetoGameTests {
         int pushed = 0;
         try {
             Object subject = new Object();
-            for (long i = 0; i < BridgeReentry.MAX_DEPTH; i++) {
+            for (long i = 0; i < BridgeReentry.MAX_BREAK_DEPTH; i++) {
                 require(
                         helper,
                         BridgeReentry.enter(BridgeReentry.Kind.BLOCK_BREAK, subject, i),
-                        "fills the stack");
+                        "fills the breaks");
                 pushed++;
             }
             for (long i = 100; i < 103; i++) {
@@ -759,10 +760,18 @@ public final class VetoGameTests {
                     helper,
                     warnings.equals(List.of("Bridge re-entry limit reached for block.break")),
                     "one WARN with the documented text for the first kind: " + warnings);
+            // The other kinds have their own cap, which a full stack of breaks leaves alone.
+            for (long i = 0; i < BridgeReentry.MAX_DEPTH; i++) {
+                require(
+                        helper,
+                        BridgeReentry.enter(BridgeReentry.Kind.BLOCK_PLACE, subject, i),
+                        "fills the rest");
+                pushed++;
+            }
             require(
                     helper,
                     !BridgeReentry.enter(BridgeReentry.Kind.ENTITY_DAMAGE, subject, 0L),
-                    "another kind is refused too");
+                    "another kind is refused past its cap");
             require(
                     helper,
                     warnings.size() == 2

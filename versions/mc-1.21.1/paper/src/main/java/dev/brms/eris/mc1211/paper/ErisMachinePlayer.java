@@ -90,6 +90,16 @@ public final class ErisMachinePlayer extends UnsupportedPlayer {
     }
 
     @Override
+    public String getScoreboardEntryName() {
+        return getName();
+    }
+
+    @Override
+    public int getMaxFireTicks() {
+        return 20;
+    }
+
+    @Override
     public String getName() {
         return identity.name();
     }
@@ -1503,5 +1513,204 @@ public final class ErisMachinePlayer extends UnsupportedPlayer {
     @Override
     public java.util.Locale locale() {
         return java.util.Locale.US;
+    }
+
+    // ADR-072, piece B1: a machine has no key, no bed, no eyes and no file; nothing changes it.
+
+    @Override
+    public boolean isSprinting() {
+        return false;
+    }
+
+    @Override
+    public void setSprinting(boolean sprinting) {
+        ignored();
+    }
+
+    @Override
+    public boolean isBlocking() {
+        return false;
+    }
+
+    @Override
+    public boolean isHandRaised() {
+        return false;
+    }
+
+    @Override
+    public float getAttackCooldown() {
+        return 1;
+    }
+
+    @Override
+    public float getCooledAttackStrength(float adjustTicks) {
+        return 1;
+    }
+
+    @Override
+    public float getCooldownPeriod() {
+        return 5;
+    }
+
+    @Override
+    public void resetCooldown() {
+        ignored();
+    }
+
+    @Override
+    public boolean hasCooldown(org.bukkit.Material material) {
+        return false;
+    }
+
+    @Override
+    public int getCooldown(org.bukkit.Material material) {
+        return 0;
+    }
+
+    @Override
+    public void setCooldown(org.bukkit.Material material, int ticks) {
+        ignored();
+    }
+
+    @Override
+    public float getExhaustion() {
+        return 0;
+    }
+
+    @Override
+    public GameMode getPreviousGameMode() {
+        return null;
+    }
+
+    @Override
+    public Location getLastDeathLocation() {
+        return null;
+    }
+
+    @Override
+    public void setLastDeathLocation(Location location) {
+        ignored();
+    }
+
+    @Override
+    public int getSleepTicks() {
+        return 0;
+    }
+
+    @Override
+    public boolean isDeeplySleeping() {
+        return false;
+    }
+
+    @Override
+    public Location getBedLocation() {
+        throw new IllegalStateException("Not sleeping");
+    }
+
+    @Override
+    public boolean sleep(Location location, boolean force) {
+        ignored();
+        return false;
+    }
+
+    @Override
+    public void wakeup(boolean setSpawnLocation) {
+        ignored();
+    }
+
+    @Override
+    public org.bukkit.entity.FishHook getFishHook() {
+        return null;
+    }
+
+    @Override
+    public org.bukkit.entity.Entity getSpectatorTarget() {
+        return null;
+    }
+
+    @Override
+    public void setSpectatorTarget(org.bukkit.entity.Entity target) {
+        ignored();
+    }
+
+    @Override
+    public void giveExpLevels(int amount) {
+        ignored();
+    }
+
+    @Override
+    public int getExpToLevel() {
+        return 0;
+    }
+
+    @Override
+    public int getExperiencePointsNeededForNextLevel() {
+        return 0;
+    }
+
+    @Override
+    public int calculateTotalExperiencePoints() {
+        return 0;
+    }
+
+    @Override
+    public void setExperienceLevelAndProgress(int totalExperience) {
+        ignored();
+    }
+
+    @Override
+    public java.time.Duration getIdleDuration() {
+        return java.time.Duration.ZERO;
+    }
+
+    @Override
+    public void resetIdleDuration() {
+        ignored();
+    }
+
+    @Override
+    public boolean breakBlock(org.bukkit.block.Block block) {
+        ignored();
+        return false;
+    }
+
+    @Override
+    public boolean dropItem(boolean dropAll) {
+        ignored();
+        return false;
+    }
+
+    @Override
+    public boolean isConnected() {
+        return false;
+    }
+
+    @Override
+    public void saveData() {
+        ignored();
+    }
+
+    @Override
+    public void lookAt(
+            double x, double y, double z, io.papermc.paper.entity.LookAnchor playerAnchor) {
+        ignored();
+    }
+
+    @Override
+    public void lookAt(
+            org.bukkit.entity.Entity entity,
+            io.papermc.paper.entity.LookAnchor playerAnchor,
+            io.papermc.paper.entity.LookAnchor entityAnchor) {
+        ignored();
+    }
+
+    @Override
+    public void setRespawnLocation(Location location) {
+        ignored();
+    }
+
+    @Override
+    public void setRespawnLocation(Location location, boolean force) {
+        ignored();
     }
 }

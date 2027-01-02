@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import dev.brms.eris.bridge.InventoryClose;
 import dev.brms.eris.mc1211.platform.InventoryMixinSupport;
 import net.minecraft.network.protocol.game.ClientboundContainerClosePacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,6 +39,8 @@ abstract class ServerPlayerCloseMixin {
             original.call();
             return;
         }
+        // Taken first: a close that a handler of this one makes has its own note or none.
+        InventoryClose.Reason reason = InventoryMixinSupport.takeReason(player);
         if (eris$closing == menu) {
             handler.removing(player, () -> original.call());
             return;
@@ -45,7 +48,7 @@ abstract class ServerPlayerCloseMixin {
         AbstractContainerMenu outer = eris$closing;
         eris$closing = menu;
         try {
-            handler.closing(player, menu);
+            handler.closing(player, menu, reason);
             AbstractContainerMenu now = player.containerMenu;
             if (now != menu) {
                 if (now == player.inventoryMenu) {

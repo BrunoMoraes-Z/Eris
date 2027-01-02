@@ -96,6 +96,26 @@ class PlayerStateDifferentialTest {
         return script.stop().build();
     }
 
+    private static final String[] ACTIONS = {
+        "attack",
+        "cooldown",
+        "cooldown zero",
+        "cooldown refused",
+        "experience set",
+        "experience levels",
+        "experience none",
+        "sleep by day",
+        "sleep forced",
+        "hands",
+        "death point",
+        "break refused",
+        "break",
+        "drop refused",
+        "drop one",
+        "drop all",
+        "drop empty"
+    };
+
     private static void forceGameMode(DifferentialRun.Target target, Path server)
             throws IOException {
         Path properties = server.resolve("server.properties");
@@ -112,6 +132,10 @@ class PlayerStateDifferentialTest {
         labels.addAll(List.of(FOOD));
         labels.addAll(List.of(HEALTH));
         return script(drive("plain").prepare(PlayerStateDifferentialTest::forceGameMode), labels);
+    }
+
+    static FixtureScript playerActions() {
+        return script(drive("actions"), List.of(ACTIONS));
     }
 
     static FixtureScript worldGuard() {
@@ -179,6 +203,22 @@ class PlayerStateDifferentialTest {
                 "reason=MAGIC_REGEN",
                 "reason=MAGIC ",
                 "reason=REGEN ");
+    }
+
+    /** ADR-072 piece B1: what a plugin makes a player do, and what it reads back. */
+    @Test
+    void aPluginMakesThePlayerActAlikeOnPaperAndOnEris() throws Exception {
+        Result result = DifferentialRun.both(playerActions());
+
+        requireSame(result);
+        requireOnBoth(
+                result,
+                "cooldown ENDER_PEARL 40",
+                "bedEnter OK",
+                "bedLeave",
+                "break STONE",
+                "drop DIRTx5",
+                "broken=true block=AIR wear=1");
     }
 
     @Test

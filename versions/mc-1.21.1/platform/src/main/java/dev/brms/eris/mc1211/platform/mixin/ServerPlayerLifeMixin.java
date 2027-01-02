@@ -23,6 +23,7 @@ abstract class ServerPlayerLifeMixin implements LifeNotes {
     @Unique private int eris$dyingDepth;
     @Unique private int eris$leavingDepth;
     @Unique private Runnable eris$respawnAfterDeath;
+    @Unique private boolean eris$saved;
 
     @WrapMethod(method = "die(Lnet/minecraft/world/damagesource/DamageSource;)V", require = 1)
     private void eris$noteDeath(DamageSource source, Operation<Void> original) {
@@ -60,5 +61,20 @@ abstract class ServerPlayerLifeMixin implements LifeNotes {
     @Override
     public void eris$leaving(int delta) {
         eris$leavingDepth += delta;
+    }
+
+    @Override
+    public boolean eris$quitSaved() {
+        return eris$saved;
+    }
+
+    @Override
+    public void eris$noteQuitSave() {
+        eris$saved = true;
+    }
+
+    @Override
+    public void eris$forgetQuitSave() {
+        eris$saved = false;
     }
 }

@@ -232,6 +232,116 @@ final class FakeBridge implements GameBridge {
             }
         }
 
+        // ADR-072, piece B1: the actions the binding asks for, noted in order.
+        final List<String> actions = new CopyOnWriteArrayList<>();
+        volatile Optional<dev.brms.eris.bridge.BlockCoord> lying = Optional.empty();
+        volatile float attackStrength = 0.25f;
+        volatile Optional<GameModeKind> previousMode = Optional.empty();
+        volatile Optional<dev.brms.eris.bridge.EntityBridge> watched = Optional.empty();
+
+        @Override
+        public float attackStrength(float ticksAhead) {
+            actions.add("strength " + ticksAhead);
+            return attackStrength;
+        }
+
+        @Override
+        public float attackPeriod() {
+            return 12.5f;
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.ItemUse> itemUse() {
+            return Optional.of(new dev.brms.eris.bridge.ItemUse(false, 1, 2));
+        }
+
+        @Override
+        public boolean isBlocking() {
+            return true;
+        }
+
+        @Override
+        public Optional<GameModeKind> previousGameMode() {
+            return previousMode;
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.BlockCoord> bed() {
+            return lying;
+        }
+
+        @Override
+        public boolean sleepAt(int x, int y, int z, boolean force) {
+            game.requireMain("player sleep");
+            actions.add("sleep " + x + " " + y + " " + z + " " + force);
+            return true;
+        }
+
+        @Override
+        public boolean isSleeping() {
+            return lying.isPresent();
+        }
+
+        @Override
+        public void wakeUp(boolean setRespawnPoint) {
+            actions.add("wake " + setRespawnPoint);
+        }
+
+        @Override
+        public boolean breakBlock(int x, int y, int z) {
+            game.requireMain("player block break");
+            actions.add("break " + x + " " + y + " " + z);
+            return true;
+        }
+
+        @Override
+        public boolean dropHeld(boolean all) {
+            game.requireMain("player item drop");
+            actions.add("drop " + all);
+            return true;
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.EntityBridge> spectated() {
+            return watched;
+        }
+
+        @Override
+        public void setSpectated(dev.brms.eris.bridge.EntityBridge entity) {
+            watched = Optional.ofNullable(entity);
+        }
+
+        @Override
+        public void giveLevels(int levels) {
+            game.requireMain("player experience");
+            level += levels;
+        }
+
+        /** The game's curve. */
+        @Override
+        public int experienceToNextLevel() {
+            game.requireMain("player experience");
+            if (level >= 30) {
+                return 112 + (level - 30) * 9;
+            }
+            return level >= 15 ? 37 + (level - 15) * 5 : 7 + level * 2;
+        }
+
+        @Override
+        public long idleMillis() {
+            return 1500;
+        }
+
+        @Override
+        public void lookAt(dev.brms.eris.bridge.Vec3d place, boolean fromEyes) {
+            actions.add("look " + place.x() + " " + place.y() + " " + place.z() + " " + fromEyes);
+        }
+
+        @Override
+        public void saveData() {
+            actions.add("save");
+        }
+
         /** A player has no pickup switch of its own. */
         @Override
         public java.util.Optional<Boolean> canPickUpItems() {
@@ -842,6 +952,12 @@ final class FakeBridge implements GameBridge {
         @Override
         public void closeInventory(InventoryClose.Reason reason) {
             OpenView old = view;
+            // As the platform: a teleport's close leaves the own screen alone.
+            if (reason == InventoryClose.Reason.TELEPORT
+                    && old.top().isEmpty()
+                    && old.menuTypeKey() == null) {
+                return;
+            }
             view = new OpenView(Optional.empty(), "Crafting", null);
             old.top().ifPresent(top -> ((FakeItems.FakeInventory) top).viewers.remove(this));
             game.inventoryHooks.close.fire(new InventoryClose(this, old.top(), reason));

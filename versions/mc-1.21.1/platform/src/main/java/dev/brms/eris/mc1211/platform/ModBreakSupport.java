@@ -35,6 +35,37 @@ public final class ModBreakSupport {
         Verdict ask(ServerLevel level, BlockPos pos, ServerPlayer player);
     }
 
+    /** What is known of the take-down in progress, kept over a break a plugin asks for. */
+    public record Saved(
+            Object takeDown,
+            ServerPlayer wrenching,
+            int wrenchingTick,
+            ServerPlayer silent,
+            int silentTick,
+            Object answered) {}
+
+    /**
+     * Sets the take-down in progress aside (ADR-072): a break a plugin asks for from inside it is a
+     * break of its own, asked about and dropping as one, and leaves no mark on the mod's.
+     */
+    public static Saved suspend() {
+        Saved saved = new Saved(takeDown, wrenching, wrenchingTick, silent, silentTick, answered);
+        takeDown = null;
+        wrenching = null;
+        silent = null;
+        answered = null;
+        return saved;
+    }
+
+    public static void resume(Saved saved) {
+        takeDown = (TakeDown) saved.takeDown();
+        wrenching = saved.wrenching();
+        wrenchingTick = saved.wrenchingTick();
+        silent = saved.silent();
+        silentTick = saved.silentTick();
+        answered = (TakeDown) saved.answered();
+    }
+
     private record TakeDown(ServerLevel level, ServerPlayer player, int tick, BlockPos pos) {}
 
     private static volatile Handler handler;

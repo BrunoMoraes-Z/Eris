@@ -411,6 +411,31 @@ public final class MobDataGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
+    public static void aDeadMobsStackDoesNotGrow(GameTestHelper helper) {
+        var piglin = spawn(helper, EntityType.PIGLIN);
+        InventoryBridge view = living(helper, piglin).carriedInventory().orElseThrow();
+        view.set(0, item(helper, Items.GOLD_INGOT, 5));
+        var stack = view.live(0);
+        piglin.setHealth(0);
+        for (Runnable grow :
+                List.<Runnable>of(
+                        () -> stack.setCount(40),
+                        () -> stack.set(item(helper, Items.GOLD_INGOT, 40)))) {
+            boolean refused = false;
+            try {
+                grow.run();
+            } catch (IllegalStateException expected) {
+                refused = true;
+            }
+            require(helper, refused && stack.count() == 5, "grew to " + stack.count());
+        }
+        stack.setCount(2);
+        require(helper, stack.count() == 2, "taking from it is still allowed");
+        piglin.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
     public static void arrowsAreAskedOnlyWhenWanted(GameTestHelper helper) {
         var pig = spawn(helper, EntityType.PIG);
         LivingEntityBridge view = living(helper, pig);

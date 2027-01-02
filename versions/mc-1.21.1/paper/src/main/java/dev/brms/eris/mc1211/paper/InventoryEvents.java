@@ -101,7 +101,10 @@ final class InventoryEvents {
                                 : close.player().openView().menuTypeKey();
         dev.brms.eris.bridge.OpenView open =
                 new dev.brms.eris.bridge.OpenView(close.top(), "Container", menuTypeKey);
-        manager.callEvent(new InventoryCloseEvent(server.objects().view(player, open)));
+        manager.callEvent(
+                new InventoryCloseEvent(
+                        server.objects().view(player, open),
+                        InventoryCloseEvent.Reason.valueOf(close.reason().name())));
     }
 
     void onClick(InventoryClick click) {
