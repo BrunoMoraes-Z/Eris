@@ -30,6 +30,7 @@ E3 (slime, turtle, witch), E4 (dragon, piglin, villager), E5 (other mob states),
 
 ## Also open
 
+- `TradeStationDifferentialTest` failed once on 2027-01-02 and passed when repeated on the same commit. On Eris the client's click did not open the anvil in two cases (`anvil-watch`, `anvil-cancel`) and the stonecutter in one (`cutter-watch`), and the anvil block was gone (`AIR`) at the end of the two; the cases after them worked, with no error in the log. Why the block was gone is not explained: look there first if it fails again (does the anvil fall, is the chunk or the player's position late?).
 - The full regression has not run since before 2026-12-31.
 - Hooks already on main were not all checked for asking inside a walk of a live list (a handler that sends a player to another world stopped the server in one new track).
 - Side by side runs of the two servers of a differential were written and never tried, for lack of free memory, and are not on main.
