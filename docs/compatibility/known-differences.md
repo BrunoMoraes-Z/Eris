@@ -191,7 +191,7 @@
 
 - A mod's entity type and a mod's or datapack's biome have their own `EntityType` and `Biome` constants with the real key, in `values()`, `valueOf` and `Registry`.
 - `EntityTags`, which Paper fills by constant name (`HORSES`, `MINECARTS`), stays as on Paper: a mod's name never puts its entity there (track 2 adds mod horses and carts by their game class, below).
-- Today a mod horse is `Tameable` but not `AbstractHorse`, and vanilla horses have the same gap (track 5; carts are done, below).
+- Horses and carts have their interfaces (track 5, below).
 - This is meant to stop WorldGuard throwing on the spawn of a mod's mob and `//setbiome` failing over a mod biome; **not yet proven with real plugins** (track 3).
 - Covered by unit and binding tests, one GameTest for the key lists, and the WorldEdit and WorldGuard differentials as regressions with no mod entries.
 - Differences from Paper: datapack biomes get constants instead of `CUSTOM`; Gson writes `null` for an added constant; the class and flags of an added entity type are those of track 2, below.
@@ -201,7 +201,6 @@
 - `isAlive()` and `isSpawnable()` of a mod's constant are the game's answers, entity types have translation keys (vanilla ones too), and `getEntityClass()` is `LivingEntity` or `Entity` until a first entity of the type is seen, then that entity's interface.
 - A mod's horse or minecart is in `EntityTags.HORSES` or `MINECARTS` from that moment, told by its game class (`EntityBridge#entityKind()`), never by its name; before it, the tags are Paper's.
 - No entity is created to find out.
-- `instanceof AbstractHorse` is still track 5 (`Minecart` is done, below).
 - Covered by GameTests on the platform and tests over a fake bridge; not run with real plugins or mods.
 
 **Boats and vehicles (ADR-062 tracks V0 and V1, 2026-12-26).**
@@ -245,14 +244,23 @@
 - `MinecartDifferentialTest` compares the members on the seven vanilla carts with Paper build 133; mod carts are covered by tests over a fake bridge and the platform GameTests.
 - Differences from Paper: the TNT cart is an `ExplosiveMinecart`, so protection plugins recognise it, but its fuse members, `ignite` and `explode` throw; a plain cart is not a `RideableMinecart`, and the furnace, spawner and command block carts are not their exact subtypes; `getDisplayBlock()` names the modern material, not the legacy one; `setDisplayBlock(MaterialData)` ignores the data byte, and a `LEGACY_` material whose modern name differs (`LEGACY_MOB_SPAWNER`) shows air where Paper converts it; a non-finite velocity factor is ignored; on rails the speed stops at the cart's own cap (1.2 by default); the Y velocity is held within the level height.
 - Not tried with a real cart plugin or cart mod.
-- Horses are steps 3 and 4.
+- Horses are below.
 
 **Horses, platform (ADR-057 track 5 step 3, 2026-12-25).**
 
 - `EntityBridge#horse()` answers for every `AbstractHorse`, mod ones included, with the maximum domestication and an inventory in Paper's layout (saddle, armour, chest) that asks the live horse on every operation.
 - The open horse screen is that same view in events and `OpenView`; before, it was the bare container, one slot off from the chest on.
-- `instanceof AbstractHorse`, `getHolder()` on that inventory and the Paper differential are step 4.
+- `instanceof AbstractHorse` and `getHolder()` on that inventory are step 4, below.
 - Covered by GameTests; not run with real plugins, mods or a client.
+
+**Mob types and the beacon state (ADR-071 W2, with ADR-057 track 5 step 4).**
+
+- Slime, magma cube, turtle, witch, warden, piglin, ender dragon, dragon fireball, sheep, strider, shulker, elder guardian, bat, evoker, illusioner, every `AbstractHorse` (a mod's by its game class, whatever its category) and skeleton horse have their own interfaces, and a beacon's state is a `Beacon`.
+- `HorseDifferentialTest` compares the members of the eight vanilla horses and their inventory with Paper build 133.
+- What the new interfaces add throws, except the members of `AbstractHorse`, the raid members of the witch, evoker and illusioner, and age. Among them: a slime's size, a sheep's colour and fleece, a strider's saddle, a shulker's colour, a piglin's inventory, a beacon's tier, effects and lock, a skeleton horse's trap.
+- Writing a slime's size or wandering, a sheep's colour or fleece, or a shulker's colour is ignored with one warning.
+- A spawn by class of these types is refused; `spawnEntity` works.
+- Differences from Paper: a horse, donkey, mule, llama, camel or zombie horse is an `AbstractHorse` only, not its own subtype; a vanilla guardian is not a `Guardian` (the elder is); `openInventory` with a horse's inventory opens nothing.
 
 **World init, tags and watchdog for WorldEdit (ADR-059 tracks B and C, 2026-12-25).**
 

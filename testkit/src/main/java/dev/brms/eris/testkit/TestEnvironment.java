@@ -326,6 +326,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.statedrive");
     }
 
+    /** The {@code horsedrive} fixture plugin: calls the AbstractHorse members (ADR-071 W2). */
+    public static Path horseDrivePlugin() {
+        return required("eris.test.fixture.horsedrive");
+    }
+
     /** The {@code cartdrive} fixture plugin: calls every Minecart member (ADR-057). */
     public static Path cartDrivePlugin() {
         return required("eris.test.fixture.cartdrive");

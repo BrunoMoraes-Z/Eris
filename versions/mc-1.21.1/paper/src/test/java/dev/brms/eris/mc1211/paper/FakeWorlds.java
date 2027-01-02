@@ -1407,6 +1407,12 @@ final class FakeWorlds implements WorldDirectory {
         volatile dev.brms.eris.bridge.EntityCategory categoryOverride;
         volatile Boolean tameableOverride;
         volatile dev.brms.eris.bridge.EntityKind kind = dev.brms.eris.bridge.EntityKind.OTHER;
+        volatile dev.brms.eris.bridge.HorseBridge horse;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.HorseBridge> horse() {
+            return Optional.ofNullable(horse);
+        }
 
         /** ADR-057 section 8: present for a cart, told by its kind or a vanilla cart key. */
         final FakeMinecart cart = new FakeMinecart(this);

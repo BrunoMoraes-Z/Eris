@@ -156,6 +156,20 @@ class BlockEntityDataTest {
         });
     }
 
+    /** ADR-071 W2: the state the beacon events demand by type. */
+    @Test
+    void theBeaconStateIsTypedAndKeepsData() {
+        fake().blockData.clear();
+        Block block = place(Material.BEACON);
+        BlockState state = block.getState();
+        assertThat(state).isInstanceOf(org.bukkit.block.Beacon.class);
+        assertThat(block.getState(false)).isInstanceOf(org.bukkit.block.Beacon.class);
+        put(state, "a", "beacon");
+        state.update();
+        assertThat(read(block.getState(), "a")).isEqualTo("beacon");
+        block.setType(Material.AIR);
+    }
+
     private FakeWorlds.FakeWorld fake() {
         return game.worlds.world("minecraft:overworld");
     }

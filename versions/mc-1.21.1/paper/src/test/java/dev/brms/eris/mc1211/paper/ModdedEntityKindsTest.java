@@ -17,11 +17,11 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.AbstractHorse;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Minecart;
-import org.bukkit.entity.Tameable;
 import org.bukkit.entity.Zombie;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -161,11 +161,11 @@ class ModdedEntityKindsTest {
                     .isInstanceOf(UnsupportedOperationException.class);
         }
 
-        assertThat(steed.getType().getEntityClass()).isEqualTo(Tameable.class);
-        // ADR-057 track 5: a mod cart is a Minecart; a mod horse is no AbstractHorse yet.
+        assertThat(steed.getType().getEntityClass()).isEqualTo(AbstractHorse.class);
+        // ADR-057 track 5: a mod cart is a Minecart and a mod horse an AbstractHorse.
         assertThat(wagon).isInstanceOf(Minecart.class);
         assertThat(wagon.getType().getEntityClass()).isEqualTo(Minecart.class);
-        assertThat(steed).isNotInstanceOf(org.bukkit.entity.AbstractHorse.class);
+        assertThat(steed).isInstanceOf(AbstractHorse.class);
         for (Entity entity : List.of(steed, wagon, llama, fly)) {
             assertThat(entity.getType().getEntityClass().isInstance(entity))
                     .as(entity.getType().name())
@@ -179,7 +179,7 @@ class ModdedEntityKindsTest {
         living("somemod:steed", EntityCategory.MONSTER, false, EntityKind.OTHER);
         object("somemod:wagon", EntityKind.OTHER);
 
-        assertThat(type("STEED").getEntityClass()).isEqualTo(Tameable.class);
+        assertThat(type("STEED").getEntityClass()).isEqualTo(AbstractHorse.class);
         assertThat(EntityTags.HORSES.isTagged(type("STEED"))).isTrue();
         assertThat(EntityTags.MINECARTS.isTagged(type("WAGON"))).isTrue();
     }

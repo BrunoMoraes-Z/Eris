@@ -127,6 +127,7 @@ final class FakeItems implements ItemBridge {
         this.game = game;
         add("minecraft:stone", 64, 0, "minecraft:stone");
         add("minecraft:diamond", 64, 0, null);
+        add("minecraft:saddle", 1, 0, null);
         add("minecraft:stick", 64, 0, null);
         add("minecraft:diamond_sword", 1, 1561, null);
         add("minecraft:ender_pearl", 16, 0, null);

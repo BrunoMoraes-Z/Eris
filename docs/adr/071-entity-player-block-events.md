@@ -305,6 +305,16 @@ Binding and facade only; no change to `bridge-api` or the platform. Types checke
 - **Seen by plugins now:** villagers are `InventoryHolder`, `NPC` and `Merchant`; fish are `Fish` (GriefPrevention's bucket rule). `getInventory()` of a villager throws.
 - **Open, needs other modules:** a trade accessor on the entity (`bridge-api`), the value of an orb (`bridge-api`), the inventory of a villager (platform: `containerInventory` answers only for container entities). `MerchantInventory#getHolder()` stays null (Paper: the trader): a holder would offer a `getInventory()` that throws until then.
 
+## Track W2 as implemented
+
+Binding and facade only; no change to `bridge-api` or the platform. Parents of each interface checked with `javap` on the API jar, horse behaviour with `javap -c` on Paper 1.21.1 build 133.
+
+- **Types:** `Slime`, `MagmaCube`, `Turtle`, `Witch`, `Warden`, `Piglin`, `EnderDragon`, `DragonFireball`, `Sheep`, `Strider`, `Shulker`, `ElderGuardian`, `Bat`, `Evoker`, `Illusioner`, `SkeletonHorse`; the state `Beacon` (`PufferFish` came with W1). Vanilla keys only; `typedEntity` also builds the living ones for a mod's subclass an event demands. There is no such path yet for a mod's dragon fireball.
+- **`AbstractHorse` (ADR-057 track 5 step 4):** the new `EntityShape.ABSTRACT_HORSE`, from the API class for a vanilla key and from `entityKind()` for a mod's, before the category. Members over `HorseBridge`, with Paper's argument checks. The inventory is a `HorseInventory`, `LlamaInventory` or `SaddledHorseInventory` by breed over the bridge's view, which asks the live horse on every call; its holder is the horse. Compared with Paper by `HorseDifferentialTest`.
+- **Witch, evoker, illusioner** keep the raid members (they extend the raider wrapper).
+- **Members:** those the bridge cannot answer throw. Writes that plugins make on a mob they have just spawned (slime size, sheep colour and fleece, shulker colour) are ignored with one warning. Spawn by class of the new types is refused.
+- **Open, needs other modules:** the size of a slime, the colour and fleece of a sheep, the colour of a shulker (`bridge-api`); a strider's saddle (platform: `isSaddled` answers for pigs only); a piglin's inventory (platform); the beacon state's members (`bridge-api`). The `Horse`, `Donkey`, `Mule`, `Llama`, `Camel` and `ZombieHorse` interfaces are not given.
+
 ## Track B4 as implemented
 
 The five events are fired. Checked against the Paper 1.21.1 build 133 jar (`javap`) and the NeoForge 21.1.268 sources and jars, compared by `LevelChangeDifferentialTest`.

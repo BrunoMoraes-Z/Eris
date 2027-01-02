@@ -118,6 +118,52 @@ class FacadeAgeableTest {
                         facade.wrapperClass("minecraft:experience_orb", EntityShape.PLAIN, false));
     }
 
+    /** ADR-071 W2: the mob types, and the class announced for a spawn. */
+    @Test
+    void theFacadeWrappersOfTheMobTypesHaveTheirInterfaces() throws Exception {
+        var facade = new CraftFacadeImpl();
+        Object[][] rows = {
+            {"slime", EntityShape.MOB, org.bukkit.entity.Slime.class},
+            {"magma_cube", EntityShape.MOB, org.bukkit.entity.MagmaCube.class},
+            {"turtle", EntityShape.ANIMALS, org.bukkit.entity.Turtle.class},
+            {"witch", EntityShape.RAIDER, org.bukkit.entity.Witch.class},
+            {"warden", EntityShape.MONSTER, org.bukkit.entity.Warden.class},
+            {"piglin", EntityShape.AGEABLE_MONSTER, org.bukkit.entity.Piglin.class},
+            {"ender_dragon", EntityShape.MOB, org.bukkit.entity.EnderDragon.class},
+            {"sheep", EntityShape.ANIMALS, org.bukkit.entity.Sheep.class},
+            {"strider", EntityShape.ANIMALS, org.bukkit.entity.Strider.class},
+            {"shulker", EntityShape.CREATURE, org.bukkit.entity.Shulker.class},
+            {"elder_guardian", EntityShape.MONSTER, org.bukkit.entity.ElderGuardian.class},
+            {"bat", EntityShape.MOB, org.bukkit.entity.Bat.class},
+            {"evoker", EntityShape.RAIDER, org.bukkit.entity.Evoker.class},
+            {"illusioner", EntityShape.RAIDER, org.bukkit.entity.Illusioner.class},
+            {"skeleton_horse", EntityShape.ABSTRACT_HORSE, org.bukkit.entity.SkeletonHorse.class},
+            {"horse", EntityShape.ABSTRACT_HORSE, org.bukkit.entity.AbstractHorse.class},
+            {"donkey", EntityShape.ABSTRACT_HORSE, org.bukkit.entity.AbstractHorse.class},
+            {"llama", EntityShape.ABSTRACT_HORSE, org.bukkit.entity.AbstractHorse.class},
+            {"camel", EntityShape.ABSTRACT_HORSE, org.bukkit.entity.AbstractHorse.class},
+        };
+        for (Object[] row : rows) {
+            String key = "minecraft:" + row[0];
+            EntityShape shape = (EntityShape) row[1];
+            Object wrapper = wrap(key, shape);
+            assertThat(wrapper)
+                    .as(key)
+                    .isInstanceOf((Class<?>) row[2])
+                    .isInstanceOf(org.bukkit.craftbukkit.entity.CraftLivingEntity.class);
+            assertThat(wrapper.getClass()).isEqualTo(facade.wrapperClass(key, shape, true));
+        }
+        String ball = "minecraft:dragon_fireball";
+        var wrapped =
+                facade.newEntity(
+                        offThreadServer(),
+                        answering(EntityBridge.class, "typeKey", ball),
+                        EntityShape.PROJECTILE);
+        assertThat(wrapped).isInstanceOf(org.bukkit.entity.DragonFireball.class);
+        assertThat(wrapped.getClass())
+                .isEqualTo(facade.wrapperClass(ball, EntityShape.PROJECTILE, false));
+    }
+
     /** The facade's villager forwards {@code Merchant} to the window somebody trades in. */
     @Test
     void theFacadeVillagerAnswersFromTheWindowItIsTradedIn() throws Exception {

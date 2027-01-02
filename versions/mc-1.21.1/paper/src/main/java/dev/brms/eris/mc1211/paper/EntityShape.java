@@ -22,6 +22,8 @@ public enum EntityShape {
     RAIDER,
     ANIMALS,
     TAMEABLE,
+    /** A horse or a relative of it, a mod's known by its game class (ADR-057 section 7). */
+    ABSTRACT_HORSE,
     PROJECTILE,
     /** A minecart, a mod's known by its game class (ADR-057 section 7). Never living. */
     MINECART,
