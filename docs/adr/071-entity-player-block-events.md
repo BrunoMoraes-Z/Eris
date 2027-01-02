@@ -867,7 +867,7 @@ The eight events fire; no change to `bridge-api`. Sites read with `javap` in the
 | `EndermanEscapeEvent` | `EnderMan#customServerAiStep` (`RUNAWAY`), the teleport tries of `#hurt` (`INDIRECT`, one question), the tick of the look goal (`STARE`). Paper has no site for the other two reasons |
 
 - **Glide.** The question is about the value the game and the mods computed, so NeoForge's `canElytraFly` decides first and nobody is made to glide. A refused write is skipped: nothing is sent to the client. A refused start sets and clears the flag, as Paper, to correct the client. A refused stop is asked again each tick the game still wants it, as on Paper.
-- **Anger.** A refusal forgets the target and stops the retaliation goal, as Paper, so it is not asked every tick. `PigZombieAngerEvent` has no target setter: only the new anger is writable.
+- **Anger.** A refusal forgets the target and stops the retaliation goal, as Paper, so it is not asked every tick; a neighbour that is still angry may alert the piglin again, which asks again (only a group refused as a whole is tested). `PigZombieAngerEvent` has no target setter: only the new anger is writable.
 - **Cost** without a listener: the three per tick sites read one volatile field and wrap only the write; with a listener and no change they compare a flag or the pose. Neither allocates (`NoPluginAllocationGameTests#movementStateHooksAllocateNothing`).
 - **Promotion.** Nothing is asked inside a chunk promotion, nor for an entity that is not in its level yet (`ChunkPromotionHookGameTests`).
 
