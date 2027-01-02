@@ -6,7 +6,7 @@
 
 **Current stage:**
 
-- 310 of 403 fire.
+- 327 of 403 fire.
 - Wear and totems (ADR-071 track I2: `PlayerItemDamageEvent`, `EntityDamageItemEvent`, `PlayerItemBreakEvent`, `PlayerItemCooldownEvent`, `PlayerShieldDisableEvent`, `EntityResurrectEvent`, `PlayerRiptideEvent`) are compared with Paper build 133 by `WearDifferentialTest`; riptide is covered by GameTests only. Differences from Paper are listed in ADR-071, "Track I2 as implemented".
 - Hands, stands, frames, pots, lecterns and books (ADR-071 track I1: `PlayerSwapHandItemsEvent`, `PlayerArmorChangeEvent`, `PlayerPickItemEvent`, `PlayerArmorStandManipulateEvent`, `PlayerItemFrameChangeEvent`, `PlayerFlowerPotManipulateEvent`, `PlayerInsertLecternBookEvent`, `PlayerLecternPageChangeEvent`, `PlayerEditBookEvent`) are compared with Paper build 133 by `HandItemDifferentialTest`. Differences from Paper are listed in ADR-071, "Track I1 as implemented".
 - Movement states of mobs (ADR-071 track E2: `EntityToggleGlideEvent`, `EntityToggleSwimEvent`, `EntityPoseChangeEvent`, `HorseJumpEvent`, `CreeperIgniteEvent`, `PigZombieAngerEvent`, `EndermanAttackPlayerEvent`, `EndermanEscapeEvent`) are compared with Paper build 133 by `MobMovementDifferentialTest`; elytra ticking and the daylight escape of endermen are covered by GameTests only. Differences from Paper are listed in ADR-071, "Track E2 as implemented".
