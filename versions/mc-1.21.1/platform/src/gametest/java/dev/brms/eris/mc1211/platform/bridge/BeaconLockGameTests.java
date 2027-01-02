@@ -440,6 +440,58 @@ public final class BeaconLockGameTests {
         helper.succeed();
     }
 
+    // ---- State data ----
+
+    /** ADR-063 Amendment B: what a write gives, takes away and leaves alone on a live beacon. */
+    @GameTest(template = "empty", batch = "eris_beacon_data")
+    public static void aBeaconsDataIsWrittenAndTakenAway(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockEntity beacon = place(helper, BEACON, Blocks.BEACON.defaultBlockState());
+        BlockPos at = beacon.getBlockPos();
+        CompoundTag given = new CompoundTag();
+        given.putString("primary_effect", "minecraft:speed");
+        given.putString("CustomName", "\"Lamp\"");
+        given.putString("Lock", "secret");
+        given.putInt("Levels", 4);
+        require(helper, write(helper, at, given), "not written");
+        CompoundTag saved = beacon.saveWithoutMetadata(level.registryAccess());
+        require(
+                helper,
+                saved.getString("primary_effect").equals("minecraft:speed")
+                        && saved.getString("Lock").equals("secret")
+                        && saved.getString("CustomName").contains("Lamp")
+                        && saved.getInt("Levels") == 0,
+                "given " + saved);
+        CompoundTag taken = new CompoundTag();
+        taken.putString("primary_effect", "");
+        taken.putString("CustomName", "");
+        taken.putString("Lock", "");
+        require(helper, write(helper, at, taken), "not taken");
+        saved = beacon.saveWithoutMetadata(level.registryAccess());
+        require(
+                helper,
+                !saved.contains("primary_effect")
+                        && !saved.contains("Lock")
+                        && !saved.contains("CustomName"),
+                "taken " + saved);
+        helper.succeed();
+    }
+
+    private static boolean write(GameTestHelper helper, BlockPos at, CompoundTag values) {
+        var bytes = new java.io.ByteArrayOutputStream();
+        try {
+            net.minecraft.nbt.NbtIo.write(
+                    values, (java.io.DataOutput) new java.io.DataOutputStream(bytes));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        return bridge(helper)
+                .mcWorlds()
+                .forLevel(helper.getLevel())
+                .setBlockEntityData(
+                        at.getX(), at.getY(), at.getZ(), "minecraft:beacon", bytes.toByteArray());
+    }
+
     // ---- Allocation ----
 
     /** A listener adds nothing to a beacon tick that changes nothing and gives no effect. */
