@@ -291,6 +291,14 @@
 - A mod's dispense behaviour that dresses an entity through the game's helper raises `BlockDispenseEvent` and then `BlockDispenseArmorEvent`.
 - `BlockBreakBlockEvent` is asked after the mods' drop events, and not at all when a mod cancelled them.
 
+## Shot events (ADR-071, track I3)
+
+- A trident kept with `setShouldConsume(false)` cannot be picked up and does not come back by Loyalty; on Paper the player can end with two.
+- A handler that moves the thrown stack refuses the launch (Paper throws anyway).
+- A refused throw is still heard, and a trident's `PlayerItemDamageEvent` comes before the launch event.
+- `PlayerReadyArrowEvent` is asked only by the game's arrow lookup; a mod weapon with its own search asks nobody.
+- `LivingEntity#getArrowsInBody` and `setArrowsInBody` are not implemented.
+
 ## Material enum extension (stage 2)
 
 - [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.

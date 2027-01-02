@@ -271,6 +271,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.cookingdrive");
     }
 
+    /** The {@code shotdrive} fixture plugin: drives the shot events (ADR-071). */
+    public static Path shotDrivePlugin() {
+        return required("eris.test.fixture.shotdrive");
+    }
+
     /** The {@code xpdrive} fixture plugin: drives the experience events (ADR-071). */
     public static Path xpDrivePlugin() {
         return required("eris.test.fixture.xpdrive");
