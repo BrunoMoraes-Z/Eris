@@ -15,7 +15,6 @@ import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.mc1211.platform.BeaconMixinSupport;
-import dev.brms.eris.mc1211.platform.mixin.ServerChunkCacheAccess;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -34,8 +33,8 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BeaconBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
-import net.minecraft.world.level.chunk.status.ChunkStatus;
 
 /**
  * The beacon and container lock hooks (ADR-071 E6), asked at the action site by the Mixins. A
@@ -139,19 +138,18 @@ final class ErisBeaconHooks
     /** Tells {@code beacons} off with {@code chunk}, which every read meanwhile answers. */
     private void departing(ServerLevel level, LevelChunk chunk, List<BlockEntity> beacons) {
         McWorld world = bridge.worldOf(level);
-        ServerChunkCacheAccess cache = (ServerChunkCacheAccess) level.getChunkSource();
+        BeaconMixinSupport.Pinning cache = (BeaconMixinSupport.Pinning) level.getChunkSource();
+        ChunkAccess previous = cache.eris$pin(chunk);
         try {
             if (world != null) {
                 world.chunkOffered(chunk);
             }
             for (BlockEntity beacon : beacons) {
                 ((BeaconMixinSupport.Leaving) beacon).eris$leaving();
-                // Again for each: a handler's reads of other chunks push older entries out.
-                cache.eris$cache(chunk.getPos().toLong(), chunk, ChunkStatus.FULL);
                 toggled(level, beacon.getBlockPos(), false);
             }
         } finally {
-            cache.eris$clearCache();
+            cache.eris$pin(previous);
             if (world != null) {
                 world.chunkWithdrawn(chunk);
             }

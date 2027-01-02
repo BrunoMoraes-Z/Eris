@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.LockCode;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 /**
@@ -27,6 +28,15 @@ public final class BeaconMixinSupport {
          * while they are all still in place.
          */
         void unloading(ServerLevel level, LevelChunk chunk);
+    }
+
+    /** Implemented by the Mixin on the chunk source. */
+    public interface Pinning {
+        /**
+         * Makes reads of {@code chunk} answer that object until another call; null releases it.
+         * Returns the chunk pinned before.
+         */
+        ChunkAccess eris$pin(ChunkAccess chunk);
     }
 
     /** Implemented by the Mixin on the beacon. */

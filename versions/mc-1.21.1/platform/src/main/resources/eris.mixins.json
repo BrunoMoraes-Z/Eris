@@ -499,7 +499,7 @@
     "BeaconLockMixin",
     "ContainerLockMixin",
     "BeaconUnloadMixin",
-    "ServerChunkCacheAccess",
+    "ServerChunkCachePinMixin",
     "BundleTakeMixin"
   ],
   "injectors": {
