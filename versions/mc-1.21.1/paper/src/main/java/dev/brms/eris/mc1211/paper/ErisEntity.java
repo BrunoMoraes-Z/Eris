@@ -438,6 +438,7 @@ public class ErisEntity extends UnsupportedEntity {
         if (destination == null) {
             return false;
         }
+        beforeMove(given);
         return bridge.teleport(
                 new TeleportRequest(
                         server.objects().record(destination),
@@ -445,6 +446,9 @@ public class ErisEntity extends UnsupportedEntity {
                         retainVehicle,
                         retainPassengers));
     }
+
+    /** What happens between an accepted teleport and the move; {@link ErisPlayer} closes there. */
+    protected void beforeMove(java.util.Set<TeleportFlag> flags) {}
 
     /** Whether the entity may be teleported at all; a player also needs health above zero. */
     protected boolean canTeleport() {

@@ -2,8 +2,10 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import dev.brms.eris.bridge.InventoryClose;
 import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
@@ -45,7 +47,7 @@ public final class InventoryMixinSupport {
     /** The close of a player's menu, before the game removes it (ADR-069). */
     public interface Closing {
         /** Fires the close; never throws. {@code menu} is still the player's open menu. */
-        void closing(ServerPlayer player, AbstractContainerMenu menu);
+        void closing(ServerPlayer player, AbstractContainerMenu menu, InventoryClose.Reason reason);
 
         /**
          * {@code player} is about to die: a close still waiting for its player is heard now, before
@@ -64,6 +66,46 @@ public final class InventoryMixinSupport {
          * writes into the inventory is the game's or a mod's doing and not a close handler's.
          */
         void removing(ServerPlayer player, Runnable close);
+    }
+
+    // Why the close that is about to run happens, and whose it is. Server thread only; set around
+    // one close call, taken by the close itself.
+    private static Player notedPlayer;
+    private static InventoryClose.Reason notedReason;
+
+    /**
+     * Runs {@code close}, which closes the menu of {@code player}, noting why (ADR-071 piece G4).
+     * The note lasts no longer than the call: the close takes it, and what was noted before comes
+     * back, also when {@code close} throws or closes nothing.
+     */
+    public static void closeAs(Player player, InventoryClose.Reason reason, Runnable close) {
+        if (closing == null
+                || !(player instanceof ServerPlayer server)
+                || !server.server.isSameThread()) {
+            close.run();
+            return;
+        }
+        Player outerPlayer = notedPlayer;
+        InventoryClose.Reason outerReason = notedReason;
+        notedPlayer = player;
+        notedReason = reason;
+        try {
+            close.run();
+        } finally {
+            notedPlayer = outerPlayer;
+            notedReason = outerReason;
+        }
+    }
+
+    /** The reason noted for this close, taken so that no later one reads it. */
+    public static InventoryClose.Reason takeReason(Player player) {
+        if (notedPlayer != player || !((ServerPlayer) player).server.isSameThread()) {
+            return InventoryClose.Reason.UNKNOWN;
+        }
+        InventoryClose.Reason reason = notedReason;
+        notedPlayer = null;
+        notedReason = null;
+        return reason;
     }
 
     private static volatile Handler handler;

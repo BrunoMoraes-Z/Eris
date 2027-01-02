@@ -952,6 +952,12 @@ final class FakeBridge implements GameBridge {
         @Override
         public void closeInventory(InventoryClose.Reason reason) {
             OpenView old = view;
+            // As the platform: a teleport's close leaves the own screen alone.
+            if (reason == InventoryClose.Reason.TELEPORT
+                    && old.top().isEmpty()
+                    && old.menuTypeKey() == null) {
+                return;
+            }
             view = new OpenView(Optional.empty(), "Crafting", null);
             old.top().ifPresent(top -> ((FakeItems.FakeInventory) top).viewers.remove(this));
             game.inventoryHooks.close.fire(new InventoryClose(this, old.top(), reason));

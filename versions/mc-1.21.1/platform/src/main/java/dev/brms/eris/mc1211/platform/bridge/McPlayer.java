@@ -5,6 +5,7 @@ package dev.brms.eris.mc1211.platform.bridge;
 import dev.brms.eris.bridge.GameModeChange;
 import dev.brms.eris.bridge.GameModeKind;
 import dev.brms.eris.bridge.InventoryBridge;
+import dev.brms.eris.bridge.InventoryClose;
 import dev.brms.eris.bridge.ItemSnapshot;
 import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.OpenView;
@@ -12,6 +13,7 @@ import dev.brms.eris.bridge.ParticleBurst;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.RetainedWrapper;
 import dev.brms.eris.bridge.SpawnPointSet;
+import dev.brms.eris.mc1211.platform.InventoryMixinSupport;
 import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
 import java.util.Optional;
@@ -714,11 +716,25 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
 
     @Override
     public void closeInventory() {
+        closeInventory(InventoryClose.Reason.PLUGIN);
+    }
+
+    @Override
+    public void closeInventory(InventoryClose.Reason reason) {
         bridge.requireMainThread("player close inventory");
         ServerPlayer player = current();
-        if (player != null) {
-            player.closeContainer();
+        if (player == null) {
+            return;
         }
+        // The binding's close at a teleport: only a window, see the hooks.
+        if (reason == InventoryClose.Reason.TELEPORT) {
+            bridge.inventoryHooksImpl().closeForTeleport(player);
+            return;
+        }
+        InventoryMixinSupport.closeAs(
+                player,
+                reason == null ? InventoryClose.Reason.PLUGIN : reason,
+                player::closeContainer);
     }
 
     @Override

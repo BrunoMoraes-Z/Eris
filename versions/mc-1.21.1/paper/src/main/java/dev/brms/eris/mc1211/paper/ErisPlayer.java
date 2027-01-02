@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.paper;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import dev.brms.eris.bridge.GameModeKind;
+import dev.brms.eris.bridge.InventoryClose;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedPlayer;
 import java.util.List;
@@ -719,6 +720,19 @@ public class ErisPlayer extends UnsupportedPlayer {
         this.legacyDisplayName = name;
     }
 
+    /**
+     * As Paper: a teleport a plugin makes closes the open window, after the event accepted it and
+     * before the move, unless the plugin asks to keep it. The platform closes only a window for
+     * this reason, never the own screen, and does not throw for a menu that fails.
+     */
+    @Override
+    protected void beforeMove(java.util.Set<io.papermc.paper.entity.TeleportFlag> flags) {
+        if (!flags.contains(
+                io.papermc.paper.entity.TeleportFlag.EntityState.RETAIN_OPEN_INVENTORY)) {
+            bridge.closeInventory(InventoryClose.Reason.TELEPORT);
+        }
+    }
+
     /** {@code CraftPlayer#teleport} refuses a player with no health or a removed one. */
     @Override
     protected boolean canTeleport() {
@@ -853,7 +867,10 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     @Override
     public void closeInventory(org.bukkit.event.inventory.InventoryCloseEvent.Reason reason) {
-        bridge.closeInventory();
+        bridge.closeInventory(
+                reason == null
+                        ? InventoryClose.Reason.PLUGIN
+                        : InventoryClose.Reason.valueOf(reason.name()));
     }
 
     @Override
