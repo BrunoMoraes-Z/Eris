@@ -6,7 +6,7 @@
 
 **Current stage:**
 
-- 285 of 403 fire.
+- 292 of 403 fire.
 - Hands, stands, frames, pots, lecterns and books (ADR-071 track I1: `PlayerSwapHandItemsEvent`, `PlayerArmorChangeEvent`, `PlayerPickItemEvent`, `PlayerArmorStandManipulateEvent`, `PlayerItemFrameChangeEvent`, `PlayerFlowerPotManipulateEvent`, `PlayerInsertLecternBookEvent`, `PlayerLecternPageChangeEvent`, `PlayerEditBookEvent`) are compared with Paper build 133 by `HandItemDifferentialTest`. Differences from Paper are listed in ADR-071, "Track I1 as implemented".
 - Composters, brewing starts, campfires and crafters (ADR-071 track I7: `CompostItemEvent`, `EntityCompostItemEvent`, `BrewingStartEvent`, `CampfireStartEvent`, `BlockCookEvent`, `CrafterCraftEvent`) are compared with Paper build 133 by `CookingEventDifferentialTest`; villagers at a composter are covered by GameTests only. Differences from Paper are listed in ADR-071, "Track I7 as implemented".
 - Player state (ADR-071 track B5: `PlayerSetSpawnEvent`, `PlayerSpawnChangeEvent`, `PrePlayerAttackEntityEvent`, `PlayerAttackEntityCooldownResetEvent`, `PlayerStopUsingItemEvent`, `PlayerBedFailEnterEvent`, `PlayerDeepSleepEvent`, `PlayerStartSpectatingEntityEvent`, `PlayerStopSpectatingEntityEvent`, `PlayerConnectionCloseEvent`, `PlayerRecipeDiscoverEvent`) is compared with Paper build 133 by `PlayerMomentDifferentialTest`. Differences from Paper are listed in ADR-071, "Track B5 as implemented".
