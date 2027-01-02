@@ -24,10 +24,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.network.Connection;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket;
@@ -544,9 +544,7 @@ public final class ShotGameTests {
                     }
                     default ->
                             stack.releaseUsing(
-                                    helper.getLevel(),
-                                    player,
-                                    stack.getUseDuration(player) - 20);
+                                    helper.getLevel(), player, stack.getUseDuration(player) - 20);
                 }
             }
             require(helper, player.hasDisconnected(), how + ": not kicked");

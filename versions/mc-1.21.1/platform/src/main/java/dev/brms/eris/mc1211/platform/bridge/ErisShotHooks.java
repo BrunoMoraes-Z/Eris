@@ -209,7 +209,18 @@ final class ErisShotHooks implements ShotMixinSupport.Handler {
             if (silent(shooter)) {
                 return load.getAsBoolean();
             }
-            InteractionHand hand = shooter.getUsedItemHand();
+            // The used hand outlives the use: a caller that loads without one names the
+            // crossbow's own hand.
+            InteractionHand used = shooter.getUsedItemHand();
+            InteractionHand other =
+                    used == InteractionHand.MAIN_HAND
+                            ? InteractionHand.OFF_HAND
+                            : InteractionHand.MAIN_HAND;
+            InteractionHand hand =
+                    shooter.getItemInHand(used) != crossbow
+                                    && shooter.getItemInHand(other) == crossbow
+                            ? other
+                            : used;
             boolean held = shooter.getItemInHand(hand) == crossbow;
             payload =
                     new CrossbowLoad(
