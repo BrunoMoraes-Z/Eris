@@ -169,6 +169,13 @@ class AnimalEventsTest {
         assertThat(dyes.get(1).getEntity()).isInstanceOf(Tameable.class);
         assertThat(collar.cancelled()).isTrue();
         assertThat(collar.color()).isEqualTo("black");
+
+        // A mod's colour raises no event and stays.
+        EntityDye modded = new EntityDye(living("sheep"), "teal", Optional.empty());
+        contracts.animalsDye.fire(modded);
+        assertThat(dyes).hasSize(2);
+        assertThat(modded.color()).isEqualTo("teal");
+        assertThat(modded.cancelled()).isFalse();
     }
 
     private void states() {
@@ -205,6 +212,10 @@ class AnimalEventsTest {
                                     .serialize(event.deathMessage());
                     if (text.equals("Rex died")) {
                         event.deathMessage(Component.text("Rex sleeps"));
+                    } else if (text.equals("null")) {
+                        event.deathMessage(null);
+                    } else if (text.equals("empty")) {
+                        event.deathMessage(Component.empty());
                     }
                 });
         PetDeathMessage same = new PetDeathMessage(living("wolf"), "{\"text\":\"Bo died\"}");
@@ -213,6 +224,13 @@ class AnimalEventsTest {
         PetDeathMessage changed = new PetDeathMessage(living("wolf"), "{\"text\":\"Rex died\"}");
         contracts.animalsPetDeath.fire(changed);
         assertThat(changed.messageJson()).contains("Rex sleeps");
+        PetDeathMessage none = new PetDeathMessage(living("wolf"), "{\"text\":\"null\"}");
+        contracts.animalsPetDeath.fire(none);
+        assertThat(none.cancelled()).isTrue();
+        PetDeathMessage blank = new PetDeathMessage(living("wolf"), "{\"text\":\"empty\"}");
+        contracts.animalsPetDeath.fire(blank);
+        assertThat(blank.cancelled()).isFalse();
+        assertThat(blank.messageJson()).isEqualTo("\"\"");
 
         List<String> blocks = new ArrayList<>();
         listen(

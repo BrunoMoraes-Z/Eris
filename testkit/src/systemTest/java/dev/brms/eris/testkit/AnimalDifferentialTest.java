@@ -62,7 +62,10 @@ class AnimalDifferentialTest {
                     "breed accept: cows",
                     "breed cancel: cows",
                     "bee cancel: bees",
-                    "bee accept: bees"
+                    "bee accept: bees",
+                    "wool accept: colour",
+                    "wool edit: colour",
+                    "wool cancel: colour"
                 }) {
             script.awaitConsole(count, "animal: " + count + "=.*");
         }
@@ -98,6 +101,10 @@ class AnimalDifferentialTest {
                     "breed accept: cows=3",
                     "breed cancel: cows=2",
                     "fertilize TURTLE TURTLE breeder=ErisBot with=SEAGRASS",
+                    "wool SHEEP BLUE was=WHITE by=ErisBot",
+                    "wool accept: colour=BLUE",
+                    "wool edit: colour=LIME",
+                    "wool cancel: colour=WHITE",
                     "regrow SHEEP",
                     "dye WOLF BLUE by=ErisBot",
                     "sit WOLF true",

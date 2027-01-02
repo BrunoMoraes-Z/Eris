@@ -11,6 +11,7 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -46,8 +47,13 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
     private static final String BOT = "ErisBot";
 
     private final Queue<Runnable> steps = new ArrayDeque<>();
-    private final Queue<Integer> waits = new ArrayDeque<>();
+    private final Queue<Wait> waits = new ArrayDeque<>();
     private final Set<String> seen = new TreeSet<>();
+
+    private record Wait(BooleanSupplier ready, int ticks) {}
+
+    // The last click, sent again while the event it should raise does not come.
+    private Runnable again;
 
     private String answer = "none";
     private World world;
@@ -68,8 +74,18 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void then(int ticks, Runnable step) {
-        waits.add(ticks);
+        waits.add(new Wait(() -> true, ticks));
         steps.add(step);
+    }
+
+    /** Runs {@code step} some ticks after an event starting with {@code event} was seen. */
+    private void after(String event, int ticks, Runnable step) {
+        waits.add(new Wait(() -> saw(event), ticks));
+        steps.add(step);
+    }
+
+    private boolean saw(String event) {
+        return seen.stream().anyMatch(text -> text.startsWith(event));
     }
 
     private void run() {
@@ -77,14 +93,30 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
         if (step == null) {
             return;
         }
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        this,
-                        () -> {
-                            step.run();
-                            run();
-                        },
-                        waits.poll());
+        poll(step, waits.poll(), 0);
+    }
+
+    /**
+     * Waits for the state a step needs, never for a number of ticks alone, and clicks again if the
+     * first click brought nothing. After a minute it goes on, and the step reports what it saw.
+     */
+    private void poll(Runnable step, Wait wait, int waited) {
+        if (wait.ready().getAsBoolean() || waited >= 1200) {
+            again = null;
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            this,
+                            () -> {
+                                step.run();
+                                run();
+                            },
+                            wait.ticks());
+            return;
+        }
+        if (again != null && waited % 60 == 59) {
+            again.run();
+        }
+        Bukkit.getScheduler().runTaskLater(this, () -> poll(step, wait, waited + 1), 1);
     }
 
     private void dispatch(String command) {
@@ -292,8 +324,13 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void interact(Entity entity, ItemStack held) {
-        bot().getInventory().setItemInMainHand(held);
-        bot().sendMessage("wg: click " + entity.getEntityId());
+        int id = entity.getEntityId();
+        again =
+                () -> {
+                    bot().getInventory().setItemInMainHand(held.clone());
+                    bot().sendMessage("wg: click " + id);
+                };
+        again.run();
     }
 
     private int held() {
@@ -355,8 +392,9 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                     cow[0] = still(1, 1, EntityType.COW);
                 });
         then(5, () -> interact(cow[0], new ItemStack(Material.WHEAT, 3)));
-        then(
-                15,
+        after(
+                "love ",
+                10,
                 () -> {
                     say("amount " + label + " wheat=" + held());
                     report(label);
@@ -373,9 +411,10 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                     cows[1] = spawn(-1, 1, EntityType.COW);
                 });
         then(5, () -> interact(cows[0], new ItemStack(Material.WHEAT, 2)));
-        then(5, () -> interact(cows[1], new ItemStack(Material.WHEAT, 2)));
-        then(
-                160,
+        after("love ", 5, () -> interact(cows[1], new ItemStack(Material.WHEAT, 2)));
+        after(
+                "breed ",
+                20,
                 () -> {
                     say(label + ": cows=" + count(EntityType.COW));
                     report(label);
@@ -393,9 +432,10 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                     turtles[1] = spawn(-1, 1, EntityType.TURTLE);
                 });
         then(5, () -> interact(turtles[0], new ItemStack(Material.SEAGRASS, 2)));
-        then(5, () -> interact(turtles[1], new ItemStack(Material.SEAGRASS, 2)));
-        then(
-                200,
+        after("love ", 5, () -> interact(turtles[1], new ItemStack(Material.SEAGRASS, 2)));
+        after(
+                "fertilize ",
+                20,
                 () -> {
                     report(label);
                     clear();
@@ -411,8 +451,9 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                     sheep[0] = whiteSheep();
                 });
         then(5, () -> interact(sheep[0], new ItemStack(dye, 3)));
-        then(
-                15,
+        after(
+                "wool ",
+                10,
                 () -> {
                     say("amount " + label + " dye=" + held());
                     say(label + ": colour=" + ((Sheep) sheep[0]).getColor());
@@ -421,7 +462,12 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                     answer = "none";
                 });
         then(1, () -> interact(sheep[0], new ItemStack(after, 3)));
-        then(15, () -> report(label + " again"));
+        if (how.equals("cancel")) {
+            after("wool ", 10, () -> report(label + " again"));
+        } else {
+            // Nothing is expected: only time can show it.
+            then(20, () -> report(label + " again"));
+        }
     }
 
     /** A sheep of a known colour: a spawned one takes a random one. */
@@ -447,8 +493,9 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                     // A lamb grazes often.
                     ((Animals) spawn(1, 1, EntityType.SHEEP)).setBaby();
                 });
-        then(
-                600,
+        after(
+                "regrow ",
+                5,
                 () -> {
                     report(label);
                     clear();
@@ -482,19 +529,21 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                                     + "]}");
                 });
         then(20, () -> interact(wolf(), new ItemStack(Material.BLUE_DYE, 1)));
-        then(
-                10,
+        after(
+                "dye ",
+                5,
                 () -> {
                     report(label + " collar");
                     interact(wolf(), new ItemStack(Material.AIR));
                 });
-        then(
-                40,
+        after(
+                "sit ",
+                20,
                 () -> {
                     report(label + " sit");
                     ((LivingEntity) wolf()).setHealth(0);
                 });
-        then(30, () -> report(label + " death"));
+        after("petdeath ", 20, () -> report(label + " death"));
     }
 
     private Entity wolf() {
@@ -524,8 +573,9 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                                     + z
                                     + "]}");
                 });
-        then(
-                200,
+        after(
+                "enter ",
+                20,
                 () -> {
                     say(label + ": bees=" + count(EntityType.BEE));
                     report(label);

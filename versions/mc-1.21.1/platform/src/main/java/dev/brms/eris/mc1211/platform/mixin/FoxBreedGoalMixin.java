@@ -11,6 +11,7 @@ import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
 import com.llamalad7.mixinextras.sugar.ref.LocalIntRef;
 import dev.brms.eris.mc1211.platform.AnimalMixinSupport;
 import dev.brms.eris.mc1211.platform.SpawnTypeCarrier;
+import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -63,6 +64,15 @@ abstract class FoxBreedGoalMixin extends BreedGoal {
         cub.moveTo(animal.getX(), animal.getY(), animal.getZ(), 0.0F, 0.0F);
         // As Paper, the breeder of a fox cub is the one of the first parent only.
         ServerPlayer breeder = animal.getLoveCause();
+        // As Paper, the cub trusts the breeders when the event comes, and a handler has the last
+        // word: the game's own grant below is skipped.
+        ServerPlayer other = partner.getLoveCause();
+        if (breeder != null) {
+            ((FoxTrustAccess) cub).eris$trust(breeder.getUUID());
+        }
+        if (other != null && other != breeder) {
+            ((FoxTrustAccess) cub).eris$trust(other.getUUID());
+        }
         int answer = handler.breed(cub, animal, partner, breeder);
         if (answer == AnimalMixinSupport.REFUSED) {
             ci.cancel();
@@ -70,6 +80,19 @@ abstract class FoxBreedGoalMixin extends BreedGoal {
         }
         asked.set(true);
         experience.set(answer + 1);
+    }
+
+    /** Target: the trust the game gives the cub. Reason: it was given before the question. */
+    @WrapWithCondition(
+            method = "breed()V",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/animal/Fox;addTrustedUUID(Ljava/util/UUID;)V"),
+            require = 2)
+    private boolean eris$trusted(Fox cub, UUID player, @Share("eris$asked") LocalBooleanRef asked) {
+        return !asked.get();
     }
 
     /** Target: the cub's age after the question. Reason: a plugin's own age stays. */

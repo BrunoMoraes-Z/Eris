@@ -215,6 +215,7 @@ public final class AnimalGameTests {
                     "SnifferBreedMixin",
                     "TurtleBreedGoalMixin",
                     "FoxBreedGoalMixin",
+                    "FoxTrustAccess",
                     "VillagerMakeLoveMixin",
                     "BeehiveEnterMixin"
                 }) {
@@ -1015,6 +1016,313 @@ public final class AnimalGameTests {
             leave(player);
         }
         clear(helper);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void offHandAndCreative(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        try {
+            for (boolean creative : new boolean[] {false, true}) {
+                for (boolean cancel : new boolean[] {false, true}) {
+                    String name = "creative " + creative + " cancel " + cancel;
+                    player.setGameMode(creative ? GameType.CREATIVE : GameType.SURVIVAL);
+                    player.getInventory().clearContent();
+                    int left = cancel || creative ? 3 : 2;
+
+                    Cow cow = spawn(helper, EntityType.COW);
+                    ItemStack wheat = new ItemStack(Items.WHEAT, 3);
+                    player.setItemInHand(InteractionHand.OFF_HAND, wheat);
+                    try (Subscription plugin =
+                            hooks(helper)
+                                    .love()
+                                    .subscribe(p -> {
+                                        if (p.animal().uuid().equals(cow.getUUID())) {
+                                            p.cancelled(cancel);
+                                        }
+                                    })) {
+                        cow.mobInteract(player, InteractionHand.OFF_HAND);
+                    }
+                    require(helper, wheat.getCount() == left, name + ": wheat " + wheat.getCount());
+                    require(helper, cow.isInLove() != cancel, name + ": love");
+
+                    Sheep sheep = spawn(helper, EntityType.SHEEP);
+                    sheep.setColor(DyeColor.WHITE);
+                    ItemStack dye = new ItemStack(Items.BLUE_DYE, 3);
+                    player.setItemInHand(InteractionHand.OFF_HAND, dye);
+                    try (Subscription plugin =
+                            hooks(helper)
+                                    .dye()
+                                    .subscribe(p -> {
+                                        if (p.entity().uuid().equals(sheep.getUUID())) {
+                                            p.cancelled(cancel);
+                                        }
+                                    })) {
+                        dye.interactLivingEntity(player, sheep, InteractionHand.OFF_HAND);
+                    }
+                    // The game shrinks the stack here in creative too.
+                    int dyeLeft = cancel ? 3 : 2;
+                    require(helper, dye.getCount() == dyeLeft, name + ": dye " + dye.getCount());
+                    require(
+                            helper,
+                            sheep.getColor() == (cancel ? DyeColor.WHITE : DyeColor.BLUE),
+                            name + ": colour " + sheep.getColor());
+                    clear(helper);
+                }
+            }
+        } finally {
+            leave(player);
+            clear(helper);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatChangesThePlayersWorld(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerLevel nether = level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        for (boolean dyeing : new boolean[] {false, true}) {
+            ServerPlayer player = player(helper);
+            try {
+                net.minecraft.world.item.Item item = dyeing ? Items.BLUE_DYE : Items.WHEAT;
+                ItemStack stack = hold(player, new ItemStack(item, 3));
+                Animal animal =
+                        dyeing ? spawn(helper, EntityType.SHEEP) : spawn(helper, EntityType.COW);
+                if (dyeing) {
+                    ((Sheep) animal).setColor(DyeColor.WHITE);
+                }
+                Runnable leaveWorld = () -> player.teleportTo(nether, 0.5, 100, 0.5, 0.0F, 0.0F);
+                try (Subscription love =
+                                hooks(helper)
+                                        .love()
+                                        .subscribe(p -> {
+                                            if (p.animal().uuid().equals(animal.getUUID())) {
+                                                leaveWorld.run();
+                                            }
+                                        });
+                        Subscription dye =
+                                hooks(helper)
+                                        .dye()
+                                        .subscribe(p -> {
+                                            if (p.entity().uuid().equals(animal.getUUID())) {
+                                                leaveWorld.run();
+                                            }
+                                        })) {
+                    if (dyeing) {
+                        stack.interactLivingEntity(player, animal, InteractionHand.MAIN_HAND);
+                    } else {
+                        animal.mobInteract(player, InteractionHand.MAIN_HAND);
+                    }
+                }
+                require(helper, player.serverLevel() == nether, "the player did not move");
+                require(helper, animal.level() == level, "the animal moved");
+                // As Paper: the use goes on, and one item is used, whatever world holds the rest.
+                require(
+                        helper,
+                        player.getInventory().countItem(item) == 2,
+                        dyeing + ": items " + player.getInventory().countItem(item));
+                require(
+                        helper,
+                        dyeing
+                                ? ((Sheep) animal).getColor() == DyeColor.BLUE
+                                : animal.isInLove(),
+                        "the use did not go on " + dyeing);
+            } finally {
+                leave(player);
+                clear(helper);
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aFoxCubsTrust(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        try {
+            Fox mother = spawn(helper, EntityType.FOX);
+            Fox father = spawn(helper, EntityType.FOX);
+            mother.setInLove(player);
+            father.setInLove(player);
+            List<Integer> trusted = new ArrayList<>();
+            try (Subscription plugin =
+                    hooks(helper)
+                            .breed()
+                            .subscribe(p -> {
+                                if (p.mother().uuid().equals(mother.getUUID())) {
+                                    Entity cub = ((McEntity) p.child()).handle();
+                                    trusted.add(trusts(cub, player.getUUID()));
+                                }
+                            })) {
+                breedByGoal(mother);
+            }
+            require(helper, trusted.equals(List.of(1)), "trust at the event: " + trusted);
+            List<Fox> cubs = around(helper, Fox.class).stream().filter(Fox::isBaby).toList();
+            require(helper, cubs.size() == 1, "cubs " + cubs.size());
+            // The game's own grant is not made a second time, so a handler's removal stays.
+            require(
+                    helper,
+                    trusts(cubs.get(0), player.getUUID()) == 1,
+                    "trust afterwards " + trusts(cubs.get(0), player.getUUID()));
+        } finally {
+            leave(player);
+            clear(helper);
+        }
+        helper.succeed();
+    }
+
+    /** How many of the fox's two trust slots name {@code player}. */
+    private static int trusts(Entity fox, UUID player) {
+        CompoundTag saved = new CompoundTag();
+        fox.saveWithoutId(saved);
+        int count = 0;
+        for (net.minecraft.nbt.Tag tag : saved.getList("Trusted", 11)) {
+            if (net.minecraft.nbt.NbtUtils.loadUUID(tag).equals(player)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusedSpawnAfterAnAcceptedBirth(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        boolean loot = level.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT);
+        level.getGameRules().getRule(GameRules.RULE_DOMOBLOOT).set(true, level.getServer());
+        try {
+            clear(helper);
+            Cow mother = spawn(helper, EntityType.COW);
+            Cow father = spawn(helper, EntityType.COW);
+            mother.setInLove(null);
+            father.setInLove(null);
+            List<dev.brms.eris.bridge.EntityBreed> seen = new ArrayList<>();
+            List<dev.brms.eris.bridge.EntitySpawn> refused = new ArrayList<>();
+            Consumer<dev.brms.eris.bridge.EntitySpawn> protection =
+                    spawn -> {
+                        if (!seen.isEmpty()
+                                && spawn.entity().uuid().equals(seen.get(0).child().uuid())) {
+                            refused.add(spawn);
+                            spawn.cancelled(true);
+                        }
+                    };
+            try (Subscription births =
+                            on(
+                                    hooks(helper).breed(),
+                                    p -> p.mother().uuid(),
+                                    mother,
+                                    seen,
+                                    p -> {});
+                    Subscription spawns =
+                            PluginService.bridge()
+                                    .entityHooks()
+                                    .spawn()
+                                    .subscribe(protection, () -> true)) {
+                mother.spawnChildFromBreeding(level, father);
+            }
+            require(helper, seen.size() == 1 && refused.size() == 1, "one birth, one refusal");
+            require(
+                    helper,
+                    around(helper, Cow.class).stream().noneMatch(Cow::isBaby),
+                    "the refused child is there");
+            require(helper, mother.getAge() == 6000 && !mother.isInLove(), "as on Paper");
+            require(helper, orbValue(helper) > 0, "no experience");
+        } finally {
+            level.getGameRules().getRule(GameRules.RULE_DOMOBLOOT).set(loot, level.getServer());
+            clear(helper);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aFullHiveAndBeesWithSomethingToLose(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = player(helper);
+        BlockPos above = AT.above(2);
+        try {
+            helper.setBlock(above, Blocks.BEEHIVE);
+            BeehiveBlockEntity full =
+                    (BeehiveBlockEntity) level.getBlockEntity(helper.absolutePos(above));
+            for (int i = 0; i < 3; i++) {
+                full.addOccupant(spawn(helper, EntityType.BEE));
+            }
+            Bee fourth = spawn(helper, EntityType.BEE);
+            List<dev.brms.eris.bridge.EnterBlock> seen = new ArrayList<>();
+            try (Subscription plugin =
+                    on(
+                            hooks(helper).enterBlock(),
+                            p -> p.entity().uuid(),
+                            fourth,
+                            seen,
+                            p -> {})) {
+                full.addOccupant(fourth);
+            }
+            require(helper, seen.isEmpty(), "a full hive asked");
+            require(helper, !fourth.isRemoved() && full.getOccupantCount() == 3, "full hive");
+
+            for (String what : new String[] {"named", "leashed", "nectar"}) {
+                // The leads the game drops without a plugin are the measure.
+                int[] leads = new int[3];
+                int answer = 0;
+                for (String how : new String[] {"none", "accept", "cancel"}) {
+                    clear(helper);
+                    helper.setBlock(above, Blocks.AIR);
+                    helper.setBlock(above, Blocks.BEEHIVE);
+                    BeehiveBlockEntity hive =
+                            (BeehiveBlockEntity) level.getBlockEntity(helper.absolutePos(above));
+                    Bee bee = spawn(helper, EntityType.BEE);
+                    if (what.equals("named")) {
+                        bee.setCustomName(net.minecraft.network.chat.Component.literal("Maya"));
+                    } else if (what.equals("leashed")) {
+                        bee.setLeashedTo(player, true);
+                    } else {
+                        CompoundTag saved = new CompoundTag();
+                        bee.saveWithoutId(saved);
+                        saved.putBoolean("HasNectar", true);
+                        bee.load(saved);
+                    }
+                    int before = dropped(helper, Items.LEAD);
+                    if (how.equals("none")) {
+                        hive.addOccupant(bee);
+                    } else {
+                        try (Subscription plugin =
+                                hooks(helper)
+                                        .enterBlock()
+                                        .subscribe(p -> {
+                                            if (p.entity().uuid().equals(bee.getUUID())) {
+                                                p.cancelled(how.equals("cancel"));
+                                            }
+                                        })) {
+                            hive.addOccupant(bee);
+                        }
+                    }
+                    leads[answer++] = dropped(helper, Items.LEAD) - before;
+                    String name = what + " " + how;
+                    boolean stays = how.equals("cancel");
+                    require(helper, bee.isRemoved() != stays, name + ": in the world");
+                    require(
+                            helper,
+                            hive.getOccupantCount() == (stays ? 0 : 1),
+                            name + ": in the hive");
+                    if (what.equals("named")) {
+                        String kept =
+                                stays
+                                        ? bee.getCustomName().getString()
+                                        : hive.saveWithoutMetadata(level.registryAccess())
+                                                .toString();
+                        require(helper, kept.contains("Maya"), name + ": name " + kept);
+                    } else if (what.equals("leashed") && stays) {
+                        require(helper, bee.getLeashHolder() == player, name + ": unleashed");
+                    } else if (what.equals("nectar") && stays) {
+                        require(helper, bee.hasNectar(), name + ": nectar gone");
+                    }
+                }
+                require(helper, leads[1] == leads[0], what + ": leads " + leads[1]);
+                require(helper, leads[2] == 0, what + ": a refusal dropped a lead");
+            }
+        } finally {
+            leave(player);
+            helper.setBlock(above, Blocks.AIR);
+            clear(helper);
+        }
         helper.succeed();
     }
 

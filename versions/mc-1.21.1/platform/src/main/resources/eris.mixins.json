@@ -21,6 +21,7 @@
     "SnifferBreedMixin",
     "TurtleBreedGoalMixin",
     "FoxBreedGoalMixin",
+    "FoxTrustAccess",
     "VillagerMakeLoveMixin",
     "BeehiveEnterMixin",
     "DispenserMachineMixin",

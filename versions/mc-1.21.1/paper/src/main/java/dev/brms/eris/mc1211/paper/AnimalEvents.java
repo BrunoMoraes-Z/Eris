@@ -138,7 +138,11 @@ final class AnimalEvents {
         }
         Entity entity = server.objects().entity(hook.entity());
         Player player = hook.player().map(server.objects()::player).orElse(null);
-        DyeColor color = DyeColor.valueOf(hook.color().toUpperCase(java.util.Locale.ROOT));
+        DyeColor color = color(hook.color());
+        if (color == null) {
+            // A mod's colour has no Bukkit constant: there is no event to raise.
+            return;
+        }
         EntityDyeEvent event;
         if (entity instanceof Tameable) {
             event = new EntityDyeEvent(entity, color, player);
@@ -156,6 +160,15 @@ final class AnimalEvents {
         if (event.getColor() != color && event.getColor() != null) {
             hook.color(event.getColor().name().toLowerCase(java.util.Locale.ROOT));
         }
+    }
+
+    private static DyeColor color(String name) {
+        for (DyeColor color : DyeColor.values()) {
+            if (color.name().equalsIgnoreCase(name)) {
+                return color;
+            }
+        }
+        return null;
     }
 
     private Sheep sheep(EntityBridge entity) {
@@ -197,8 +210,10 @@ final class AnimalEvents {
         Component message = GsonComponentSerializer.gson().deserialize(hook.messageJson());
         TameableDeathMessageEvent event = new TameableDeathMessageEvent(pet, message);
         manager.callEvent(event);
-        if (event.isCancelled()) {
+        // No message is none to send; an empty one is sent, as the game sends it.
+        if (event.isCancelled() || event.deathMessage() == null) {
             hook.cancelled(true);
+            return;
         }
         if (!message.equals(event.deathMessage())) {
             hook.messageJson(GsonComponentSerializer.gson().serialize(event.deathMessage()));
