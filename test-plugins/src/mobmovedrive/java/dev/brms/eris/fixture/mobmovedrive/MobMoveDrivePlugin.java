@@ -190,6 +190,21 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
         steps.add(step);
     }
 
+    /** Waits until {@code row} was seen, 300 ticks at most. */
+    private void thenHeard(String row) {
+        int[] left = {300};
+        Runnable[] wait = new Runnable[1];
+        wait[0] =
+                () -> {
+                    if (!seen.contains(row) && --left[0] > 0) {
+                        // Before the steps that follow.
+                        steps.addFirst(wait[0]);
+                        waits.addFirst(1);
+                    }
+                };
+        then(1, wait[0]);
+    }
+
     private void run() {
         Runnable step = steps.poll();
         if (step == null) {
@@ -310,8 +325,10 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                         onGround(bot, false);
                         command(bot, FALL_FLYING, 0);
                     });
-            // The client sends a cued packet when it gets to it.
-            then(40, () -> say("start " + mode + ": gliding=" + bot.isGliding()));
+            // The client sends a cued packet when it gets to it, the first one late: wait for the
+            // event itself, then let the ticks after it settle.
+            thenHeard("glide true");
+            then(10, () -> say("start " + mode + ": gliding=" + bot.isGliding()));
             then(1, () -> onGround(bot, true));
             then(
                     40,
