@@ -344,10 +344,11 @@ class FiredEventsTest {
                             raid, dev.brms.eris.bridge.RaidStop.Reason.PEACE));
             // ADR-071 track I3: shots.
             var shots = bridge.blocks.adr071;
-            var bow =
-                    dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bow", 1);
+            var bow = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bow", 1);
             for (String[] launched :
-                    new String[][] {{"minecraft:snowball", ""}, {"minecraft:firework_rocket", "x"}}) {
+                    new String[][] {
+                        {"minecraft:snowball", ""}, {"minecraft:firework_rocket", "x"}
+                    }) {
                 shots.itemsLaunch.fire(
                         new dev.brms.eris.bridge.ProjectileLaunch(
                                 player,

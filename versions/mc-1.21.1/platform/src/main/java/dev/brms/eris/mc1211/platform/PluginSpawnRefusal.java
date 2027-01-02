@@ -70,12 +70,30 @@ public final class PluginSpawnRefusal {
                 && !entity.isAddedToLevel();
     }
 
-    /** Sends a real player its inventory again: the client predicted the used item. */
+    /**
+     * Sends a real player its inventory again: the client predicted the used item. Never throws, so
+     * that it cannot undo the refusal it follows.
+     */
     public static void resync(Player player) {
         if (player instanceof ServerPlayer real
                 && !(player instanceof FakePlayer)
                 && real.connection != null) {
-            real.containerMenu.sendAllDataToRemote();
+            try {
+                real.containerMenu.sendAllDataToRemote();
+            } catch (Throwable t) {
+                System.getLogger("eris")
+                        .log(
+                                System.Logger.Level.WARNING,
+                                "Eris could not resend an inventory: " + t);
+            }
         }
+    }
+
+    /**
+     * Whether a handler kicked the player: it was saved and removed on the spot, so the use of an
+     * item must end there. The answer to give is one that consumes the click.
+     */
+    public static boolean gone(Player player) {
+        return player instanceof ServerPlayer real && real.hasDisconnected();
     }
 }

@@ -572,7 +572,7 @@ The five events fire; no change to `bridge-api`. Sites read with `javap` in the 
 | `ArrowBodyCountChangeEvent` | The argument of `LivingEntity#setArrowCount`; with `reset`, NeoForge's `PlayerEvent.Clone` after a death, which applies the answer to the new body |
 
 - **Ammunition.** A cancel and "do not consume" each leave the stack as it was and send a real player the inventory again; an accepted launch uses what the game uses, nothing in creative. The lookup of an arrow only reads: mods may call it as often as they like, and a lookup made from inside the handler is not asked about.
-- **A handler that takes away what was asked about refuses it:** the projectile removed, the thrower kicked, the item to be used up no longer in that hand, the crossbow gone or already charged, the weapon or the chosen arrow moved.
+- **A handler that takes away what was asked about refuses it:** the projectile removed, the thrower kicked (saved and removed inside the call: the click is then consumed, nothing is spawned or used, no further question is asked and a trident is asked about before its durability is taken), the item to be used up no longer in that hand, the crossbow gone or already charged, the weapon or the chosen arrow moved.
 - **Kept trident.** The throw takes neither durability nor the trident, and the thrown one cannot be picked up; a saved mark keeps Loyalty from giving it back as a second one.
 - **Machine players** are asked about none of it (ADR-016). Nothing is asked inside a chunk promotion.
 - **Cost** without a listener: each site reads one volatile field; the arrow lookup and the arrow count allocate nothing (`NoPluginAllocationGameTests#shotHooksAllocateNothingWithoutPlugins`).

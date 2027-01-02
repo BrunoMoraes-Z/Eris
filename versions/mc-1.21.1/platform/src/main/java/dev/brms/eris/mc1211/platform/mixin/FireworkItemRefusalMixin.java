@@ -78,10 +78,7 @@ abstract class FireworkItemRefusalMixin {
                                     "Lnet/minecraft/world/item/ItemStack;consume(ILnet/minecraft/world/entity/LivingEntity;)V"),
             require = 1)
     private boolean eris$consume(
-            ItemStack stack,
-            int amount,
-            LivingEntity holder,
-            @Share("keep") LocalBooleanRef keep) {
+            ItemStack stack, int amount, LivingEntity holder, @Share("keep") LocalBooleanRef keep) {
         if (!keep.get()) {
             return true;
         }

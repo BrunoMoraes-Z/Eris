@@ -131,6 +131,10 @@ public final class ShotMixinSupport {
         }
         ItemStack known = accepted;
         accepted = null;
+        // A kicked player shoots nothing, the creative fallback included.
+        if (PluginSpawnRefusal.gone(player)) {
+            return ItemStack.EMPTY;
+        }
         if (ammo.isEmpty() || ammo == known || ask(hook, player, weapon, ammo)) {
             accepted = null;
             return ammo;

@@ -1243,8 +1243,7 @@ public final class NoPluginAllocationGameTests {
             var answer = merged(net.minecraft.world.entity.player.Player.class, "eris$answer");
             net.minecraft.world.entity.LivingEntity living = player;
             net.minecraft.world.entity.player.Player looking = player;
-            var bow =
-                    new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW);
+            var bow = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW);
             java.util.function.Predicate<net.minecraft.world.item.ItemStack> any = stack -> true;
             java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
             calls.put("arrowCount", () -> intSink = (int) count.invokeExact(living, 3));

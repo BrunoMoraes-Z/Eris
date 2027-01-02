@@ -58,7 +58,7 @@ class ShotEventsTest {
                         plugins,
                         System.getLogger("eris-test"))) {
             binding.start();
-            player = bridge.join("Archer");
+            player = bridge.connect("Archer");
             nothingIsAnsweredWithoutAListener();
             aLaunchCanBeRefusedAndCanKeepTheItem();
             aBoostRaisesItsOwnEventAndNoOther();

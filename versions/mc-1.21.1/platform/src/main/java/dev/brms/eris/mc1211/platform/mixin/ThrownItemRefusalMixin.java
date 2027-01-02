@@ -87,12 +87,18 @@ abstract class ThrownItemRefusalMixin {
             if ((Object) this instanceof WindChargeItem charge) {
                 player.getCooldowns().removeCooldown(charge);
             }
-            ci.setReturnValue(InteractionResultHolder.fail(player.getItemInHand(hand)));
+            ItemStack held = player.getItemInHand(hand);
+            ci.setReturnValue(
+                    PluginSpawnRefusal.gone(player)
+                            ? InteractionResultHolder.consume(held)
+                            : InteractionResultHolder.fail(held));
         }
         return added;
     }
 
-    /** Target: {@code consume} in {@code use}. Reason: a plugin may let the thrower keep the item. */
+    /**
+     * Target: {@code consume} in {@code use}. Reason: a plugin may let the thrower keep the item.
+     */
     @WrapWithCondition(
             method = "use",
             at =
@@ -102,10 +108,7 @@ abstract class ThrownItemRefusalMixin {
                                     "Lnet/minecraft/world/item/ItemStack;consume(ILnet/minecraft/world/entity/LivingEntity;)V"),
             require = 1)
     private boolean eris$consume(
-            ItemStack stack,
-            int amount,
-            LivingEntity holder,
-            @Share("keep") LocalBooleanRef keep) {
+            ItemStack stack, int amount, LivingEntity holder, @Share("keep") LocalBooleanRef keep) {
         if (!keep.get()) {
             return true;
         }
@@ -113,4 +116,3 @@ abstract class ThrownItemRefusalMixin {
         return false;
     }
 }
-

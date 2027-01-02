@@ -13,8 +13,8 @@ import dev.brms.eris.mc1211.platform.PluginSpawnRefusal;
 import dev.brms.eris.mc1211.platform.ShotMixinSupport;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.FireworkRocketItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
@@ -66,7 +66,11 @@ abstract class FireworkPlaceRefusalMixin {
         }
         if (!added && PluginSpawnRefusal.refused(entity)) {
             PluginSpawnRefusal.resync(context.getPlayer());
-            ci.setReturnValue(InteractionResult.PASS);
+            // Not PASS for a kicked player: the game would go on with the click.
+            ci.setReturnValue(
+                    PluginSpawnRefusal.gone(context.getPlayer())
+                            ? InteractionResult.CONSUME
+                            : InteractionResult.PASS);
         }
         return added;
     }

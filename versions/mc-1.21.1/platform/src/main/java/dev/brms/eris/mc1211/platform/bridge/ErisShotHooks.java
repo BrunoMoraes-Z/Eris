@@ -128,6 +128,7 @@ final class ErisShotHooks implements ShotMixinSupport.Handler {
             InteractionHand hand,
             boolean elytraBoost) {
         McEntity made = null;
+        ProjectileLaunch payload = null;
         try {
             if (!(shooter instanceof ServerPlayer player) || silent(player)) {
                 return ShotMixinSupport.Launch.GO;
@@ -137,7 +138,7 @@ final class ErisShotHooks implements ShotMixinSupport.Handler {
             made = (McEntity) wrapper;
             // In no world yet: the wrapper must keep it for as long as plugins see it.
             made.hold(projectile);
-            ProjectileLaunch payload =
+            payload =
                     new ProjectileLaunch(
                             (PlayerBridge) bridge.entity(player),
                             wrapper,
@@ -149,7 +150,7 @@ final class ErisShotHooks implements ShotMixinSupport.Handler {
             // A handler that takes away what was asked about refuses the launch: the thrower
             // left, the projectile is gone, or the item to be used up is no longer the one held.
             if (payload.cancelled()
-                    || player.hasDisconnected()
+                    || PluginSpawnRefusal.gone(player)
                     || projectile.isRemoved()
                     || payload.consume()
                             && (stack.isEmpty() || held && player.getItemInHand(hand) != stack)) {
@@ -158,7 +159,10 @@ final class ErisShotHooks implements ShotMixinSupport.Handler {
             return payload.consume() ? ShotMixinSupport.Launch.GO : ShotMixinSupport.Launch.KEEP;
         } catch (Throwable t) {
             failed("launch", t);
-            return ShotMixinSupport.Launch.GO;
+            // A refusal already given stands.
+            return payload != null && payload.cancelled()
+                    ? ShotMixinSupport.Launch.REFUSED
+                    : ShotMixinSupport.Launch.GO;
         } finally {
             if (made != null) {
                 made.release();
@@ -172,6 +176,10 @@ final class ErisShotHooks implements ShotMixinSupport.Handler {
             if (!(shooter instanceof ServerPlayer player) || silent(player)) {
                 return true;
             }
+            // Kicked by the handler asked about an earlier stack: no further question.
+            if (PluginSpawnRefusal.gone(player)) {
+                return false;
+            }
             int slot = slotOf(player, arrow);
             InteractionHand hand = handOf(player, weapon);
             ReadyArrow payload =
@@ -182,7 +190,7 @@ final class ErisShotHooks implements ShotMixinSupport.Handler {
             readyArrow.fire(payload);
             // A handler that took the weapon or the arrow away leaves nothing to shoot.
             return !payload.cancelled()
-                    && !player.hasDisconnected()
+                    && !PluginSpawnRefusal.gone(player)
                     && !arrow.isEmpty()
                     && (slot < 0 || player.getInventory().getItem(slot) == arrow)
                     && (hand == null || player.getItemInHand(hand) == weapon);
@@ -195,13 +203,15 @@ final class ErisShotHooks implements ShotMixinSupport.Handler {
     @Override
     public boolean load(LivingEntity shooter, ItemStack crossbow, BooleanSupplier load) {
         boolean consume = true;
+        boolean refused = false;
+        CrossbowLoad payload = null;
         try {
             if (silent(shooter)) {
                 return load.getAsBoolean();
             }
             InteractionHand hand = shooter.getUsedItemHand();
             boolean held = shooter.getItemInHand(hand) == crossbow;
-            CrossbowLoad payload =
+            payload =
                     new CrossbowLoad(
                             bridge.living(shooter),
                             bridge.itemCodec().snapshot(crossbow),
@@ -210,17 +220,20 @@ final class ErisShotHooks implements ShotMixinSupport.Handler {
             loadCrossbow.fire(payload);
             consume = payload.consume();
             // What a handler took away is not loaded: the arrows would go with it.
-            if (payload.cancelled()
-                    || shooter.isRemoved()
-                    || shooter instanceof ServerPlayer player && player.hasDisconnected()
-                    || held && shooter.getItemInHand(hand) != crossbow
-                    || crossbow.isEmpty()
-                    || CrossbowItem.isCharged(crossbow)) {
-                resync(shooter);
-                return false;
-            }
+            refused =
+                    payload.cancelled()
+                            || shooter.isRemoved()
+                            || shooter instanceof Player player && PluginSpawnRefusal.gone(player)
+                            || held && shooter.getItemInHand(hand) != crossbow
+                            || crossbow.isEmpty()
+                            || CrossbowItem.isCharged(crossbow);
         } catch (Throwable t) {
             failed("crossbow load", t);
+            refused = payload != null && payload.cancelled();
+        }
+        if (refused) {
+            resync(shooter);
+            return false;
         }
         boolean loaded = consume ? load.getAsBoolean() : ShotMixinSupport.loadFree(shooter, load);
         if (!loaded || !consume) {

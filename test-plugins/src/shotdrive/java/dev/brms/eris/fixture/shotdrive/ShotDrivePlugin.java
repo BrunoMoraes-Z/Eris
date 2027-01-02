@@ -26,7 +26,6 @@ import org.bukkit.event.entity.ArrowBodyCountChangeEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.CrossbowMeta;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -45,6 +44,7 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
     private final List<String> seen = new ArrayList<>();
 
     private String answer = "";
+    private int launched;
 
     @Override
     public void onEnable() {
@@ -92,6 +92,7 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void on(ProjectileLaunchEvent event) {
         seen.add("spawn " + event.getEntity().getType());
+        launched++;
         if (answer.equals("spawn")) {
             event.setCancelled(true);
         }
@@ -99,8 +100,7 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void on(PlayerReadyArrowEvent event) {
-        String row =
-                "ready " + event.getBow().getType() + " " + event.getArrow().getType();
+        String row = "ready " + event.getBow().getType() + " " + event.getArrow().getType();
         // Looked up more than once by both servers, by different counts of calls.
         if (!seen.contains(row)) {
             seen.add(row);
@@ -187,13 +187,6 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                 : -1;
     }
 
-    private static int charged(Player player) {
-        ItemStack held = player.getInventory().getItemInMainHand();
-        return held.getItemMeta() instanceof CrossbowMeta meta
-                ? meta.getChargedProjectiles().size()
-                : -1;
-    }
-
     private static String cue(float pitch) {
         return String.format(Locale.ROOT, "wg: shoot 0 %.0f", pitch);
     }
@@ -229,18 +222,33 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                 () -> {
                     StringBuilder row = new StringBuilder(label).append(':');
                     for (Material material : counted) {
-                        row.append(' ').append(material).append('=').append(count(player, material));
+                        row.append(' ')
+                                .append(material)
+                                .append('=')
+                                .append(count(player, material));
                     }
                     Material held = player.getInventory().getItemInMainHand().getType();
                     if (held == Material.TRIDENT) {
                         row.append(" damage=").append(damage(player));
                     }
-                    if (held == Material.CROSSBOW) {
-                        row.append(" charged=").append(charged(player));
-                    }
                     say(row.append(' ').append(new TreeSet<>(seen)).toString());
                     answer = "";
                 });
+    }
+
+    /**
+     * One more use of what the case left in the hand: a loaded crossbow shoots what it holds, and
+     * neither server needs an item meta to tell how much that is.
+     */
+    private void fire(Player player, String label) {
+        then(
+                1,
+                () -> {
+                    launched = 0;
+                    // Use and no release: an unloaded crossbow only starts to draw.
+                    player.sendMessage("wg: bucket 0 0 0 1 main 0 -25");
+                });
+        then(20, () -> say(label + " fired: " + launched));
     }
 
     private Runnable hand(Player player, Material material, int amount) {
@@ -317,7 +325,8 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                     "wg: use 8 208 10 1",
                     Material.FIREWORK_ROCKET);
         }
-        for (String mode : new String[] {"accept", "cancel", "keep"}) {
+        // The first of them only gets the client off the ground.
+        for (String mode : new String[] {"warmup", "accept", "cancel", "keep"}) {
             use(
                     player,
                     home,
@@ -358,6 +367,7 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                     weapon(player, new ItemStack(Material.CROSSBOW)),
                     cue(-25),
                     Material.ARROW);
+            fire(player, "crossbow " + name);
             use(
                     player,
                     home,
@@ -366,6 +376,7 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                     weapon(player, multishot),
                     cue(-25),
                     Material.ARROW);
+            fire(player, "multishot " + name);
         }
         for (String mode : new String[] {"", "cancel", "edit"}) {
             use(
@@ -375,7 +386,9 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                     mode,
                     () -> {},
                     // An arrow falling on the bot's head.
-                    "wg: console summon minecraft:arrow 8.5 " + (Y + 5) + " 8.6 {Motion:[0d,-1d,0d]}");
+                    "wg: console summon minecraft:arrow 8.5 "
+                            + (Y + 5)
+                            + " 8.6 {Motion:[0d,-1d,0d]}");
         }
         then(
                 10,

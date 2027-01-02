@@ -11,9 +11,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-071 track I3: the shot events on Paper build 133 and on Eris. The bot throws, places
- * rockets, boosts, shoots a bow, loads a crossbow and is struck by an arrow with real client
- * packets, and each row prints what the inventory ends with and the events seen.
+ * ADR-071 track I3: the shot events on Paper build 133 and on Eris. The bot throws, places rockets,
+ * boosts, shoots a bow, loads a crossbow and is struck by an arrow with real client packets, and
+ * each row prints what the inventory ends with and the events seen.
  */
 class ShotDifferentialTest {
 
@@ -40,6 +40,8 @@ class ShotDifferentialTest {
             labels.add("boost " + mode);
             labels.add("crossbow " + mode);
             labels.add("multishot " + mode);
+            labels.add("crossbow " + mode + " fired");
+            labels.add("multishot " + mode + " fired");
         }
         for (String mode : new String[] {"accept", "cancel-plain", "cancel-all"}) {
             labels.add("bow " + mode);
@@ -85,11 +87,14 @@ class ShotDifferentialTest {
                     "snowball cancel: SNOWBALL=3",
                     "snowball keep: SNOWBALL=3",
                     "trident accept: TRIDENT=0",
-                    "trident cancel: TRIDENT=1 damage=0",
+                    "trident cancel: TRIDENT=1 damage=-1",
                     "rocket accept: FIREWORK_ROCKET=2",
-                    "crossbow accept: ARROW=4 charged=1",
-                    "crossbow keep: ARROW=5 charged=1",
-                    "multishot accept: ARROW=4 charged=3",
+                    "crossbow accept fired: 1",
+                    "crossbow cancel fired: 0",
+                    "crossbow keep: ARROW=5",
+                    "crossbow keep fired: 1",
+                    "multishot accept fired: 3",
+                    "boost cancel: FIREWORK_ROCKET=3 [boost",
                     "bow cancel-all: ARROW=5 SPECTRAL_ARROW=5",
                     "arrows 0>1",
                 }) {

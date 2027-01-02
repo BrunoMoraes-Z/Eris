@@ -77,7 +77,19 @@ abstract class TridentItemRefusalMixin {
         ShotMixinSupport.Handler shots = ShotMixinSupport.launch();
         ShotMixinSupport.Launch verdict = ShotMixinSupport.Launch.GO;
         if (shots != null && thrower instanceof Player player) {
+            // Asked with the durability the throw has not taken yet, as on Paper: a handler
+            // that kicks saves the player with this stack.
+            int used = trident.getDamageValue();
+            int unused = before.get() - 1;
+            if (unused >= 0) {
+                trident.setDamageValue(unused);
+            }
             verdict = shots.launch(player, entity, trident, thrower.getUsedItemHand(), false);
+            if (unused >= 0
+                    && verdict == ShotMixinSupport.Launch.GO
+                    && trident.getDamageValue() == unused) {
+                trident.setDamageValue(used);
+            }
         }
         boolean added;
         if (verdict == ShotMixinSupport.Launch.REFUSED) {
@@ -129,4 +141,3 @@ abstract class TridentItemRefusalMixin {
         return false;
     }
 }
-
