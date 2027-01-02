@@ -194,6 +194,11 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     }
 
     @Override
+    public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.EntityDropItem> dropItem() {
+        return bridge.itemUse().dropItem();
+    }
+
+    @Override
     public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.EntityLeash> leash() {
         return leashes.leash();
     }

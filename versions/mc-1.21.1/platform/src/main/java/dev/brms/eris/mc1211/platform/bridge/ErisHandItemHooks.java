@@ -158,6 +158,31 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
         return bookActive;
     }
 
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BucketEntity> bucketEntity() {
+        return bridge.itemUse().bucketEntity();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockHarvest> harvest() {
+        return bridge.itemUse().harvest();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockShear> shearBlock() {
+        return bridge.itemUse().shearBlock();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.EntityNaming> nameEntity() {
+        return bridge.itemUse().nameEntity();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.EntityPlacement> placeEntity() {
+        return bridge.itemUse().placeEntity();
+    }
+
     private synchronized void syncHands() {
         if (handsClosed) {
             return;

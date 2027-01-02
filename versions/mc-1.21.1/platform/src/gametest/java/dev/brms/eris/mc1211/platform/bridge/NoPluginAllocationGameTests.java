@@ -1289,6 +1289,37 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /**
+     * ADR-071 track I4: the drop condition runs for every item an entity drops outside its death.
+     * The other hooks of the track run only on a player's use.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void entityDropHookAllocatesNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        if (dev.brms.eris.mc1211.platform.ItemUseMixinSupport.drop() != null) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+        var drop = merged(net.minecraft.world.entity.Entity.class, "eris$entityDrop");
+        net.minecraft.world.level.Level level = helper.getLevel();
+        net.minecraft.world.entity.Entity item =
+                new net.minecraft.world.entity.item.ItemEntity(
+                        level,
+                        0,
+                        0,
+                        0,
+                        new net.minecraft.world.item.ItemStack(
+                                net.minecraft.world.item.Items.WHEAT));
+        net.minecraft.world.entity.Entity dropper = item;
+        long idle =
+                smallestRound(
+                        () -> intSink = (boolean) drop.invokeExact(dropper, level, item) ? 1 : 0);
+        System.out.println("ERIS-ALLOC entity drop idle bytes=" + idle + "/" + PER_CALL_SAMPLES);
+        if (idle != 0) {
+            helper.fail("the drop condition allocates " + idle + " B with no plugin");
+        }
+        helper.succeed();
+    }
+
     /** A subscriber that never cancels, for the active-hook measurements. */
     private static final dev.brms.eris.mc1211.platform.TrackerMixinSupport.Handler NO_HIDE =
             (viewer, entity) -> false;
