@@ -86,7 +86,7 @@
 
 - The recipe listing shows the game's own recipe classes. A mod's crafting recipe is a `ComplexRecipe`; recipes of mod types, and mod subclasses of cooking, stonecutting and smithing recipes, are left out. `addRecipe`, `removeRecipe`, `clearRecipes`, `resetRecipes`, `Iterator#remove`, `getCraftingRecipe` and `craftItem` are not supported.
 - A crafting grid a plugin wrote into is guarded until it is empty: the recipe book does nothing for it and no item is taken from it outside a click. Paper moves the items back into the inventory unless a plugin cancels the book click, and recipe transfer mods take them.
-- After a mod moved items itself (a recipe viewer's transfer), the prepare events come when the server has finished that task, not at each slot; the result cannot be picked up in between (a click asks first; only code that takes the result of an anvil or smithing table without a click is not held). A prepare handler that writes into the grid gets the game's result for the new grid without being asked again. A player a handler killed takes nothing more from a shift-click.
+- After a mod moved items itself (a recipe viewer's transfer), the prepare events come when the server has finished that task, not at each slot; the result of an open window or of the own screen cannot be picked up in between (a click or an enchanting button asks first; a window not open and a fake player are neither asked nor held; only code that takes the result of an anvil or smithing table without a click is not held). A prepare handler that writes into the grid gets the game's result for the new grid without being asked again. A player a handler killed takes nothing more from a shift-click.
 - `PrepareItemCraftEvent` comes once per take or recipe book placement, after the items moved (Paper once per item a take moves, and per change while the recipe book fills the own grid). A result a plugin gives over an empty grid is dropped. While a plugin listens to a prepare event, a shift-click that leaves the grid as it was stops after that craft: a handler that refilled it, and also a mod recipe whose ingredients all remain.
 - Menus of mods (terminals, backpacks) and mod subclasses of the crafting menus are not asked: a plugin that forbids a recipe does not stop it there.
 
@@ -298,6 +298,15 @@
 - Machine players of mods raise none of these events; a mod's own lectern menu without a lectern block entity raises no page event, and an armour stand of a mod with its own entity type raises no manipulate event.
 - A save or signature that a handler edited replaces the stack in the slot (Paper rewrites it in place).
 - Lootr's item frames (`LootrItemFrame`) override `interact`, `hurt` and `dropItem` without calling the game's methods, so they raise no `PlayerItemFrameChangeEvent`.
+
+**Player state events (ADR-071 track B5).**
+
+- When the last sleeper gets up, Eris announces "0 of N sleeping" as the game and NeoForge do; Paper stays silent.
+- For a target of several parts, such as the ender dragon, `PrePlayerAttackEntityEvent` names the parent; Paper names the part that was hit.
+- A refused respawn point still plays the anchor's sound and is still counted by `/spawnpoint`.
+- A mod that cancels an attack, or handles the left click itself, keeps `PrePlayerAttackEntityEvent` from firing.
+- `PlayerAttackEntityCooldownResetEvent` is raised for the direct target of a melee hit only, not for sweep victims or projectiles. The client's swing resets the cooldown all the same, as on Paper.
+- A mod's bed that has its own use code instead of `BedBlock`'s raises no `PlayerBedFailEnterEvent`, and an exploding bed raises no `PlayerBedEnterEvent`.
 
 ## Material enum extension (stage 2)
 

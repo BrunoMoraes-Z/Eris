@@ -368,6 +368,46 @@ class FiredEventsTest {
                                                 new dev.brms.eris.bridge.BlockCoord(1, 64, 1))));
                 bridge.entitySpawn.fire(new EntitySpawn(shown, false, false, false, origin));
             }
+            // ADR-071 track B5: player state.
+            var moments = bridge.blocks.adr071;
+            var home = new LocationRecord(overworld.key(), 1, 65, 1, 0, 0);
+            var watched = new FakeWorlds.FakeEntity(bridge, "minecraft:pig", home);
+            moments.playerSpawnPoint.fire(
+                    new dev.brms.eris.bridge.SpawnPointSet(
+                            player,
+                            dev.brms.eris.bridge.SpawnPointSet.Cause.PLAYER_RESPAWN,
+                            Optional.of(home),
+                            false,
+                            false,
+                            Optional.empty()));
+            moments.playerAttack.fire(new dev.brms.eris.bridge.PlayerAttack(player, watched, true));
+            moments.playerStopUsing.fire(
+                    new dev.brms.eris.bridge.StopUsing(
+                            player, dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bow", 1), 5));
+            moments.playerBedFail.fire(
+                    new dev.brms.eris.bridge.BedFail(
+                            player,
+                            dev.brms.eris.bridge.BedFail.Reason.NOT_SAFE,
+                            new dev.brms.eris.bridge.BlockRef(
+                                    overworld.key(), new dev.brms.eris.bridge.BlockCoord(1, 64, 1)),
+                            false,
+                            Optional.empty()));
+            moments.playerDeepSleep.fire(new dev.brms.eris.bridge.DeepSleep(player));
+            moments.playerSpectate.fire(
+                    new dev.brms.eris.bridge.Spectate(
+                            player, Optional.empty(), Optional.of(watched)));
+            moments.playerSpectate.fire(
+                    new dev.brms.eris.bridge.Spectate(
+                            player, Optional.of(watched), Optional.empty()));
+            moments.playerAttackCooldown.fire(
+                    new dev.brms.eris.bridge.AttackCooldownReset(player, watched, 1f));
+            moments.playerDisconnected.fire(
+                    new dev.brms.eris.bridge.ConnectionClosed(
+                            java.util.UUID.randomUUID(),
+                            "gone",
+                            java.net.InetAddress.getLoopbackAddress()));
+            moments.playerRecipeDiscover.fire(
+                    new dev.brms.eris.bridge.RecipeDiscover(player, "minecraft:bread"));
             // ADR-070: raids.
             var raid = new FakeEventContracts.FakeRaid();
             bridge.raidsHooks.trigger.fire(new dev.brms.eris.bridge.RaidTrigger(raid, player));
