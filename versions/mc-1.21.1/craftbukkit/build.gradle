@@ -196,6 +196,91 @@ def generateForwards = tasks.register('generateForwards', JavaExec) {
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
                     ';minus=org.bukkit.entity.AbstractVillager' +
                     ';delegate=org.bukkit.entity.WanderingTrader;accessor=wanderingTraderDelegate',
+            'CraftSlimeBase=org.bukkit.entity.Slime' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftMob' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Mob' +
+                    ';delegate=org.bukkit.entity.Slime;accessor=slimeDelegate',
+            'CraftMagmaCubeBase=org.bukkit.entity.MagmaCube' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftSlime' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Slime' +
+                    ';delegate=org.bukkit.entity.MagmaCube;accessor=magmaCubeDelegate',
+            'CraftTurtleBase=org.bukkit.entity.Turtle' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftAnimals' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Animals' +
+                    ';delegate=org.bukkit.entity.Turtle;accessor=turtleDelegate',
+            'CraftWitchBase=org.bukkit.entity.Witch' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftRaider' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Raider' +
+                    ';delegate=org.bukkit.entity.Witch;accessor=witchDelegate',
+            'CraftWardenBase=org.bukkit.entity.Warden' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftMonster' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Monster' +
+                    ';delegate=org.bukkit.entity.Warden;accessor=wardenDelegate',
+            'CraftPiglinBase=org.bukkit.entity.Piglin' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftAgeableMonster' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Monster,org.bukkit.entity.Ageable' +
+                    ';delegate=org.bukkit.entity.Piglin;accessor=piglinDelegate',
+            'CraftEnderDragonBase=org.bukkit.entity.EnderDragon' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftMob' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Mob' +
+                    ';delegate=org.bukkit.entity.EnderDragon;accessor=enderDragonDelegate',
+            'CraftSheepBase=org.bukkit.entity.Sheep' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftAnimals' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Animals' +
+                    ';delegate=org.bukkit.entity.Sheep;accessor=sheepDelegate',
+            'CraftStriderBase=org.bukkit.entity.Strider' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftAnimals' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Animals' +
+                    ';delegate=org.bukkit.entity.Strider;accessor=striderDelegate',
+            'CraftShulkerBase=org.bukkit.entity.Shulker' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftCreature' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Creature' +
+                    ';delegate=org.bukkit.entity.Shulker;accessor=shulkerDelegate',
+            'CraftElderGuardianBase=org.bukkit.entity.ElderGuardian' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftMonster' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Monster' +
+                    ';delegate=org.bukkit.entity.ElderGuardian;accessor=elderGuardianDelegate',
+            'CraftBatBase=org.bukkit.entity.Bat' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftMob' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Mob' +
+                    ';delegate=org.bukkit.entity.Bat;accessor=batDelegate',
+            'CraftEvokerBase=org.bukkit.entity.Evoker' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftRaider' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Raider' +
+                    ';delegate=org.bukkit.entity.Evoker;accessor=evokerDelegate',
+            'CraftIllusionerBase=org.bukkit.entity.Illusioner' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftRaider' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Raider' +
+                    ';delegate=org.bukkit.entity.Illusioner;accessor=illusionerDelegate',
+            'CraftAbstractHorseBase=org.bukkit.entity.AbstractHorse' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftTameable' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.Tameable' +
+                    ';delegate=org.bukkit.entity.AbstractHorse;accessor=abstractHorseDelegate',
+            'CraftSkeletonHorseBase=org.bukkit.entity.SkeletonHorse' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftAbstractHorse' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
+                    ';minus=org.bukkit.entity.AbstractHorse' +
+                    ';delegate=org.bukkit.entity.SkeletonHorse;accessor=skeletonHorseDelegate',
+            'CraftDragonFireballBase=org.bukkit.entity.DragonFireball' +
+                    ';extends=org.bukkit.craftbukkit.entity.CraftProjectile' +
+                    ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.EntityBridge,dev.brms.eris.mc1211.paper.ErisProjectile' +
+                    ';minus=org.bukkit.entity.Projectile' +
+                    ';delegate=org.bukkit.entity.DragonFireball;accessor=fireballDelegate',
             'CraftCreeperBase=org.bukkit.entity.Creeper' +
                     ';extends=org.bukkit.craftbukkit.entity.CraftMonster' +
                     ';ctor=org.bukkit.craftbukkit.CraftServer,dev.brms.eris.bridge.LivingEntityBridge,dev.brms.eris.mc1211.paper.ErisLivingEntity' +
@@ -384,6 +469,7 @@ def generateBlockForwards = tasks.register('generateBlockForwards', JavaExec) {
             stateForward('CraftSmokerBase', 'org.bukkit.block.Smoker', 'smokerDelegate'),
             stateForward('CraftBrewingStandBase', 'org.bukkit.block.BrewingStand', 'brewingStandDelegate'),
             stateForward('CraftBedBase', 'org.bukkit.block.Bed', 'bedDelegate'),
+            stateForward('CraftBeaconBase', 'org.bukkit.block.Beacon', 'beaconDelegate'),
             stateForward('CraftEndGatewayBase', 'org.bukkit.block.EndGateway', 'endGatewayDelegate'),
             stateForward('CraftTrialSpawnerBase', 'org.bukkit.block.TrialSpawner', 'trialSpawnerDelegate'),
             stateForward('CraftCreatureSpawnerBase', 'org.bukkit.block.CreatureSpawner', 'creatureSpawnerDelegate'),

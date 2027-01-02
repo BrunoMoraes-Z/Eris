@@ -76,6 +76,9 @@ public final class CraftFacadeImpl implements CraftFacade {
         if ("minecraft:fireball".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftLargeFireball(craft, entity);
         }
+        if ("minecraft:dragon_fireball".equals(key)) {
+            return new org.bukkit.craftbukkit.entity.CraftDragonFireball(craft, entity);
+        }
         if ("minecraft:hopper_minecart".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftMinecartHopper(craft, entity);
         }
@@ -172,6 +175,8 @@ public final class CraftFacadeImpl implements CraftFacade {
             return typed;
         }
         return switch (shape) {
+            case ABSTRACT_HORSE ->
+                    new org.bukkit.craftbukkit.entity.CraftAbstractHorse(craft, entity);
             case TAMEABLE -> new CraftTameable(craft, entity);
             case ANIMALS -> new CraftAnimals(craft, entity);
             case MONSTER -> new CraftMonster(craft, entity);
@@ -195,6 +200,28 @@ public final class CraftFacadeImpl implements CraftFacade {
         CraftServer craft = (CraftServer) server;
         return switch (typeKey) {
             case "minecraft:pig" -> new org.bukkit.craftbukkit.entity.CraftPig(craft, entity);
+            case "minecraft:slime" -> new org.bukkit.craftbukkit.entity.CraftSlime(craft, entity);
+            case "minecraft:magma_cube" ->
+                    new org.bukkit.craftbukkit.entity.CraftMagmaCube(craft, entity);
+            case "minecraft:turtle" -> new org.bukkit.craftbukkit.entity.CraftTurtle(craft, entity);
+            case "minecraft:witch" -> new org.bukkit.craftbukkit.entity.CraftWitch(craft, entity);
+            case "minecraft:warden" -> new org.bukkit.craftbukkit.entity.CraftWarden(craft, entity);
+            case "minecraft:piglin" -> new org.bukkit.craftbukkit.entity.CraftPiglin(craft, entity);
+            case "minecraft:ender_dragon" ->
+                    new org.bukkit.craftbukkit.entity.CraftEnderDragon(craft, entity);
+            case "minecraft:sheep" -> new org.bukkit.craftbukkit.entity.CraftSheep(craft, entity);
+            case "minecraft:strider" ->
+                    new org.bukkit.craftbukkit.entity.CraftStrider(craft, entity);
+            case "minecraft:shulker" ->
+                    new org.bukkit.craftbukkit.entity.CraftShulker(craft, entity);
+            case "minecraft:elder_guardian" ->
+                    new org.bukkit.craftbukkit.entity.CraftElderGuardian(craft, entity);
+            case "minecraft:bat" -> new org.bukkit.craftbukkit.entity.CraftBat(craft, entity);
+            case "minecraft:evoker" -> new org.bukkit.craftbukkit.entity.CraftEvoker(craft, entity);
+            case "minecraft:illusioner" ->
+                    new org.bukkit.craftbukkit.entity.CraftIllusioner(craft, entity);
+            case "minecraft:skeleton_horse" ->
+                    new org.bukkit.craftbukkit.entity.CraftSkeletonHorse(craft, entity);
             case "minecraft:creeper" ->
                     new org.bukkit.craftbukkit.entity.CraftCreeper(craft, entity);
             case "minecraft:zombified_piglin" ->
@@ -392,7 +419,53 @@ public final class CraftFacadeImpl implements CraftFacade {
             if ("minecraft:tadpole".equals(typeKey)) {
                 return org.bukkit.craftbukkit.entity.CraftTadpole.class;
             }
+            if ("minecraft:slime".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftSlime.class;
+            }
+            if ("minecraft:magma_cube".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftMagmaCube.class;
+            }
+            if ("minecraft:turtle".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftTurtle.class;
+            }
+            if ("minecraft:witch".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftWitch.class;
+            }
+            if ("minecraft:warden".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftWarden.class;
+            }
+            if ("minecraft:piglin".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftPiglin.class;
+            }
+            if ("minecraft:ender_dragon".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftEnderDragon.class;
+            }
+            if ("minecraft:sheep".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftSheep.class;
+            }
+            if ("minecraft:strider".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftStrider.class;
+            }
+            if ("minecraft:shulker".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftShulker.class;
+            }
+            if ("minecraft:elder_guardian".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftElderGuardian.class;
+            }
+            if ("minecraft:bat".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftBat.class;
+            }
+            if ("minecraft:evoker".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftEvoker.class;
+            }
+            if ("minecraft:illusioner".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftIllusioner.class;
+            }
+            if ("minecraft:skeleton_horse".equals(typeKey)) {
+                return org.bukkit.craftbukkit.entity.CraftSkeletonHorse.class;
+            }
             return switch (shape) {
+                case ABSTRACT_HORSE -> org.bukkit.craftbukkit.entity.CraftAbstractHorse.class;
                 case TAMEABLE -> CraftTameable.class;
                 case ANIMALS -> CraftAnimals.class;
                 case MONSTER -> CraftMonster.class;
@@ -408,6 +481,8 @@ public final class CraftFacadeImpl implements CraftFacade {
             case "minecraft:small_fireball" ->
                     org.bukkit.craftbukkit.entity.CraftSmallFireball.class;
             case "minecraft:fireball" -> org.bukkit.craftbukkit.entity.CraftLargeFireball.class;
+            case "minecraft:dragon_fireball" ->
+                    org.bukkit.craftbukkit.entity.CraftDragonFireball.class;
             case "minecraft:hopper_minecart" ->
                     org.bukkit.craftbukkit.entity.CraftMinecartHopper.class;
             case "minecraft:chest_minecart" ->
@@ -573,10 +648,24 @@ public final class CraftFacadeImpl implements CraftFacade {
     }
 
     @Override
+    @SuppressWarnings("deprecation") // the variant tells the breed, a mod's horse included
     public ErisInventory newInventory(
             ErisServer server,
             dev.brms.eris.bridge.InventoryBridge inventory,
             org.bukkit.inventory.InventoryHolder holder) {
+        if (holder instanceof org.bukkit.entity.AbstractHorse horse) {
+            return switch (horse.getVariant().name()) {
+                case "HORSE" ->
+                        new org.bukkit.craftbukkit.inventory.CraftHorseInventory(
+                                server, inventory, holder);
+                case "LLAMA" ->
+                        new org.bukkit.craftbukkit.inventory.CraftLlamaInventory(
+                                server, inventory, holder);
+                default ->
+                        new org.bukkit.craftbukkit.inventory.CraftSaddledInventory(
+                                server, inventory, holder);
+            };
+        }
         var declared = ErisInventory.declaredType(inventory, holder);
         if (declared == org.bukkit.event.inventory.InventoryType.BREWING) {
             return new org.bukkit.craftbukkit.inventory.CraftInventoryBrewer(

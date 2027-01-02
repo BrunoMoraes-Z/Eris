@@ -600,7 +600,16 @@ public class ErisInventory extends UnsupportedInventory {
     }
 
     /** The wrapper of the class Paper gives this kind of container, without the facade. */
+    @SuppressWarnings("deprecation") // the variant tells the breed, a mod's horse included
     static ErisInventory create(ErisServer server, InventoryBridge bridge, InventoryHolder holder) {
+        if (holder instanceof org.bukkit.entity.AbstractHorse horse) {
+            // By name, as the switch below.
+            return switch (horse.getVariant().name()) {
+                case "HORSE" -> new ErisHorseInventory(server, bridge, holder);
+                case "LLAMA" -> new ErisLlamaInventory(server, bridge, holder);
+                default -> new ErisSaddledInventory(server, bridge, holder);
+            };
+        }
         InventoryType declared = declaredType(bridge, holder);
         if (declared == InventoryType.BREWING) {
             return new ErisBrewerInventory(server, bridge, holder);

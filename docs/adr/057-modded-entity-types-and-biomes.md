@@ -1,6 +1,6 @@
 # ADR-057: Modded entity types and biomes as enum constants
 
-- Status: accepted; tracks 1 and 2 and steps 1 to 3 of track 5 implemented; the rest of tracks 3 to 5 open
+- Status: accepted; tracks 1 and 2 and steps 1 to 4 of track 5 implemented; the rest of tracks 3 to 5 open
 - Date: 2026-12-25; amended the same day (section 6, `EntityTags`; section 7, mod horses and minecarts; section 8, the horse and minecart contract)
 - Relates to: ADR-007 (plugin layer), ADR-011 (reuse), ADR-015 and ADR-020 (key API), ADR-022 (biomes), ADR-025 (entity shapes), ADR-026 (shadow class), ADR-029 (`Material`), ADR-055 (biome writes)
 - Evidence: `javap` on the pinned paper-api 1.21.1 jar, Paper 1.21.1 build 133, WorldEdit 7.3.9, WorldGuard 7.0.12, FastAsyncWorldEdit 2.16.3 and NeoForge 21.1.268. Arclight `FeudalKings` at `a3e2991f` and Youer `1.21.1` at `02b608c4` were read on GitHub; only their behaviour is described. No server was run, and neither failure was reproduced for this ADR.
@@ -255,6 +255,8 @@ Also in track 2, after the platform part (section 7, steps 1 to 4): `EntityBridg
 2. *Minecart, binding and facade* (`paper-plugin-engineer`, implemented): `EntityShape.MINECART`, the chest and hopper carts included. Accepted with a Paper differential over the seven vanilla carts: no member of `Minecart` throws where Paper answers.
 3. *Horse, platform* (`neoforge-platform-engineer`, implemented; the notes are below): `EntityBridge#horse()`, `getMaxTemper`, the inventory view and the two menu call sites. Accepted with GameTests: a view taken before a chest is put on a donkey reads and writes the new container, with the total number of items unchanged; the same across a save and load; equal to the top of the open horse screen, armour and chest slots at Paper's numbers; `set` on a gone horse and a non-empty `set` on a dead one throw; the maximum domestication survives a save, has no effect without plugins, and a horse nobody touched saves no new key.
 4. *Horse, binding and facade*: `EntityShape.ABSTRACT_HORSE`. Accepted with a Paper differential over the vanilla horses for `AbstractHorse` and its inventory. **Not before step 3 is merged.**
+
+*Step 4, as implemented:* ADR-071 track W2. `Player#openInventory` with a horse's view still opens nothing.
 
 *Notes on step 3, as implemented.*
 - `Player#openInventory` with a horse's view answers that nothing was opened: a plain menu would outlive a replaced container. Step 4 decides whether to open the horse screen instead.

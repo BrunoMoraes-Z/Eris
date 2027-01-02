@@ -3,6 +3,7 @@
 package org.bukkit.craftbukkit.entity;
 
 import dev.brms.eris.bridge.LivingEntityBridge;
+import dev.brms.eris.mc1211.paper.ErisLivingEntity;
 import dev.brms.eris.mc1211.paper.ErisRaider;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.entity.Raider;
@@ -15,15 +16,13 @@ public class CraftRaider extends CraftRaiderBase {
         this(server, bridge, new ErisRaider(server, bridge));
     }
 
-    private CraftRaider(CraftServer server, LivingEntityBridge bridge, ErisRaider delegate) {
+    protected CraftRaider(
+            CraftServer server, LivingEntityBridge bridge, ErisLivingEntity delegate) {
         super(server, bridge, delegate);
-        this.raider = delegate;
     }
-
-    private final ErisRaider raider;
 
     @Override
     protected final Raider raiderDelegate() {
-        return raider;
+        return (Raider) livingDelegate();
     }
 }

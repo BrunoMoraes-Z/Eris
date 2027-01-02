@@ -1292,6 +1292,15 @@ final class FakeWorlds implements WorldDirectory {
 
     static class FakeEntity implements EntityBridge {
         FakeBridge game;
+
+        /** Non-null for an experience orb of the game's kind. */
+        volatile FakeOrb orb;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.ExperienceOrbBridge> experienceOrb() {
+            return Optional.ofNullable(orb);
+        }
+
         final UUID uuid;
         final String type;
         final int id;
@@ -1407,6 +1416,12 @@ final class FakeWorlds implements WorldDirectory {
         volatile dev.brms.eris.bridge.EntityCategory categoryOverride;
         volatile Boolean tameableOverride;
         volatile dev.brms.eris.bridge.EntityKind kind = dev.brms.eris.bridge.EntityKind.OTHER;
+        volatile dev.brms.eris.bridge.HorseBridge horse;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.HorseBridge> horse() {
+            return Optional.ofNullable(horse);
+        }
 
         /** ADR-057 section 8: present for a cart, told by its kind or a vanilla cart key. */
         final FakeMinecart cart = new FakeMinecart(this);
@@ -1934,6 +1949,280 @@ final class FakeWorlds implements WorldDirectory {
         }
     }
 
+    /** ADR-071 "Mob data". */
+    static final class FakeSlime implements dev.brms.eris.bridge.SlimeBridge {
+        private final FakeBridge game;
+
+        FakeSlime(FakeBridge game) {
+            this.game = game;
+        }
+
+        volatile int size = 1;
+
+        @Override
+        public int size() {
+            return size;
+        }
+
+        @Override
+        public void setSize(int value) {
+            game.requireMain("mob data");
+            size = value;
+        }
+
+        volatile boolean canWander = true;
+
+        @Override
+        public boolean canWander() {
+            return canWander;
+        }
+
+        @Override
+        public void setWander(boolean value) {
+            game.requireMain("mob data");
+            canWander = value;
+        }
+    }
+
+    /** ADR-071 "Mob data". */
+    static final class FakeSheep implements dev.brms.eris.bridge.SheepBridge {
+        private final FakeBridge game;
+
+        FakeSheep(FakeBridge game) {
+            this.game = game;
+        }
+
+        volatile String color = "white";
+
+        @Override
+        public Optional<String> color() {
+            return Optional.ofNullable(color);
+        }
+
+        @Override
+        public void setColor(String value) {
+            game.requireMain("mob data");
+            color = value;
+        }
+
+        volatile boolean sheared;
+
+        @Override
+        public boolean sheared() {
+            return sheared;
+        }
+
+        @Override
+        public void setSheared(boolean value) {
+            game.requireMain("mob data");
+            sheared = value;
+        }
+    }
+
+    /** ADR-071 "Mob data". */
+    static final class FakeShulker implements dev.brms.eris.bridge.ShulkerBridge {
+        private final FakeBridge game;
+
+        FakeShulker(FakeBridge game) {
+            this.game = game;
+        }
+
+        volatile String color;
+
+        @Override
+        public Optional<String> color() {
+            return Optional.ofNullable(color);
+        }
+
+        @Override
+        public void setColor(String value) {
+            game.requireMain("mob data");
+            color = value;
+        }
+
+        volatile int peek;
+
+        @Override
+        public int peek() {
+            return peek;
+        }
+
+        @Override
+        public void setPeek(int value) {
+            game.requireMain("mob data");
+            peek = value;
+        }
+
+        volatile dev.brms.eris.bridge.BlockSide attachedFace = dev.brms.eris.bridge.BlockSide.DOWN;
+
+        @Override
+        public dev.brms.eris.bridge.BlockSide attachedFace() {
+            return attachedFace;
+        }
+
+        @Override
+        public void setAttachedFace(dev.brms.eris.bridge.BlockSide value) {
+            game.requireMain("mob data");
+            attachedFace = value;
+        }
+    }
+
+    /** ADR-071 "Mob data". */
+    static final class FakePiglin implements dev.brms.eris.bridge.PiglinBridge {
+        private final FakeBridge game;
+
+        FakePiglin(FakeBridge game) {
+            this.game = game;
+        }
+
+        volatile boolean immuneToZombification;
+
+        @Override
+        public boolean immuneToZombification() {
+            return immuneToZombification;
+        }
+
+        @Override
+        public void setImmuneToZombification(boolean value) {
+            game.requireMain("mob data");
+            immuneToZombification = value;
+        }
+
+        volatile boolean converting;
+
+        @Override
+        public boolean converting() {
+            return converting;
+        }
+
+        volatile int conversionTicks;
+
+        @Override
+        public int conversionTicks() {
+            return conversionTicks;
+        }
+
+        @Override
+        public void setConversionTicks(int value) {
+            game.requireMain("mob data");
+            conversionTicks = value;
+        }
+
+        volatile boolean canHunt = true;
+
+        @Override
+        public boolean canHunt() {
+            return canHunt;
+        }
+
+        @Override
+        public void setCanHunt(boolean value) {
+            game.requireMain("mob data");
+            canHunt = value;
+        }
+
+        volatile boolean chargingCrossbow;
+
+        @Override
+        public boolean chargingCrossbow() {
+            return chargingCrossbow;
+        }
+
+        @Override
+        public void setChargingCrossbow(boolean value) {
+            game.requireMain("mob data");
+            chargingCrossbow = value;
+        }
+
+        volatile boolean dancing;
+
+        @Override
+        public boolean dancing() {
+            return dancing;
+        }
+
+        /** The last dance asked for, in ticks. */
+        volatile long dance;
+
+        @Override
+        public void setDancing(long ticks) {
+            game.requireMain("mob data");
+            dance = ticks;
+            dancing = ticks != 0;
+        }
+    }
+
+    /** ADR-071 "Mob data". */
+    static final class FakeDragon implements dev.brms.eris.bridge.EnderDragonBridge {
+        private final FakeBridge game;
+
+        FakeDragon(FakeBridge game) {
+            this.game = game;
+        }
+
+        volatile String phase = "CIRCLING";
+
+        @Override
+        public Optional<String> phase() {
+            return Optional.ofNullable(phase);
+        }
+
+        @Override
+        public void setPhase(String value) {
+            game.requireMain("mob data");
+            phase = value;
+        }
+
+        volatile int deathTicks;
+
+        @Override
+        public int deathTicks() {
+            return deathTicks;
+        }
+
+        volatile dev.brms.eris.bridge.BossBarBridge bossBar;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.BossBarBridge> bossBar() {
+            return Optional.ofNullable(bossBar);
+        }
+    }
+
+    /** ADR-071 "Mob data". */
+    static final class FakeOrb implements dev.brms.eris.bridge.ExperienceOrbBridge {
+        private final FakeBridge game;
+
+        FakeOrb(FakeBridge game) {
+            this.game = game;
+        }
+
+        volatile int value = 1;
+
+        @Override
+        public int value() {
+            return value;
+        }
+
+        @Override
+        public void setValue(int value) {
+            game.requireMain("mob data");
+            value = value;
+        }
+
+        volatile int count = 1;
+
+        @Override
+        public int count() {
+            return count;
+        }
+
+        @Override
+        public void setCount(int value) {
+            game.requireMain("mob data");
+            count = value;
+        }
+    }
+
     static final class FakeCloud extends FakeEntity {
         dev.brms.eris.bridge.CloudPotion potion = dev.brms.eris.bridge.CloudPotion.EMPTY;
         float radius = 3;
@@ -2026,6 +2315,66 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public Optional<dev.brms.eris.bridge.RaiderBridge> raider() {
             return Optional.ofNullable(raider);
+        }
+
+        // ADR-071 "Mob data": each is non-null for a mob of the game's kind.
+        volatile FakeSlime slime;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.SlimeBridge> slime() {
+            return Optional.ofNullable(slime);
+        }
+
+        volatile FakeSheep sheep;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.SheepBridge> sheep() {
+            return Optional.ofNullable(sheep);
+        }
+
+        volatile FakeShulker shulker;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.ShulkerBridge> shulker() {
+            return Optional.ofNullable(shulker);
+        }
+
+        volatile FakePiglin piglin;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.PiglinBridge> piglin() {
+            return Optional.ofNullable(piglin);
+        }
+
+        volatile FakeDragon enderDragon;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.EnderDragonBridge> enderDragon() {
+            return Optional.ofNullable(enderDragon);
+        }
+
+        volatile dev.brms.eris.bridge.InventoryBridge carried;
+
+        @Override
+        public Optional<dev.brms.eris.bridge.InventoryBridge> carriedInventory() {
+            return Optional.ofNullable(carried);
+        }
+
+        volatile int arrowsInBody;
+
+        /** Whether each write of the arrows asked the hook, in order. */
+        final List<Boolean> arrowAsks = new CopyOnWriteArrayList<>();
+
+        @Override
+        public int arrowsInBody() {
+            return arrowsInBody;
+        }
+
+        @Override
+        public void setArrowsInBody(int count, boolean ask) {
+            game.requireMain("arrows in body");
+            arrowAsks.add(ask);
+            arrowsInBody = count;
         }
 
         volatile boolean saddled;

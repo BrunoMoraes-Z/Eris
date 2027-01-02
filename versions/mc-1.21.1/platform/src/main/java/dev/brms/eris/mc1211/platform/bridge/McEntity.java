@@ -96,7 +96,7 @@ class McEntity implements EntityBridge {
     final MinecraftServer server;
     private final UUID uuid;
     private final String typeKey;
-    private final EntityTraits.Traits traits;
+    final EntityTraits.Traits traits;
     private final boolean areaEffectCloud;
     private volatile WeakReference<Entity> ref;
     private volatile String lastWorldKey;

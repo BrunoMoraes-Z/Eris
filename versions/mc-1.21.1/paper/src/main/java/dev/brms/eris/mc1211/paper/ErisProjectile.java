@@ -77,4 +77,26 @@ public class ErisProjectile extends UnsupportedProjectile {
     public UUID getOwnerUniqueId() {
         return bridge.shooterUuid().orElse(null);
     }
+
+    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
+
+    @Override
+    public boolean hasBeenShot() {
+        return true;
+    }
+
+    @Override
+    public boolean hasLeftShooter() {
+        return true;
+    }
+
+    @Override
+    public boolean doesBounce() {
+        return false;
+    }
+
+    @Override
+    public boolean canHitEntity(org.bukkit.entity.Entity entity) {
+        return false;
+    }
 }
