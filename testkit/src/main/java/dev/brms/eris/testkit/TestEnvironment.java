@@ -231,6 +231,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.worlddrive");
     }
 
+    /** The {@code cmdmapdrive} fixture plugin: the {@code commandMap} field (ADR-012). */
+    public static Path cmdmapdrivePlugin() {
+        return required("eris.test.fixture.cmdmapdrive");
+    }
+
     /** The {@code cmdevdrive} fixture plugin: unknown commands and suggestions (ADR-070). */
     public static Path cmdevdrivePlugin() {
         return required("eris.test.fixture.cmdevdrive");
@@ -279,6 +284,11 @@ public final class TestEnvironment {
     /** The {@code cookingdrive} fixture plugin: composters, stands, campfires, crafters. */
     public static Path cookingDrivePlugin() {
         return required("eris.test.fixture.cookingdrive");
+    }
+
+    /** The {@code weardrive} fixture plugin: drives the wear and totem events (ADR-071). */
+    public static Path wearDrivePlugin() {
+        return required("eris.test.fixture.weardrive");
     }
 
     /** The {@code shotdrive} fixture plugin: drives the shot events (ADR-071). */

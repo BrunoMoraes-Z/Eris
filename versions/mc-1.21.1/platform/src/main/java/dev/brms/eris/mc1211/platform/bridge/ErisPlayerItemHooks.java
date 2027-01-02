@@ -13,6 +13,9 @@ import dev.brms.eris.bridge.EntityNaming;
 import dev.brms.eris.bridge.EntityPlacement;
 import dev.brms.eris.bridge.FlowerPot;
 import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.ItemBreak;
+import dev.brms.eris.bridge.ItemCooldown;
+import dev.brms.eris.bridge.ItemDamage;
 import dev.brms.eris.bridge.ItemFrameChange;
 import dev.brms.eris.bridge.ItemUseHooks;
 import dev.brms.eris.bridge.LecternInsert;
@@ -20,6 +23,8 @@ import dev.brms.eris.bridge.LecternPage;
 import dev.brms.eris.bridge.PickItem;
 import dev.brms.eris.bridge.ProjectileLaunch;
 import dev.brms.eris.bridge.ReadyArrow;
+import dev.brms.eris.bridge.Riptide;
+import dev.brms.eris.bridge.ShieldDisable;
 import dev.brms.eris.bridge.SwapHands;
 
 /**
@@ -122,5 +127,32 @@ final class ErisPlayerItemHooks implements ItemUseHooks {
     @Override
     public HookPoint<CrossbowLoad> loadCrossbow() {
         return bridge.shots().loadCrossbow();
+    }
+
+    // ADR-071 track I2: wear.
+
+    @Override
+    public HookPoint<ItemDamage> itemDamage() {
+        return bridge.wear().itemDamage();
+    }
+
+    @Override
+    public HookPoint<ItemBreak> itemBreak() {
+        return bridge.wear().itemBreak();
+    }
+
+    @Override
+    public HookPoint<ItemCooldown> cooldown() {
+        return bridge.wear().cooldown();
+    }
+
+    @Override
+    public HookPoint<ShieldDisable> shieldDisable() {
+        return bridge.wear().shieldDisable();
+    }
+
+    @Override
+    public HookPoint<Riptide> riptide() {
+        return bridge.wear().riptide();
     }
 }

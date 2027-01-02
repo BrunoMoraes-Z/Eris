@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.Map;
 import java.util.ServiceLoader;
 import org.bukkit.configuration.serialization.ConfigurationSerializable;
 import org.bukkit.configuration.serialization.ConfigurationSerialization;
@@ -334,6 +335,133 @@ class FacadeShapeTest {
         assertThat(load(pkg + "CraftLivingEntity")).isAssignableFrom(load(pkg + "CraftArmorStand"));
         assertThat(org.bukkit.entity.ArmorStand.class)
                 .isAssignableFrom(load(pkg + "CraftArmorStand"));
+    }
+
+    /**
+     * Paper's typed {@code getHandle()} of each class an exact type reaches ({@code javap} of the
+     * build 133 server jar, signatures only): a compiled call names that return type. The type key
+     * alone does not make the cast hold; the factory also checks the game object's class ({@code
+     * NmsGameTests}).
+     */
+    private static final Map<String, String> TYPED_HANDLES =
+            Map.ofEntries(
+                    Map.entry("AbstractVillager", "npc.AbstractVillager"),
+                    Map.entry("AreaEffectCloud", "AreaEffectCloud"),
+                    Map.entry("ArmorStand", "decoration.ArmorStand"),
+                    Map.entry("Arrow", "projectile.Arrow"),
+                    Map.entry("Cod", "animal.Cod"),
+                    Map.entry("Creeper", "monster.Creeper"),
+                    Map.entry("Egg", "projectile.ThrownEgg"),
+                    Map.entry("EnderCrystal", "boss.enderdragon.EndCrystal"),
+                    Map.entry("EnderPearl", "projectile.ThrownEnderpearl"),
+                    Map.entry("Enderman", "monster.EnderMan"),
+                    Map.entry("ExperienceOrb", "ExperienceOrb"),
+                    Map.entry("FallingBlock", "item.FallingBlockEntity"),
+                    Map.entry("Firework", "projectile.FireworkRocketEntity"),
+                    Map.entry("Fish", "animal.AbstractFish"),
+                    Map.entry("FishHook", "projectile.FishingHook"),
+                    Map.entry("GlowItemFrame", "decoration.GlowItemFrame"),
+                    Map.entry("Item", "item.ItemEntity"),
+                    Map.entry("ItemFrame", "decoration.ItemFrame"),
+                    Map.entry("LargeFireball", "projectile.LargeFireball"),
+                    Map.entry("Leash", "decoration.LeashFenceKnotEntity"),
+                    Map.entry("MinecartChest", "vehicle.AbstractMinecartContainer"),
+                    Map.entry("MinecartHopper", "vehicle.MinecartHopper"),
+                    Map.entry("MinecartTNT", "vehicle.MinecartTNT"),
+                    Map.entry("Painting", "decoration.Painting"),
+                    Map.entry("Pig", "animal.Pig"),
+                    Map.entry("PigZombie", "monster.ZombifiedPiglin"),
+                    Map.entry("PufferFish", "animal.Pufferfish"),
+                    Map.entry("Salmon", "animal.Salmon"),
+                    Map.entry("SmallFireball", "projectile.SmallFireball"),
+                    Map.entry("Snowball", "projectile.Snowball"),
+                    Map.entry("Snowman", "animal.SnowGolem"),
+                    Map.entry("SpectralArrow", "projectile.SpectralArrow"),
+                    Map.entry("TNTPrimed", "item.PrimedTnt"),
+                    Map.entry("Tadpole", "animal.frog.Tadpole"),
+                    Map.entry("ThrownExpBottle", "projectile.ThrownExperienceBottle"),
+                    Map.entry("ThrownPotion", "projectile.ThrownPotion"),
+                    Map.entry("Trident", "projectile.ThrownTrident"),
+                    Map.entry("TropicalFish", "animal.TropicalFish"),
+                    Map.entry("Villager", "npc.Villager"),
+                    Map.entry("WanderingTrader", "npc.WanderingTrader"),
+                    Map.entry("Wither", "boss.wither.WitherBoss"));
+
+    @Test
+    void theClassesOfAnExactTypeHavePapersTypedHandle() throws Exception {
+        for (var row : TYPED_HANDLES.entrySet()) {
+            Class<?> type = load("org.bukkit.craftbukkit.entity.Craft" + row.getKey());
+            assertThat(declaredHandles(type))
+                    .as(row.getKey())
+                    .contains("net.minecraft.world.entity." + row.getValue());
+        }
+    }
+
+    /**
+     * A mod's entity is wrapped by its shape, whatever its class is: none of those wrappers may
+     * narrow {@code getHandle()}, or the cast would throw.
+     */
+    @Test
+    void noWrapperOfAModsEntityNarrowsTheHandle() {
+        var facade = new CraftFacadeImpl();
+        for (var shape : dev.brms.eris.mc1211.paper.EntityShape.values()) {
+            for (boolean living : new boolean[] {true, false}) {
+                Class<?> wrapper = facade.wrapperClass("somemod:thing", shape, living);
+                var handle =
+                        living
+                                ? net.minecraft.world.entity.LivingEntity.class
+                                : net.minecraft.world.entity.Entity.class;
+                assertThat(getHandle(wrapper).getReturnType())
+                        .as(shape + " " + wrapper.getSimpleName())
+                        .isEqualTo(handle);
+            }
+        }
+    }
+
+    private static java.lang.reflect.Method getHandle(Class<?> type) {
+        try {
+            return type.getMethod("getHandle");
+        } catch (NoSuchMethodException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** The return types of every {@code getHandle()} the class declares, bridges included. */
+    private static java.util.List<String> declaredHandles(Class<?> type) {
+        return java.util.Arrays.stream(type.getDeclaredMethods())
+                .filter(m -> m.getName().equals("getHandle") && m.getParameterCount() == 0)
+                .map(m -> m.getReturnType().getName())
+                .toList();
+    }
+
+    /** Paper's field of that name; Paper types it {@code CraftCommandMap}, which Eris has not. */
+    @Test
+    void craftServerDeclaresTheCommandMapField() throws Exception {
+        Field field = load("org.bukkit.craftbukkit.CraftServer").getDeclaredField("commandMap");
+
+        assertThat(Modifier.isPrivate(field.getModifiers())).isTrue();
+        assertThat(Modifier.isFinal(field.getModifiers())).isTrue();
+        assertThat(field.getType()).isEqualTo(org.bukkit.command.SimpleCommandMap.class);
+    }
+
+    /** The plain server declares these under Paper's names; the facade must not lose them. */
+    @Test
+    void craftServerDeclaresThePaperFieldsOfThePlainServer() throws Exception {
+        Class<?> plain = load("dev.brms.eris.mc1211.paper.ErisServer");
+        Class<?> craft = load("org.bukkit.craftbukkit.CraftServer");
+        for (String name :
+                new String[] {
+                    "commandMap",
+                    "bukkitVersion",
+                    "logger",
+                    "helpMap",
+                    "messenger",
+                    "pluginManager",
+                    "scheduler"
+                }) {
+            assertThat(plain.getDeclaredField(name)).as(name).isNotNull();
+            assertThat(craft.getDeclaredField(name)).as(name).isNotNull();
+        }
     }
 
     @Test

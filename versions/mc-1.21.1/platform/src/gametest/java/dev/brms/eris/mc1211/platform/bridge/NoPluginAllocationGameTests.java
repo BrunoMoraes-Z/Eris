@@ -127,7 +127,7 @@ public final class NoPluginAllocationGameTests {
     static final long ENTITY_SAVE_BUDGET_BYTES = 1080;
 
     /** ADR-070: the game's own figure, measured with the two Mixins left out. */
-    static final long FURNACE_TICK_BUDGET_BYTES = 328;
+    static final long FURNACE_TICK_BUDGET_BYTES = 288;
 
     /** ADR-071 B4: the game's own figures, measured with the two level Mixins left out. */
     static final long FLUID_TICK_BUDGET_BYTES = 1128;
@@ -158,6 +158,9 @@ public final class NoPluginAllocationGameTests {
 
     static final long CRACK_BUDGET_BYTES = 32;
     static final long TNT_NEIGHBOUR_BUDGET_BYTES = 312;
+
+    /** ADR-071 I2: the game's own figure, measured with ItemStackWearMixin left out. */
+    static final long WEAR_BUDGET_BYTES = 536;
 
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
@@ -391,6 +394,18 @@ public final class NoPluginAllocationGameTests {
         lit.setInt(furnace, 1000);
         var furnaceState = level.getBlockState(furnaceAt).setValue(AbstractFurnaceBlock.LIT, true);
         level.setBlock(furnaceAt, furnaceState, 2 | 16);
+        // A tick that smelts ends in setChanged, which for a state that is not air walks the six
+        // neighbours (Level#updateNeighbourForOutputSignal): 40 B for Direction.values() and six
+        // BlockPos of 24 B that the compiler removes only when it inlines the neighbour calls. That
+        // depends on what else this server has run, and read as 328 B or 472 B, with and without
+        // the furnace Mixins. The state handed to the tick is read only there (the lit state does
+        // not change), so air leaves the walk out. The one Eris hook on the walk is asked below.
+        var noNeighbours = Blocks.AIR.defaultBlockState();
+        var chunks = level.getChunkSource();
+        long[] chunkTest =
+                perCall(() -> {
+                    booleanSink = chunks.hasChunk(furnaceAt.getX() >> 4, furnaceAt.getZ() >> 4);
+                });
         long[] smelting =
                 perCall(() -> {
                     try {
@@ -401,7 +416,7 @@ public final class NoPluginAllocationGameTests {
                     }
                     input.setCount(64);
                     furnace.setItem(2, ItemStack.EMPTY);
-                    AbstractFurnaceBlockEntity.serverTick(level, furnaceAt, furnaceState, furnace);
+                    AbstractFurnaceBlockEntity.serverTick(level, furnaceAt, noNeighbours, furnace);
                 });
         var standState = level.getBlockState(standAt);
         long[] idle =
@@ -409,6 +424,9 @@ public final class NoPluginAllocationGameTests {
                         BrewingStandBlockEntity.serverTick(level, standAt, standState, stand));
         System.out.println("ERIS-ALLOC-CALL furnaceTick " + describe(smelting));
         System.out.println("ERIS-ALLOC-CALL idleStandTick " + describe(idle));
+        if (chunkTest[2] > 0) {
+            helper.fail("hasChunk allocates " + describe(chunkTest));
+        }
         if (furnace.getItem(2).isEmpty()) {
             helper.fail("the measured furnace never smelted");
         }
@@ -462,6 +480,42 @@ public final class NoPluginAllocationGameTests {
         }
         if (wetting[2] > FARM_TICK_BUDGET_BYTES) {
             helper.fail("farmland random tick allocates " + describe(wetting));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-071 I2: an item wearing, a very busy site also for mods. Compare with {@code
+     * -Peris.gametest.skipMixins=ItemStackWearMixin}. The listening figure is reported, not
+     * bounded: a subscriber pays for the hook and its live stack.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    @SuppressWarnings("try") // a held subscription
+    public static void wearAllocatesNothingExtra(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(level);
+        ItemStack pickaxe = new ItemStack(Items.IRON_PICKAXE);
+        // Written once, so the measured calls only replace the value of the component.
+        pickaxe.setDamageValue(1);
+        Runnable wear =
+                () -> {
+                    pickaxe.hurtAndBreak(1, level, zombie, item -> {});
+                    pickaxe.setDamageValue(1);
+                };
+        long[] idle = perCall(wear);
+        System.out.println("ERIS-ALLOC-CALL wear idle " + describe(idle));
+        ErisGameBridge bridge =
+                new ErisGameBridge(level.getServer(), System.getLogger("eris-test"));
+        try (var subscription = bridge.hooks().items().itemDamage().subscribe(e -> {})) {
+            System.out.println("ERIS-ALLOC-CALL wear listening " + describe(perCall(wear)));
+        } finally {
+            bridge.close();
+        }
+        if (pickaxe.getCount() != 1 || pickaxe.getDamageValue() != 1) {
+            helper.fail("the measured item changed");
+        }
+        if (idle[2] > WEAR_BUDGET_BYTES) {
+            helper.fail("wear allocates " + describe(idle));
         }
         helper.succeed();
     }

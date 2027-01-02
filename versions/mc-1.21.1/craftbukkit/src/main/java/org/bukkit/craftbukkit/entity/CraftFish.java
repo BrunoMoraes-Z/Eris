@@ -19,4 +19,10 @@ public class CraftFish extends CraftFishBase {
     protected final Fish fishDelegate() {
         return (Fish) livingDelegate();
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.animal.AbstractFish getHandle() {
+        return (net.minecraft.world.entity.animal.AbstractFish) super.getHandle();
+    }
 }

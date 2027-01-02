@@ -2,6 +2,7 @@
 
 package dev.brms.eris.fixture.deathclosedrive;
 
+import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import java.util.ArrayList;
 import java.util.List;
 import org.bukkit.Bukkit;
@@ -16,6 +17,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -23,7 +25,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * Fixture (ADR-071): a player dies with a plugin window open, and the close handler moves the
  * window's diamonds to the player. One case with {@code keepInventory} on, one with it off; each
- * prints the order of the two events and, on a line of its own, where the diamonds ended.
+ * prints the order of the two events and, on a line of its own, where the diamonds ended. Then the
+ * respawn cases: what the two respawn events give the player, and an inventory saved at the death
+ * and written back at the respawn.
  */
 public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener {
 
@@ -31,6 +35,10 @@ public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener 
 
     private final List<String> events = new ArrayList<>();
     private Inventory loot;
+
+    // The respawn case that runs: null outside one.
+    private String kit;
+    private ItemStack[] saved;
 
     @Override
     public void onEnable() {
@@ -52,7 +60,7 @@ public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener 
                     if (Bukkit.getPlayerExact(BOT) == null) {
                         waitForPlayer();
                     } else {
-                        run(true, () -> run(false, () -> player().sendMessage("dc: done")));
+                        run(true, () -> run(false, this::kits));
                     }
                 });
     }
@@ -103,6 +111,124 @@ public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener 
         then.run();
     }
 
+    private void kits() {
+        kit(
+                "give",
+                true,
+                () ->
+                        kit(
+                                "give",
+                                false,
+                                () ->
+                                        kit(
+                                                "restore",
+                                                false,
+                                                () -> player().sendMessage("dc: done"))));
+    }
+
+    @SuppressWarnings("deprecation")
+    private void kit(String name, boolean keep, Runnable then) {
+        Player player = player();
+        player.getWorld().setGameRule(GameRule.KEEP_INVENTORY, keep);
+        player.getInventory().clear();
+        player.getEnderChest().clear();
+        player.setLevel(0);
+        player.getInventory().setItem(8, new ItemStack(Material.DIRT, 10));
+        player.getInventory().setHeldItemSlot(2);
+        later(
+                10,
+                () -> {
+                    player.getWorld().getEntitiesByClass(Item.class).forEach(Item::remove);
+                    kit = name;
+                    player.setHealth(0);
+                    later(
+                            10,
+                            () -> {
+                                player().spigot().respawn();
+                                later(20, () -> reportKit(name, keep, then));
+                            });
+                });
+    }
+
+    private void reportKit(String name, boolean keep, Runnable then) {
+        Player player = player();
+        int dropped = 0;
+        for (Item item : player.getWorld().getEntitiesByClass(Item.class)) {
+            if (item.getItemStack().getType() == Material.DIRT) {
+                dropped += item.getItemStack().getAmount();
+                item.remove();
+            }
+        }
+        say(
+                "kit "
+                        + name
+                        + " keep="
+                        + keep
+                        + " dirt="
+                        + count(player.getInventory(), Material.DIRT)
+                        + " dropped="
+                        + dropped
+                        + " emerald="
+                        + count(player.getInventory(), Material.EMERALD)
+                        + " helmet="
+                        + (player.getInventory().getHelmet() != null)
+                        + " after="
+                        + count(player.getInventory(), Material.GOLD_INGOT)
+                        + " ender="
+                        + count(player.getEnderChest(), Material.APPLE)
+                        + " slot="
+                        + player.getInventory().getHeldItemSlot()
+                        + " level="
+                        + player.getLevel()
+                        + " health="
+                        + (int) player.getHealth());
+        kit = null;
+        then.run();
+    }
+
+    @EventHandler
+    public void onKitDeath(PlayerDeathEvent event) {
+        if ("restore".equals(kit)) {
+            saved = event.getEntity().getInventory().getContents().clone();
+            for (int i = 0; i < saved.length; i++) {
+                saved[i] = saved[i] == null ? null : saved[i].clone();
+            }
+            event.getDrops().clear();
+        }
+    }
+
+    @EventHandler
+    public void onRespawn(PlayerRespawnEvent event) {
+        Player player = event.getPlayer();
+        if ("restore".equals(kit)) {
+            player.getInventory().setContents(saved);
+        } else if ("give".equals(kit)) {
+            player.getInventory().addItem(new ItemStack(Material.EMERALD, 3));
+            player.getInventory().setHelmet(new ItemStack(Material.IRON_HELMET));
+            player.getEnderChest().addItem(new ItemStack(Material.APPLE, 2));
+            player.getInventory().setHeldItemSlot(4);
+            player.setLevel(5);
+            player.setHealth(5);
+        }
+    }
+
+    @EventHandler
+    public void onPostRespawn(PlayerPostRespawnEvent event) {
+        if ("give".equals(kit)) {
+            event.getPlayer().getInventory().addItem(new ItemStack(Material.GOLD_INGOT, 4));
+        }
+    }
+
+    private static int count(Inventory inventory, Material type) {
+        int found = 0;
+        for (ItemStack stack : inventory.getContents()) {
+            if (stack != null && stack.getType() == type) {
+                found += stack.getAmount();
+            }
+        }
+        return found;
+    }
+
     private static int count(Inventory inventory) {
         int found = 0;
         for (ItemStack stack : inventory.getContents()) {
@@ -115,6 +241,9 @@ public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener 
 
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
+        if (kit != null) {
+            return;
+        }
         events.add("death(top=" + event.getEntity().getOpenInventory().getType() + ")");
     }
 

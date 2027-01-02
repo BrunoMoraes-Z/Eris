@@ -26,4 +26,10 @@ public class CraftSnowball extends CraftSnowballBase {
     protected final Snowball typedDelegate() {
         return typed;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.Snowball getHandle() {
+        return (net.minecraft.world.entity.projectile.Snowball) super.getHandle();
+    }
 }

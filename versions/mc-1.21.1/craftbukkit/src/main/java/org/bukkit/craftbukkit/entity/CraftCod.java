@@ -19,4 +19,10 @@ public class CraftCod extends CraftCodBase {
     protected final Cod codDelegate() {
         return (Cod) livingDelegate();
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.animal.Cod getHandle() {
+        return (net.minecraft.world.entity.animal.Cod) super.getHandle();
+    }
 }
