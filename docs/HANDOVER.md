@@ -32,6 +32,7 @@ E3 (slime, turtle, witch), E4 (dragon, piglin, villager), E5 (other mob states),
 
 ## Also open
 
+- No system test covers a real stop with a deferred kick pending (a handler that calls `shutdown()` and then kicks, on a dedicated server).
 - A plugin command typed at the console that dispatches a vanilla or mod command (`Bukkit#dispatchCommand`) gets its result only after it returns; Paper answers inside the call (`BrigadierCommands`, ADR-034). Commands typed by players are not compared.
 - Entity reads that throw until a contract carries the true value (ADR-072 Amendment A, pieces D1 to D3), and with them a villager's profession, type, level and experience and a tropical fish's colours and pattern, which that amendment does not name yet.
 - `TradeStationDifferentialTest` failed once on 2027-01-02 and passed when repeated on the same commit. On Eris the client's click did not open the anvil in two cases (`anvil-watch`, `anvil-cancel`) and the stonecutter in one (`cutter-watch`), and the anvil block was gone (`AIR`) at the end of the two; the cases after them worked, with no error in the log. Why the block was gone is not explained: look there first if it fails again (does the anvil fall, is the chunk or the player's position late?).

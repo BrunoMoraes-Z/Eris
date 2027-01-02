@@ -7,10 +7,12 @@ import dev.brms.eris.mc1211.platform.PlatformHooks;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.network.Connection;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerCommonPacketListenerImpl;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 
@@ -31,8 +33,11 @@ public final class KickDelivery {
 
     private static final System.Logger LOGGER = System.getLogger("eris");
 
-    // The removals left for later that may still be pending; server thread only. Pruned at each
-    // addition and emptied when plugins stop.
+    // How long a stop waits for one connection to close.
+    private static final long CLOSE_MILLIS = 1_000;
+
+    // The removals left for later that may still be pending; server thread only. An entry leaves
+    // with its quit save, and all of them when plugins stop.
     private static final List<ServerGamePacketListenerImpl> WAITING = new ArrayList<>();
     // Set once plugins are being stopped: no tick need come, so nothing waits any more.
     private static boolean stopping;
@@ -60,18 +65,49 @@ public final class KickDelivery {
             }
             try {
                 // The connection may not have closed yet; only a closed one is removed.
-                if (game.getConnection().isConnected()) {
-                    game.getConnection()
-                            .disconnect(
-                                    Component.translatable(
-                                            "multiplayer.disconnect.server_shutdown"));
+                if (closed(game.getConnection())) {
+                    finish(game);
+                } else {
+                    LOGGER.log(
+                            System.Logger.Level.WARNING,
+                            "A kicked connection did not close in time; the server's stop saves"
+                                    + " the player");
                 }
-                finish(game);
-            } catch (RuntimeException failed) {
-                // The stop still saves and removes whoever is left.
-                LOGGER.log(System.Logger.Level.ERROR, "Eris could not finish a kick", failed);
+            } catch (Throwable failed) {
+                // Also an Error of a mod's logout listener: the others are still removed and the
+                // plugins still stopped. The stop saves and removes whoever is left.
+                LOGGER.log(
+                        System.Logger.Level.ERROR,
+                        "Eris could not finish the kick of " + game.player.getScoreboardName(),
+                        failed);
             }
         }
+    }
+
+    /** The player was saved for the last time: nothing waits for it any more. */
+    public static void forget(ServerPlayer player) {
+        if (!WAITING.isEmpty()) {
+            WAITING.removeIf(game -> game.player == player);
+        }
+    }
+
+    /**
+     * Closes the connection, waiting a limited time: {@code Connection#disconnect} waits without
+     * one, and a packet listener that blocks the network thread on the server thread would hang the
+     * stop. A latch, because the close may already be on the calling thread's event loop.
+     */
+    private static boolean closed(Connection connection) {
+        if (!connection.isConnected()) {
+            return true;
+        }
+        CountDownLatch done = new CountDownLatch(1);
+        connection.channel().close().addListener(future -> done.countDown());
+        try {
+            done.await(CLOSE_MILLIS, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        return !connection.isConnected();
     }
 
     private static boolean listed(MinecraftServer server, ServerGamePacketListenerImpl game) {
@@ -93,7 +129,6 @@ public final class KickDelivery {
         if (!server.isSameThread() || stopping || server.isStopped() || !inHandler()) {
             return false;
         }
-        WAITING.removeIf(other -> !listed(server, other));
         WAITING.add(game);
         Connection connection = game.getConnection();
         // The game's connection tick removes a closed connection it knows. One it does not tick

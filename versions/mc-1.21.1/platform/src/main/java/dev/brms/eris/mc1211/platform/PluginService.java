@@ -217,9 +217,13 @@ public final class PluginService {
         NegotiationGuard.disarm();
         PluginService service = running;
         if (service != null) {
-            KickDelivery.stopping(event.getServer());
-            running = null;
-            service.stop();
+            try {
+                KickDelivery.stopping(event.getServer());
+            } finally {
+                // Whatever happened there, the plugins are disabled and save their data.
+                running = null;
+                service.stop();
+            }
         }
     }
 

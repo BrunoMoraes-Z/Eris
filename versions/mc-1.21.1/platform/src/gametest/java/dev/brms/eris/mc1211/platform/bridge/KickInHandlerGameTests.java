@@ -7,10 +7,14 @@ import dev.brms.eris.bridge.BlockPlace;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelOutboundHandlerAdapter;
+import io.netty.channel.ChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.lang.reflect.Field;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -46,6 +50,8 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -661,6 +667,88 @@ public final class KickInHandlerGameTests {
             quitting.close();
         }
         helper.succeed();
+    }
+
+    /** An Error of a mod's logout listener for one player does not keep the others. */
+    @GameTest(template = "empty", batch = "eris_kick_at_stop_error")
+    public static void aFailingLogoutListenerDoesNotStopTheDrain(GameTestHelper helper) {
+        ServerPlayer failing = join(helper);
+        ServerPlayer other = join(helper);
+        Consumer<PlayerEvent.PlayerLoggedOutEvent> broken =
+                event -> {
+                    if (event.getEntity() == failing) {
+                        throw new AssertionError("a mod's logout listener");
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(broken);
+        try {
+            kickDuringAStop(helper, failing);
+            kickDuringAStop(helper, other);
+            KickDelivery.stopping(helper.getLevel().getServer());
+            require(helper, !listed(helper, other), "the other player is still listed");
+            require(helper, listed(helper, failing), "the listener did not throw");
+        } finally {
+            KickDelivery.starting();
+            NeoForge.EVENT_BUS.unregister(broken);
+            if (listed(helper, failing)) {
+                helper.getLevel().getServer().getPlayerList().remove(failing);
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A channel whose close never completes, as with a blocked network thread: the stop goes on and
+     * leaves the player to the server's own stop.
+     */
+    @GameTest(template = "empty", batch = "eris_kick_at_stop_stuck")
+    public static void aConnectionThatDoesNotCloseDoesNotHangTheStop(GameTestHelper helper) {
+        Connection open =
+                new Connection(PacketFlow.SERVERBOUND) {
+                    @Override
+                    public void disconnect(DisconnectionDetails details) {
+                        // Stays open.
+                    }
+                };
+        ServerPlayer player = join(helper, open);
+        ChannelOutboundHandlerAdapter stuck =
+                new ChannelOutboundHandlerAdapter() {
+                    @Override
+                    public void close(ChannelHandlerContext context, ChannelPromise promise) {
+                        // Never completes the promise.
+                    }
+                };
+        open.channel().pipeline().addFirst(stuck);
+        try {
+            kickDuringAStop(helper, player);
+            long before = System.nanoTime();
+            KickDelivery.stopping(helper.getLevel().getServer());
+            long millis = (System.nanoTime() - before) / 1_000_000;
+            require(helper, millis >= 900 && millis < 5_000, "waited " + millis + " ms");
+            require(helper, listed(helper, player), "removed with its connection open");
+        } finally {
+            KickDelivery.starting();
+            open.channel().pipeline().remove(stuck);
+            open.channel().close();
+            open.handleDisconnection();
+            if (listed(helper, player)) {
+                helper.getLevel().getServer().getPlayerList().remove(player);
+            }
+        }
+        helper.succeed();
+    }
+
+    private static void kickDuringAStop(GameTestHelper helper, ServerPlayer player) {
+        ItemEntity item = lying(helper, new ItemStack(Items.DIAMOND, 5));
+        int[] calls = new int[1];
+        try (Subscription s =
+                bridge(helper)
+                        .inventoryHooks()
+                        .pickup()
+                        .subscribe(e -> stopAndKick(helper, player, calls))) {
+            restoringTheLoop(helper, () -> item.playerTouch(player));
+        }
+        require(helper, listed(helper, player), "removed inside the action");
     }
 
     // ADR-072: a handler that stops the server clears the running flag; the tick goes on.

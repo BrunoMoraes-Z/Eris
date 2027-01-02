@@ -9,6 +9,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.brms.eris.mc1211.platform.LifeNotes;
 import dev.brms.eris.mc1211.platform.LoginPlaceMixinSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import dev.brms.eris.mc1211.platform.bridge.KickDelivery;
 import net.minecraft.network.Connection;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -100,6 +101,7 @@ abstract class PlayerListLoginMixin {
             require = 1)
     private void eris$noteQuitSave(ServerPlayer player, CallbackInfo callback) {
         ((LifeNotes) player).eris$noteQuitSave();
+        KickDelivery.forget(player);
     }
 
     /**
