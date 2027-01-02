@@ -10,8 +10,8 @@ import java.lang.invoke.MethodHandles;
  * ListenerInvokers} defines a hidden copy of it per method, with the method's handle as class data.
  * A handle in a {@code static final} field is a constant to the compiler, so the listener is called
  * as directly as by a lambda, and unlike a lambda this works for a class of any loader: {@code
- * LambdaMetafactory} needs a lookup with full privilege on the listener's class, which Eris does not
- * get across class loaders.
+ * LambdaMetafactory} needs a lookup with full privilege on the listener's class, which Eris does
+ * not get across class loaders.
  */
 final class HandleInvoker implements EventInvoker {
 
@@ -20,7 +20,8 @@ final class HandleInvoker implements EventInvoker {
     private static MethodHandle method() {
         try {
             return MethodHandles.classData(
-                    MethodHandles.lookup(), java.lang.constant.ConstantDescs.DEFAULT_NAME,
+                    MethodHandles.lookup(),
+                    java.lang.constant.ConstantDescs.DEFAULT_NAME,
                     MethodHandle.class);
         } catch (IllegalAccessException e) {
             throw new IllegalStateException(e);
