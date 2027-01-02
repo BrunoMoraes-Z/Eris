@@ -46,7 +46,10 @@ public final class CraftServer extends ErisServer {
     private final java.util.logging.Logger logger;
     private final org.bukkit.help.HelpMap helpMap;
     private final org.bukkit.plugin.messaging.Messenger messenger;
-    private volatile org.bukkit.plugin.PluginManager pluginManager;
+
+    @SuppressWarnings("removal") // Paper's type, deprecated for removal
+    private volatile org.bukkit.plugin.SimplePluginManager pluginManager;
+
     private volatile org.bukkit.scheduler.BukkitScheduler scheduler;
 
     /**
@@ -72,9 +75,10 @@ public final class CraftServer extends ErisServer {
         this.messenger = super.getMessenger();
     }
 
+    @SuppressWarnings("removal")
     @Override
     protected void installed() {
-        pluginManager = getPluginManager();
+        pluginManager = (org.bukkit.plugin.SimplePluginManager) getPluginManager();
         scheduler = getScheduler();
     }
 

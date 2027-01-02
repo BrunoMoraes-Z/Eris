@@ -376,7 +376,14 @@ public final class NmsGameTests {
         Class.forName("org.bukkit.event.HandlerList", true, type.getClassLoader())
                 .getMethod("unregisterAll", type)
                 .invoke(null, plugin);
-        ((Runnable) field(field(server, "pluginManager"), "disableListener")).run();
+        // The binding's own manager: the facade's server has a field of that name too, Paper's.
+        Class<?> binding = server.getClass();
+        while (!binding.getSimpleName().equals("ErisServer")) {
+            binding = binding.getSuperclass();
+        }
+        var manager = binding.getDeclaredField("pluginManager");
+        manager.setAccessible(true);
+        ((Runnable) field(manager.get(server), "disableListener")).run();
     }
 
     private static Class<?> pluginClass(Object plugin) throws ClassNotFoundException {
