@@ -774,3 +774,29 @@ Where Eris differs from Paper:
 | Eris | 9.2 ms/tick, 9.6 MB/tick | 15.9, 21.9 | 19.6, 22.4 |
 
 Without a listener the allocation test reads the game's own figures (24 B per neighbour update, 856 B per block change), the same as with the Mixins left out. With an empty listener: 168 B and 1 816 B. Paper builds the event whether or not anything listens, so its listener adds little; Eris adds about 140 ns and 250 B per event for an empty listener and about 215 ns with WorldGuard. The scene is far heavier than an ordinary server. No switch was added: choice 4 is the owner's, and cutting the cost per event (world and block wrapper lookups, dispatch) comes first if these numbers matter.
+
+### Cost per event, after a profile
+
+JFR on `PhysicsPerfTest` (`-Deris.physics.jfr`, one recording each with an empty listener and with WorldGuard) put 35% and 50% of the server thread's samples under the hook. What it showed, and the fix:
+
+| Finding | Fix |
+|---|---|
+| Every plugin listener was called through a method handle the compiler cannot inline: `LambdaMetafactory` needs full privilege on the listener's class and never has it across class loaders | One hidden class per handler method, in Eris's package, with the handle as class data (`HandleInvoker`). Every event gains |
+| The world of each event was looked up in two maps | `ErisObjects#worldByKey` keeps its last answer; an unload clears it. Every event by world key gains |
+| `ErisBlock#getType` cut the block key out of the state text and lower-cased it on every read | The material cache by state; the key is lower-cased only if the plain lookup misses |
+| State text went through `computeIfAbsent`; the payload made a supplier per question | A plain read first; one supplier per state |
+| Two chunk lookups to see whether a handler replaced the block | One |
+
+What is left per question is what is handed out (two `BlockRef`s, the payload, the event, two block wrappers) and the dispatch. A handler may keep any of it, so nothing is reused. Allocation with an empty listener: 152 B per neighbour update (168 before), 1704 B per block change (1816 before).
+
+`TestPackPhysicsPerfTest` measures the test pack with WorldGuard 7.0.12 and WorldEdit, idle and with the scene; not run yet.
+
+One solo run after the fixes (2027-01-02; `BEFORE` is the jar without them, in the same run), main-thread CPU, median of five windows:
+
+| ms/tick | no listener | empty listener | WorldGuard |
+|---|---|---|---|
+| Paper | 10.7 | 11.0 | 14.1 |
+| Eris before | 10.6 | 17.0 | 19.9 |
+| Eris after | 9.1 | 15.3 | 18.1 |
+
+Eris before and after run the same code with no listener and read 1.4 ms/tick apart, so one run does not establish the gain, about 1.6 to 1.9 ms/tick. Allocation with WorldGuard went from 26.1 to 20.8 MB/tick; with an empty listener it is unchanged (19.3 and 19.5). The target, Paper's figures with a listener, is not met: Eris is about 4 ms/tick above Paper in this scene. Two more runs are to come.
