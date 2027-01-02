@@ -26,20 +26,26 @@ public class ErisAbstractHorse extends UnsupportedAbstractHorse {
         this.server = server;
     }
 
+    /** Null when the platform gives no view: reads are then neutral and writes ignored. */
     private HorseBridge horse() {
-        return entityBridge()
-                .horse()
-                .orElseThrow(() -> new IllegalStateException("Not a horse: " + getType()));
+        return entityBridge().horse().orElse(null);
     }
 
     private void write(String member, java.util.function.Consumer<HorseBridge> change) {
         HorseBridge horse = horse();
+        if (horse == null) {
+            server.objects().ignoreWrite("AbstractHorse#" + member);
+            return;
+        }
         AsyncGuard.run(server, "AbstractHorse#" + member, () -> change.accept(horse));
     }
 
     /** As Paper, which answers the breed's own constant; a mod's horse, its nearest breed. */
     @Override
     public Horse.Variant getVariant() {
+        if (horse() == null) {
+            return Horse.Variant.HORSE;
+        }
         return switch (horse().breed()) {
             case HORSE -> Horse.Variant.HORSE;
             case DONKEY -> Horse.Variant.DONKEY;
@@ -58,7 +64,7 @@ public class ErisAbstractHorse extends UnsupportedAbstractHorse {
 
     @Override
     public int getDomestication() {
-        return horse().domestication();
+        return horse() == null ? 0 : horse().domestication();
     }
 
     @Override
@@ -75,7 +81,7 @@ public class ErisAbstractHorse extends UnsupportedAbstractHorse {
 
     @Override
     public int getMaxDomestication() {
-        return horse().maxDomestication();
+        return horse() == null ? 100 : horse().maxDomestication();
     }
 
     @Override
@@ -87,7 +93,7 @@ public class ErisAbstractHorse extends UnsupportedAbstractHorse {
 
     @Override
     public double getJumpStrength() {
-        return horse().jumpStrength();
+        return horse() == null ? 0.0 : horse().jumpStrength();
     }
 
     @Override
@@ -99,7 +105,7 @@ public class ErisAbstractHorse extends UnsupportedAbstractHorse {
 
     @Override
     public boolean isEatingHaystack() {
-        return horse().grazing();
+        return horse() != null && horse().grazing();
     }
 
     @Override
@@ -109,7 +115,7 @@ public class ErisAbstractHorse extends UnsupportedAbstractHorse {
 
     @Override
     public boolean isEatingGrass() {
-        return horse().grazing();
+        return horse() != null && horse().grazing();
     }
 
     @Override
@@ -119,7 +125,7 @@ public class ErisAbstractHorse extends UnsupportedAbstractHorse {
 
     @Override
     public boolean isRearing() {
-        return horse().rearing();
+        return horse() != null && horse().rearing();
     }
 
     @Override
@@ -129,7 +135,7 @@ public class ErisAbstractHorse extends UnsupportedAbstractHorse {
 
     @Override
     public boolean isEating() {
-        return horse().mouthOpen();
+        return horse() != null && horse().mouthOpen();
     }
 
     @Override
@@ -140,6 +146,9 @@ public class ErisAbstractHorse extends UnsupportedAbstractHorse {
     @Override
     public AbstractHorseInventory getInventory() {
         HorseBridge horse = horse();
+        if (horse == null) {
+            return (AbstractHorseInventory) CarriedInventories.of(server, entityBridge(), self());
+        }
         dev.brms.eris.bridge.InventoryBridge view =
                 server.readOnMainThread("horse inventory", horse::inventory);
         org.bukkit.inventory.InventoryHolder holder = (org.bukkit.inventory.InventoryHolder) self();

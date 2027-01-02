@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.bukkit.Bukkit;
@@ -160,19 +161,6 @@ class MobTypesTest {
                 .isNotInstanceOf(Horse.class);
     }
 
-    /** EssentialsX sets these on a mob it just spawned: no exception, and reads still say so. */
-    @Test
-    void theWritesOfMobDataAreIgnoredAndTheReadsThrow() {
-        Slime slime = (Slime) wrap(living("minecraft:slime"));
-        slime.setSize(3);
-        assertThatThrownBy(slime::getSize).isInstanceOf(UnsupportedOperationException.class);
-        Sheep sheep = (Sheep) wrap(living("minecraft:sheep"));
-        sheep.setColor(org.bukkit.DyeColor.RED);
-        sheep.setSheared(true);
-        assertThatThrownBy(sheep::getColor).isInstanceOf(UnsupportedOperationException.class);
-        ((Shulker) wrap(living("minecraft:shulker"))).setColor(org.bukkit.DyeColor.RED);
-    }
-
     /** WorldGuard asks a strider for its saddle to tell whether a click would ride it. */
     @Test
     void aStriderAnswersForItsSaddle() {
@@ -257,6 +245,136 @@ class MobTypesTest {
                     .isInstanceOf(UnsupportedOperationException.class);
             assertThat(world.getEntities()).hasSize(before);
         }
+    }
+
+    /** The members of each type, called with plain arguments, as a listener might. */
+    @Test
+    void noReadOfATypePluginsRecogniseThrows() throws Exception {
+        List<Row> types = new ArrayList<>(LIVING);
+        for (String fish : List.of("cod", "salmon", "tropical_fish", "pufferfish", "tadpole")) {
+            types.add(new Row(fish, null, ErisEntity.typeOf("minecraft:" + fish)));
+        }
+        for (String key : List.of("villager", "wandering_trader", "zombified_piglin")) {
+            types.add(new Row(key, null, ErisEntity.typeOf("minecraft:" + key)));
+        }
+        List<String> thrown = new ArrayList<>();
+        for (Row row : types) {
+            FakeWorlds.FakeLiving living = living("minecraft:" + row.key());
+            Class<?> type = row.type() != null ? row.type() : row.expected().getEntityClass();
+            if (AbstractHorse.class.isAssignableFrom(type)) {
+                living.horse = new Horsey(new FakeItems.FakeInventory(game, 2, null));
+            }
+            readAll(wrap(living), type, thrown);
+        }
+        for (String key :
+                List.of("experience_orb", "dragon_fireball", "fireball", "small_fireball", "tnt")) {
+            Entity wrapped = wrap(new FakeWorlds.FakeEntity(game, "minecraft:" + key, AT));
+            readAll(wrapped, ErisEntity.typeOf("minecraft:" + key).getEntityClass(), thrown);
+        }
+        assertThat(thrown).isEmpty();
+    }
+
+    /** Members every entity or mob shares are left out: they are not of the type. */
+    private static final java.util.Set<String> SHARED =
+            java.util.Set.of(
+                    "Entity",
+                    "LivingEntity",
+                    "Damageable",
+                    "Metadatable",
+                    "CommandSender",
+                    "PersistentDataHolder",
+                    "Attributable",
+                    "ProjectileSource",
+                    "Mob",
+                    "Audience",
+                    "Permissible",
+                    "ServerOperator",
+                    "HoverEventSource",
+                    "Identified",
+                    "Pointered",
+                    "Emitter",
+                    "Frictional",
+                    "Lootable",
+                    "Leashable",
+                    "Nameable",
+                    "Keyed",
+                    "Translatable");
+
+    /** Paper throws too, or the ADR leaves it unsupported. */
+    private static final java.util.Set<String> EXPECTED =
+            java.util.Set.of(
+                    "getConversionTime",
+                    "getPodium",
+                    "getRecipe"); // an index out of range, as Paper
+
+    private static void readAll(Entity wrapper, Class<?> type, List<String> thrown) {
+        for (var method : type.getMethods()) {
+            String name = method.getName();
+            boolean read =
+                    name.startsWith("get")
+                            || name.startsWith("is")
+                            || name.startsWith("has")
+                            || name.startsWith("can");
+            if (!read
+                    || method.isDefault()
+                    || java.lang.reflect.Modifier.isStatic(method.getModifiers())
+                    || SHARED.contains(method.getDeclaringClass().getSimpleName())
+                    || EXPECTED.contains(name)) {
+                continue;
+            }
+            Object[] args = new Object[method.getParameterCount()];
+            for (int i = 0; i < args.length; i++) {
+                Class<?> parameter = method.getParameterTypes()[i];
+                args[i] = parameter == java.util.UUID.class ? java.util.UUID.randomUUID() : null;
+                if (parameter == Material.class) {
+                    args[i] = Material.STONE;
+                }
+                if (parameter == int.class) {
+                    args[i] = 0;
+                }
+            }
+            try {
+                method.invoke(wrapper, args);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                thrown.add(type.getSimpleName() + "#" + name + ": " + e.getCause());
+            } catch (IllegalAccessException e) {
+                throw new AssertionError(e);
+            }
+        }
+    }
+
+    @Test
+    void theMobViewsAreReadAndWritten() {
+        FakeWorlds.FakeLiving entity = living("minecraft:slime");
+        var slime = new FakeWorlds.FakeSlime(game);
+        entity.slime = slime;
+        Slime wrapped = (Slime) wrap(entity);
+        wrapped.setSize(3);
+        assertThat(wrapped.getSize()).isEqualTo(3);
+
+        FakeWorlds.FakeLiving wool = living("minecraft:sheep");
+        wool.sheep = new FakeWorlds.FakeSheep(game);
+        Sheep sheep = (Sheep) wrap(wool);
+        sheep.setColor(org.bukkit.DyeColor.LIGHT_BLUE);
+        sheep.setSheared(true);
+        assertThat(sheep.getColor()).isEqualTo(org.bukkit.DyeColor.LIGHT_BLUE);
+        assertThat(sheep.isSheared()).isTrue();
+        assertThat(sheep.readyToBeSheared()).isFalse();
+
+        Sheep bare = (Sheep) wrap(living("minecraft:sheep"));
+        assertThat(bare.getColor()).isEqualTo(org.bukkit.DyeColor.WHITE);
+        bare.setColor(org.bukkit.DyeColor.RED);
+        assertThat(((Slime) wrap(living("minecraft:slime"))).getSize()).isEqualTo(1);
+    }
+
+    /** With no view an added item is a leftover, never lost. */
+    @Test
+    void aPiglinWithoutACarriedViewKeepsNothing() {
+        var piglin = (Piglin) wrap(living("minecraft:piglin"));
+        var inventory = piglin.getInventory();
+        assertThat(inventory.getSize()).isZero();
+        assertThat(inventory.getHolder()).isSameAs(piglin);
+        assertThat(inventory.addItem(new ItemStack(Material.DIAMOND))).hasSize(1);
     }
 
     /** A horse bridge over plain fields. */

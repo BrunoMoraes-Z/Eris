@@ -15,4 +15,24 @@ public class ErisFish extends UnsupportedFish {
     public ErisFish(ErisServer server, LivingEntityBridge bridge) {
         super(server, bridge);
     }
+
+    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
+
+    @Override
+    public org.bukkit.inventory.ItemStack getBaseBucketItem() {
+        return new org.bukkit.inventory.ItemStack(
+                org.bukkit.Material.valueOf(getType().name() + "_BUCKET"));
+    }
+
+    @Override
+    public org.bukkit.Sound getPickupSound() {
+        return getType() == org.bukkit.entity.EntityType.TADPOLE
+                ? org.bukkit.Sound.ITEM_BUCKET_FILL_TADPOLE
+                : org.bukkit.Sound.ITEM_BUCKET_FILL_FISH;
+    }
+
+    @Override
+    public boolean isFromBucket() {
+        return false;
+    }
 }

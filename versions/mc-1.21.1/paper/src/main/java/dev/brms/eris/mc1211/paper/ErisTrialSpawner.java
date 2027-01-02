@@ -11,4 +11,41 @@ public final class ErisTrialSpawner extends UnsupportedTrialSpawner {
     ErisTrialSpawner(ErisBlock block, ErisBlockData data, boolean placed, StateData pluginData) {
         super(block, data, placed, pluginData);
     }
+
+    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
+
+    @Override
+    public int getCooldownLength() {
+        return 36000;
+    }
+
+    @Override
+    public int getRequiredPlayerRange() {
+        return 14;
+    }
+
+    @Override
+    public boolean isOminous() {
+        return ((org.bukkit.block.data.type.TrialSpawner) getBlockData()).isOminous();
+    }
+
+    @Override
+    public java.util.Collection<org.bukkit.entity.Player> getTrackedPlayers() {
+        return java.util.List.of();
+    }
+
+    @Override
+    public java.util.Collection<org.bukkit.entity.Entity> getTrackedEntities() {
+        return java.util.List.of();
+    }
+
+    @Override
+    public boolean isTrackingPlayer(org.bukkit.entity.Player player) {
+        return false;
+    }
+
+    @Override
+    public boolean isTrackingEntity(org.bukkit.entity.Entity entity) {
+        return false;
+    }
 }

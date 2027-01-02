@@ -318,7 +318,7 @@ Track C is approved with these changes, which are in `bridge-api`:
 
 ### Rules
 
-1. **Silent defaults, and a neutral answer in the binding.** Every new member has a default that does nothing, so nothing else must change to compile. That hides a missing implementation, so the platform track proves each view present on a real entity in a GameTest. For an empty view the binding answers a neutral value (size 1, white, not sheared, no dye, phase `HOVERING`, 0, `false`) and never throws. Writes off the server thread follow class 3 of ADR-009.
+1. **Silent defaults, and a neutral answer in the binding.** Every new member has a default that does nothing, so nothing else must change to compile. That hides a missing implementation, so the platform track proves each view present on a real entity in a GameTest. For an empty view the binding answers a neutral value (size 1, white, not sheared, no dye, phase `HOVER`, 0, `false`) and never throws. Writes off the server thread follow class 3 of ADR-009.
 2. **Reads answer for a dead or removed entity** while its game object exists, as `primedBy()`: a death, split or merge listener reads the one that is going. The platform reads through `handle()`, not `live()`, which is null for a removed entity. Writes go to `writable()` only.
 3. **Values are names.** Colours are serialized `DyeColor` names and phases those of `DragonPhase`, as the rulings above. An unknown name is ignored.
 
@@ -364,6 +364,8 @@ Told by a note the caller sets and the close takes (rule 4), only while the hook
 | **G9** Slime wander | platform | with track E3, same goals |
 
 G1 with G2 comes first: it stops the exceptions in protection listeners. Until G1 lands G2 already answers the neutral values. Accepted when: each view is present on its entity and on a subclass; a GameTest shows that the carried inventory cannot be opened and that an item put into or taken from it is there once after the mob unloads, loads and dies; every member of the types named above answers in a listener for damage, death and removal; and the differentials of mobs, trades and closes agree with Paper, apart from the differences named here.
+
+**Track G2 as implemented.** Wrappers over the views with the neutral values above when a view is empty. Every read member of the W1 and W2 types, the three fireballs, primed TNT, the zombified piglin, the beacon, end gateway and trial spawner states answers (`MobTypesTest` calls them all); the neutral values are listed in `known-differences.md`. A carried inventory without a view has no slot. The dragon fireball keeps its yield and incendiary flag. Not done: writes no contract covers still throw, except those already ignored.
 
 **Seen, not part of this round:** the members of `LargeFireball`, `SmallFireball`, `TNTPrimed` and `PigZombie` (yield, fuse, anger) and the other members of the W1 and W2 types still throw. The same argument applies to those a listener may read.
 

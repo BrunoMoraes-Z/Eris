@@ -128,6 +128,12 @@ final class FakeItems implements ItemBridge {
         add("minecraft:stone", 64, 0, "minecraft:stone");
         add("minecraft:diamond", 64, 0, null);
         add("minecraft:saddle", 1, 0, null);
+        add("minecraft:cod_bucket", 1, 0, null);
+        add("minecraft:salmon_bucket", 1, 0, null);
+        add("minecraft:tropical_fish_bucket", 1, 0, null);
+        add("minecraft:pufferfish_bucket", 1, 0, null);
+        add("minecraft:tadpole_bucket", 1, 0, null);
+        add("minecraft:fire_charge", 1, 0, null);
         add("minecraft:stick", 64, 0, null);
         add("minecraft:diamond_sword", 1, 1561, null);
         add("minecraft:ender_pearl", 16, 0, null);

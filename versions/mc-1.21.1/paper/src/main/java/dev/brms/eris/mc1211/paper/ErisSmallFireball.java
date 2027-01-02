@@ -16,7 +16,52 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedSmallFireball;
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public class ErisSmallFireball extends UnsupportedSmallFireball {
 
+    private final ErisServer server;
+
     public ErisSmallFireball(ErisServer server, EntityBridge bridge) {
         super(server, bridge);
+        this.server = server;
+    }
+
+    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
+
+    @Override
+    public float getYield() {
+        return 1.0F;
+    }
+
+    @Override
+    public boolean isIncendiary() {
+        return true;
+    }
+
+    @Override
+    public void setYield(float value) {
+        server.objects().ignoreWrite("Fireball#setYield");
+    }
+
+    @Override
+    public void setIsIncendiary(boolean value) {
+        server.objects().ignoreWrite("Fireball#setIsIncendiary");
+    }
+
+    @Override
+    public org.bukkit.util.Vector getDirection() {
+        return getVelocity();
+    }
+
+    @Override
+    public org.bukkit.util.Vector getAcceleration() {
+        return getVelocity();
+    }
+
+    @Override
+    public org.bukkit.util.Vector getPower() {
+        return getVelocity();
+    }
+
+    @Override
+    public org.bukkit.inventory.ItemStack getDisplayItem() {
+        return new org.bukkit.inventory.ItemStack(org.bukkit.Material.FIRE_CHARGE);
     }
 }

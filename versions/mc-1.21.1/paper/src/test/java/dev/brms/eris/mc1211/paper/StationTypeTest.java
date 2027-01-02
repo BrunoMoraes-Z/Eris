@@ -312,12 +312,12 @@ class StationTypeTest {
         assertThatThrownBy(() -> found.setRecipes(List.of()))
                 .isInstanceOf(UnsupportedOperationException.class);
 
-        // Nobody has the window: the recipes are not known, and saying so beats an empty list.
+        // Nobody has the window: the recipes are not known, and a read never throws (ADR-071).
         game.online.forEach(
                 player -> player.view = new OpenView(Optional.empty(), "Crafting", null));
         assertThat(found.isTrading()).isFalse();
         assertThat(found.getTrader()).isNull();
-        assertThatThrownBy(found::getRecipes).isInstanceOf(UnsupportedOperationException.class);
+        assertThat(found.getRecipes()).isEmpty();
     }
 
     @Test
