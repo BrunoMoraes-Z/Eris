@@ -367,6 +367,7 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - `BlockLockCheckEvent#getBlockState` throws for a mod's container; the events' block, result and key work.
 - A mod that calls `canOpen` only to ask (Lootr) raises `BlockLockCheckEvent` too.
 - The `Beacon` block state and the lock of container states are not implemented.
+- The window of a beacon has `InventoryType.CHEST` (Paper: `BEACON`), with no `BeaconInventory`.
 
 ## Material enum extension (stage 2)
 

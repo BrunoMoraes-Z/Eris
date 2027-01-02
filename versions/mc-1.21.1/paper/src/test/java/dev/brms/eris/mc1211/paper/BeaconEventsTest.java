@@ -107,8 +107,7 @@ class BeaconEventsTest {
                             Tri.UNDEFINED,
                             Optional.of("{\"text\":\"locked\"}"),
                             Optional.of(
-                                    new LockSound(
-                                            "minecraft:block.chest.locked", "BLOCKS", 1, 1)));
+                                    new LockSound("minecraft:block.chest.locked", "BLOCKS", 1, 1)));
             hooks.blockLockCheck.fire(check);
             assertThat(check.result()).isEqualTo(Tri.FALSE);
             assertThat(check.keyItem()).isEmpty();

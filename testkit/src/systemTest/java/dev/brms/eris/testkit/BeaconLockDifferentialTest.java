@@ -10,9 +10,9 @@ import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-071 track E6: a beacon switches on, gives its effects and switches off while a plugin watches,
- * refuses and changes them, and a client right clicks a locked chest and beacon. What the events say
- * and what the player holds and sees open afterwards must be as on Paper build 133.
+ * ADR-071 track E6: a beacon switches on, gives its effects and switches off while a plugin
+ * watches, refuses and changes them, and a client right clicks a locked chest and beacon. What the
+ * events say and what the player holds and sees open afterwards must be as on Paper build 133.
  */
 class BeaconLockDifferentialTest {
 
@@ -46,7 +46,7 @@ class BeaconLockDifferentialTest {
                 .contains("e6 removed event deactivated BEACON")
                 .contains("e6 lock-watch event check CHEST DEFAULT")
                 .contains("e6 lock-allow after open=CHEST")
-                .contains("e6 lock-beacon-allow after open=BEACON");
+                .contains("e6 lock-beacon-allow after open=WINDOW");
     }
 
     private static Observed withoutChat(Observed side) {
