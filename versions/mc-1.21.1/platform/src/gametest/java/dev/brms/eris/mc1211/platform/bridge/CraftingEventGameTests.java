@@ -731,7 +731,9 @@ public final class CraftingEventGameTests {
     public static void aFakePlayersMenuIsNotHeld(GameTestHelper helper) {
         var fake = FakePlayerFactory.getMinecraft(helper.getLevel());
         var before = fake.containerMenu;
-        try (Subscription listening = listen(helper, fake, r -> helper.fail("asked"))) {
+        // Counted: a failure thrown inside a handler is only logged.
+        int[] asked = {0};
+        try (Subscription listening = listen(helper, fake, r -> asked[0]++)) {
             CraftingMenu open = detached(helper, fake);
             fake.containerMenu = open;
             for (var menu : List.of(open, fake.inventoryMenu)) {
@@ -742,6 +744,7 @@ public final class CraftingEventGameTests {
                 menu.getSlot(1).set(ItemStack.EMPTY);
             }
             MenuMixinSupport.settle();
+            require(helper, asked[0] == 0, "asked " + asked[0]);
         } finally {
             fake.containerMenu = before;
             fake.getInventory().clearContent();
