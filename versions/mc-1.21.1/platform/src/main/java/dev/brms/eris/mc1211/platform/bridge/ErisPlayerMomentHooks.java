@@ -218,8 +218,9 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
                             bridge.wrap(player),
                             bridge.itemCodec().snapshot(event.getItem().copy()),
                             Math.max(0, player.getTicksUsingItem())));
-            // A handler that kicked has had the player saved: nothing may be used up after that.
-            if (player.isRemoved()) {
+            // A handler that kicked has had the player saved, and one that killed has had the items
+            // dropped: nothing may be used up after that.
+            if (player.isRemoved() || !player.isAlive()) {
                 event.setCanceled(true);
             }
         } catch (Throwable t) {

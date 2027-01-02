@@ -371,6 +371,36 @@ public final class PlayerMomentGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatKillsAtTheReleaseOfATridentLeavesOne(GameTestHelper helper) {
+        PlayerHooks hooks = hooks(helper);
+        ServerPlayer player = player(helper);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TRIDENT));
+        player.startUsingItem(InteractionHand.MAIN_HAND);
+        // Long enough for a throw, without ticking.
+        set(player, field(LivingEntity.class, "useItemRemaining"), 72000 - 40);
+        try (Subscription s = hooks.stopUsing().subscribe(e -> player.kill())) {
+            player.releaseUsingItem();
+        }
+        var near = player.getBoundingBox().inflate(8);
+        var dropped =
+                helper.getLevel()
+                        .getEntitiesOfClass(
+                                ItemEntity.class, near, i -> i.getItem().is(Items.TRIDENT));
+        var thrown =
+                helper.getLevel()
+                        .getEntitiesOfClass(
+                                net.minecraft.world.entity.projectile.ThrownTrident.class, near);
+        int held = player.getInventory().countItem(Items.TRIDENT);
+        int total = held + dropped.size() + thrown.size();
+        dropped.forEach(ItemEntity::discard);
+        thrown.forEach(t -> t.discard());
+        leave(helper, player);
+        equal(helper, thrown.size(), 0, "tridents thrown by the dead player");
+        equal(helper, total, 1, "tridents after the death");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
     public static void anAttackInsideAnAttackKeepsBothCooldownQuestions(GameTestHelper helper) {
         PlayerHooks hooks = hooks(helper);
         ServerPlayer player = player(helper);
