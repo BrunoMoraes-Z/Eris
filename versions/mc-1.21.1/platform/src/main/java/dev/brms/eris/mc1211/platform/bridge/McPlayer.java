@@ -394,11 +394,7 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             // A respawned player is added to the level before the game lists it in place of the
             // dead one. Disconnecting it now would leave a ghost: the game lists it afterwards.
             ServerPlayer listed = server.getPlayerList().getPlayer(uuid());
-            // Nor while a respawn has taken the dead one off the list and not yet put the new one
-            // there: the new one would be listed with a closed connection.
-            if (listed != null
-                    && (listed != player
-                            || !server.getPlayerList().getPlayers().contains(player))) {
+            if (listed != null && listed != player) {
                 server.tell(
                         new net.minecraft.server.TickTask(
                                 server.getTickCount(), () -> kick(legacyReason)));

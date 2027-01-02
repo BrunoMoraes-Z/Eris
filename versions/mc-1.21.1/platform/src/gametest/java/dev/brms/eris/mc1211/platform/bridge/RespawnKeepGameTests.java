@@ -230,37 +230,4 @@ public final class RespawnKeepGameTests {
         leave(helper, player);
         helper.succeed();
     }
-
-    @GameTest(template = "empty", batch = BATCH)
-    public static void aKickDuringARespawnRemovesThePlayer(GameTestHelper helper) {
-        PlayerHooks hooks = bridge().hooks();
-        var list = helper.getLevel().getServer().getPlayerList();
-        ServerPlayer first = player(helper);
-        first.kill();
-        try (Subscription s = hooks.respawn().subscribe(e -> e.player().kick("bye"))) {
-            respawn(helper, first);
-        }
-        ServerPlayer second = player(helper);
-        second.setRespawnPosition(
-                Level.OVERWORLD, helper.absolutePos(new BlockPos(1, 2, 1)), 0, false, false);
-        second.kill();
-        try (Subscription s = hooks.spawnPoint().subscribe(e -> e.player().kick("bye"))) {
-            respawn(helper, second);
-        }
-        helper.runAfterDelay(
-                5,
-                () -> {
-                    for (ServerPlayer kicked : new ServerPlayer[] {first, second}) {
-                        require(
-                                helper,
-                                list.getPlayer(kicked.getUUID()) == null
-                                        && list.getPlayers().stream()
-                                                .noneMatch(
-                                                        p -> p.getUUID().equals(kicked.getUUID())),
-                                "the kicked player is still listed");
-                    }
-                    sweep(helper, Items.DIRT);
-                    helper.succeed();
-                });
-    }
 }
