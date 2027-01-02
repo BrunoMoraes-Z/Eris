@@ -758,9 +758,11 @@ Where Eris differs from Paper:
 - **`NeighborNotifyEvent` of NeoForge is not used.** It fires once per source with a set of directions, before any receiving block is known; a cancel drops every direction; it does not cover the shape updates or the two plant sites. A mod that cancels it stops the update before a plugin is asked.
 - **One question per update.** Paper asks twice for the updates of `updateNeighborsAt`, in `runNext` and again in `executeUpdate`, with identical values. Eris asks once: half the cost on the hottest path.
 - **Order.** Without a listener each site reads one volatile field and returns; no site reorders, defers or collects anything. The GameTest compares the order of a chain with and without a listener.
-- **Handler changes.** Where the game would now apply the old block's reaction to a position the handler rewrote, the update ends there (see `known-differences.md`). Nothing is remembered per position, so a handler that keeps writing on every event loops as on Paper, up to the game's own `max-chained-neighbor-updates`.
+- **Handler changes.** Where the game would now apply the old block's reaction to a position the handler rewrote, the update ends there (see `known-differences.md`). Nothing is remembered per position, so a handler that keeps writing on every event loops as on Paper, up to the game's own `max-chained-neighbor-updates`. (Read from Paper's bytecode, not measured there; a first version of the GameTest reached 1.7 million questions on Eris before the chain limit.)
 - **Payload.** `BlockRef`s (one when the source is the block), the payload and one supplier; the world key is cached. The binding builds `BlockPhysicsEvent` with one cached `BlockData` per state (`getChangedBlockData` clones).
 - **Not asked:** off the server thread, during a chunk promotion, and in a `WorldGenRegion`.
+- **Parts.** With only a block's own events refused, a bed keeps its head and a door its lower half when the other part is removed, on Paper as on Eris (`PhysicsDifferentialTest`). The creative double plant is covered by a GameTest only.
+- **Test pack:** not run. No pack test loads WorldGuard, so the cost with WorldGuard on the pack, asked by the H1 row, is not measured.
 
 ### Measurement for choice 4
 
