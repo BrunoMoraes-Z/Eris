@@ -85,6 +85,11 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
         return text == null ? "null" : PlainTextComponentSerializer.plainText().serialize(text);
     }
 
+    /** The console log of the two servers treats the section sign differently. */
+    private static String codes(String legacy) {
+        return legacy == null ? "null" : legacy.replace('\u00a7', '&');
+    }
+
     /** The reads of the server's settings and data packs (ADR-072, piece C2). */
     private void facts() {
         var server = getServer();
@@ -103,14 +108,18 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
         report("fact disabledPacks=" + server.getInitialDisabledPacks());
         report("fact pack=" + server.getResourcePack());
         report("fact packHash=" + server.getResourcePackHash());
-        report("fact packPrompt=" + server.getResourcePackPrompt());
+        report("fact packPrompt=" + codes(server.getResourcePackPrompt()));
         report("fact packRequired=" + server.isResourcePackRequired());
         var pack = server.getServerResourcePack();
         report(
                 "fact serverPack="
                         + (pack == null
                                 ? "none"
-                                : pack.getId() + " " + pack.getHash() + " " + pack.getPrompt()));
+                                : pack.getId()
+                                        + " "
+                                        + pack.getHash()
+                                        + " "
+                                        + codes(pack.getPrompt())));
         report("fact enforced=" + server.isWhitelistEnforced());
         report("fact ticks=" + server.getTickTimes().length);
         report("fact previews=" + server.shouldSendChatPreviews());
@@ -128,8 +137,7 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
                                 + data.isEnabled()
                                 + " required="
                                 + data.isRequired()
-                                + " title="
-                                + plain(data.getTitle()));
+                                + title(data.getName(), plain(data.getTitle())));
             }
         }
         for (var data : server.getDataPackManager().getDataPacks()) {
@@ -142,11 +150,15 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
                                 + data.getCompatibility()
                                 + " enabled="
                                 + data.isEnabled()
-                                + " title="
-                                + data.getTitle());
+                                + title(id, data.getTitle()));
             }
         }
         report("facts done");
+    }
+
+    // The game's own title is a translation, which only Paper resolves in these forms.
+    private static String title(String id, String title) {
+        return id.contains("erisprobe") ? " title=" + title : "";
     }
 
     private static boolean compared(String name) {
@@ -157,6 +169,7 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
         var server = getServer();
         server.setWhitelist(true);
         report("write whitelist=" + server.hasWhitelist());
+        properties("whitelist on");
         server.setWhitelist(false);
         server.setWhitelistEnforced(true);
         report("write enforced=" + server.isWhitelistEnforced());
@@ -165,14 +178,15 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
         server.setMaxPlayers(3);
         report("write limit=" + server.getMaxPlayers());
         server.setMotd("\u00a7aset by a plugin");
-        report("write motd=" + server.getMotd());
+        report("write motd=" + codes(server.getMotd()));
         server.motd(
                 Component.text("a component", net.kyori.adventure.text.format.NamedTextColor.RED));
-        report("write component=" + server.getMotd());
+        report("write component=" + codes(server.getMotd()));
         server.setDefaultGameMode(org.bukkit.GameMode.ADVENTURE);
         report("write mode=" + server.getDefaultGameMode());
         server.setDefaultGameMode(org.bukkit.GameMode.SURVIVAL);
         server.savePlayers();
+        properties("after the switches");
         report(
                 "write data="
                         + server.createBlockData(org.bukkit.Material.LEVER, made -> {})
@@ -181,6 +195,12 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
                 server.createInventory(
                         null, org.bukkit.event.inventory.InventoryType.HOPPER, Component.text("t"));
         report("write inventory=" + inventory.getType() + " " + inventory.getSize());
+        // From a task: inside a command Eris runs a dispatched game command after the command.
+        Bukkit.getScheduler().runTask(this, this::feedback);
+    }
+
+    private void feedback() {
+        var server = getServer();
         List<String> heard = new ArrayList<>();
         CommandSender sender =
                 server.createCommandSender(message ->
@@ -204,6 +224,23 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
                         + " heard="
                         + heard);
         report("writes done");
+    }
+
+    /** What the switches wrote to the settings file, and what they did not. */
+    private void properties(String when) {
+        var read = new java.util.Properties();
+        try (var reader =
+                java.nio.file.Files.newBufferedReader(java.nio.file.Path.of("server.properties"))) {
+            read.load(reader);
+        } catch (java.io.IOException failed) {
+            throw new java.io.UncheckedIOException(failed);
+        }
+        var line = new StringBuilder("write file " + when + ":");
+        for (String key :
+                List.of("white-list", "enforce-whitelist", "max-players", "motd", "gamemode")) {
+            line.append(' ').append(key).append('=').append(read.getProperty(key));
+        }
+        report(line.toString());
     }
 
     private void ticks() {

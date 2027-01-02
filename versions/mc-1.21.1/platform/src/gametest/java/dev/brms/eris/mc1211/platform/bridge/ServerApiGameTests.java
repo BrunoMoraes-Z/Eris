@@ -165,10 +165,77 @@ public final class ServerApiGameTests {
             info().setWhitelistEnabled(!before);
             require(helper, list.isUsingWhitelist() != before, "not switched");
         } finally {
-            subscription.unsubscribe();
+            subscription.close();
             list.setUsingWhiteList(before);
         }
         require(helper, heard.equals(List.of(new WhitelistToggle(!before))), "heard " + heard);
+        helper.succeed();
+    }
+
+    /** Paper (build 133) kicks from the command only, never from these calls. */
+    @GameTest(template = "empty", batch = "eris_server_nokick")
+    public static void theWhitelistSwitchesKickNobody(GameTestHelper helper) {
+        MinecraftServer server = server(helper);
+        PlayerList list = server.getPlayerList();
+        boolean on = list.isUsingWhitelist();
+        boolean enforced = server.isEnforceWhitelist();
+        ServerPlayer player = join(server, "Unlisted");
+        try {
+            info().setKicksUnlisted(true);
+            info().setWhitelistEnabled(true);
+            info().reloadWhitelist();
+            require(helper, !list.isWhiteListed(player.getGameProfile()), "the probe is listed");
+            require(
+                    helper,
+                    list.getPlayers().contains(player)
+                            && player.connection.getConnection().isConnected(),
+                    "the unlisted player was kicked");
+        } finally {
+            list.setUsingWhiteList(on);
+            server.setEnforceWhitelist(enforced);
+            list.remove(player);
+        }
+        helper.succeed();
+    }
+
+    /** A plugin calls these from its handlers: in the middle of what raised the event. */
+    @GameTest(template = "empty", batch = "eris_server_handler")
+    public static void aHandlerMaySaveSetTheLimitAndStop(GameTestHelper helper) throws Exception {
+        MinecraftServer server = server(helper);
+        PlayerList list = server.getPlayerList();
+        boolean on = list.isUsingWhitelist();
+        int max = list.getMaxPlayers();
+        Field running = MinecraftServer.class.getDeclaredField("running");
+        running.setAccessible(true);
+        ServerPlayer player = join(server, "HandlerSave");
+        Path file =
+                server.getWorldPath(LevelResource.PLAYER_DATA_DIR)
+                        .resolve(player.getStringUUID() + ".dat");
+        List<Boolean> saved = new ArrayList<>();
+        Subscription subscription =
+                info().hooks()
+                        .whitelistToggle()
+                        .subscribe(toggle -> {
+                            info().savePlayers();
+                            info().setMaxPlayers(max + 1);
+                            info().stop();
+                            saved.add(Files.exists(file));
+                        });
+        try {
+            Files.deleteIfExists(file);
+            info().setWhitelistEnabled(!on);
+            require(helper, saved.equals(List.of(true)), "saved inside the handler: " + saved);
+            require(helper, list.getMaxPlayers() == max + 1, "limit " + list.getMaxPlayers());
+            require(helper, !server.isRunning(), "not stopping");
+            require(helper, list.isUsingWhitelist() != on, "the switch did not go on");
+        } finally {
+            running.setBoolean(server, true);
+            subscription.close();
+            list.setUsingWhiteList(on);
+            info().setMaxPlayers(max);
+            list.remove(player);
+            Files.deleteIfExists(file);
+        }
         helper.succeed();
     }
 

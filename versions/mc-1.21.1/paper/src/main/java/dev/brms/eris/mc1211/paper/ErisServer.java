@@ -1736,7 +1736,11 @@ public class ErisServer extends UnsupportedServer {
         return bridge.serverInfo().tickTimes();
     }
 
-    /** As Paper, which writes the setting too and kicks nobody. */
+    /**
+     * As Paper (build 133): {@code white-list} is written to {@code server.properties} and nobody
+     * is kicked; only the {@code /whitelist} command kicks. {@code enforce-whitelist}, the limit,
+     * the message of the day and the default mode are written to no settings file.
+     */
     @Override
     public void setWhitelist(boolean value) {
         AsyncGuard.run(
@@ -1787,9 +1791,18 @@ public class ErisServer extends UnsupportedServer {
                 this, "Server#setMaxPlayers", () -> bridge.serverInfo().setMaxPlayers(maxPlayers));
     }
 
+    /**
+     * Off the server thread the caller waits until the files are written, as on Paper ({@code
+     * MCUtil#ensureMain} in {@code PlayerList#saveAll}, build 133): a backup reads them next.
+     */
     @Override
     public void savePlayers() {
-        AsyncGuard.run(this, "Server#savePlayers", () -> bridge.serverInfo().savePlayers());
+        writeOnMainThread(
+                "player save",
+                () -> {
+                    bridge.serverInfo().savePlayers();
+                    return null;
+                });
     }
 
     @Override
@@ -1820,6 +1833,7 @@ public class ErisServer extends UnsupportedServer {
 
     @SuppressWarnings("removal")
     private final org.bukkit.packs.DataPackManager dataPacks = ErisDataPacks.bukkit(this);
+
     private final io.papermc.paper.datapack.DatapackManager datapacks = ErisDataPacks.paper(this);
 
     @Override

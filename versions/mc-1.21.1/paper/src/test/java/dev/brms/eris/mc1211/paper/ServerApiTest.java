@@ -43,6 +43,11 @@ class ServerApiTest {
         server = new ErisServer(bridge);
     }
 
+    /** The interface plugins call: the class's override has the stub's raw signature. */
+    private org.bukkit.Server api() {
+        return server;
+    }
+
     private static ServerSettings settings(Optional<ResourcePack> pack) {
         return new ServerSettings(
                 7,
@@ -143,6 +148,26 @@ class ServerApiTest {
     }
 
     @Test
+    void offTheServerThreadTheSaveIsWaitedForAndTheStopIsAtOnce() {
+        java.util.concurrent.CompletableFuture.runAsync(server::shutdown).join();
+        assertThat(bridge.serverInfo.stopAsked).isTrue();
+
+        java.util.concurrent.CompletableFuture.runAsync(() -> server.setMaxPlayers(4)).join();
+        assertThat(bridge.serverInfo.writes).isEmpty();
+        server.mainQueue().drain();
+        assertThat(bridge.serverInfo.writes).containsExactly("limit 4");
+
+        var save = java.util.concurrent.CompletableFuture.runAsync(server::savePlayers);
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(30).toNanos();
+        while (!save.isDone() && System.nanoTime() < deadline) {
+            server.mainQueue().drain();
+            Thread.onSpinWait();
+        }
+        save.join();
+        assertThat(bridge.serverInfo.writes).containsExactly("limit 4", "save players");
+    }
+
+    @Test
     void theTwoMessagesAreComponents() {
         assertThat(PlainTextComponentSerializer.plainText().serialize(server.permissionMessage()))
                 .startsWith("I'm sorry");
@@ -189,7 +214,7 @@ class ServerApiTest {
     @Test
     void aFeedbackSenderIsAnOperatorWhoseMessagesReachTheConsumer() {
         List<Component> heard = new ArrayList<>();
-        CommandSender sender = server.createCommandSender(heard::add);
+        CommandSender sender = api().createCommandSender(heard::add);
 
         assertThat(sender).isNotInstanceOf(ConsoleCommandSender.class);
         assertThat(sender.getName()).isEqualTo("FeedbackForwardingSender");
@@ -208,7 +233,7 @@ class ServerApiTest {
 
     @Test
     void aFailingConsumerDoesNotUnwindTheGame() {
-        server.createCommandSender(message -> {
+        api().createCommandSender(message -> {
             throw new IllegalStateException("boom");
         });
 
@@ -217,7 +242,7 @@ class ServerApiTest {
 
     @Test
     void aDispatchedCommandRunsAsTheFeedbackSender() {
-        CommandSender sender = server.createCommandSender(message -> {});
+        CommandSender sender = api().createCommandSender(message -> {});
         bridge.gameCommands.put("time", dev.brms.eris.bridge.CommandOwner.VANILLA);
 
         server.dispatchCommand(sender, "time query daytime");

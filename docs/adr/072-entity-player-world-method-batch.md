@@ -212,3 +212,12 @@ Every contract member gets one GameTest that the platform answers and one bindin
 - 348 members of the API and the 17 of `Pathfinder` get an answer when all pieces land, at most 7 points of method coverage (the report counts a member once where it is declared). Wave 1 alone is 106.
 - Nine groups of hooks. Without plugins each reads one field and changes nothing; chunk data and persistence read the object's own mark instead, which is null for everything no plugin touched. C4 and A1 run the allocation test and the idle MSPT budget.
 - Compared with the reference projects: Arclight, Mohist and Youer carry CraftBukkit's fields and tests inside the game's methods, which also overrides what a mod answers. Eris adopts Paper's names in the saved data, so worlds move, and avoids the override by rule 1 of section 2.
+
+## Piece C2 as implemented
+
+- The 37 members of `Server` are answered; `ServerApiGameTests` covers the platform, `ServerApiTest` the binding and `ServerEventDifferentialTest` compares them with Paper, with a `server.properties` of its own. That differential stands in for `/wg report`, which also calls `BukkitScheduler#getPendingTasks`, not part of this piece.
+- The whitelist switches, checked in build 133: `setWhitelist` writes `white-list` and kicks nobody; `setWhitelistEnforced` and `reloadWhitelist` write nothing and kick nobody. Only the command kicks (`MinecraftServer#kickUnlistedPlayers`).
+- `setMaxPlayers`, `setMotd` and `setDefaultGameMode` write no settings file (the mode is level data).
+- Off the server thread the switches wait for the next tick, `savePlayers` is waited for as on Paper, and `shutdown` only clears the running flag.
+- `setMaxPlayers` needs `PlayerListLimitAccessorMixin`, an accessor without an injection; the other writes use the game's public methods.
+- Open for a contract: a data pack's formats, source and features, and reading the pack repository again.
