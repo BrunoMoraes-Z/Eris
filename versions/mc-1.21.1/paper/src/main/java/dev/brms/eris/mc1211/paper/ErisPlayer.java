@@ -2540,6 +2540,315 @@ public class ErisPlayer extends UnsupportedPlayer {
                 }
             };
 
+    // ADR-072, piece B1: what a player does and the state around it.
+
+    @Override
+    public boolean isSprinting() {
+        return bridge.isSprinting();
+    }
+
+    @Override
+    public void setSprinting(boolean sprinting) {
+        AsyncGuard.run(server, "Player#setSprinting", () -> bridge.setSprinting(sprinting));
+    }
+
+    @Override
+    public boolean isBlocking() {
+        return bridge.isBlocking();
+    }
+
+    @Override
+    public boolean isHandRaised() {
+        return bridge.itemUse().isPresent();
+    }
+
+    /** Paper's fixed look ahead of half a tick. */
+    @Override
+    public float getAttackCooldown() {
+        return bridge.attackStrength(0.5f);
+    }
+
+    @Override
+    public float getCooledAttackStrength(float adjustTicks) {
+        return bridge.attackStrength(adjustTicks);
+    }
+
+    @Override
+    public float getCooldownPeriod() {
+        return bridge.attackPeriod();
+    }
+
+    @Override
+    public void resetCooldown() {
+        AsyncGuard.run(server, "Player#resetCooldown", bridge::resetAttackStrength);
+    }
+
+    private static String cooldownKey(org.bukkit.Material material) {
+        com.google.common.base.Preconditions.checkArgument(
+                material != null, "Material cannot be null");
+        com.google.common.base.Preconditions.checkArgument(
+                material.isItem(), "Material %s is not an item", material);
+        return material.getKey().toString();
+    }
+
+    @Override
+    public boolean hasCooldown(org.bukkit.Material material) {
+        return getCooldown(material) > 0;
+    }
+
+    @Override
+    public int getCooldown(org.bukkit.Material material) {
+        String key = cooldownKey(material);
+        return server.readOnMainThread("player item cooldown", () -> bridge.itemCooldown(key));
+    }
+
+    @Override
+    public void setCooldown(org.bukkit.Material material, int ticks) {
+        String key = cooldownKey(material);
+        com.google.common.base.Preconditions.checkArgument(
+                ticks >= 0, "Cannot have negative cooldown");
+        AsyncGuard.run(server, "Player#setCooldown", () -> bridge.setItemCooldown(key, ticks));
+    }
+
+    @Override
+    public float getExhaustion() {
+        return bridge.exhaustion();
+    }
+
+    @Override
+    public GameMode getPreviousGameMode() {
+        return bridge.previousGameMode()
+                .map(kind ->
+                        switch (kind) {
+                            case SURVIVAL -> GameMode.SURVIVAL;
+                            case CREATIVE -> GameMode.CREATIVE;
+                            case ADVENTURE -> GameMode.ADVENTURE;
+                            case SPECTATOR -> GameMode.SPECTATOR;
+                        })
+                .orElse(null);
+    }
+
+    @Override
+    public Location getLastDeathLocation() {
+        return bridge.lastDeathPoint().map(server.objects()::location).orElse(null);
+    }
+
+    @Override
+    public void setLastDeathLocation(Location location) {
+        dev.brms.eris.bridge.LocationRecord where =
+                location == null ? null : server.objects().record(location);
+        AsyncGuard.run(
+                server, "Player#setLastDeathLocation", () -> bridge.setLastDeathPoint(where));
+    }
+
+    @Override
+    public int getSleepTicks() {
+        return bridge.sleepTicks();
+    }
+
+    @Override
+    public boolean isDeeplySleeping() {
+        return bridge.isSleeping() && bridge.sleepTicks() >= 100;
+    }
+
+    @Override
+    public Location getBedLocation() {
+        dev.brms.eris.bridge.BlockCoord bed = bridge.bed().orElse(null);
+        com.google.common.base.Preconditions.checkState(bed != null, "Not sleeping");
+        return new Location(getWorld(), bed.x(), bed.y(), bed.z());
+    }
+
+    @Override
+    public boolean sleep(Location location, boolean force) {
+        com.google.common.base.Preconditions.checkArgument(
+                location != null, "Location cannot be null");
+        com.google.common.base.Preconditions.checkArgument(
+                location.getWorld() != null, "Location needs to be in a world");
+        com.google.common.base.Preconditions.checkArgument(
+                location.getWorld().equals(getWorld()), "Cannot sleep across worlds");
+        AsyncGuard.catchOp(server, "player sleep");
+        return bridge.sleepAt(
+                location.getBlockX(), location.getBlockY(), location.getBlockZ(), force);
+    }
+
+    @Override
+    public void wakeup(boolean setSpawnLocation) {
+        com.google.common.base.Preconditions.checkState(
+                bridge.isSleeping(), "Cannot wakeup if not sleeping");
+        AsyncGuard.run(server, "HumanEntity#wakeup", () -> bridge.wakeUp(setSpawnLocation));
+    }
+
+    @Override
+    public org.bukkit.entity.FishHook getFishHook() {
+        return server.readOnMainThread(
+                "player fishing hook",
+                () ->
+                        bridge.fishingHook()
+                                .map(server.objects()::entity)
+                                .map(org.bukkit.entity.FishHook.class::cast)
+                                .orElse(null));
+    }
+
+    @Override
+    public org.bukkit.entity.Entity getSpectatorTarget() {
+        return server.readOnMainThread(
+                "player spectator target",
+                () -> bridge.spectated().map(server.objects()::entity).orElse(null));
+    }
+
+    @Override
+    public void setSpectatorTarget(org.bukkit.entity.Entity target) {
+        com.google.common.base.Preconditions.checkArgument(
+                getGameMode() == GameMode.SPECTATOR, "Player must be in spectator mode");
+        dev.brms.eris.bridge.EntityBridge entity =
+                target == null ? null : ((ErisEntity) target).entityBridge();
+        AsyncGuard.run(server, "Player#setSpectatorTarget", () -> bridge.setSpectated(entity));
+    }
+
+    @Override
+    public void giveExpLevels(int amount) {
+        AsyncGuard.run(server, "Player#giveExpLevels", () -> bridge.giveLevels(amount));
+    }
+
+    @Override
+    public int getExpToLevel() {
+        return server.readOnMainThread("player experience", bridge::experienceToNextLevel);
+    }
+
+    @Override
+    public int getExperiencePointsNeededForNextLevel() {
+        return getExpToLevel();
+    }
+
+    @Override
+    public int calculateTotalExperiencePoints() {
+        return totalExperienceOfLevel(getLevel()) + Math.round(getExpToLevel() * getExp());
+    }
+
+    /** Paper's formulas, for the game's own curve: a mod with another one is not followed. */
+    static int totalExperienceOfLevel(int level) {
+        if (level <= 16) {
+            return (int) (Math.pow(level, 2) + 6 * level);
+        }
+        if (level <= 31) {
+            return (int) (2.5 * Math.pow(level, 2) - 40.5 * level + 360.0);
+        }
+        return (int) (4.5 * Math.pow(level, 2) - 162.5 * level + 2220.0);
+    }
+
+    static int levelOfExperience(int points) {
+        if (points <= 352) {
+            return (int) Math.floor(Math.sqrt(points + 9) - 3.0);
+        }
+        if (points <= 1507) {
+            return (int) Math.floor(8.1 + Math.sqrt(0.4 * (points - 195.975)));
+        }
+        return (int)
+                Math.floor(
+                        18.055555555555557
+                                + Math.sqrt(0.2222222222222222 * (points - 752.9861111111111)));
+    }
+
+    @Override
+    public void setExperienceLevelAndProgress(int totalExperience) {
+        com.google.common.base.Preconditions.checkArgument(
+                totalExperience >= 0,
+                "Total experience points must not be negative (%s)",
+                totalExperience);
+        int level = levelOfExperience(totalExperience);
+        int rest = totalExperience - totalExperienceOfLevel(level);
+        AsyncGuard.run(
+                server,
+                "Player#setExperienceLevelAndProgress",
+                () -> {
+                    // The level first: what the next one takes depends on it.
+                    bridge.setLevel(level);
+                    int next = bridge.experienceToNextLevel();
+                    bridge.setExp(next > 0 ? rest / (float) next : 0);
+                });
+    }
+
+    @Override
+    public java.time.Duration getIdleDuration() {
+        return java.time.Duration.ofMillis(bridge.idleMillis());
+    }
+
+    @Override
+    public void resetIdleDuration() {
+        AsyncGuard.run(server, "Player#resetIdleDuration", bridge::resetIdle);
+    }
+
+    @Override
+    public boolean breakBlock(org.bukkit.block.Block block) {
+        com.google.common.base.Preconditions.checkArgument(block != null, "Block cannot be null");
+        com.google.common.base.Preconditions.checkArgument(
+                block.getWorld().equals(getWorld()), "Cannot break blocks across worlds");
+        AsyncGuard.catchOp(server, "player break block");
+        return bridge.breakBlock(block.getX(), block.getY(), block.getZ());
+    }
+
+    @Override
+    public boolean dropItem(boolean dropAll) {
+        AsyncGuard.catchOp(server, "player drop item");
+        return bridge.dropHeld(dropAll);
+    }
+
+    /** The bridge cannot tell a connection that closed from a player still listed. */
+    @Override
+    public boolean isConnected() {
+        return isOnline();
+    }
+
+    @Override
+    public void saveData() {
+        AsyncGuard.run(server, "Player#saveData", bridge::saveData);
+    }
+
+    @Override
+    public void lookAt(
+            double x, double y, double z, io.papermc.paper.entity.LookAnchor playerAnchor) {
+        com.google.common.base.Preconditions.checkArgument(
+                playerAnchor != null, "playerAnchor cannot be null");
+        dev.brms.eris.bridge.Vec3d place = new dev.brms.eris.bridge.Vec3d(x, y, z);
+        boolean fromEyes = playerAnchor == io.papermc.paper.entity.LookAnchor.EYES;
+        AsyncGuard.run(server, "Player#lookAt", () -> bridge.lookAt(place, fromEyes));
+    }
+
+    /** A point and not the entity: the client looks where the entity is now. */
+    @Override
+    public void lookAt(
+            org.bukkit.entity.Entity entity,
+            io.papermc.paper.entity.LookAnchor playerAnchor,
+            io.papermc.paper.entity.LookAnchor entityAnchor) {
+        com.google.common.base.Preconditions.checkArgument(entity != null, "entity cannot be null");
+        com.google.common.base.Preconditions.checkArgument(
+                entityAnchor != null, "entityAnchor cannot be null");
+        Location at = entity.getLocation();
+        if (entityAnchor == io.papermc.paper.entity.LookAnchor.EYES) {
+            // The game's eye height for an entity that says no other.
+            at.add(
+                    0,
+                    entity instanceof org.bukkit.entity.LivingEntity living
+                            ? living.getEyeHeight()
+                            : entity.getHeight() * 0.85,
+                    0);
+        }
+        lookAt(at.getX(), at.getY(), at.getZ(), playerAnchor);
+    }
+
+    @Override
+    public void setRespawnLocation(Location location) {
+        setRespawnLocation(location, false);
+    }
+
+    @Override
+    public void setRespawnLocation(Location location, boolean force) {
+        dev.brms.eris.bridge.LocationRecord where =
+                location == null ? null : server.objects().record(location);
+        AsyncGuard.catchOp(server, AsyncGuard.PLAYER_RESPAWN_POINT);
+        bridge.setRespawnPoint(where, force);
+    }
+
     @Override
     public int getPing() {
         return bridge.latency();

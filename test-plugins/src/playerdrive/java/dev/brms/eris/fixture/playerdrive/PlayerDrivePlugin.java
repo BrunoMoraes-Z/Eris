@@ -301,6 +301,8 @@ public final class PlayerDrivePlugin extends JavaPlugin implements Listener {
         }
         if (scenario.equals("worldguard")) {
             worldGuard();
+        } else if (scenario.equals("actions")) {
+            actions();
         } else {
             gameModes();
             food();
@@ -473,6 +475,243 @@ public final class PlayerDrivePlugin extends JavaPlugin implements Listener {
         modeByCommand("default forced", Action.ALLOW, "defaultgamemode adventure");
         modeByCommand("default forced refused", Action.CANCEL, "defaultgamemode creative");
         modeByCommand("default back", Action.ALLOW, "defaultgamemode survival");
+    }
+
+    // ---- what a plugin makes a player do (ADR-072) ----------------------------------------------
+
+    private final class ActionListener implements org.bukkit.event.Listener {
+        private boolean refuse;
+
+        @org.bukkit.event.EventHandler
+        public void cooldown(io.papermc.paper.event.player.PlayerItemCooldownEvent event) {
+            events.add("cooldown " + event.getType() + " " + event.getCooldown());
+            event.setCancelled(refuse);
+        }
+
+        @org.bukkit.event.EventHandler
+        public void level(org.bukkit.event.player.PlayerLevelChangeEvent event) {
+            events.add("level " + event.getOldLevel() + ">" + event.getNewLevel());
+        }
+
+        @org.bukkit.event.EventHandler
+        public void enter(org.bukkit.event.player.PlayerBedEnterEvent event) {
+            events.add("bedEnter " + event.getBedEnterResult());
+        }
+
+        @org.bukkit.event.EventHandler
+        public void leave(org.bukkit.event.player.PlayerBedLeaveEvent event) {
+            events.add("bedLeave");
+        }
+
+        @org.bukkit.event.EventHandler
+        public void broke(org.bukkit.event.block.BlockBreakEvent event) {
+            events.add("break " + event.getBlock().getType() + " xp=" + event.getExpToDrop());
+            event.setCancelled(refuse);
+        }
+
+        @org.bukkit.event.EventHandler
+        public void drop(org.bukkit.event.player.PlayerDropItemEvent event) {
+            events.add(
+                    "drop "
+                            + event.getItemDrop().getItemStack().getType()
+                            + "x"
+                            + event.getItemDrop().getItemStack().getAmount());
+            event.setCancelled(refuse);
+        }
+    }
+
+    private void act(
+            ActionListener listener,
+            String label,
+            boolean refuse,
+            Runnable task,
+            java.util.function.Supplier<String> state) {
+        then(
+                2,
+                () -> {
+                    events.clear();
+                    listener.refuse = refuse;
+                    task.run();
+                    say(label + ": events=" + events + " | " + state.get());
+                    listener.refuse = false;
+                });
+    }
+
+    private static String two(float value) {
+        return String.format(java.util.Locale.ROOT, "%.2f", value);
+    }
+
+    private void actions() {
+        ActionListener listener = new ActionListener();
+        Location bed = new Location(null, 240, Y + 1, 190);
+        Location stone = new Location(null, 238, Y + 1, 188);
+        then(
+                2,
+                () -> {
+                    getServer().getPluginManager().registerEvents(listener, this);
+                    bot.getInventory().clear();
+                    bot.getInventory().setItemInMainHand(new ItemStack(Material.IRON_SWORD));
+                });
+        StringBuilder strength = new StringBuilder();
+        act(
+                listener,
+                "attack",
+                false,
+                () -> {
+                    bot.resetCooldown();
+                    strength.append(two(bot.getAttackCooldown()))
+                            .append(' ')
+                            .append(two(bot.getCooledAttackStrength(100)))
+                            .append(' ')
+                            .append(two(bot.getCooldownPeriod()));
+                },
+                strength::toString);
+        java.util.function.Supplier<String> pearl =
+                () ->
+                        "has="
+                                + bot.hasCooldown(Material.ENDER_PEARL)
+                                + " left="
+                                + bot.getCooldown(Material.ENDER_PEARL);
+        act(listener, "cooldown", false, () -> bot.setCooldown(Material.ENDER_PEARL, 40), pearl);
+        act(
+                listener,
+                "cooldown zero",
+                false,
+                () -> bot.setCooldown(Material.ENDER_PEARL, 0),
+                pearl);
+        act(
+                listener,
+                "cooldown refused",
+                true,
+                () -> bot.setCooldown(Material.ENDER_PEARL, 40),
+                pearl);
+        java.util.function.Supplier<String> xp =
+                () ->
+                        "level="
+                                + bot.getLevel()
+                                + " exp="
+                                + two(bot.getExp())
+                                + " total="
+                                + bot.calculateTotalExperiencePoints()
+                                + " next="
+                                + bot.getExpToLevel()
+                                + " "
+                                + bot.getExperiencePointsNeededForNextLevel();
+        act(listener, "experience set", false, () -> bot.setExperienceLevelAndProgress(500), xp);
+        act(listener, "experience levels", false, () -> bot.giveExpLevels(3), xp);
+        act(listener, "experience none", false, () -> bot.setExperienceLevelAndProgress(0), xp);
+        then(
+                2,
+                () -> {
+                    bed.setWorld(world);
+                    stone.setWorld(world);
+                    org.bukkit.block.data.type.Bed foot =
+                            (org.bukkit.block.data.type.Bed) Material.RED_BED.createBlockData();
+                    foot.setFacing(org.bukkit.block.BlockFace.EAST);
+                    foot.setPart(org.bukkit.block.data.type.Bed.Part.FOOT);
+                    org.bukkit.block.data.type.Bed head =
+                            (org.bukkit.block.data.type.Bed) foot.clone();
+                    head.setPart(org.bukkit.block.data.type.Bed.Part.HEAD);
+                    world.getBlockAt(239, Y + 1, 190).setBlockData(foot, false);
+                    bed.getBlock().setBlockData(head, false);
+                    bot.teleport(new Location(world, 238.5, Y + 1, 190.5));
+                });
+        StringBuilder slept = new StringBuilder();
+        act(
+                listener,
+                "sleep by day",
+                false,
+                () -> slept.append(bot.sleep(bed, false)),
+                () -> "slept=" + slept + " sleeping=" + bot.isSleeping());
+        StringBuilder forced = new StringBuilder();
+        act(
+                listener,
+                "sleep forced",
+                false,
+                () -> {
+                    forced.append(bot.sleep(bed, true))
+                            .append(" sleeping=")
+                            .append(bot.isSleeping())
+                            .append(" ticks=")
+                            .append(bot.getSleepTicks())
+                            .append(" deep=")
+                            .append(bot.isDeeplySleeping());
+                    Location at = bot.getBedLocation();
+                    forced.append(" bed=")
+                            .append(at.getBlockX())
+                            .append(',')
+                            .append(at.getBlockZ());
+                    bot.wakeup(false);
+                },
+                () -> forced + " after=" + bot.isSleeping());
+        act(
+                listener,
+                "hands",
+                false,
+                () -> {},
+                () ->
+                        "raised="
+                                + bot.isHandRaised()
+                                + " blocking="
+                                + bot.isBlocking()
+                                + " sprinting="
+                                + bot.isSprinting()
+                                + " previous="
+                                + bot.getPreviousGameMode()
+                                + " connected="
+                                + bot.isConnected());
+        act(
+                listener,
+                "death point",
+                false,
+                () -> bot.setLastDeathLocation(new Location(world, 1, 70, 2)),
+                () ->
+                        "x="
+                                + bot.getLastDeathLocation().getBlockX()
+                                + " z="
+                                + bot.getLastDeathLocation().getBlockZ());
+        act(
+                listener,
+                "break refused",
+                true,
+                () -> {
+                    stone.getBlock().setType(Material.STONE);
+                    bot.getInventory().setItemInMainHand(new ItemStack(Material.IRON_PICKAXE));
+                    bot.breakBlock(stone.getBlock());
+                },
+                () -> "block=" + stone.getBlock().getType() + " wear=" + wear());
+        StringBuilder broke = new StringBuilder();
+        act(
+                listener,
+                "break",
+                false,
+                () -> broke.append(bot.breakBlock(stone.getBlock())),
+                () ->
+                        "broken="
+                                + broke
+                                + " block="
+                                + stone.getBlock().getType()
+                                + " wear="
+                                + wear());
+        act(
+                listener,
+                "drop refused",
+                true,
+                () -> {
+                    bot.getInventory().setItemInMainHand(new ItemStack(Material.DIRT, 5));
+                    bot.dropItem(true);
+                },
+                () -> "held=" + held());
+        act(listener, "drop one", false, () -> bot.dropItem(false), () -> "held=" + held());
+        act(listener, "drop all", false, () -> bot.dropItem(true), () -> "held=" + held());
+        StringBuilder empty = new StringBuilder();
+        act(listener, "drop empty", false, () -> empty.append(bot.dropItem(true)), empty::toString);
+    }
+
+    private int wear() {
+        return ((org.bukkit.inventory.meta.Damageable)
+                        bot.getInventory().getItemInMainHand().getItemMeta())
+                .getDamage();
     }
 
     // ---- food -----------------------------------------------------------------------------------

@@ -386,3 +386,15 @@ Paper removes a kicked player inside `Player#kick`. Eris, when the kick comes fr
 - What the handler did not cancel still happens (a block is placed, an item picked up) and is in the saved data.
 - A lethal hit with a kick in its damage handler goes on: the player dies, the items drop and the save is of the dead player. Paper's `die` returns for a removed player, so there the player keeps them. What Paper does for a kick from `PlayerDeathEvent`, raised after that check, is not compared **[to verify]**.
 - `PlayerKickEvent` and its cancel behave as on Paper, and packets not yet dispatched are dropped (`shouldHandleMessage`). Chat or a command already queued on the server may still run [to verify]. A kick outside an event handler (a command, a scheduled task) is not affected.
+
+## Player actions (ADR-072, piece B1)
+
+- `Player#isConnected` answers what `isOnline` does: no bridge member tells a closed connection from a player still listed, so it is still true in `PlayerQuitEvent`.
+- `Player#lookAt(Entity, ...)` sends the client the point where the entity is, not the entity itself.
+- `Player#breakBlock` for the block whose `BlockBreakEvent` is running answers false and does nothing (Paper asks again). For another block it works as on Paper.
+- `Player#dropItem` does nothing and answers false for a dead player. A mod that cancels `ItemTossEvent` has taken the stack, as with the drop key.
+- `sleep(location, true)` clears the game's reasons before the mods are asked; a mod's own refusal stands. A mod's bed counts as a bed.
+- `setExperienceLevelAndProgress` and `calculateTotalExperiencePoints` use the curve of the game; a mod that changes the points per level is followed for the progress, not for the total.
+- `setSpectatorTarget` with an entity that is gone does nothing.
+- `Player#getPreviousGameMode` answers the game's field, which NeoForge (as vanilla) does not set when the mode changes: after a change it keeps what the player file held, often null. Paper sets it to the mode before the change.
+
