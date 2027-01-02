@@ -61,6 +61,7 @@ public final class TradeMixinSupport {
     /** Whether the game may take from {@code slot}, asking the plugins where it is a trade. */
     public static boolean allow(Player player, Slot slot) {
         Handler current = handler;
+        forget(slot); // an earlier answer belongs to an earlier take
         if (current == null
                 || !(slot instanceof MerchantResultSlot result)
                 || !(player instanceof ServerPlayer real)

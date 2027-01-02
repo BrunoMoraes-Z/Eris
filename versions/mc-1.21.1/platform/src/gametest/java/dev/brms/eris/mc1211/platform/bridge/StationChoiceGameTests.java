@@ -18,6 +18,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -40,6 +41,7 @@ import net.minecraft.world.inventory.StonecutterMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.AnvilBlock;
 import net.minecraft.world.level.block.Block;
@@ -218,6 +220,56 @@ public final class StationChoiceGameTests {
         require(helper, asked[0] == 0, "asked " + asked[0]);
         finish(helper, player);
         helper.succeed();
+    }
+
+    /** The bundle on the cursor is moved away while it takes the result: the result stays. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aResultTakenIntoABundleIsNotLostWithTheWindow(GameTestHelper helper) {
+        List<Consumer<ServerPlayer>> ways =
+                List.of(ServerPlayer::closeContainer, player -> anvil(helper, player));
+        for (int way = 0; way < ways.size(); way++) {
+            ServerPlayer player = join(helper);
+            AnvilMenu menu = anvil(helper, player);
+            ItemStack bundle = new ItemStack(Items.BUNDLE);
+            bundle.set(DataComponents.BUNDLE_CONTENTS, BundleContents.EMPTY);
+            menu.setCarried(bundle);
+            Consumer<ServerPlayer> handler = ways.get(way);
+            int[] asked = {0};
+            try (Subscription breaks = breaking(player);
+                    Subscription listening =
+                            damage(
+                                    helper,
+                                    player,
+                                    d -> {
+                                        if (asked[0]++ == 0) {
+                                            handler.accept(player);
+                                        }
+                                    })) {
+                menu.clicked(2, 1, ClickType.PICKUP, player);
+            }
+            require(helper, asked[0] == 1, way + " asked " + asked[0]);
+            int sticks = count(helper, player, Items.STICK) + bundled(player, Items.STICK);
+            // The second window brought a stick of its own as input.
+            require(helper, sticks == 1 + way, way + " sticks " + sticks);
+            finish(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /** What the bundles of the inventory and the cursor hold. */
+    private static int bundled(ServerPlayer player, Item item) {
+        List<ItemStack> stacks = new ArrayList<>(player.getInventory().items);
+        stacks.add(player.containerMenu.getCarried());
+        int found = 0;
+        for (ItemStack stack : stacks) {
+            BundleContents contents = stack.get(DataComponents.BUNDLE_CONTENTS);
+            if (contents != null) {
+                for (ItemStack inside : contents.items()) {
+                    found += inside.is(item) ? inside.getCount() : 0;
+                }
+            }
+        }
+        return found;
     }
 
     // ---- Stonecutter and loom ----

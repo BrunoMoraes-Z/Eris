@@ -39,6 +39,7 @@ abstract class MerchantResultSlotMixin implements TradeMixinSupport.Answered {
     @WrapMethod(method = "remove")
     private ItemStack eris$ask(int amount, Operation<ItemStack> original) {
         if (TradeMixinSupport.handler() == null) {
+            eris$answer = null;
             return original.call(amount);
         }
         Slot self = (Slot) (Object) this;
@@ -50,11 +51,9 @@ abstract class MerchantResultSlotMixin implements TradeMixinSupport.Answered {
 
     @WrapMethod(method = "onTake")
     private void eris$take(Player taker, ItemStack stack, Operation<Void> original) {
-        TradeMixinSupport.Take take = eris$answer;
-        if (take == null) {
-            original.call(taker, stack);
-            return;
-        }
+        // An answer outlives no listener, and a take without one of its own, made from inside
+        // another, is not paid with the outer one's.
+        TradeMixinSupport.Take take = TradeMixinSupport.handler() == null ? null : eris$answer;
         eris$answer = null;
         TradeMixinSupport.Take before = TradeMixinSupport.run(take);
         try {

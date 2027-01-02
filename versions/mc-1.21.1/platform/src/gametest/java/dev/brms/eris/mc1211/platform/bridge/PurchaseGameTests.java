@@ -47,6 +47,8 @@ import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.TradeWithVillagerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -318,6 +320,71 @@ public final class PurchaseGameTests {
             }
             require(helper, count(helper, deal.player, Items.DIAMOND) == 1, way + " diamond");
             check(helper, deal, 0, way.toString());
+            finish(helper, deal.player);
+        }
+        helper.succeed();
+    }
+
+    /** A take made from inside the trade without a question of its own pays the merchant's price. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aTakeFromInsideTheTradeIsNotPaidWithItsAnswer(GameTestHelper helper) {
+        Deal deal = deal(helper);
+        int[] taken = {0};
+        Consumer<TradeWithVillagerEvent> mod =
+                event -> {
+                    if (event.getEntity() == deal.player && taken[0]++ == 0) {
+                        deal.menu.getSlot(2).onTake(deal.player, new ItemStack(Items.BREAD, 6));
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(mod);
+        try (Subscription listening =
+                listen(helper, deal.player, t -> t.trade(priced(t.trade(), 1)))) {
+            take(deal, Way.CLICK);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(mod);
+        }
+        int emeralds = emeralds(helper, deal.player);
+        require(helper, taken[0] == 2, "taken " + taken[0]);
+        require(helper, emeralds == EMERALDS - 1 - 3, "emeralds " + emeralds);
+        finish(helper, deal.player);
+        helper.succeed();
+    }
+
+    /** An answer whose take never came is dropped with the listener. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anAnswerDoesNotOutliveItsListener(GameTestHelper helper) {
+        for (Way way : new Way[] {Way.CLICK, Way.SHIFT, Way.NUMBER_KEY}) {
+            Deal deal = deal(helper);
+            try (Subscription listening =
+                    listen(helper, deal.player, t -> t.trade(priced(t.trade(), 1)))) {
+                // A mod takes the stack and never calls onTake.
+                deal.menu.getSlot(2).remove(64);
+            }
+            deal.menu.getSlot(2).setChanged();
+            take(deal, way);
+            int trades = way == Way.SHIFT ? 6 : 1;
+            int emeralds = emeralds(helper, deal.player);
+            require(helper, emeralds == EMERALDS - 3 * trades, way + " emeralds " + emeralds);
+            finish(helper, deal.player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatUsesUpTheStockRefuses(GameTestHelper helper) {
+        for (Way way : Way.values()) {
+            Deal deal = deal(helper);
+            MerchantOffer offer = deal.villager.getOffers().get(0);
+            while (offer.getUses() < offer.getMaxUses() - 1) {
+                offer.increaseUses();
+            }
+            try (Subscription listening =
+                    listen(helper, deal.player, t -> offer.increaseUses())) {
+                take(deal, way);
+            }
+            require(helper, offer.getUses() == offer.getMaxUses(), way + " " + offer.getUses());
+            require(helper, emeralds(helper, deal.player) == EMERALDS, way + " emeralds");
+            require(helper, bread(helper, deal.player) == held(way), way + " bread");
             finish(helper, deal.player);
         }
         helper.succeed();

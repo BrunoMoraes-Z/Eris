@@ -486,7 +486,8 @@
     "AnvilDamageMixin",
     "StonecutterPickMixin",
     "LoomPickMixin",
-    "BeaconMenuChoiceMixin"
+    "BeaconMenuChoiceMixin",
+    "BundleTakeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

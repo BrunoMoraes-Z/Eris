@@ -119,7 +119,9 @@ final class ErisPurchaseHooks implements TradeMixinSupport.Handler {
                 && (trader == null || wasRemoved || !trader.isRemoved())
                 && same(slot.getItem(), shownStack, shown)
                 && same(menu.getCarried(), carriedStack, carried)
-                && menu.tradeContainer.getActiveOffer() == offer) {
+                && menu.tradeContainer.getActiveOffer() == offer
+                // A handler may have used up the merchant's stock.
+                && !offer.isOutOfStock()) {
             // An untouched trade is the merchant's own offer, never one rebuilt from the copy.
             taken = payload.trade().equals(was) ? offer : offer(payload.trade());
         }

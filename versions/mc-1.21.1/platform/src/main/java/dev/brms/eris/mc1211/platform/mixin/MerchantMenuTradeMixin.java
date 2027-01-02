@@ -39,6 +39,9 @@ abstract class MerchantMenuTradeMixin {
             Operation<Boolean> original,
             @Local(argsOnly = true) Player player,
             @Local(argsOnly = true) int index) {
+        if (index == 2 && TradeMixinSupport.handler() == null) {
+            TradeMixinSupport.forget(menu.getSlot(index));
+        }
         if (index != 2
                 || TradeMixinSupport.handler() == null
                 || !TradeMixinSupport.hasRoom(menu, stack, start, end)) {

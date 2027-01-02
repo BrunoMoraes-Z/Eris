@@ -39,6 +39,9 @@ abstract class MerchantSwapMixin {
             @Local(argsOnly = true, ordinal = 1) int button,
             @Local(argsOnly = true) ClickType type) {
         boolean may = original.call(slot, player);
+        if (TradeMixinSupport.handler() == null && slot instanceof MerchantResultSlot) {
+            TradeMixinSupport.forget(slot);
+        }
         if (!may
                 || type != ClickType.SWAP
                 || TradeMixinSupport.handler() == null
