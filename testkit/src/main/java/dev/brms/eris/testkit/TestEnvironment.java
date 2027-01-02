@@ -311,6 +311,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.physdrive");
     }
 
+    /** The {@code physload} fixture plugin: redstone and water load for ADR-071 choice 4. */
+    public static Path physicsLoadPlugin() {
+        return required("eris.test.fixture.physload");
+    }
+
     /** The {@code primedrive} fixture plugin: TNT, bells, notes, placements (ADR-071). */
     public static Path primeDrivePlugin() {
         return required("eris.test.fixture.primedrive");

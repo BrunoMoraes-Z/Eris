@@ -350,6 +350,14 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - A refused `EntityDropItemEvent` loses the item as on Paper, but the code that dropped it still gets the item entity (Paper gets null), so a mod never receives a null it does not expect.
 - A handler of a bucket, harvest, shear, name or placement event that changes the hand's stack or the block refuses the action; a bucket edited to nothing does too.
 
+**Block physics (ADR-071 track H1).**
+
+- One update reaching a block raises one `BlockPhysicsEvent`. Paper raises it twice, with the same values, for the updates of `updateNeighborsAt` (once before and once inside `executeUpdate`).
+- A handler that replaced the block at the updated position (or, for a plant without ground, changed it) ends the update there, so that the old block's reaction cannot remove or drop what the handler put. Paper runs the old state's reaction.
+- The event's `getSourceBlock()` and changed state are as on Paper. A mod that cancels NeoForge's `NeighborNotifyEvent` stops the updates before any plugin is asked.
+- Nothing is asked off the server thread (world generation, a mod's own threads) or while a chunk is being promoted; the update happens as without a listener.
+- A block of a mod that has its own `updateShape` or `neighborChanged` without calling the game's raises the events of the sites it still passes through (a neighbour update and a block change), not the plant one.
+
 ## Material enum extension (stage 2)
 
 - [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.

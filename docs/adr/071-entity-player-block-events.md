@@ -742,3 +742,22 @@ Where Eris differs from Paper:
 - A stonecutter recipe of a mod's own type is shown as a `StonecuttingRecipe` with its key, result and the input in the window.
 - The beacon's secondary effect is shown as the client sent it; Paper first drops an impossible one.
 - Anvils, stonecutters, looms, beacons and merchant menus of mods, subclasses of the vanilla ones included, are not asked.
+
+## Track H1 as implemented
+
+`BlockPhysicsEvent` fires; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources; compared event for event by `PhysicsDifferentialTest`, order, counts and drops in `PhysicsGameTests`.
+
+| Paper site | Site in Eris | Changed state, source | A cancel skips |
+|---|---|---|---|
+| `NeighborUpdater#executeUpdate` | the `handleNeighborChanged` call there (`@WrapWithCondition`) | the updated block's state, the block that changed | the block's `neighborChanged` |
+| `CollectingNeighborUpdater$MultiNeighborUpdate#runNext` | not injected: the call it guards is the row above | | |
+| `Level#notifyAndUpdatePhysics` | `Level#markAndNotifyBlock` | the new state, the block itself | the direct and indirect shape updates of the new state |
+| `BushBlock#updateShape` | its `canSurvive` call, only when the answer is no | the state in the world, the block itself | the removal of the plant |
+| `DoublePlantBlock#preventDropFromBottomPart` | its head | as above | the removal of the bottom half |
+
+- **`NeighborNotifyEvent` of NeoForge is not used.** It fires once per source with a set of directions, before any receiving block is known; a cancel drops every direction; it does not cover the shape updates or the two plant sites. A mod that cancels it stops the update before a plugin is asked.
+- **One question per update.** Paper asks twice for the updates of `updateNeighborsAt`, in `runNext` and again in `executeUpdate`, with identical values. Eris asks once: half the cost on the hottest path.
+- **Order.** Without a listener each site reads one volatile field and returns; no site reorders, defers or collects anything. The GameTest compares the order of a chain with and without a listener.
+- **Handler changes.** Where the game would now apply the old block's reaction to a position the handler rewrote, the update ends there (see `known-differences.md`). Nothing is remembered per position, so a handler that keeps writing on every event loops as on Paper, up to the game's own `max-chained-neighbor-updates`.
+- **Payload.** `BlockRef`s (one when the source is the block), the payload and one supplier; the world key is cached. The binding builds `BlockPhysicsEvent` with one cached `BlockData` per state (`getChangedBlockData` clones).
+- **Not asked:** off the server thread, during a chunk promotion, and in a `WorldGenRegion`.

@@ -127,6 +127,39 @@ public final class TestModBlocks {
                                     () -> new net.neoforged.neoforge.items.ItemStackHandler(1))
                             .build();
 
+    /**
+     * A mod's block that records the neighbour updates it is given, and can pass each on once, so
+     * that a test sees the order of a chain.
+     */
+    public static volatile ProbeBlock PROBE;
+
+    /** The positions the probe blocks were updated at, in order. */
+    public static final java.util.List<BlockPos> PROBED = new java.util.ArrayList<>();
+
+    /** The probe positions that still pass an update on; empty for no chain. */
+    public static final java.util.Set<BlockPos> CHAINING = new java.util.HashSet<>();
+
+    public static final class ProbeBlock extends Block {
+
+        ProbeBlock(BlockBehaviour.Properties properties) {
+            super(properties);
+        }
+
+        @Override
+        protected void neighborChanged(
+                BlockState state,
+                net.minecraft.world.level.Level level,
+                BlockPos pos,
+                Block block,
+                BlockPos fromPos,
+                boolean movedByPiston) {
+            PROBED.add(pos.immutable());
+            if (CHAINING.remove(pos)) {
+                level.updateNeighborsAt(pos, this);
+            }
+        }
+    }
+
     private TestModBlocks() {}
 
     @SubscribeEvent
@@ -151,6 +184,9 @@ public final class TestModBlocks {
                             ResourceLocation.fromNamespaceAndPath("erismod", "shifter"), SHIFTER);
                     BOX = new BoxBlock(BlockBehaviour.Properties.of().strength(1.0f));
                     helper.register(ResourceLocation.fromNamespaceAndPath("erismod", "box"), BOX);
+                    PROBE = new ProbeBlock(BlockBehaviour.Properties.of().strength(1.0f));
+                    helper.register(
+                            ResourceLocation.fromNamespaceAndPath("erismod", "probe"), PROBE);
                 });
         event.register(
                 net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.ATTACHMENT_TYPES,

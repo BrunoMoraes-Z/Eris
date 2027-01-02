@@ -134,6 +134,11 @@ public final class NoPluginAllocationGameTests {
 
     static final long FARM_TICK_BUDGET_BYTES = 1856;
 
+    /** ADR-071 H1: the game's own figures, measured with the two update Mixins left out. */
+    static final long NEIGHBOUR_UPDATE_BUDGET_BYTES = 24;
+
+    static final long SET_BLOCK_UPDATES_BUDGET_BYTES = 856;
+
     static final long STAND_TICK_BUDGET_BYTES = 0;
 
     /** ADR-071 B3: the game's own figure, measured with the Mixin left out. */
@@ -420,6 +425,53 @@ public final class NoPluginAllocationGameTests {
         }
         if (idle[2] > STAND_TICK_BUDGET_BYTES) {
             helper.fail("idle stand tick allocates " + describe(idle));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-071 H1: a neighbour update, and a block change with its shape updates. Without a plugin
+     * the four physics sites cost one volatile read each. Compare with {@code
+     * -Peris.gametest.skipMixins=NeighborUpdaterPhysicsMixin,LevelPhysicsMixin} for the game's own
+     * figures. The figures with a listener that does nothing are reported, not bounded.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void neighbourUpdatesAllocateNothingExtra(GameTestHelper helper) {
+        var level = helper.getLevel();
+        BlockPos at = helper.absolutePos(new BlockPos(2, 2, 2));
+        BlockPos from = at.above();
+        level.setBlock(at.below(), Blocks.STONE.defaultBlockState(), 2 | 16);
+        level.setBlock(at, Blocks.STONE.defaultBlockState(), 2 | 16);
+        var stone = Blocks.STONE.defaultBlockState();
+        var glass = Blocks.GLASS.defaultBlockState();
+        Runnable update = () -> level.neighborChanged(at, Blocks.STONE, from);
+        boolean[] which = new boolean[1];
+        Runnable change =
+                () -> {
+                    which[0] = !which[0];
+                    level.setBlock(at, which[0] ? glass : stone, 3);
+                };
+        long[] updating = perCall(update);
+        long[] changing = perCall(change);
+        System.out.println("ERIS-ALLOC-CALL neighbourUpdate " + describe(updating));
+        System.out.println("ERIS-ALLOC-CALL setBlockUpdates " + describe(changing));
+        if (updating[2] > NEIGHBOUR_UPDATE_BUDGET_BYTES) {
+            helper.fail("neighbour update allocates " + describe(updating));
+        }
+        if (changing[2] > SET_BLOCK_UPDATES_BUDGET_BYTES) {
+            helper.fail("block change allocates " + describe(changing));
+        }
+        // No bridge in this server: the platform's hook on its own.
+        var hooks = new ErisPhysicsHooks(System.getLogger("eris-test"));
+        var subscription = hooks.physics().subscribe(physics -> {});
+        try {
+            System.out.println(
+                    "ERIS-ALLOC-CALL neighbourUpdate listening " + describe(perCall(update)));
+            System.out.println(
+                    "ERIS-ALLOC-CALL setBlockUpdates listening " + describe(perCall(change)));
+        } finally {
+            subscription.close();
+            hooks.close();
         }
         helper.succeed();
     }

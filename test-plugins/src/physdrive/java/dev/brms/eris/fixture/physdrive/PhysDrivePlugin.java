@@ -110,6 +110,12 @@ public final class PhysDrivePlugin extends JavaPlugin implements Listener {
             int index = scene++;
             ox = 4 + (index % 5) * SPAN;
             oz = 4 + (index / 5) * SPAN;
+            // Catches what falls, so that a drop is counted on both servers.
+            for (int x = -2; x <= 8; x++) {
+                for (int z = -2; z <= 2; z++) {
+                    put(x, -4, z, "stone");
+                }
+            }
             build.run();
         });
         then(5, () -> {

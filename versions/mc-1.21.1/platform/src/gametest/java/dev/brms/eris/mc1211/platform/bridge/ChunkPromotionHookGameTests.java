@@ -77,6 +77,7 @@ public final class ChunkPromotionHookGameTests {
                     "blocks.hooks.machines.dispenseLoot",
                     "blocks.hooks.machines.failedDispense",
                     "blocks.hooks.machines.preDispense",
+                    "blocks.hooks.physics",
                     "blocks.hooks.sponge",
                     "blocks.hooks.tntPrime",
                     "entityHooks.combat.effect",

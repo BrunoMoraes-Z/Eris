@@ -1,0 +1,6 @@
+name: PhysLoad
+version: 1.0.0
+main: dev.brms.eris.fixture.physload.PhysLoadPlugin
+api-version: '1.21'
+softdepend: [WorldEdit, WorldGuard]
+description: Eris fixture (ADR-071) that runs redstone clocks and flowing water and reports the main thread's cost.

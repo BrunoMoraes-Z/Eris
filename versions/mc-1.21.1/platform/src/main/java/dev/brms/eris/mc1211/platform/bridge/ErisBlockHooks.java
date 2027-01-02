@@ -95,6 +95,7 @@ final class ErisBlockHooks
     private final ErisLevelChangeHooks levels;
     private final ErisSignHooks signs;
     private final ErisBlockActionHooks actions;
+    private final ErisPhysicsHooks physics;
     private final ErisDispenseHooks dispensers;
     private final ErisCookingHooks cooking;
     private final ErisMachineBlockHooks machines;

@@ -47,7 +47,7 @@ class PhysicsDifferentialTest {
         assertThat(QuietLog.ofErisRun(result.script().name())).as("quiet Eris log").isEmpty();
         // Equal rows alone would also pass if no event fired on either side.
         assertThat(rows(result.eris()))
-                .filteredOn(row -> row.startsWith("phys: ") && row.contains(" events="))
+                .filteredOn(row -> row.startsWith("console: phys: ") && row.contains(" events="))
                 .hasSize(SCENES.length * 2)
                 .noneMatch(row -> row.contains(" events=0 "));
     }
