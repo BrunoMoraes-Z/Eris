@@ -456,7 +456,8 @@ tasks.withType(Test).configureEach {
 // Allocation tests run with escape analysis off: a path that allocates nothing must do so by
 // construction, not because the JIT happens to remove the object.
 tasks.named('test') {
-    filter { excludeTestsMatching '*AllocationTest' }
+    // By class file, not by a test filter: a filter starts a JVM for every class it then skips.
+    exclude '**/*AllocationTest*.class'
 }
 def allocationTest = tasks.register('allocationTest', Test) {
     group = 'verification'
@@ -464,7 +465,7 @@ def allocationTest = tasks.register('allocationTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
     jvmArgs '-XX:-DoEscapeAnalysis'
-    filter { includeTestsMatching '*AllocationTest' }
+    include '**/*AllocationTest*.class'
 }
 tasks.named('check') {
     dependsOn allocationTest
