@@ -394,7 +394,13 @@ public final class FiredEvents {
                     removeEvent(),
                     io.papermc.paper.event.player.PlayerTrackEntityEvent.class,
                     io.papermc.paper.event.player.PlayerUntrackEntityEvent.class,
-                    com.destroystokyo.paper.event.player.PlayerPostRespawnEvent.class);
+                    com.destroystokyo.paper.event.player.PlayerPostRespawnEvent.class,
+                    // ADR-071 track I3: shots
+                    com.destroystokyo.paper.event.player.PlayerLaunchProjectileEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerElytraBoostEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerReadyArrowEvent.class,
+                    io.papermc.paper.event.entity.EntityLoadCrossbowEvent.class,
+                    org.bukkit.event.entity.ArrowBodyCountChangeEvent.class);
 
     private FiredEvents() {}
 

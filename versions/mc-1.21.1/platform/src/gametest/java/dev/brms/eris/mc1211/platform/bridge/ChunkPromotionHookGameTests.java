@@ -57,6 +57,8 @@ public final class ChunkPromotionHookGameTests {
     /** The hooks the actions below reach, all of which hung before the guard. */
     private static final Set<String> REACHED =
             Set.of(
+                    "entityHooks.combat.bodyArrows",
+                    "hooks.items.loadCrossbow",
                     "blocks.gameplay.damage",
                     "blocks.gameplay.explosion",
                     "blocks.hooks.bell",
@@ -398,6 +400,12 @@ public final class ChunkPromotionHookGameTests {
         machines(helper);
         var cow = helper.spawn(EntityType.COW, new BlockPos(3, 2, 3));
         cooking(helper, cow);
+        // A mob loads a crossbow, and an arrow stays in it (ADR-071 track I3).
+        cow.setArrowCount(pass + 1);
+        var crossbow =
+                new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.CROSSBOW);
+        cow.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, crossbow);
+        crossbow.releaseUsing(level, cow, 0);
         itemUses(helper, cow, player);
         cow.hurt(level.damageSources().generic(), 1);
         cow.setHealth(5);

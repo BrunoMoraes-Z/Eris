@@ -70,7 +70,10 @@ public final class PluginSpawnRefusal {
                 && !entity.isAddedToLevel();
     }
 
-    /** Sends a real player its inventory again: the client predicted the used item. */
+    /**
+     * Sends a real player its inventory again: the client predicted the used item. Never throws, so
+     * that it cannot undo the refusal it follows.
+     */
     public static void resync(Player player) {
         if (player instanceof ServerPlayer real
                 && !(player instanceof FakePlayer)
@@ -83,5 +86,15 @@ public final class PluginSpawnRefusal {
                         .log(System.Logger.Level.WARNING, "Could not resend an inventory: " + e);
             }
         }
+    }
+
+    /**
+     * Whether a handler kicked or killed the player, so that the use of an item must end there.
+     * Only to refuse a launch or a shot: {@code hasDisconnected} is already true while a quit is
+     * still being handled, so nothing else may hang on it. The answer to give is one that consumes
+     * the click.
+     */
+    public static boolean gone(Player player) {
+        return player instanceof ServerPlayer real && (real.hasDisconnected() || !real.isAlive());
     }
 }

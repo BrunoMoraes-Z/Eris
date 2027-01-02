@@ -308,6 +308,16 @@
 - `PlayerAttackEntityCooldownResetEvent` is raised for the direct target of a melee hit only, not for sweep victims or projectiles. The client's swing resets the cooldown all the same, as on Paper.
 - A mod's bed that has its own use code instead of `BedBlock`'s raises no `PlayerBedFailEnterEvent`, and an exploding bed raises no `PlayerBedEnterEvent`.
 
+## Shot events (ADR-071, track I3)
+
+- A trident kept with `setShouldConsume(false)` cannot be picked up and does not come back by Loyalty; on Paper the player can end with two.
+- A handler that moves the thrown stack refuses the launch (Paper throws anyway).
+- A cooldown a handler sets during an accepted pearl throw stays (Paper writes the pearl's own over it).
+- A refused throw is still heard, and a trident's `PlayerItemDamageEvent` comes before the launch event.
+- `PlayerReadyArrowEvent` is asked only by the game's arrow lookup; a mod weapon with its own search asks nobody.
+- `LivingEntity#getArrowsInBody` and `setArrowsInBody` are not implemented.
+- The item meta of a crossbow is not a `CrossbowMeta`, so a plugin cannot read or write what a crossbow is loaded with (Paper can).
+
 **Entities and blocks turned into items (ADR-071 track I4).**
 
 - A refused `EntityDropItemEvent` loses the item as on Paper, but the code that dropped it still gets the item entity (Paper gets null), so a mod never receives a null it does not expect.
