@@ -663,6 +663,7 @@ The six events fire; no change to `bridge-api`. Sites read with `javap` in the P
 - **Replaced trade.** An untouched trade is the merchant's own offer. A replaced one is a new offer: it is paid and counted, the result handed out is still the one shown, and the merchant's uses do not move (as Paper).
 - **Anvil.** Levels and inputs are taken first. A cancel leaves the block and plays no sound. A block the handler changed, and a player the handler killed, leave the anvil alone. A kick is not a cancel (ADR-009): the use goes on.
 - **Cost:** without a listener each Mixin reads one static field; no payload is built.
+- **Test pack (by reading the jars, not run).** No mod has a Mixin or subclass on `MerchantMenu` or `MerchantResultSlot`. Easy Villagers: its trader block opens the vanilla menu for a villager that is in no level, so it is asked; its auto trader takes offers itself, opens no menu and is not asked. Anvil menus of Mekanism, FTB Essentials, Occultism and Sophisticated Backpacks are subclasses and are not asked. AE2 (`AnvilMenu#createResult`), Deeper and Darker (`stillValid`) and Moonlight (`LoomMenu#quickMoveStack`) mix into other methods than these hooks. Supplementaries' red merchant is a mod's `AbstractVillager`; Tombstone has a `MerchantOffer` subclass, which stays the offer unless a plugin replaces it.
 
 Where Eris differs from Paper:
 
