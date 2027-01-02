@@ -156,7 +156,9 @@ class StationEventsTest {
                     event.setIncreaseTradeUses(false);
                     MerchantRecipe cheaper =
                             new MerchantRecipe(event.getTrade().getResult(), 16);
-                    cheaper.addIngredient(new ItemStack(Material.EMERALD, 1));
+                    ItemStack one = event.getTrade().getIngredients().get(0);
+                    one.setAmount(1);
+                    cheaper.addIngredient(one);
                     event.setTrade(cheaper);
                 };
         MerchantPurchase purchase = purchase();
