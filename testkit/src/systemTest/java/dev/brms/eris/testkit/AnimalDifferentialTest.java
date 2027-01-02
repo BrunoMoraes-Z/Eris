@@ -24,12 +24,21 @@ class AnimalDifferentialTest {
         "eggs accept",
         "eggs cancel",
         "wool accept",
+        "wool accept again",
         "wool edit",
+        "wool edit again",
         "wool cancel",
+        "wool cancel again",
         "regrow accept",
         "regrow cancel",
+        "pet accept collar",
+        "pet accept sit",
         "pet accept death",
+        "pet cancel collar",
+        "pet cancel sit",
         "pet cancel death",
+        "pet edit collar",
+        "pet edit sit",
         "pet edit death",
         "bee cancel",
         "bee accept",
@@ -47,6 +56,10 @@ class AnimalDifferentialTest {
                                 "wg: scenario done");
         for (String label : LABELS) {
             script.awaitConsole(label, "animal: " + label + ": events=.*");
+        }
+        for (String count : new String[] {"breed accept: cows", "breed cancel: cows",
+                "bee cancel: bees", "bee accept: bees"}) {
+            script.awaitConsole(count, "animal: " + count + "=.*");
         }
         for (String amount : new String[] {"love cancel", "wool cancel"}) {
             script.awaitConsole("amount " + amount, "animal: amount " + amount + " .*");

@@ -479,10 +479,11 @@ class FiredEventsTest {
             moments.playerRecipeDiscover.fire(
                     new dev.brms.eris.bridge.RecipeDiscover(player, "minecraft:bread"));
             // ADR-071 E1: animals.
-            var cow = new FakeWorlds.FakeLiving(bridge, "minecraft:cow", at);
-            var sheep = new FakeWorlds.FakeLiving(bridge, "minecraft:sheep", at);
-            var wolf = new FakeWorlds.FakeLiving(bridge, "minecraft:wolf", at);
-            adr071.animalsBreed.fire(
+            var farm = new LocationRecord(overworld.key(), 1, 65, 1, 0, 0);
+            var cow = new FakeWorlds.FakeLiving(bridge, "minecraft:cow", farm);
+            var sheep = new FakeWorlds.FakeLiving(bridge, "minecraft:sheep", farm);
+            var wolf = new FakeWorlds.FakeLiving(bridge, "minecraft:wolf", farm);
+            bridge.blocks.adr071.animalsBreed.fire(
                     new dev.brms.eris.bridge.EntityBreed(
                             cow,
                             cow,
@@ -490,20 +491,20 @@ class FiredEventsTest {
                             java.util.Optional.of(player),
                             java.util.Optional.empty(),
                             1));
-            adr071.animalsLove.fire(
+            bridge.blocks.adr071.animalsLove.fire(
                     new dev.brms.eris.bridge.EnterLove(cow, java.util.Optional.empty(), 600));
-            adr071.animalsFertilize.fire(
+            bridge.blocks.adr071.animalsFertilize.fire(
                     new dev.brms.eris.bridge.FertilizeEgg(
                             cow, cow, java.util.Optional.empty(), java.util.Optional.empty(), 1));
-            adr071.animalsDye.fire(
+            bridge.blocks.adr071.animalsDye.fire(
                     new dev.brms.eris.bridge.EntityDye(wolf, "red", java.util.Optional.empty()));
-            adr071.animalsDye.fire(
+            bridge.blocks.adr071.animalsDye.fire(
                     new dev.brms.eris.bridge.EntityDye(sheep, "red", java.util.Optional.empty()));
-            adr071.animalsRegrow.fire(new dev.brms.eris.bridge.SheepRegrow(sheep));
-            adr071.animalsSit.fire(new dev.brms.eris.bridge.EntitySit(wolf, true));
-            adr071.animalsPetDeath.fire(
+            bridge.blocks.adr071.animalsRegrow.fire(new dev.brms.eris.bridge.SheepRegrow(sheep));
+            bridge.blocks.adr071.animalsSit.fire(new dev.brms.eris.bridge.EntitySit(wolf, true));
+            bridge.blocks.adr071.animalsPetDeath.fire(
                     new dev.brms.eris.bridge.PetDeathMessage(wolf, "{\"text\":\"x\"}"));
-            adr071.animalsEnterBlock.fire(
+            bridge.blocks.adr071.animalsEnterBlock.fire(
                     new dev.brms.eris.bridge.EnterBlock(
                             cow,
                             new dev.brms.eris.bridge.BlockRef(

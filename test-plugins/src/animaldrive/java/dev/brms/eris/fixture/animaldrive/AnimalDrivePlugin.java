@@ -96,9 +96,20 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     // --- events -----------------------------------------------------------------------------
 
+    /** Records what happens in the pen; the world around has animals and hives of its own. */
+    private void seen(Location where, String text) {
+        if (centre != null && where.getWorld() == world && where.distance(centre) < 6) {
+            seen.add(text);
+        }
+    }
+
+    private void seen(Entity about, String text) {
+        seen(about.getLocation(), text);
+    }
+
     @EventHandler
     public void onLove(EntityEnterLoveModeEvent event) {
-        seen.add(
+        seen(event.getEntity(),
                 "love "
                         + name(event.getEntity())
                         + " by="
@@ -114,7 +125,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onBreed(EntityBreedEvent event) {
-        seen.add(
+        seen(event.getEntity(),
                 "breed "
                         + name(event.getEntity())
                         + " mother="
@@ -136,13 +147,13 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onSpawn(CreatureSpawnEvent event) {
         if (event.getSpawnReason() == CreatureSpawnEvent.SpawnReason.BREEDING) {
-            seen.add("spawn BREEDING " + name(event.getEntity()));
+            seen(event.getEntity(),"spawn BREEDING " + name(event.getEntity()));
         }
     }
 
     @EventHandler
     public void onFertilize(EntityFertilizeEggEvent event) {
-        seen.add(
+        seen(event.getMother(),
                 "fertilize "
                         + name(event.getMother())
                         + " "
@@ -158,7 +169,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onDye(EntityDyeEvent event) {
-        seen.add(
+        seen(event.getEntity(),
                 (event instanceof SheepDyeWoolEvent ? "wool " : "dye ")
                         + name(event.getEntity())
                         + " "
@@ -174,7 +185,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onRegrow(SheepRegrowWoolEvent event) {
-        seen.add("regrow " + name(event.getEntity()));
+        seen(event.getEntity(),"regrow " + name(event.getEntity()));
         if (answer.equals("cancel")) {
             event.setCancelled(true);
         }
@@ -182,7 +193,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onSit(EntityToggleSitEvent event) {
-        seen.add("sit " + name(event.getEntity()) + " " + event.getSittingState());
+        seen(event.getEntity(),"sit " + name(event.getEntity()) + " " + event.getSittingState());
         if (answer.equals("cancel")) {
             event.setCancelled(true);
         }
@@ -190,7 +201,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onPetDeath(TameableDeathMessageEvent event) {
-        seen.add("petdeath " + name(event.getEntity()));
+        seen(event.getEntity(),"petdeath " + name(event.getEntity()));
         if (answer.equals("cancel")) {
             event.setCancelled(true);
         } else if (answer.equals("edit")) {
@@ -200,7 +211,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onEnterBlock(EntityEnterBlockEvent event) {
-        seen.add("enter " + name(event.getEntity()) + " " + event.getBlock().getType());
+        seen(event.getBlock().getLocation(),"enter " + name(event.getEntity()) + " " + event.getBlock().getType());
         if (answer.equals("cancel")) {
             event.setCancelled(true);
         }
