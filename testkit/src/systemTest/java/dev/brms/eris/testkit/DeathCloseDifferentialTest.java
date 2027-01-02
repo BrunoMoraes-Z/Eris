@@ -15,7 +15,8 @@ import org.junit.jupiter.api.Test;
  * ADR-071: a player dies with a plugin window open and the close handler moves its five diamonds to
  * the player. The order of the two events and what is kept with {@code keepInventory} are as on
  * Paper build 133. Without it they differ on purpose: Paper empties the inventory after the close
- * and the diamonds are gone, Eris drops them.
+ * and the diamonds are gone, Eris drops them. The respawn cases that follow are the same on both:
+ * what a handler gives at the respawn stays, and a saved inventory written back exists once.
  */
 class DeathCloseDifferentialTest {
 
@@ -33,6 +34,9 @@ class DeathCloseDifferentialTest {
                         .awaitConsole("items-keep", "dc: items keep=true .*")
                         .awaitConsole("events-lose", "dc: events keep=false .*")
                         .awaitConsole("items-lose", LOST_CASE + " .*")
+                        .awaitConsole("kit-keep", "dc: kit give keep=true .*")
+                        .awaitConsole("kit-lose", "dc: kit give keep=false .*")
+                        .awaitConsole("kit-restore", "dc: kit restore keep=false .*")
                         .stop()
                         .build();
 
@@ -43,7 +47,12 @@ class DeathCloseDifferentialTest {
         assertThat(comparable(result.eris()))
                 .isEqualTo(comparable(result.reference()))
                 .anyMatch(line -> line.contains("events keep=false [death(top=CHEST), close]"))
-                .anyMatch(line -> line.contains("items keep=true chest=0 held=5 ground=0"));
+                .anyMatch(line -> line.contains("items keep=true chest=0 held=5 ground=0"))
+                .anyMatch(line ->
+                        line.contains(
+                                "kit give keep=false dirt=0 dropped=10 emerald=3"
+                                        + " helmet=true after=4 ender=2"))
+                .anyMatch(line -> line.contains("kit restore keep=false dirt=10 dropped=0"));
         assertThat(lostCase(result.reference())).contains("chest=0 held=0 ground=0");
         assertThat(lostCase(result.eris())).contains("chest=0 held=0 ground=5");
     }
