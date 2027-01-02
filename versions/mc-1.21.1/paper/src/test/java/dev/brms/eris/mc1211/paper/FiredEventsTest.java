@@ -326,6 +326,32 @@ class FiredEventsTest {
                             1));
             experience.experienceOrbMerge.fire(new dev.brms.eris.bridge.OrbMerge(orb, orb));
             experience.blockExperience.fire(new dev.brms.eris.bridge.BlockExperience(machine, 4));
+            // ADR-071 track I2: wear and totems.
+            var worn =
+                    new FakeWorlds.FakeLiving(
+                            bridge,
+                            "minecraft:zombie",
+                            new LocationRecord(overworld.key(), 1, 65, 1, 0, 0));
+            var tool =
+                    new FakeLiveStack(
+                            bridge,
+                            null,
+                            0,
+                            new FakeStack(
+                                    dev.brms.eris.bridge.ItemSnapshot.of("minecraft:shears", 1)));
+            var shears = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:shears", 1);
+            var wear = bridge.blocks.adr071;
+            wear.itemsItemDamage.fire(new dev.brms.eris.bridge.ItemDamage(player, tool, 1, 1));
+            wear.itemsItemDamage.fire(new dev.brms.eris.bridge.ItemDamage(worn, tool, 1, 1));
+            wear.itemsItemBreak.fire(new dev.brms.eris.bridge.ItemBreak(player, shears));
+            wear.itemsCooldown.fire(
+                    new dev.brms.eris.bridge.ItemCooldown(player, "minecraft:shield", 100));
+            wear.itemsShieldDisable.fire(new dev.brms.eris.bridge.ShieldDisable(player, worn, 100));
+            wear.itemsRiptide.fire(
+                    new dev.brms.eris.bridge.Riptide(
+                            player, shears, dev.brms.eris.bridge.Vec3d.ZERO));
+            wear.combatResurrect.fire(
+                    new dev.brms.eris.bridge.Resurrect(worn, java.util.Optional.empty(), true));
             // ADR-071 track I4: entities and blocks to items.
             var itemUse = bridge.blocks.adr071;
             var cod =
@@ -796,6 +822,78 @@ class FiredEventsTest {
             player.view = tradingView;
             bridge.inventoryHooks.menus.tradeSelect.fire(
                     new dev.brms.eris.bridge.TradeSelect(player, tradingView, 0));
+
+            // ADR-071 track I6: a trade and a purchase, the anvil, the stonecutter, the loom and
+            // the beacon.
+            var bought =
+                    new dev.brms.eris.bridge.MerchantTrade(
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:diamond", 1),
+                            java.util.List.of(
+                                    dev.brms.eris.bridge.ItemSnapshot.of("minecraft:stick", 2)),
+                            0,
+                            4,
+                            true,
+                            1,
+                            0,
+                            0,
+                            0);
+            for (Optional<dev.brms.eris.bridge.EntityBridge> merchant :
+                    java.util.List.of(
+                            Optional.<dev.brms.eris.bridge.EntityBridge>empty(),
+                            Optional.<dev.brms.eris.bridge.EntityBridge>of(
+                                    new FakeWorlds.FakeLiving(
+                                            bridge,
+                                            "minecraft:villager",
+                                            new LocationRecord(
+                                                    "minecraft:overworld", 0, 64, 0, 0, 0))))) {
+                bridge.inventoryHooks.menus.menuTrade.fire(
+                        new dev.brms.eris.bridge.MerchantPurchase(
+                                player, tradingView, bought, merchant, true, true));
+            }
+            var anvilWindow = new FakeItems.FakeInventory(bridge, 3, "minecraft:anvil");
+            anvilWindow.anvil = new FakeEventContracts.FakeAnvilState();
+            var anvilView =
+                    new dev.brms.eris.bridge.OpenView(
+                            Optional.of(anvilWindow), "Anvil", "minecraft:anvil");
+            bridge.inventoryHooks.menus.menuAnvilDamage.fire(
+                    new dev.brms.eris.bridge.AnvilDamage(
+                            player, anvilView, dev.brms.eris.bridge.AnvilDamage.State.CHIPPED));
+            bridge.recipes.recipes.add(
+                    new dev.brms.eris.bridge.RecipeInfo.Stonecutting(
+                            "minecraft:slab",
+                            "",
+                            dev.brms.eris.bridge.ItemSnapshot.of("minecraft:diamond", 1),
+                            new dev.brms.eris.bridge.RecipeInfo.Ingredient(
+                                    java.util.List.of(
+                                            dev.brms.eris.bridge.ItemSnapshot.of(
+                                                    "minecraft:stick", 1)),
+                                    false)));
+            for (var station :
+                    java.util.Map.of(
+                                    dev.brms.eris.bridge.RecipePick.Kind.STONECUTTER,
+                                    "minecraft:stonecutter",
+                                    dev.brms.eris.bridge.RecipePick.Kind.LOOM,
+                                    "minecraft:loom")
+                            .entrySet()) {
+                boolean loom = station.getKey() == dev.brms.eris.bridge.RecipePick.Kind.LOOM;
+                var window = new FakeItems.FakeInventory(bridge, loom ? 4 : 2, station.getValue());
+                var stationView =
+                        new dev.brms.eris.bridge.OpenView(
+                                Optional.of(window), "Station", station.getValue());
+                bridge.inventoryHooks.menus.menuPickRecipe.fire(
+                        new dev.brms.eris.bridge.RecipePick(
+                                player,
+                                stationView,
+                                station.getKey(),
+                                loom ? "minecraft:cross" : "minecraft:slab"));
+            }
+            bridge.inventoryHooks.menus.menuBeaconChoice.fire(
+                    new dev.brms.eris.bridge.BeaconChoice(
+                            player,
+                            new dev.brms.eris.bridge.BlockRef("minecraft:overworld", furnaceAt),
+                            Optional.of("minecraft:speed"),
+                            Optional.empty(),
+                            true));
 
             // ADR-070: the station results, and the click that makes a SmithItemEvent.
             for (var kind :

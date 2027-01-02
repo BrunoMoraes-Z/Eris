@@ -6,6 +6,14 @@
   "plugin": "dev.brms.eris.mc1211.platform.mixin.ErisMixinPlugin",
   "mixins": [
     "DispenserMachineMixin",
+    "ItemStackWearMixin",
+    "ItemCooldownsWearMixin",
+    "ServerItemCooldownsAccess",
+    "CooldownInstanceAccess",
+    "ShieldDisableMixin",
+    "TridentItemWearMixin",
+    "TotemUseMixin",
+    "EnderpearlWearMixin",
     "DropperMachineMixin",
     "ArmorItemDispenseMixin",
     "WornBehaviourMixin",
@@ -477,7 +485,17 @@
     "SpectateMixin",
     "ConnectionClosedMixin",
     "LoginProfileAccess",
-    "RecipeDiscoverMixin"
+    "RecipeDiscoverMixin",
+    "MerchantResultSlotMixin",
+    "MerchantMenuTradeMixin",
+    "MerchantSwapMixin",
+    "MerchantOfferTradeMixin",
+    "AbstractVillagerTradeMixin",
+    "AnvilDamageMixin",
+    "StonecutterPickMixin",
+    "LoomPickMixin",
+    "BeaconMenuChoiceMixin",
+    "BundleTakeMixin"
   ],
   "injectors": {
     "defaultRequire": 1
