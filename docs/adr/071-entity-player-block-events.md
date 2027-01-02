@@ -752,3 +752,24 @@ Where Eris differs from Paper:
 - A stonecutter recipe of a mod's own type is shown as a `StonecuttingRecipe` with its key, result and the input in the window.
 - The beacon's secondary effect is shown as the client sent it; Paper first drops an impossible one.
 - Anvils, stonecutters, looms, beacons and merchant menus of mods, subclasses of the vanilla ones included, are not asked.
+
+## Track E1 as implemented
+
+The nine events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources; item, child, experience and bee counts in `AnimalGameTests`, compared by `AnimalDifferentialTest`.
+
+| Event | Site in Eris |
+|---|---|
+| `EntityEnterLoveModeEvent` | `Animal#setInLove`; for a feeding, before the food is used: `Animal#mobInteract`, `Panda#mobInteract`, and the condition of the love branch of `handleEating` of horses, llamas and camels |
+| `EntityBreedEvent` | Before `finalizeSpawnChildFromBreeding` in `Animal#spawnChildFromBreeding`, `FoxBreedGoal#breed`, and the child made by `VillagerMakeLove#breed`. After NeoForge's `BabyEntitySpawnEvent` |
+| `EntityFertilizeEggEvent` | `Frog` and `Sniffer#spawnChildFromBreeding`, `TurtleBreedGoal#breed` |
+| `EntityDyeEvent`, `SheepDyeWoolEvent` | `Cat` and `Wolf#mobInteract`, `DyeItem#interactLivingEntity`. The wool event extends the other and shares its listeners, so one event object |
+| `SheepRegrowWoolEvent` | `Sheep#ate` |
+| `EntityToggleSitEvent` | `setInSittingPose`, `Fox#setSitting`, `Panda#sit` on every call, as Paper; the camel's three methods on a change. Not while saved data is read, and not for an entity that is in no level |
+| `TameableDeathMessageEvent` | The message to the owner in `TamableAnimal#die` |
+| `EntityEnterBlockEvent` | `BeehiveBlockEntity#addOccupant` |
+
+- **Refusals cost nothing.** Food and dye stay in the hand and the client is sent its inventory. A refused birth leaves the parents in love, as on Paper; a refused clutch ends their love, as on Paper. A refused bee stays in the world and stays out for 400 ticks.
+- **Experience** of a birth is the event's; 0 gives no orb.
+- **Spawn reason.** A bred child now says `BREEDING`.
+- **Mods.** NeoForge's event is posted first and a mod's cancel asks nothing. The child is the one the mod left.
+- **Cost** without a listener: each site reads one volatile field.

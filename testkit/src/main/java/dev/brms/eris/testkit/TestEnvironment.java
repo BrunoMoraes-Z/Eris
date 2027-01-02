@@ -331,6 +331,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.statedrive");
     }
 
+    /** The {@code animaldrive} fixture plugin: feeds, breeds, dyes and hives (ADR-071 E1). */
+    public static Path animalDrivePlugin() {
+        return required("eris.test.fixture.animaldrive");
+    }
+
     /** The {@code horsedrive} fixture plugin: calls the AbstractHorse members (ADR-071 W2). */
     public static Path horseDrivePlugin() {
         return required("eris.test.fixture.horsedrive");
