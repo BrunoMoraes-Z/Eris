@@ -660,12 +660,18 @@ public final class ShotGameTests {
         ServerPlayer player = player(helper);
         try {
             for (GameType mode : new GameType[] {GameType.SURVIVAL, GameType.CREATIVE}) {
-                for (String how : new String[] {"drop", "move", "packet"}) {
+                // "offhand": the arrow is tested before the rest of the inventory is read.
+                for (String how : new String[] {"drop", "move", "packet", "offhand"}) {
                     clear(helper);
                     player.setGameMode(mode);
                     player.getInventory().selected = 0;
                     ItemStack bow = new ItemStack(Items.BOW);
                     quiver(player, bow);
+                    if (how.equals("offhand")) {
+                        player.setItemInHand(
+                                InteractionHand.OFF_HAND, player.getInventory().getItem(5));
+                        player.getInventory().setItem(5, ItemStack.EMPTY);
+                    }
                     List<ReadyArrow> seen = new ArrayList<>();
                     try (Subscription plugin =
                             onArrow(

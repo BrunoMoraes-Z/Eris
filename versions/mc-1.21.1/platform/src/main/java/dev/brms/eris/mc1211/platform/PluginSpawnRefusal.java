@@ -96,7 +96,6 @@ public final class PluginSpawnRefusal {
      * the click.
      */
     public static boolean gone(Player player) {
-        return player instanceof ServerPlayer real
-                && (real.hasDisconnected() || !real.isAlive());
+        return player instanceof ServerPlayer real && (real.hasDisconnected() || !real.isAlive());
     }
 }

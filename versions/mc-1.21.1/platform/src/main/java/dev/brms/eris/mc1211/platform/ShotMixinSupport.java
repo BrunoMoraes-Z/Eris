@@ -8,6 +8,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -57,6 +58,8 @@ public final class ShotMixinSupport {
     // was asked since.
     private static InteractionHand holding;
     private static boolean asked;
+    private static ItemStack lookupWeapon;
+    private static Item lookupItem;
 
     private ShotMixinSupport() {}
 
@@ -105,8 +108,7 @@ public final class ShotMixinSupport {
 
     /**
      * The game's test of what {@code weapon} can take, with the plugins' answer. A lookup made from
-     * inside a plugin's handler is the game's own. {@code begins} marks the first test of a
-     * lookup.
+     * inside a plugin's handler is the game's own. {@code begins} marks the first test of a lookup.
      */
     public static Predicate<ItemStack> filter(
             Player player, ItemStack weapon, Predicate<ItemStack> supported, boolean begins) {
@@ -117,6 +119,8 @@ public final class ShotMixinSupport {
         accepted = null;
         if (begins) {
             asked = false;
+            lookupWeapon = weapon;
+            lookupItem = weapon.getItem();
             holding =
                     player.getItemInHand(InteractionHand.MAIN_HAND) == weapon
                             ? InteractionHand.MAIN_HAND
@@ -128,6 +132,14 @@ public final class ShotMixinSupport {
                 supported.test(candidate)
                         && !lost(player, weapon)
                         && ask(hook, player, weapon, candidate);
+    }
+
+    /**
+     * The item of {@code weapon} for the lookup under way. A handler that drops the weapon empties
+     * the very stack the game goes on to read its item from, and casts.
+     */
+    public static Item weaponItem(ItemStack weapon, Item now) {
+        return asked && weapon == lookupWeapon ? lookupItem : now;
     }
 
     /**
@@ -159,8 +171,10 @@ public final class ShotMixinSupport {
         }
         ItemStack known = accepted;
         accepted = null;
+        lookupWeapon = null;
         // Nothing is left to shoot with, the creative fallback included.
         if (lost(player, weapon)) {
+            accepted = null;
             return ItemStack.EMPTY;
         }
         // A copy of the stack accepted, as a quiver mod may answer, is the same question.

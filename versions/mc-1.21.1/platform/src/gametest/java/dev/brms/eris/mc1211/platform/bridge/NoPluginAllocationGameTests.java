@@ -1316,6 +1316,18 @@ public final class NoPluginAllocationGameTests {
                                         held.invoke(looking, any, bow);
                         intSink = same == any ? 1 : 0;
                     });
+            var item = merged(net.minecraft.world.entity.player.Player.class, "eris$item");
+            calls.put(
+                    "weaponItem",
+                    () -> {
+                        var same =
+                                (net.minecraft.world.item.Item)
+                                        item.invoke(
+                                                looking,
+                                                net.minecraft.world.item.Items.BOW,
+                                                bow);
+                        intSink = same == net.minecraft.world.item.Items.BOW ? 1 : 0;
+                    });
             calls.put(
                     "arrowAnswer",
                     () -> {

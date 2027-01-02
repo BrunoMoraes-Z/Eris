@@ -8,6 +8,7 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.brms.eris.mc1211.platform.ShotMixinSupport;
 import java.util.function.Predicate;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,6 +20,24 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(value = Player.class, priority = ProtectionMixinPriority.VALUE)
 abstract class PlayerReadyArrowMixin {
+
+    /**
+     * Target: every read of the weapon's item. Reason: after a handler emptied the stack (dropped
+     * the weapon) the game would cast air to a weapon and throw.
+     */
+    @ModifyExpressionValue(
+            method = "getProjectile",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/item/ItemStack;getItem()Lnet/minecraft/world/item/Item;"),
+            require = 1)
+    private Item eris$item(Item item, @Local(argsOnly = true) ItemStack weapon) {
+        return ShotMixinSupport.ready() == null
+                ? item
+                : ShotMixinSupport.weaponItem(weapon, item);
+    }
 
     /** Target: the test of the two hands. */
     @ModifyExpressionValue(
