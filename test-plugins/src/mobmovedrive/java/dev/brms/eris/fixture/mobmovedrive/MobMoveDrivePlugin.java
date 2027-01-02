@@ -43,6 +43,7 @@ import org.bukkit.util.Vector;
  * real client packets while mobs are angered, stared at and shot; the plugin answers the events and
  * records what came of it. A row lists each event once, in the order first seen.
  */
+@SuppressWarnings({"deprecation", "removal"}) // the events and calls plugins still use
 public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
 
     private static final String BOT = "ErisBot";
@@ -411,8 +412,7 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private LivingEntity husk(Location at) {
-        LivingEntity husk =
-                (LivingEntity) home.getWorld().spawnEntity(at(at), EntityType.HUSK);
+        LivingEntity husk = (LivingEntity) home.getWorld().spawnEntity(at(at), EntityType.HUSK);
         husk.setAI(false);
         return husk;
     }
@@ -472,9 +472,7 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                         arrow.setDamage(1);
                     });
             then(10, () -> {});
-            end(
-                    "shot " + mode,
-                    () -> "moved=" + (enderman[0].getLocation().distance(from[0]) > 2));
+            end("shot " + mode, () -> "moved=" + (enderman[0].getLocation().distance(from[0]) > 2));
         }
         Enderman[] close = new Enderman[1];
         begin(
@@ -487,8 +485,6 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     subject = close[0];
                 });
         then(40, () -> {});
-        end(
-                "close stare",
-                () -> "near=" + (close[0].getLocation().distance(home) < 6));
+        end("close stare", () -> "near=" + (close[0].getLocation().distance(home) < 6));
     }
 }

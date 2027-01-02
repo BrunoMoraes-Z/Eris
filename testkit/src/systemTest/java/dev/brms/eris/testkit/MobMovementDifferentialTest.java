@@ -10,9 +10,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-071 track E2: the movement state events on Paper build 133 and on Eris. The bot glides, sneaks
- * and jumps with a horse and lights creepers with real client packets while mobs swim, die, get
- * angry, are stared at and are shot; each row prints what came of it and the events seen.
+ * ADR-071 track E2: the movement state events on Paper build 133 and on Eris. The bot glides,
+ * sneaks and jumps with a horse and lights creepers with real client packets while mobs swim, die,
+ * get angry, are stared at and are shot; each row prints what came of it and the events seen.
  */
 class MobMovementDifferentialTest {
 

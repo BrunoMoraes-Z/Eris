@@ -524,6 +524,7 @@ public final class MobMovementGameTests {
     }
 
     @GameTest(template = "empty")
+    @SuppressWarnings("deprecation") // the light test of the game
     public static void aStaredAtOrSunlitEndermanAsksFirst(GameTestHelper helper) throws Exception {
         var enderman = spawn(helper, EntityType.ENDERMAN);
         enderman.setNoAi(true);

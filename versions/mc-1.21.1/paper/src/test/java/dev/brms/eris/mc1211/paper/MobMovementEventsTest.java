@@ -39,6 +39,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /** ADR-071 track E2: what a listener reads of the movement events and what it writes back. */
+@SuppressWarnings({"deprecation", "removal"})
 class MobMovementEventsTest {
 
     private static final LocationRecord AT =

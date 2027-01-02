@@ -26,9 +26,10 @@ import org.bukkit.event.entity.PigZombieAngerEvent;
 
 /**
  * The Bukkit events of ADR-071 track E2 (movement states of mobs). Each handler checks for a
- * listener before it builds anything. A mob whose wrapper has not the type an event needs, such as a
- * mod's own, raises none.
+ * listener before it builds anything. A mob whose wrapper has not the type an event needs, such as
+ * a mod's own, raises none.
  */
+@SuppressWarnings({"deprecation", "removal"}) // Paper marks some of these events and still fires them
 final class MobMovementEvents {
 
     private final ErisServer server;
@@ -125,8 +126,7 @@ final class MobMovementEvents {
                 || !(server.objects().entity(hook.enderman()) instanceof Enderman enderman)) {
             return;
         }
-        var event =
-                new EndermanAttackPlayerEvent(enderman, server.objects().player(hook.player()));
+        var event = new EndermanAttackPlayerEvent(enderman, server.objects().player(hook.player()));
         event.setCancelled(hook.cancelled());
         hook.cancelled(!event.callEvent());
     }
