@@ -299,6 +299,13 @@
 - A mod that cancels an attack, or handles the left click itself, keeps `PrePlayerAttackEntityEvent` from firing.
 - `PlayerAttackEntityCooldownResetEvent` is raised for the direct target of a melee hit only, not for sweep victims or projectiles. The client's swing resets the cooldown all the same, as on Paper.
 - A mod's bed that has its own use code instead of `BedBlock`'s raises no `PlayerBedFailEnterEvent`, and an exploding bed raises no `PlayerBedEnterEvent`.
+**Hands, stands, frames, pots, lecterns and books (ADR-071 track I1).**
+
+- A handler that changes the hands, the slot, the stand, the frame, the pot or the lectern it is being asked about, or that kicks the player, counts as a refusal (Paper goes on in part).
+- A refused block pick resends the held slot (Paper sends nothing), and an impossible slot is left to the game.
+- Machine players of mods raise none of these events; a mod's own lectern menu without a lectern block entity raises no page event, and an armour stand of a mod with its own entity type raises no manipulate event.
+- A save or signature that a handler edited replaces the stack in the slot (Paper rewrites it in place).
+- Lootr's item frames (`LootrItemFrame`) override `interact`, `hurt` and `dropItem` without calling the game's methods, so they raise no `PlayerItemFrameChangeEvent`.
 
 ## Material enum extension (stage 2)
 
