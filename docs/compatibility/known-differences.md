@@ -67,6 +67,8 @@
 - A window that shows the contents of an item (a bag that stores them in its item components) can duplicate them at a death: if a keep or grave mod or plugin already took a copy of that item and a close handler moves the contents to the player, they fall and the copy still holds them. Measured with a simulated bag, not seen with a real mod.
 - A `PlayerDeathEvent` handler that closes the window itself is heard at once, before the drops: what the close handler then puts in the inventory is discarded, as on Paper.
 - `InventoryCloseEvent#getReason` never answers `UNLOADED` by itself: no window is closed when its chunk or entity unloads. A window opened by a plugin whose open it then cancels is closed with reason `PLUGIN`; Paper never opens it and raises no close.
+- A window a plugin opens over a block's inventory is closed (`CANT_USE`) once the block is removed or the player is out of reach, also right after opening it for a distant chest. Paper leaves it open: it does not test a plugin's window for reach. Windows of `Bukkit.createInventory` stay open on both.
+- When a client disconnects with a window open, `getReason` answers `DISCONNECT`. Paper often answers `CANT_USE`: its tick closes the window of a dead connection first.
 - A menu closed by anything else after the death took the drops still hands the handler the dead inventory, which the respawn discards (not with `keepInventory`).
 - There is no `openEnchanting`.
 

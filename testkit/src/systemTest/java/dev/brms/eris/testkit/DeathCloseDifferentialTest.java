@@ -18,10 +18,19 @@ import org.junit.jupiter.api.Test;
  * and the diamonds are gone, Eris drops them. The respawn cases that follow are the same on both:
  * what a handler gives at the respawn stays, and a saved inventory written back exists once. The
  * close reasons and the window at a plugin's teleport (piece G4) come last.
+ *
+ * <p>Two of the reason cases differ on purpose and are asserted on each side. A window a plugin
+ * opened over a chest that is then removed stays open on Paper, which does not test such a window
+ * for reach, and closes as {@code CANT_USE} on Eris. A player whose client disconnects is closed by
+ * Paper's tick as {@code CANT_USE} when the tick runs before the player is removed (its {@code
+ * ServerPlayer#isImmobile} counts a dead connection), and as {@code DISCONNECT} otherwise; Eris
+ * always answers {@code DISCONNECT}.
  */
 class DeathCloseDifferentialTest {
 
     private static final String LOST_CASE = "dc: items keep=false";
+    private static final String GONE_CASE = "dc: reason gone ";
+    private static final String QUIT_CASE = "dc: reason quit ";
 
     @Test
     void theWindowClosesAtTheDeathAsOnPaper() throws Exception {
@@ -68,27 +77,31 @@ class DeathCloseDifferentialTest {
                 .anyMatch(line -> line.contains("reason given [UNLOADED CHEST"))
                 .anyMatch(line -> line.contains("reason open-new [OPEN_NEW CHEST"))
                 .anyMatch(line -> line.contains("reason client [PLAYER CHEST"))
-                .anyMatch(line -> line.contains("reason gone [CANT_USE CHEST"))
                 .anyMatch(line -> line.contains("reason teleport [TELEPORT CHEST moved=0]"))
                 .anyMatch(line -> line.contains("reason retain []"))
                 .anyMatch(line -> line.contains("reason own []"))
-                .anyMatch(line -> line.contains("reason death [DEATH CHEST"))
-                .anyMatch(line -> line.contains("reason quit [DISCONNECT CHEST"));
-        assertThat(lostCase(result.reference())).contains("chest=0 held=0 ground=0");
-        assertThat(lostCase(result.eris())).contains("chest=0 held=0 ground=5");
+                .anyMatch(line -> line.contains("reason death [DEATH CHEST"));
+        assertThat(line(result.reference(), LOST_CASE)).contains("chest=0 held=0 ground=0");
+        assertThat(line(result.eris(), LOST_CASE)).contains("chest=0 held=0 ground=5");
+        assertThat(line(result.reference(), GONE_CASE)).contains("reason gone []");
+        assertThat(line(result.eris(), GONE_CASE)).contains("reason gone [CANT_USE CHEST");
+        assertThat(line(result.reference(), QUIT_CASE))
+                .containsPattern("reason quit \\[(CANT_USE|DISCONNECT) CHEST");
+        assertThat(line(result.eris(), QUIT_CASE)).contains("reason quit [DISCONNECT CHEST");
     }
 
     private static List<String> comparable(Observed side) {
         return side.observations().stream()
                 .map(Observation::description)
                 .filter(line -> !line.contains(LOST_CASE))
+                .filter(line -> !line.contains(GONE_CASE) && !line.contains(QUIT_CASE))
                 .toList();
     }
 
-    private static String lostCase(Observed side) {
+    private static String line(Observed side, String of) {
         return side.observations().stream()
                 .map(Observation::description)
-                .filter(line -> line.contains(LOST_CASE))
+                .filter(line -> line.contains(of))
                 .findFirst()
                 .orElseThrow();
     }
