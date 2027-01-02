@@ -771,3 +771,15 @@ Where Eris differs from Paper:
 - Only what uses the game's methods above is asked: a mod's throwable, crossbow or quiver with its own code is not.
 
 **Gaps for `eris-architect`:** `LivingEntity#getArrowsInBody` and `setArrowsInBody` stay unsupported (nothing on `LivingEntityBridge` carries the count), so a handler reads it only from the event. `getItemMeta()` of a crossbow is not a `CrossbowMeta` (seen in the differential), so a handler of the load event cannot read the charged projectiles; the differential counts them by shooting.
+
+## Track G1 as implemented
+
+The platform side of the mob views: `slime()`, `sheep()`, `shulker()`, `piglin()`, `enderDragon()`, `carriedInventory()`, `arrowsInBody()` and `setArrowsInBody`.
+
+- `EntityTraits` decides each view by game class; `InventoryCarrier` is the interface, so a mod mob that implements it is covered.
+- Reads go through `handle()` and answer for a removed entity; writes go through `writable()`. The carried inventory is the exception: it reads through `live()`, so a mob that is gone shows and takes nothing.
+- `carriedInventory()` is the raw `SimpleContainer` of the live mob, keyed by the mob's UUID. `set`, and a live stack that changes its item, throw for a dead mob. `PlayerBridge#open` refuses it.
+- `setArrowsInBody(n, false)` writes the synced value past `setArrowCount`.
+- Accessors only, nothing injected: `LivingEntityAccess` (arrow count), `AbstractPiglinAccess`, `PiglinAccess`, `ShulkerAccess`, `EndDragonFightAccess`. No cost without plugins.
+- The dragon's phase is the Bukkit name at the game's phase id; the hover phase is `HOVER` (the rule above says `HOVERING`, which is no constant of `EnderDragon.Phase`).
+- Not here: slime wander (piece G9), and the strider saddle, which track W2 carries.

@@ -316,6 +316,11 @@
 - `PlayerAttackEntityCooldownResetEvent` is raised for the direct target of a melee hit only, not for sweep victims or projectiles. The client's swing resets the cooldown all the same, as on Paper.
 - A mod's bed that has its own use code instead of `BedBlock`'s raises no `PlayerBedFailEnterEvent`, and an exploding bed raises no `PlayerBedEnterEvent`.
 
+## Mob data (ADR-071, piece G1)
+
+- What a piglin, pillager, villager, wandering trader or allay carries cannot be opened as a window: the game keeps that container valid for ever, so the window would outlive the mob. Paper opens it and closes it when the mob unloads.
+- Whether a slime wanders is not acted on yet: it answers `true` and a write does nothing.
+
 ## Shot events (ADR-071, track I3)
 
 - A trident kept with `setShouldConsume(false)` cannot be picked up and does not come back by Loyalty; on Paper the player can end with two.

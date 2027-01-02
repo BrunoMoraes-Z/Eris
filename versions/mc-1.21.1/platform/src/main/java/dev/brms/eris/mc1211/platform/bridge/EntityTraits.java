@@ -11,6 +11,7 @@ import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.animal.horse.AbstractChestedHorse;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
@@ -19,7 +20,12 @@ import net.minecraft.world.entity.animal.horse.Llama;
 import net.minecraft.world.entity.animal.horse.Mule;
 import net.minecraft.world.entity.animal.horse.SkeletonHorse;
 import net.minecraft.world.entity.animal.horse.ZombieHorse;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Shulker;
+import net.minecraft.world.entity.monster.Slime;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
+import net.minecraft.world.entity.npc.InventoryCarrier;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.raid.Raider;
 import net.minecraft.world.entity.vehicle.AbstractMinecart;
@@ -43,7 +49,20 @@ final class EntityTraits {
             EntityKind kind,
             HorseBridge.Breed breed,
             boolean container,
-            boolean raider) {}
+            boolean raider,
+            Mobs mobs) {}
+
+    /**
+     * Which of the mob views (ADR-071 "Mob data") a class has. {@code carrier} is the {@code
+     * InventoryCarrier} interface, so it also covers a mod's own mob.
+     */
+    record Mobs(
+            boolean slime,
+            boolean sheep,
+            boolean shulker,
+            boolean piglin,
+            boolean dragon,
+            boolean carrier) {}
 
     private static final ClassValue<Traits> TRAITS =
             new ClassValue<>() {
@@ -55,7 +74,14 @@ final class EntityTraits {
                             kindOf(type),
                             breedOf(type),
                             ContainerEntity.class.isAssignableFrom(type),
-                            Raider.class.isAssignableFrom(type));
+                            Raider.class.isAssignableFrom(type),
+                            new Mobs(
+                                    Slime.class.isAssignableFrom(type),
+                                    Sheep.class.isAssignableFrom(type),
+                                    Shulker.class.isAssignableFrom(type),
+                                    AbstractPiglin.class.isAssignableFrom(type),
+                                    EnderDragon.class.isAssignableFrom(type),
+                                    InventoryCarrier.class.isAssignableFrom(type)));
                 }
             };
 
