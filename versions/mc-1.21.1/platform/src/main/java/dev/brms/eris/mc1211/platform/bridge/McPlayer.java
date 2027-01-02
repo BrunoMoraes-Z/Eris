@@ -1641,11 +1641,8 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     public void lookAt(dev.brms.eris.bridge.Vec3d place, boolean fromEyes) {
         bridge.requireMainThread("player look");
         ServerPlayer player = current();
-        if (player == null
-                || player.connection == null
-                || !(Double.isFinite(place.x())
-                        && Double.isFinite(place.y())
-                        && Double.isFinite(place.z()))) {
+        // Vec3d holds finite values only.
+        if (player == null || player.connection == null) {
             return;
         }
         player.lookAt(

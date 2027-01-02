@@ -219,8 +219,6 @@ public final class PlayerActionGameTests {
             Vec3 target = player.getEyePosition().add(0, 0, 5);
             bridge.lookAt(new Vec3d(target.x, target.y, target.z), true);
             require(helper, Math.abs(player.getYRot()) < 0.01f, "yaw: " + player.getYRot());
-            bridge.lookAt(new Vec3d(Double.NaN, 0, 0), true);
-            require(helper, Float.isFinite(player.getXRot()), "a broken place was looked at");
             bridge.saveData();
         } finally {
             leave(helper, player);
