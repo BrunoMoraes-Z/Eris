@@ -613,6 +613,39 @@ Where Eris differs from Paper:
 - For a target of several parts, `PrePlayerAttackEntityEvent` names the parent; Paper names the part that was hit.
 - `Player#setSpectatorTarget` is still not implemented.
 
+## Track I4 as implemented
+
+The seven events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources (a scan of the jar finds no site outside the appendix), compared by `ItemUseDifferentialTest`, item counts in `ItemUseGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerBucketEntityEvent`, `PlayerBucketFishEvent` | The `saveToBucketTag` of `Bucketable#bucketMobPickup`, before `createFilledResult`; the pickup sound waits for the answer |
+| `PlayerHarvestBlockEvent` | The `popResource` of `CaveVines#use` and of `SweetBerryBushBlock#useWithoutItem` |
+| `PlayerShearBlockEvent` | The shears test of `PumpkinBlock#useItemOn` and `BeehiveBlock#useItemOn` |
+| `PlayerNameEntityEvent` | The `isAlive` test of `NameTagItem#interactLivingEntity` |
+| `EntityPlaceEvent` | Before the entity joins in `ArmorStandItem`, `BoatItem`, `EndCrystalItem` and `MinecartItem` |
+| `EntityDropItemEvent` | The `addFreshEntity` of `Entity#spawnAtLocation`, `BehaviorUtils#throwItem`, `Cat$CatRelaxOnOwnerGoal#giveMorningGift`, `Sniffer#dropSeed`, `LivingEntity#createWitherRose` and `ItemUtils#onContainerDestroyed` |
+
+- **Death drops** are collected by `captureDrops` before `spawnAtLocation` adds anything, so they are not asked about.
+- **A refusal keeps one side.** A bucket keeps the water bucket and the entity; a placement and a name tag keep the item; a refused harvest or shear leaves the block, the tool and its durability.
+- **A handler that changes what was asked about refuses it:** the entity removed, the block changed, the stack in the hand replaced or its count changed, the player gone.
+- **A refused name tag is offered twice** by the game (`Mob#interact`, then `Player#interactOn`), so a handler can be asked twice, as on Paper. A tag a handler took out of the hand is refused the second time without asking. In creative the second offer is a copy, so there the handler is asked again; nothing is consumed.
+- **A handler that kicks** (or kills) the player refuses the action, and the use answers `CONSUME` instead of Paper's `FAIL`, `PASS` or `SKIP_DEFAULT_BLOCK_INTERACTION`: `ServerPlayerGameMode` would go on to use the held stack after the inventory was saved. A refused harvest already answers `SUCCESS`.
+- **Eris's own give-back** of a player's stack (`ItemUseMixinSupport#dropUnasked`) asks nobody: a refusal would lose it.
+- **Promotion.** Nothing is asked inside a chunk promotion (`ChunkPromotionHookGameTests`). That includes the older `PlayerInteractEntityEvent` hook (`ErisGameplayHooks#fireEntityInteract`), which hung the server when a mod had a player use an entity there.
+- **Performance:** without a listener each site reads one volatile field. The drop condition, the only site not tied to a player's use, allocates 0 B (`NoPluginAllocationGameTests#entityDropHookAllocatesNothingWithoutPlugins`).
+
+Where Eris differs from Paper:
+
+- A refused drop still answers the item entity to the caller of `spawnAtLocation`, outside the world; Paper answers null. The dropper's stack is gone in both.
+- A mod that calls `spawnAtLocation` is asked about too, and one that captures an entity's drops for itself is not.
+- A bucket edited to nothing refuses the catch.
+- A drop made while 8 drop events are already on the stack is not asked about.
+- A machine player raises none of these (ADR-016), except `EntityDropItemEvent` for an item it drops itself as an entity. Item frames and paintings override the drop and raise no `EntityDropItemEvent`, as on Paper.
+- **Not covered:** `EntityChangeBlockEvent` when a player picks glow berries from cave vines; Paper asks it before `PlayerHarvestBlockEvent`.
+- **Not compared with Paper:** the drops of villagers, cats, sniffers, wither roses and destroyed containers.
+- **Not covered:** a mod's own bucket, shears site, placement or drop that does not go through the methods above.
+
 ## Track I6 as implemented
 
 The six events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources; compared by `TradeStationDifferentialTest`, item, use and level counts in `PurchaseGameTests` and `StationChoiceGameTests`.
