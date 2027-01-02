@@ -21,4 +21,7 @@ public interface ErisKickState {
     boolean eris$kicked();
 
     void eris$kicked(boolean kicked);
+
+    /** Whether the player was kicked from a handler and is still waiting to be removed. */
+    boolean eris$leaving();
 }

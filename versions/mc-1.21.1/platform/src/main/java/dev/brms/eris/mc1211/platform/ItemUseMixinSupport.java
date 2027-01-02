@@ -148,9 +148,9 @@ public final class ItemUseMixinSupport {
     }
 
     /**
-     * Whether {@code player} left or died, which a handler can cause by a kick. A use refused for
-     * such a player must be consumed: the game would go on to use the held stack, after the
-     * inventory was saved.
+     * Whether {@code player} really left or died. A use refused for such a player must be consumed:
+     * the game would go on to use the held stack. A kick by a handler is neither and refuses
+     * nothing (ADR-009 amendment I).
      */
     public static boolean left(Player player) {
         return !player.isAlive()

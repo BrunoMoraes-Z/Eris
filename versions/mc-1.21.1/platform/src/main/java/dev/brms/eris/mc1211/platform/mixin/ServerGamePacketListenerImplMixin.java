@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.brms.eris.mc1211.platform.ErisJoinState;
@@ -24,9 +25,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * message being the default, is held until {@code PlayerLoggedOutEvent} so a {@code
  * PlayerQuitEvent} handler has the last word, as on Paper. A disconnect that no hook touched
  * broadcasts the game's message unchanged.
+ *
+ * <p>Also {@code shouldHandleMessage}: a player kicked from a plugin handler stays until the action
+ * ends (see {@code KickDelivery}); nothing more it sends is handled, as Paper's processed
+ * disconnect. Without plugins the flag is never set.
  */
 @Mixin(value = ServerGamePacketListenerImpl.class, priority = 1000)
 abstract class ServerGamePacketListenerImplMixin {
+
+    @ModifyReturnValue(method = "shouldHandleMessage", at = @At("RETURN"), require = 1)
+    private boolean eris$notWhileLeaving(boolean handled) {
+        return handled && !((Object) this instanceof ErisKickState state && state.eris$leaving());
+    }
 
     @WrapOperation(
             method = "removePlayerFromWorld",

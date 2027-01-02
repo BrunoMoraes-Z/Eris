@@ -199,8 +199,8 @@ public final class HandItemMixinSupport {
     }
 
     /**
-     * Whether the player can no longer act: dead, removed or disconnected, as a handler that kicked
-     * or killed them leaves them. A disconnect saves the player at once, so nothing may move after.
+     * Whether the player can no longer act: dead, removed or really disconnected. A kick by a
+     * handler is none of these and refuses nothing (ADR-009 amendment I).
      */
     public static boolean gone(ServerPlayer player) {
         return !player.isAlive() || player.isRemoved() || player.hasDisconnected();

@@ -462,6 +462,29 @@ class FiredEventsTest {
             bridge.raidsHooks.stop.fire(
                     new dev.brms.eris.bridge.RaidStop(
                             raid, dev.brms.eris.bridge.RaidStop.Reason.PEACE));
+            // ADR-071 track I3: shots.
+            var shots = bridge.blocks.adr071;
+            var bow = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bow", 1);
+            for (String[] launched :
+                    new String[][] {
+                        {"minecraft:snowball", ""}, {"minecraft:firework_rocket", "x"}
+                    }) {
+                shots.itemsLaunch.fire(
+                        new dev.brms.eris.bridge.ProjectileLaunch(
+                                player,
+                                new FakeWorlds.FakeEntity(
+                                        bridge,
+                                        launched[0],
+                                        new LocationRecord(overworld.key(), 1, 65, 1, 0, 0)),
+                                new FakeLiveStack(bridge, null, 0, new FakeStack(bow)),
+                                true,
+                                !launched[1].isEmpty(),
+                                false));
+            }
+            shots.itemsReadyArrow.fire(new dev.brms.eris.bridge.ReadyArrow(player, bow, bow));
+            shots.itemsLoadCrossbow.fire(
+                    new dev.brms.eris.bridge.CrossbowLoad(player, bow, false, true));
+            shots.combatBodyArrows.fire(new dev.brms.eris.bridge.BodyArrows(player, 0, 1, false));
             bridge.lightning.fire(
                     new dev.brms.eris.bridge.LightningStrike(
                             new FakeWorlds.FakeBolt(

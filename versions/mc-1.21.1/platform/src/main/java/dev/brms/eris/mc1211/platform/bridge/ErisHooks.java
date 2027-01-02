@@ -119,6 +119,7 @@ final class ErisHooks implements PlayerHooks {
     private final ErisCommandListHooks commandList;
     private final ErisInputHooks input;
     private final ErisExperienceHooks experience;
+    private final ErisPlayerItemHooks items;
     private final ErisPlayerMomentHooks moments;
     // Server thread only: the player a plugin's respawn is replacing right now.
     private ServerPlayer pluginRespawn;
@@ -164,6 +165,7 @@ final class ErisHooks implements PlayerHooks {
         this.commandList = new ErisCommandListHooks(bridge, logger);
         this.input = new ErisInputHooks(bridge, logger);
         this.experience = new ErisExperienceHooks(bridge, logger);
+        this.items = new ErisPlayerItemHooks(bridge);
         this.moments = new ErisPlayerMomentHooks(bridge, logger);
         NeoForge.EVENT_BUS.addListener(joinListener);
         NeoForge.EVENT_BUS.addListener(quitListener);
@@ -349,6 +351,11 @@ final class ErisHooks implements PlayerHooks {
     }
 
     @Override
+    public dev.brms.eris.bridge.ItemUseHooks items() {
+        return items;
+    }
+
+    @Override
     public ErisExperienceHooks experience() {
         return experience;
     }
@@ -419,11 +426,6 @@ final class ErisHooks implements PlayerHooks {
     @Override
     public HookPoint<dev.brms.eris.bridge.LecternTake> lecternTake() {
         return bridge.lecterns().lecternTake();
-    }
-
-    @Override
-    public dev.brms.eris.bridge.ItemUseHooks items() {
-        return bridge.handItems();
     }
 
     @Override

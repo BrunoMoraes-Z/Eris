@@ -936,6 +936,27 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> growth.leavesDecay().subscribe(growthEvents::onLeavesDecay),
                 org.bukkit.event.block.LeavesDecayEvent.class);
+        // ADR-071 track I3: shots.
+        var shotEvents = new ShotEvents(server, manager);
+        var shotHooks = hooks.items();
+        lazy(
+                () -> shotHooks.launch().subscribe(shotEvents::onLaunch),
+                com.destroystokyo.paper.event.player.PlayerLaunchProjectileEvent.class,
+                com.destroystokyo.paper.event.player.PlayerElytraBoostEvent.class);
+        lazy(
+                () -> shotHooks.readyArrow().subscribe(shotEvents::onReadyArrow),
+                com.destroystokyo.paper.event.player.PlayerReadyArrowEvent.class);
+        lazy(
+                () -> shotHooks.loadCrossbow().subscribe(shotEvents::onLoadCrossbow),
+                io.papermc.paper.event.entity.EntityLoadCrossbowEvent.class);
+        lazy(
+                () ->
+                        server.bridge()
+                                .entityHooks()
+                                .combat()
+                                .bodyArrows()
+                                .subscribe(shotEvents::onBodyArrows),
+                org.bukkit.event.entity.ArrowBodyCountChangeEvent.class);
         // ADR-071 track B5: player state.
         var moments = new PlayerMomentEvents(server, manager);
         @SuppressWarnings({

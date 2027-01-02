@@ -315,6 +315,16 @@
 - `PlayerAttackEntityCooldownResetEvent` is raised for the direct target of a melee hit only, not for sweep victims or projectiles. The client's swing resets the cooldown all the same, as on Paper.
 - A mod's bed that has its own use code instead of `BedBlock`'s raises no `PlayerBedFailEnterEvent`, and an exploding bed raises no `PlayerBedEnterEvent`.
 
+## Shot events (ADR-071, track I3)
+
+- A trident kept with `setShouldConsume(false)` cannot be picked up and does not come back by Loyalty; on Paper the player can end with two.
+- A handler that moves the thrown stack refuses the launch (Paper throws anyway).
+- A cooldown a handler sets during an accepted pearl throw stays (Paper writes the pearl's own over it).
+- A refused throw is still heard, and a trident's `PlayerItemDamageEvent` comes before the launch event.
+- `PlayerReadyArrowEvent` is asked only by the game's arrow lookup; a mod weapon with its own search asks nobody.
+- `LivingEntity#getArrowsInBody` and `setArrowsInBody` are not implemented.
+- The item meta of a crossbow is not a `CrossbowMeta`, so a plugin cannot read or write what a crossbow is loaded with (Paper can).
+
 **Entities and blocks turned into items (ADR-071 track I4).**
 
 - A refused `EntityDropItemEvent` loses the item as on Paper, but the code that dropped it still gets the item entity (Paper gets null), so a mod never receives a null it does not expect.
@@ -330,3 +340,12 @@
   - Track 5 (states on demand) done for WorldEdit 7.3.9: a block's states are built when the block is first used and a `##tag` pattern above 50,000 states is refused; unit tests on the pinned jar and `WorldEditDifferentialTest` (7 scenarios, explicit grant).
   - On the 76-mod pack, console-driven, Mekanism, Sophisticated Storage and Farmer's Delight containers kept their contents through the edit commands and `//undo` (ADR-059, "Mod blocks with states on demand").
   - WorldEdit is granted by default; tracks 3, 4 and 6 open (no real client, and not the full track 6 run).
+
+## Kick from an event handler (ADR-009 amendment I, 2027-01-01)
+
+Paper removes a kicked player inside `Player#kick`. Eris, when the kick comes from an event handler, removes and saves the player after the action that raised the event:
+
+- Until then `isOnline()` answers true, and `PlayerQuitEvent` is called after the handler returns, not inside `kick`.
+- What the handler did not cancel still happens (a block is placed, an item picked up) and is in the saved data.
+- A lethal hit with a kick in its damage handler goes on: the player dies, the items drop and the save is of the dead player. Paper's `die` returns for a removed player, so there the player keeps them. What Paper does for a kick from `PlayerDeathEvent`, raised after that check, is not compared **[to verify]**.
+- `PlayerKickEvent` and its cancel behave as on Paper, and packets not yet dispatched are dropped (`shouldHandleMessage`). Chat or a command already queued on the server may still run [to verify]. A kick outside an event handler (a command, a scheduled task) is not affected.
