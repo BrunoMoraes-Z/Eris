@@ -103,8 +103,7 @@ class StationEventsTest {
     /** A purchase from a merchant that is no entity. */
     private MerchantPurchase purchase() {
         FakeBridge.FakePlayer player = game.connect("Buyer" + players++);
-        FakeItems.FakeInventory top =
-                new FakeItems.FakeInventory(game, 3, "minecraft:merchant");
+        FakeItems.FakeInventory top = new FakeItems.FakeInventory(game, 3, "minecraft:merchant");
         MerchantPurchase purchase =
                 new MerchantPurchase(
                         player,
@@ -154,8 +153,7 @@ class StationEventsTest {
                     event.setCancelled(true);
                     event.setRewardExp(true);
                     event.setIncreaseTradeUses(false);
-                    MerchantRecipe cheaper =
-                            new MerchantRecipe(event.getTrade().getResult(), 16);
+                    MerchantRecipe cheaper = new MerchantRecipe(event.getTrade().getResult(), 16);
                     ItemStack one = event.getTrade().getIngredients().get(0);
                     one.setAmount(1);
                     cheaper.addIngredient(one);

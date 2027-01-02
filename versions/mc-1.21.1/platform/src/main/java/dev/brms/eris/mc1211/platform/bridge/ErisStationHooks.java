@@ -12,7 +12,6 @@ import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.RecipePick;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.StationMixinSupport;
-import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.core.BlockPos;
@@ -35,8 +34,8 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
  * The hooks of the anvil, the stonecutter, the loom and the beacon (ADR-071 track I6). Only the
- * vanilla menu classes, and only real players. What the game checked before a handler ran is checked
- * again after it.
+ * vanilla menu classes, and only real players. What the game checked before a handler ran is
+ * checked again after it.
  */
 final class ErisStationHooks
         implements StationMixinSupport.AnvilHandler,
@@ -241,8 +240,7 @@ final class ErisStationHooks
             BeaconMenu menu,
             Optional<Holder<MobEffect>> primary,
             Optional<Holder<MobEffect>> secondary) {
-        StationMixinSupport.Choice games =
-                new StationMixinSupport.Choice(primary, secondary, true);
+        StationMixinSupport.Choice games = new StationMixinSupport.Choice(primary, secondary, true);
         Player viewer = McStations.viewer(menu);
         if (!(viewer instanceof ServerPlayer player)
                 || player instanceof FakePlayer
@@ -300,9 +298,7 @@ final class ErisStationHooks
 
     /** The effect a plugin chose; an unknown one leaves the player's. */
     private static Optional<Holder<MobEffect>> effect(
-            Optional<String> wanted,
-            Optional<String> was,
-            Optional<Holder<MobEffect>> games) {
+            Optional<String> wanted, Optional<String> was, Optional<Holder<MobEffect>> games) {
         if (wanted.equals(was)) {
             return games;
         }

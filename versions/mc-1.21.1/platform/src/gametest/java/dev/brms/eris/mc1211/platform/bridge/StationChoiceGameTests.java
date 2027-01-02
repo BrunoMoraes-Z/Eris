@@ -241,7 +241,8 @@ public final class StationChoiceGameTests {
                         helper,
                         player,
                         p -> {
-                            seen.add(p.kind() + " " + p.key() + " " + menu.getSelectedRecipeIndex());
+                            seen.add(
+                                    p.kind() + " " + p.key() + " " + menu.getSelectedRecipeIndex());
                             p.key(second);
                         })) {
             button(player, 0);
@@ -251,8 +252,7 @@ public final class StationChoiceGameTests {
         require(helper, !menu.getSlot(1).getItem().isEmpty(), "no result");
 
         // A key the window does not offer leaves the pick.
-        try (Subscription listening =
-                picks(helper, player, p -> p.key("minecraft:not_a_recipe"))) {
+        try (Subscription listening = picks(helper, player, p -> p.key("minecraft:not_a_recipe"))) {
             button(player, 0);
         }
         require(helper, menu.getSelectedRecipeIndex() == 0, "kept");
@@ -416,7 +416,8 @@ public final class StationChoiceGameTests {
     private static AnvilMenu anvil(GameTestHelper helper, ServerPlayer player) {
         helper.setBlock(STATION.below(), Blocks.STONE);
         helper.setBlock(
-                STATION, Blocks.ANVIL.defaultBlockState().setValue(AnvilBlock.FACING, Direction.EAST));
+                STATION,
+                Blocks.ANVIL.defaultBlockState().setValue(AnvilBlock.FACING, Direction.EAST));
         ContainerLevelAccess access = access(helper);
         player.openMenu(
                 new SimpleMenuProvider(

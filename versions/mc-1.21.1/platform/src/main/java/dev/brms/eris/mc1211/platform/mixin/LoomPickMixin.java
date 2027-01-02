@@ -11,8 +11,8 @@ import net.minecraft.world.inventory.LoomMenu;
 import org.spongepowered.asm.mixin.Mixin;
 
 /**
- * Target: {@code LoomMenu#clickMenuButton}. Reason: {@code
- * PlayerLoomPatternSelectEvent} (ADR-071 track I6), asked before the index is set.
+ * Target: {@code LoomMenu#clickMenuButton}. Reason: {@code PlayerLoomPatternSelectEvent} (ADR-071
+ * track I6), asked before the index is set.
  */
 @Mixin(value = LoomMenu.class, priority = 1100)
 abstract class LoomPickMixin {

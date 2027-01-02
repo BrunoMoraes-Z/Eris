@@ -47,8 +47,7 @@ abstract class AnvilDamageMixin {
         if (handler == null) {
             return damaged;
         }
-        StationMixinSupport.Damage damage =
-                handler.damage(player, level, pos, current, damaged);
+        StationMixinSupport.Damage damage = handler.damage(player, level, pos, current, damaged);
         if (damage.refused()) {
             refused.set(true);
             return current; // the write that follows is skipped

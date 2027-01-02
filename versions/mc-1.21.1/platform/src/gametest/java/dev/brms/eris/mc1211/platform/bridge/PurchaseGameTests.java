@@ -102,10 +102,15 @@ public final class PurchaseGameTests {
                             deal.player,
                             t ->
                                     seen.add(
-                                            paid(deal) + " " + bread(helper, deal.player)
-                                                    + " " + t.trade().uses()
-                                                    + " " + t.rewardExperience()
-                                                    + " " + t.countUse()))) {
+                                            paid(deal)
+                                                    + " "
+                                                    + bread(helper, deal.player)
+                                                    + " "
+                                                    + t.trade().uses()
+                                                    + " "
+                                                    + t.rewardExperience()
+                                                    + " "
+                                                    + t.countUse()))) {
                 take(deal, way);
             }
             int trades = way == Way.SHIFT ? 6 : 1;
@@ -384,7 +389,12 @@ public final class PurchaseGameTests {
                                     && trades <= most
                                     && emeralds == EMERALDS - 3 * trades
                                     && deal.villager.getOffers().get(0).getUses() == trades,
-                            way + " bread " + bread + " emeralds " + emeralds + " uses "
+                            way
+                                    + " bread "
+                                    + bread
+                                    + " emeralds "
+                                    + emeralds
+                                    + " uses "
                                     + deal.villager.getOffers().get(0).getUses());
                     finish(helper, deal.player);
                     kick(helper, index + 1);
@@ -525,8 +535,15 @@ public final class PurchaseGameTests {
                         && emeralds == EMERALDS - 3 * trades
                         && offer.getUses() == trades
                         && deal.villager.getVillagerXp() == trades,
-                what + ": bread " + bread + " emeralds " + emeralds + " uses " + offer.getUses()
-                        + " xp " + deal.villager.getVillagerXp());
+                what
+                        + ": bread "
+                        + bread
+                        + " emeralds "
+                        + emeralds
+                        + " uses "
+                        + offer.getUses()
+                        + " xp "
+                        + deal.villager.getVillagerXp());
     }
 
     private static int bread(GameTestHelper helper, ServerPlayer player) {
@@ -595,9 +612,7 @@ public final class PurchaseGameTests {
 
     private static int orbs(GameTestHelper helper) {
         AABB around = new AABB(helper.absolutePos(STAND)).inflate(8);
-        return helper.getLevel()
-                .getEntitiesOfClass(ExperienceOrb.class, around, e -> true)
-                .size();
+        return helper.getLevel().getEntitiesOfClass(ExperienceOrb.class, around, e -> true).size();
     }
 
     private static Subscription listen(

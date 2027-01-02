@@ -36,8 +36,8 @@ import org.bukkit.potion.PotionEffectType;
 /**
  * The events of trades and stations (ADR-071 track I6): {@code PlayerPurchaseEvent} and {@code
  * PlayerTradeEvent}, {@code AnvilDamagedEvent}, {@code PlayerStonecutterRecipeSelectEvent}, {@code
- * PlayerLoomPatternSelectEvent} and {@code PlayerChangeBeaconEffectEvent}. Each handler checks for a
- * listener before it builds anything.
+ * PlayerLoomPatternSelectEvent} and {@code PlayerChangeBeaconEffectEvent}. Each handler checks for
+ * a listener before it builds anything.
  */
 final class StationEvents {
 
@@ -64,11 +64,7 @@ final class StationEvents {
         PlayerPurchaseEvent event =
                 trader instanceof org.bukkit.entity.AbstractVillager villager
                         ? new PlayerTradeEvent(
-                                player,
-                                villager,
-                                recipe,
-                                hook.rewardExperience(),
-                                hook.countUse())
+                                player, villager, recipe, hook.rewardExperience(), hook.countUse())
                         : new PlayerPurchaseEvent(
                                 player, recipe, hook.rewardExperience(), hook.countUse());
         event.setCancelled(hook.cancelled());
@@ -168,7 +164,8 @@ final class StationEvents {
         if (known == null || known.getResult().getType().isAir() || input == null) {
             return null;
         }
-        return new StonecuttingRecipe(parsed, known.getResult(), new RecipeChoice.ExactChoice(input));
+        return new StonecuttingRecipe(
+                parsed, known.getResult(), new RecipeChoice.ExactChoice(input));
     }
 
     @SuppressWarnings({"deprecation", "removal"}) // PatternType#getKey

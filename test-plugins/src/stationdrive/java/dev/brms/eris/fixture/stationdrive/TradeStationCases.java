@@ -80,9 +80,19 @@ final class TradeStationCases implements Listener {
                     base = player.getLocation().getBlock();
                     for (String name :
                             List.of(
-                                    "click", "shift", "number", "offhand", "drop", "cancel-click",
-                                    "cancel-shift", "cancel-number", "cancel-drop", "cancel-third",
-                                    "unrewarded", "cheaper", "full")) {
+                                    "click",
+                                    "shift",
+                                    "number",
+                                    "offhand",
+                                    "drop",
+                                    "cancel-click",
+                                    "cancel-shift",
+                                    "cancel-number",
+                                    "cancel-drop",
+                                    "cancel-third",
+                                    "unrewarded",
+                                    "cheaper",
+                                    "full")) {
                         cases.add(() -> trade(name));
                     }
                     for (String name : List.of("watch", "cancel", "damaged", "broken")) {
@@ -201,11 +211,7 @@ final class TradeStationCases implements Listener {
         plugin.later(
                 CUE,
                 () -> {
-                    plugin.say(
-                            "i6 "
-                                    + name
-                                    + " returned "
-                                    + StationDrivePlugin.holdings(player));
+                    plugin.say("i6 " + name + " returned " + StationDrivePlugin.holdings(player));
                     trader.remove();
                     next();
                 });
@@ -368,10 +374,7 @@ final class TradeStationCases implements Listener {
                             CUE,
                             () -> {
                                 listener = "off";
-                                report(
-                                        label,
-                                        events.size() + " " + events,
-                                        describe.apply(top));
+                                report(label, events.size() + " " + events, describe.apply(top));
                                 player.closeInventory();
                                 block.setType(Material.AIR);
                                 next();
@@ -392,8 +395,7 @@ final class TradeStationCases implements Listener {
         switch (listener) {
             case "cancel" -> event.setCancelled(true);
             case "replace" ->
-                    event.setStonecuttingRecipe(
-                            recipe("stone_stairs_from_stone_stonecutting"));
+                    event.setStonecuttingRecipe(recipe("stone_stairs_from_stone_stonecutting"));
             case "unoffered" ->
                     event.setStonecuttingRecipe(
                             recipe("sandstone_slab_from_sandstone_stonecutting"));

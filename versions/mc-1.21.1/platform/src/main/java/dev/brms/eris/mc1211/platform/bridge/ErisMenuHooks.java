@@ -4,15 +4,15 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.AnvilDamage;
 import dev.brms.eris.bridge.BeaconChoice;
-import dev.brms.eris.bridge.MerchantPurchase;
-import dev.brms.eris.bridge.RecipePick;
 import dev.brms.eris.bridge.EnchantOffers;
 import dev.brms.eris.bridge.Enchanting;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.MenuHooks;
 import dev.brms.eris.bridge.MenuResult;
+import dev.brms.eris.bridge.MerchantPurchase;
 import dev.brms.eris.bridge.OpenView;
+import dev.brms.eris.bridge.RecipePick;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.TradeSelect;
 import dev.brms.eris.mc1211.platform.MenuMixinSupport;
