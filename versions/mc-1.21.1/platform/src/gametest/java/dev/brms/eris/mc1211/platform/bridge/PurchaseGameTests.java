@@ -325,7 +325,9 @@ public final class PurchaseGameTests {
         helper.succeed();
     }
 
-    /** A take made from inside the trade without a question of its own pays the merchant's price. */
+    /**
+     * A take made from inside the trade without a question of its own pays the merchant's price.
+     */
     @GameTest(template = "empty", batch = BATCH)
     public static void aTakeFromInsideTheTradeIsNotPaidWithItsAnswer(GameTestHelper helper) {
         Deal deal = deal(helper);
@@ -378,8 +380,7 @@ public final class PurchaseGameTests {
             while (offer.getUses() < offer.getMaxUses() - 1) {
                 offer.increaseUses();
             }
-            try (Subscription listening =
-                    listen(helper, deal.player, t -> offer.increaseUses())) {
+            try (Subscription listening = listen(helper, deal.player, t -> offer.increaseUses())) {
                 take(deal, way);
             }
             require(helper, offer.getUses() == offer.getMaxUses(), way + " " + offer.getUses());

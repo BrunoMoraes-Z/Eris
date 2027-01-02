@@ -19,8 +19,8 @@ import org.spongepowered.asm.mixin.injection.At;
  * Target: the {@code tryTransfer} call of {@code BundleItem#overrideStackedOnOther}. Reason: {@code
  * AnvilDamagedEvent} is raised while the bundle takes the anvil's result (ADR-071 track I6). A
  * handler that closes or replaces the window moves a copy of the bundle into the inventory and
- * empties the one the game then puts the result into, so the result goes to the player instead. With
- * no listener the call is the game's own.
+ * empties the one the game then puts the result into, so the result goes to the player instead.
+ * With no listener the call is the game's own.
  */
 @Mixin(value = BundleItem.class, priority = 1100)
 abstract class BundleTakeMixin {

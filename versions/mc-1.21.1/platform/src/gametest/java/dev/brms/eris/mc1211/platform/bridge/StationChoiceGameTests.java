@@ -226,7 +226,7 @@ public final class StationChoiceGameTests {
     @GameTest(template = "empty", batch = BATCH)
     public static void aResultTakenIntoABundleIsNotLostWithTheWindow(GameTestHelper helper) {
         List<Consumer<ServerPlayer>> ways =
-                List.of(ServerPlayer::closeContainer, player -> anvil(helper, player));
+                List.of(ServerPlayer::closeContainer, player -> stonecutter(helper, player));
         for (int way = 0; way < ways.size(); way++) {
             ServerPlayer player = join(helper);
             AnvilMenu menu = anvil(helper, player);
@@ -249,8 +249,7 @@ public final class StationChoiceGameTests {
             }
             require(helper, asked[0] == 1, way + " asked " + asked[0]);
             int sticks = count(helper, player, Items.STICK) + bundled(player, Items.STICK);
-            // The second window brought a stick of its own as input.
-            require(helper, sticks == 1 + way, way + " sticks " + sticks);
+            require(helper, sticks == 1, way + " sticks " + sticks);
             finish(helper, player);
         }
         helper.succeed();
