@@ -365,7 +365,11 @@ public final class PlayerMomentGameTests {
         try (Subscription s = hooks.stopUsing().subscribe(e -> e.player().kick("bye"))) {
             player.releaseUsingItem();
         }
-        require(helper, player.isRemoved(), "the handler did not kick");
+        // The removal comes after the release (ADR-009 amendment I).
+        require(
+                helper,
+                dev.brms.eris.mc1211.platform.ErisKickState.leaving(player),
+                "the handler did not kick");
         equal(helper, player.getInventory().countItem(Items.ARROW), 4, "arrows after the kick");
         helper.succeed();
     }

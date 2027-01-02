@@ -18,6 +18,7 @@ import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.SpawnPointSet;
 import dev.brms.eris.bridge.Spectate;
 import dev.brms.eris.bridge.StopUsing;
+import dev.brms.eris.mc1211.platform.ErisKickState;
 import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.LoginProfileAccess;
 import java.net.InetAddress;
@@ -219,7 +220,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
                             Math.max(0, player.getTicksUsingItem())));
             // A handler that kicked has had the player saved, and one that killed has had the items
             // dropped: nothing may be used up after that.
-            if (player.isRemoved() || !player.isAlive()) {
+            if (player.isRemoved() || !player.isAlive() || ErisKickState.leaving(player)) {
                 event.setCanceled(true);
             }
         } catch (Throwable t) {

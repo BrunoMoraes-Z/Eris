@@ -306,4 +306,6 @@ Paper removes inline (`disconnect0` calls `onDisconnect`) and guards the sites: 
 
 Until the removal the player is online: `isOnline` answers true, the action the handler did not cancel completes, and `PlayerQuitEvent` comes afterwards. No contract changed (`PlayerBridge#kick` says only that it disconnects).
 
+A kicked player is not yet disconnected or removed inside the handler, so a hook that wants a kick to refuse the action asks `ErisKickState.leaving`, as the hand item hooks and the stop-using hook do. The guards that ask only `hasDisconnected` or `isRemoved` no longer see a kick; none is needed for the saved data, which is written after the action.
+
 Not covered: events the binding raises itself from inside a plugin's API call do not run under a hook; no game action is in progress there.

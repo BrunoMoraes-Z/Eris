@@ -10,7 +10,6 @@ import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import java.util.UUID;
-import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -33,6 +32,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -105,6 +105,7 @@ public final class KickInHandlerGameTests {
         ServerPlayer player = join(helper);
         hold(player, Items.SNOWBALL, 5);
         int[] calls = new int[1];
+        var before = present(helper, Snowball.class);
         try (Subscription s =
                 bridge(helper)
                         .blocks()
@@ -117,7 +118,7 @@ public final class KickInHandlerGameTests {
                     player.getItemInHand(InteractionHand.MAIN_HAND),
                     InteractionHand.MAIN_HAND);
         }
-        int thrown = flying(helper, Snowball.class, player);
+        int thrown = taken(helper, Snowball.class, before);
         settle(helper, player, Items.SNOWBALL, thrown, 5, calls);
     }
 
@@ -235,6 +236,7 @@ public final class KickInHandlerGameTests {
         ServerPlayer player = join(helper);
         hold(player, Items.SNOWBALL, 5);
         int[] calls = new int[1];
+        var before = present(helper, Snowball.class);
         try (Subscription s = onLaunch(helper, player, calls)) {
             player.gameMode.useItem(
                     player,
@@ -242,28 +244,46 @@ public final class KickInHandlerGameTests {
                     player.getItemInHand(InteractionHand.MAIN_HAND),
                     InteractionHand.MAIN_HAND);
         }
-        int thrown = flying(helper, Snowball.class, player);
+        int thrown = taken(helper, Snowball.class, before);
         settle(helper, player, Items.SNOWBALL, thrown, 5, calls);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickFromATridentLaunchLosesAndCopiesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemStack trident = new ItemStack(Items.TRIDENT);
+        player.getInventory().selected = 0;
+        player.getInventory().setItem(0, trident);
+        int[] calls = new int[1];
+        var before = present(helper, ThrownTrident.class);
+        try (Subscription s = onLaunch(helper, player, calls)) {
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            trident.releaseUsing(helper.getLevel(), player, trident.getUseDuration(player) - 20);
+        }
+        int thrown = taken(helper, ThrownTrident.class, before);
+        settle(helper, player, Items.TRIDENT, thrown, 1, calls);
     }
 
     @GameTest(template = "empty", batch = BATCH)
     public static void aKickFromABowShotLosesAndCopiesNothing(GameTestHelper helper) {
         ServerPlayer player = join(helper);
         int[] calls = new int[1];
+        var before = present(helper, Arrow.class);
         try (Subscription s = onShot(helper, player, calls)) {
             shootBow(helper, player);
         }
-        settle(helper, player, Items.ARROW, flying(helper, Arrow.class, player), 5, calls);
+        settle(helper, player, Items.ARROW, taken(helper, Arrow.class, before), 5, calls);
     }
 
     @GameTest(template = "empty", batch = BATCH)
     public static void aKickFromABowArrowLaunchLosesAndCopiesNothing(GameTestHelper helper) {
         ServerPlayer player = join(helper);
         int[] calls = new int[1];
+        var before = present(helper, Arrow.class);
         try (Subscription s = onLaunch(helper, player, calls)) {
             shootBow(helper, player);
         }
-        settle(helper, player, Items.ARROW, flying(helper, Arrow.class, player), 5, calls);
+        settle(helper, player, Items.ARROW, taken(helper, Arrow.class, before), 5, calls);
     }
 
     @GameTest(template = "empty", batch = BATCH)
@@ -276,6 +296,7 @@ public final class KickInHandlerGameTests {
         player.getInventory().selected = 0;
         player.getInventory().setItem(0, crossbow);
         int[] calls = new int[1];
+        var before = present(helper, Arrow.class);
         try (Subscription s = onShot(helper, player, calls)) {
             player.gameMode.useItem(
                     player,
@@ -283,7 +304,7 @@ public final class KickInHandlerGameTests {
                     player.getItemInHand(InteractionHand.MAIN_HAND),
                     InteractionHand.MAIN_HAND);
         }
-        int shot = flying(helper, Arrow.class, player);
+        int shot = taken(helper, Arrow.class, before);
         require(helper, calls[0] > 0, "the handler was not asked");
         helper.runAfterDelay(
                 SETTLE,
@@ -315,15 +336,12 @@ public final class KickInHandlerGameTests {
                 bridge(helper)
                         .inventoryHooks()
                         .pickup()
-                        .subscribe(
-                                e -> {
-                                    if (e.player().uuid().equals(player.getUUID())
-                                            && calls[0]++ == 0) {
-                                        player.connection.disconnect(
-                                                Component.translatable(
-                                                        "multiplayer.disconnect.kicked"));
-                                    }
-                                })) {
+                        .subscribe(e -> {
+                            if (e.player().uuid().equals(player.getUUID()) && calls[0]++ == 0) {
+                                player.connection.disconnect(
+                                        Component.translatable("multiplayer.disconnect.kicked"));
+                            }
+                        })) {
             item.playerTouch(player);
         }
         settle(helper, player, Items.DIAMOND, ground(helper, Items.DIAMOND), 5, calls);
@@ -410,13 +428,12 @@ public final class KickInHandlerGameTests {
                         .serverInfo()
                         .hooks()
                         .tickStart()
-                        .subscribe(
-                                e -> {
-                                    if (calls[0]++ == 0) {
-                                        bridge(helper).wrap(player).kick("bye");
-                                        gone[0] = !listed(helper, player);
-                                    }
-                                });
+                        .subscribe(e -> {
+                            if (calls[0]++ == 0) {
+                                bridge(helper).wrap(player).kick("bye");
+                                gone[0] = !listed(helper, player);
+                            }
+                        });
         helper.runAfterDelay(
                 3,
                 () -> {
@@ -439,21 +456,19 @@ public final class KickInHandlerGameTests {
                         bridge(helper)
                                 .hooks()
                                 .kick()
-                                .subscribe(
-                                        e -> {
-                                            if (e.player().uuid().equals(player.getUUID())) {
-                                                kicks[0]++;
-                                            }
-                                        });
+                                .subscribe(e -> {
+                                    if (e.player().uuid().equals(player.getUUID())) {
+                                        kicks[0]++;
+                                    }
+                                });
                 Subscription s =
                         bridge(helper)
                                 .inventoryHooks()
                                 .pickup()
-                                .subscribe(
-                                        e -> {
-                                            kickOnce(helper, player, calls);
-                                            bridge(helper).wrap(player).kick("again");
-                                        })) {
+                                .subscribe(e -> {
+                                    kickOnce(helper, player, calls);
+                                    bridge(helper).wrap(player).kick("again");
+                                })) {
             item.playerTouch(player);
         }
         helper.runAfterDelay(
@@ -474,10 +489,7 @@ public final class KickInHandlerGameTests {
         int[] quits = new int[1];
         Subscription quitting = countQuits(helper, player, quits);
         try (Subscription kicked =
-                bridge(helper)
-                        .hooks()
-                        .kick()
-                        .subscribe(e -> kickOnce(helper, player, calls))) {
+                bridge(helper).hooks().kick().subscribe(e -> kickOnce(helper, player, calls))) {
             bridge(helper).wrap(player).kick("bye");
         }
         helper.runAfterDelay(
@@ -495,11 +507,7 @@ public final class KickInHandlerGameTests {
         ServerPlayer player = join(helper);
         ItemEntity item = lying(helper, new ItemStack(Items.DIAMOND, 5));
         int[] calls = new int[1];
-        try (Subscription kicked =
-                        bridge(helper)
-                                .hooks()
-                                .kick()
-                                .subscribe(e -> e.cancelled(true));
+        try (Subscription kicked = bridge(helper).hooks().kick().subscribe(e -> e.cancelled(true));
                 Subscription s =
                         bridge(helper)
                                 .inventoryHooks()
@@ -511,10 +519,7 @@ public final class KickInHandlerGameTests {
                 SETTLE,
                 () -> {
                     require(helper, listed(helper, player), "removed");
-                    require(
-                            helper,
-                            player.connection.getConnection().channel().isOpen(),
-                            "closed");
+                    require(helper, player.connection.getConnection().channel().isOpen(), "closed");
                     player.disconnect();
                     helper.getLevel().getServer().getPlayerList().remove(player);
                     helper.succeed();
@@ -533,19 +538,17 @@ public final class KickInHandlerGameTests {
     }
 
     /** What the binding raises {@code ProjectileLaunchEvent} from. */
-    private static Subscription onLaunch(
-            GameTestHelper helper, ServerPlayer player, int[] calls) {
+    private static Subscription onLaunch(GameTestHelper helper, ServerPlayer player, int[] calls) {
         return bridge(helper)
                 .entityHooks()
                 .spawn()
-                .subscribe(
-                        e -> {
-                            if (e.entity() instanceof McEntity made
-                                    && made.handle() instanceof Projectile projectile
-                                    && projectile.getOwner() == player) {
-                                kickOnce(helper, player, calls);
-                            }
-                        });
+                .subscribe(e -> {
+                    if (e.entity() instanceof McEntity made
+                            && made.handle() instanceof Projectile projectile
+                            && projectile.getOwner() == player) {
+                        kickOnce(helper, player, calls);
+                    }
+                });
     }
 
     private static Subscription onShot(GameTestHelper helper, ServerPlayer player, int[] calls) {
@@ -553,21 +556,28 @@ public final class KickInHandlerGameTests {
                 .entityHooks()
                 .projectiles()
                 .shootBow()
-                .subscribe(
-                        e -> {
-                            if (e.shooter().uuid().equals(player.getUUID())) {
-                                kickOnce(helper, player, calls);
-                            }
-                        });
+                .subscribe(e -> {
+                    if (e.shooter().uuid().equals(player.getUUID())) {
+                        kickOnce(helper, player, calls);
+                    }
+                });
     }
 
-    private static int flying(
-            GameTestHelper helper,
-            Class<? extends Projectile> type,
-            ServerPlayer shooter) {
-        return helper.getLevel()
-                .getEntitiesOfClass(type, around(helper), p -> p.getOwner() == shooter)
-                .size();
+    private static <T extends Projectile> java.util.List<T> present(
+            GameTestHelper helper, Class<T> type) {
+        return helper.getLevel().getEntitiesOfClass(type, around(helper));
+    }
+
+    /**
+     * The projectiles that appeared during the action, removed again. Not picked by owner: a
+     * removed player is nobody's owner any more.
+     */
+    private static <T extends Projectile> int taken(
+            GameTestHelper helper, Class<T> type, java.util.List<T> before) {
+        var made = present(helper, type);
+        made.removeAll(before);
+        made.forEach(Projectile::discard);
+        return made.size();
     }
 
     private static void kickOnce(GameTestHelper helper, ServerPlayer player, int[] calls) {
@@ -604,12 +614,11 @@ public final class KickInHandlerGameTests {
         return bridge(helper)
                 .hooks()
                 .quit()
-                .subscribe(
-                        e -> {
-                            if (e.player().uuid().equals(player.getUUID())) {
-                                quits[0]++;
-                            }
-                        });
+                .subscribe(e -> {
+                    if (e.player().uuid().equals(player.getUUID())) {
+                        quits[0]++;
+                    }
+                });
     }
 
     private static void useOnFloor(GameTestHelper helper, ServerPlayer player) {

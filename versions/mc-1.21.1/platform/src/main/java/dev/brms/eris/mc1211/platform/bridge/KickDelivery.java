@@ -64,18 +64,17 @@ public final class KickDelivery {
      */
     private static boolean inHandler() {
         return StackWalker.getInstance()
-                .walk(
-                        frames -> {
-                            Iterator<StackWalker.StackFrame> it = frames.iterator();
-                            while (it.hasNext()) {
-                                StackWalker.StackFrame frame = it.next();
-                                if (frame.getMethodName().equals("fire")
-                                        && frame.getClassName().equals(FIRE_CLASS)) {
-                                    return it.hasNext() && !isTick(it.next());
-                                }
-                            }
-                            return false;
-                        });
+                .walk(frames -> {
+                    Iterator<StackWalker.StackFrame> it = frames.iterator();
+                    while (it.hasNext()) {
+                        StackWalker.StackFrame frame = it.next();
+                        if (frame.getMethodName().equals("fire")
+                                && frame.getClassName().equals(FIRE_CLASS)) {
+                            return it.hasNext() && !isTick(it.next());
+                        }
+                    }
+                    return false;
+                });
     }
 
     private static boolean isTick(StackWalker.StackFrame caller) {
