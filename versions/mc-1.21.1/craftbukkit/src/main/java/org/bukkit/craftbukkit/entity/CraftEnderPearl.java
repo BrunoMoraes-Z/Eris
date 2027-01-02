@@ -26,4 +26,10 @@ public class CraftEnderPearl extends CraftEnderPearlBase {
     protected final EnderPearl typedDelegate() {
         return typed;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.ThrownEnderpearl getHandle() {
+        return (net.minecraft.world.entity.projectile.ThrownEnderpearl) super.getHandle();
+    }
 }

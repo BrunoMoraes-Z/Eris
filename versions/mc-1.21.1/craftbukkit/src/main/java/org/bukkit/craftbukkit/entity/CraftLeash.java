@@ -14,4 +14,10 @@ public class CraftLeash extends CraftHanging implements LeashHitch {
     public CraftLeash(CraftServer server, EntityBridge bridge) {
         super(server, bridge, new ErisLeashHitch(server, bridge));
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.decoration.LeashFenceKnotEntity getHandle() {
+        return (net.minecraft.world.entity.decoration.LeashFenceKnotEntity) super.getHandle();
+    }
 }

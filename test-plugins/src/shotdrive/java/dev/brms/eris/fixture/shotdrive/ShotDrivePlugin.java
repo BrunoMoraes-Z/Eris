@@ -9,9 +9,12 @@ import io.papermc.paper.event.entity.EntityLoadCrossbowEvent;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TreeSet;
+import java.util.function.BooleanSupplier;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -20,6 +23,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.ArrowBodyCountChangeEvent;
@@ -39,12 +43,27 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
     private static final String BOT = "ErisBot";
     private static final int Y = 208;
 
-    private final Deque<Runnable> steps = new ArrayDeque<>();
-    private final Deque<Integer> waits = new ArrayDeque<>();
+    /** Longer than the longest cooldown a throw leaves (a pearl's 20 ticks). */
+    private static final int COOLDOWN = 25;
+
+    /** Ticks after the client is done, for what its action started to be over. */
+    private static final int SETTLE = 5;
+
+    /** A step runs once {@code ready} holds, or after {@code ticks} ticks without it. */
+    private record Step(int ticks, BooleanSupplier ready, Runnable run) {}
+
+    private static final int TIMEOUT = 200;
+
+    private final Deque<Step> steps = new ArrayDeque<>();
     private final List<String> seen = new ArrayList<>();
 
     private String answer = "";
     private int launched;
+    private boolean walked;
+    private boolean done;
+    private int ticks;
+    private int waited;
+    private final Map<Material, Integer> thrownAt = new HashMap<>();
 
     @Override
     public void onEnable() {
@@ -54,6 +73,11 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equals("shotdone")) {
+            done = true;
+        } else {
+            walked = true;
+        }
         return true;
     }
 
@@ -63,6 +87,7 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void on(PlayerLaunchProjectileEvent event) {
+        thrownAt.put(event.getItemStack().getType(), ticks);
         seen.add(
                 "launch "
                         + event.getProjectile().getType()
@@ -146,24 +171,39 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
         }
     }
 
-    private void then(int ticks, Runnable step) {
-        waits.add(ticks);
-        steps.add(step);
+    /** After {@code delay} ticks. */
+    private void then(int delay, Runnable step) {
+        steps.add(new Step(delay, null, step));
     }
 
-    private void run() {
-        Runnable step = steps.poll();
+    /** As soon as {@code ready} holds. */
+    private void await(BooleanSupplier ready, Runnable step) {
+        steps.add(new Step(TIMEOUT, ready, step));
+    }
+
+    private void tick() {
+        ticks++;
+        Step step = steps.peek();
         if (step == null) {
             return;
         }
-        Bukkit.getScheduler()
-                .runTaskLater(
-                        this,
-                        () -> {
-                            step.run();
-                            run();
-                        },
-                        waits.poll());
+        waited++;
+        boolean ready = step.ready() != null && step.ready().getAsBoolean();
+        if (ready || waited >= step.ticks()) {
+            steps.poll();
+            waited = 0;
+            step.run().run();
+        }
+    }
+
+    /**
+     * Asks the client to act and then to say so: it handles its cues in order, so the console
+     * command arrives after what the action sent.
+     */
+    private void act(Player player, String action) {
+        done = false;
+        player.sendMessage(action);
+        player.sendMessage("wg: console shotdone");
     }
 
     private void command(String line) {
@@ -187,6 +227,15 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                 : -1;
     }
 
+    /**
+     * A right click with nothing to hold down, for what is thrown at once: the block face lies out
+     * of reach, so only the use of the item counts.
+     */
+    private static String click(float pitch) {
+        return String.format(Locale.ROOT, "wg: bucket 0 0 0 1 main 0 %.0f", pitch);
+    }
+
+    /** A right click held for a second and a half, for what draws before it is released. */
     private static String cue(float pitch) {
         return String.format(Locale.ROOT, "wg: shoot 0 %.0f", pitch);
     }
@@ -201,24 +250,41 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
             String action,
             Material... counted) {
         then(
-                10,
+                1,
                 () -> {
                     answer = "";
                     player.getInventory().clear();
                     player.setHealth(20);
+                    // A pearl of an earlier case still in the air would move the player under
+                    // a later one.
+                    player.getWorld()
+                            .getEntitiesByClass(Projectile.class)
+                            .forEach(Projectile::remove);
                     player.teleport(home);
                     give.run();
                 });
+        // The client has to confirm the teleport, and a gliding player to be seen to glide.
+        then(label.startsWith("boost") ? 10 : 3, () -> {});
+        // A pearl (20 ticks) and a wind charge (10) leave a cooldown behind, in which the next use
+        // would not throw at all: wait it out, counted from the last throw.
+        Material cooling = counted.length > 0 ? counted[0] : null;
+        if (cooling == Material.ENDER_PEARL || cooling == Material.WIND_CHARGE) {
+            await(() -> ticks - thrownAt.getOrDefault(cooling, -COOLDOWN) >= COOLDOWN, () -> {});
+        }
         then(
-                10,
+                1,
                 () -> {
                     seen.clear();
                     answer = mode;
-                    player.sendMessage(action);
+                    act(player, action);
                 });
-        // The client holds the button for a second and a half.
+        await(() -> done, () -> {});
+        if (label.startsWith("struck")) {
+            // The arrow still has to fall.
+            await(() -> seen.stream().anyMatch(row -> row.startsWith("arrows ")), () -> {});
+        }
         then(
-                60,
+                SETTLE,
                 () -> {
                     StringBuilder row = new StringBuilder(label).append(':');
                     for (Material material : counted) {
@@ -246,9 +312,11 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                 () -> {
                     launched = 0;
                     // Use and no release: an unloaded crossbow only starts to draw.
-                    player.sendMessage("wg: bucket 0 0 0 1 main 0 -25");
+                    act(player, click(-25));
                 });
-        then(20, () -> say(label + " fired: " + launched));
+        await(() -> done, () -> {});
+        // A shot would be in the same tick as the use; a few more for it to be told.
+        then(SETTLE, () -> say(label + " fired: " + launched));
     }
 
     private Runnable hand(Player player, Material material, int amount) {
@@ -274,8 +342,9 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                 });
         // The server moves the player's chunks, and so ticks them, only on a movement packet.
         then(5, () -> player.sendMessage("wg: walk 8.5 8.6 xpwalked"));
+        await(() -> walked, () -> {});
         then(
-                60,
+                10,
                 () -> {
                     command("fill -8 208 -8 24 208 24 minecraft:stone");
                     command("fill -8 209 -8 24 220 24 minecraft:air");
@@ -300,7 +369,7 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                         name + " " + mode,
                         mode,
                         hand(player, material, amount),
-                        cue(-80),
+                        click(-80),
                         material);
             }
         }
@@ -339,7 +408,7 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                         player.teleport(home.clone().add(0, 10, 0));
                         player.setGliding(true);
                     },
-                    cue(-80),
+                    click(-80),
                     Material.FIREWORK_ROCKET);
         }
         for (String mode : new String[] {"", "cancel-plain", "cancel-all"}) {
@@ -396,7 +465,7 @@ public final class ShotDrivePlugin extends JavaPlugin implements Listener {
                     say("done");
                     player.sendMessage("wg: scenario done");
                 });
-        run();
+        Bukkit.getScheduler().runTaskTimer(this, this::tick, 1, 1);
     }
 
     @EventHandler

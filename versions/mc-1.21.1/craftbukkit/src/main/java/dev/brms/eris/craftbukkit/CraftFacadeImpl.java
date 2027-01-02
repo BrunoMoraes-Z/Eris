@@ -69,76 +69,77 @@ public final class CraftFacadeImpl implements CraftFacade {
     @Override
     public Entity newEntity(ErisServer server, EntityBridge entity, EntityShape shape) {
         CraftServer craft = (CraftServer) server;
-        if ("minecraft:small_fireball".equals(entity.typeKey())) {
+        String key = exactKey(entity);
+        if ("minecraft:small_fireball".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftSmallFireball(craft, entity);
         }
-        if ("minecraft:fireball".equals(entity.typeKey())) {
+        if ("minecraft:fireball".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftLargeFireball(craft, entity);
         }
-        if ("minecraft:hopper_minecart".equals(entity.typeKey())) {
+        if ("minecraft:hopper_minecart".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftMinecartHopper(craft, entity);
         }
-        if ("minecraft:chest_minecart".equals(entity.typeKey())) {
+        if ("minecraft:chest_minecart".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftMinecartChest(craft, entity);
         }
-        if ("minecraft:tnt_minecart".equals(entity.typeKey())) {
+        if ("minecraft:tnt_minecart".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftMinecartTNT(craft, entity);
         }
-        if ("minecraft:item_frame".equals(entity.typeKey())) {
+        if ("minecraft:item_frame".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftItemFrame(craft, entity);
         }
-        if ("minecraft:glow_item_frame".equals(entity.typeKey())) {
+        if ("minecraft:glow_item_frame".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftGlowItemFrame(craft, entity);
         }
-        if ("minecraft:experience_orb".equals(entity.typeKey())) {
+        if ("minecraft:experience_orb".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftExperienceOrb(craft, entity);
         }
         if (entity instanceof dev.brms.eris.bridge.FishingHookBridge bobber) {
             return new org.bukkit.craftbukkit.entity.CraftFishHook(craft, bobber);
         }
-        if ("minecraft:painting".equals(entity.typeKey())) {
+        if ("minecraft:painting".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftPainting(craft, entity);
         }
-        if ("minecraft:leash_knot".equals(entity.typeKey())) {
+        if ("minecraft:leash_knot".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftLeash(craft, entity);
         }
-        if ("minecraft:end_crystal".equals(entity.typeKey())) {
+        if ("minecraft:end_crystal".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftEnderCrystal(craft, entity);
         }
-        if ("minecraft:tnt".equals(entity.typeKey())) {
+        if ("minecraft:tnt".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftTNTPrimed(craft, entity);
         }
-        if ("minecraft:egg".equals(entity.typeKey())) {
+        if ("minecraft:egg".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftEgg(craft, entity);
         }
-        if ("minecraft:arrow".equals(entity.typeKey())) {
+        if ("minecraft:arrow".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftArrow(craft, entity);
         }
-        if ("minecraft:spectral_arrow".equals(entity.typeKey())) {
+        if ("minecraft:spectral_arrow".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftSpectralArrow(craft, entity);
         }
-        if ("minecraft:trident".equals(entity.typeKey())) {
+        if ("minecraft:trident".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftTrident(craft, entity);
         }
-        if ("minecraft:snowball".equals(entity.typeKey())) {
+        if ("minecraft:snowball".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftSnowball(craft, entity);
         }
-        if ("minecraft:ender_pearl".equals(entity.typeKey())) {
+        if ("minecraft:ender_pearl".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftEnderPearl(craft, entity);
         }
-        if ("minecraft:area_effect_cloud".equals(entity.typeKey())) {
+        if ("minecraft:area_effect_cloud".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftAreaEffectCloud(craft, entity);
         }
-        if ("minecraft:potion".equals(entity.typeKey())) {
+        if ("minecraft:potion".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftThrownPotion(craft, entity);
         }
-        if ("minecraft:experience_bottle".equals(entity.typeKey())) {
+        if ("minecraft:experience_bottle".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftThrownExpBottle(craft, entity);
         }
-        if ("minecraft:firework_rocket".equals(entity.typeKey())) {
+        if ("minecraft:firework_rocket".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftFirework(craft, entity);
         }
-        if ("minecraft:falling_block".equals(entity.typeKey())) {
+        if ("minecraft:falling_block".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftFallingBlock(craft, entity);
         }
         if (shape == EntityShape.MINECART) {
@@ -162,10 +163,11 @@ public final class CraftFacadeImpl implements CraftFacade {
     public LivingEntity newLivingEntity(
             ErisServer server, LivingEntityBridge entity, EntityShape shape) {
         CraftServer craft = (CraftServer) server;
-        if ("minecraft:armor_stand".equals(entity.typeKey())) {
+        String key = exactKey(entity);
+        if ("minecraft:armor_stand".equals(key)) {
             return new org.bukkit.craftbukkit.entity.CraftArmorStand(craft, entity);
         }
-        LivingEntity typed = newTypedEntity(server, entity, entity.typeKey());
+        LivingEntity typed = newTypedEntity(server, entity, key);
         if (typed != null) {
             return typed;
         }
@@ -216,6 +218,132 @@ public final class CraftFacadeImpl implements CraftFacade {
                     new org.bukkit.craftbukkit.entity.CraftTadpole(craft, entity);
             default -> null;
         };
+    }
+
+    /**
+     * The entity's type key, or "" when its game object is not of the class that type's wrapper
+     * types {@code getHandle()} with: the type of an entity is what its {@code getType()} says, and
+     * a mod may build a class of its own with a vanilla type. Such an entity gets its shape's
+     * wrapper.
+     */
+    private static String exactKey(EntityBridge entity) {
+        String key = entity.typeKey();
+        Class<?> expected = GameClasses.OF_KEY.get(key);
+        Object game = expected == null ? null : entity.nativeHandle();
+        return game == null || expected.isInstance(game) ? key : "";
+    }
+
+    /** Nested so that the map, which names Minecraft classes, loads with its first use. */
+    private static final class GameClasses {
+        static final java.util.Map<String, Class<?>> OF_KEY =
+                java.util.Map.ofEntries(
+                        java.util.Map.entry(
+                                "minecraft:armor_stand",
+                                net.minecraft.world.entity.decoration.ArmorStand.class),
+                        java.util.Map.entry(
+                                "minecraft:pig", net.minecraft.world.entity.animal.Pig.class),
+                        java.util.Map.entry(
+                                "minecraft:creeper",
+                                net.minecraft.world.entity.monster.Creeper.class),
+                        java.util.Map.entry(
+                                "minecraft:zombified_piglin",
+                                net.minecraft.world.entity.monster.ZombifiedPiglin.class),
+                        java.util.Map.entry(
+                                "minecraft:enderman",
+                                net.minecraft.world.entity.monster.EnderMan.class),
+                        java.util.Map.entry(
+                                "minecraft:snow_golem",
+                                net.minecraft.world.entity.animal.SnowGolem.class),
+                        java.util.Map.entry(
+                                "minecraft:wither",
+                                net.minecraft.world.entity.boss.wither.WitherBoss.class),
+                        java.util.Map.entry(
+                                "minecraft:villager",
+                                net.minecraft.world.entity.npc.Villager.class),
+                        java.util.Map.entry(
+                                "minecraft:wandering_trader",
+                                net.minecraft.world.entity.npc.WanderingTrader.class),
+                        java.util.Map.entry(
+                                "minecraft:cod", net.minecraft.world.entity.animal.Cod.class),
+                        java.util.Map.entry(
+                                "minecraft:salmon", net.minecraft.world.entity.animal.Salmon.class),
+                        java.util.Map.entry(
+                                "minecraft:tropical_fish",
+                                net.minecraft.world.entity.animal.TropicalFish.class),
+                        java.util.Map.entry(
+                                "minecraft:pufferfish",
+                                net.minecraft.world.entity.animal.Pufferfish.class),
+                        java.util.Map.entry(
+                                "minecraft:tadpole",
+                                net.minecraft.world.entity.animal.frog.Tadpole.class),
+                        java.util.Map.entry(
+                                "minecraft:small_fireball",
+                                net.minecraft.world.entity.projectile.SmallFireball.class),
+                        java.util.Map.entry(
+                                "minecraft:fireball",
+                                net.minecraft.world.entity.projectile.LargeFireball.class),
+                        java.util.Map.entry(
+                                "minecraft:hopper_minecart",
+                                net.minecraft.world.entity.vehicle.MinecartHopper.class),
+                        java.util.Map.entry(
+                                "minecraft:chest_minecart",
+                                net.minecraft.world.entity.vehicle.AbstractMinecartContainer.class),
+                        java.util.Map.entry(
+                                "minecraft:tnt_minecart",
+                                net.minecraft.world.entity.vehicle.MinecartTNT.class),
+                        java.util.Map.entry(
+                                "minecraft:item_frame",
+                                net.minecraft.world.entity.decoration.ItemFrame.class),
+                        java.util.Map.entry(
+                                "minecraft:glow_item_frame",
+                                net.minecraft.world.entity.decoration.GlowItemFrame.class),
+                        java.util.Map.entry(
+                                "minecraft:experience_orb",
+                                net.minecraft.world.entity.ExperienceOrb.class),
+                        java.util.Map.entry(
+                                "minecraft:painting",
+                                net.minecraft.world.entity.decoration.Painting.class),
+                        java.util.Map.entry(
+                                "minecraft:leash_knot",
+                                net.minecraft.world.entity.decoration.LeashFenceKnotEntity.class),
+                        java.util.Map.entry(
+                                "minecraft:end_crystal",
+                                net.minecraft.world.entity.boss.enderdragon.EndCrystal.class),
+                        java.util.Map.entry(
+                                "minecraft:tnt", net.minecraft.world.entity.item.PrimedTnt.class),
+                        java.util.Map.entry(
+                                "minecraft:egg",
+                                net.minecraft.world.entity.projectile.ThrownEgg.class),
+                        java.util.Map.entry(
+                                "minecraft:arrow",
+                                net.minecraft.world.entity.projectile.Arrow.class),
+                        java.util.Map.entry(
+                                "minecraft:spectral_arrow",
+                                net.minecraft.world.entity.projectile.SpectralArrow.class),
+                        java.util.Map.entry(
+                                "minecraft:trident",
+                                net.minecraft.world.entity.projectile.ThrownTrident.class),
+                        java.util.Map.entry(
+                                "minecraft:snowball",
+                                net.minecraft.world.entity.projectile.Snowball.class),
+                        java.util.Map.entry(
+                                "minecraft:ender_pearl",
+                                net.minecraft.world.entity.projectile.ThrownEnderpearl.class),
+                        java.util.Map.entry(
+                                "minecraft:area_effect_cloud",
+                                net.minecraft.world.entity.AreaEffectCloud.class),
+                        java.util.Map.entry(
+                                "minecraft:potion",
+                                net.minecraft.world.entity.projectile.ThrownPotion.class),
+                        java.util.Map.entry(
+                                "minecraft:experience_bottle",
+                                net.minecraft.world.entity.projectile.ThrownExperienceBottle.class),
+                        java.util.Map.entry(
+                                "minecraft:firework_rocket",
+                                net.minecraft.world.entity.projectile.FireworkRocketEntity.class),
+                        java.util.Map.entry(
+                                "minecraft:falling_block",
+                                net.minecraft.world.entity.item.FallingBlockEntity.class));
     }
 
     /** Mirrors {@link #newEntity} and {@link #newLivingEntity}; a test holds them together. */
@@ -339,7 +467,11 @@ public final class CraftFacadeImpl implements CraftFacade {
 
     @Override
     public Entity newItemEntity(ErisServer server, EntityBridge entity) {
-        return new org.bukkit.craftbukkit.entity.CraftItem((CraftServer) server, entity);
+        CraftServer craft = (CraftServer) server;
+        Object game = entity.nativeHandle();
+        return game == null || game instanceof net.minecraft.world.entity.item.ItemEntity
+                ? new org.bukkit.craftbukkit.entity.CraftItem(craft, entity)
+                : new CraftEntity(craft, entity);
     }
 
     @Override

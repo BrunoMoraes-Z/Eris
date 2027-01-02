@@ -231,6 +231,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.worlddrive");
     }
 
+    /** The {@code cmdmapdrive} fixture plugin: the {@code commandMap} field (ADR-012). */
+    public static Path cmdmapdrivePlugin() {
+        return required("eris.test.fixture.cmdmapdrive");
+    }
+
     /** The {@code cmdevdrive} fixture plugin: unknown commands and suggestions (ADR-070). */
     public static Path cmdevdrivePlugin() {
         return required("eris.test.fixture.cmdevdrive");

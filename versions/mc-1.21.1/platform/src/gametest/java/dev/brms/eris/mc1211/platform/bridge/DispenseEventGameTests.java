@@ -723,7 +723,7 @@ public final class DispenseEventGameTests {
         require(helper, lying(helper, Items.DIAMOND) == 3, "edit: the plugin's items");
         int experience =
                 helper.getLevel().getEntitiesOfClass(ExperienceOrb.class, area(helper)).stream()
-                        .mapToInt(ExperienceOrb::getValue)
+                        .mapToInt(ExperienceOrbs::total)
                         .sum();
         require(helper, experience == 5, "experience " + experience);
         try (Subscription s = blocks.breakByBlock().subscribe(e -> e.items(List.of()))) {
