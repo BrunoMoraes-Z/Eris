@@ -298,6 +298,7 @@
 - A refused throw is still heard, and a trident's `PlayerItemDamageEvent` comes before the launch event.
 - `PlayerReadyArrowEvent` is asked only by the game's arrow lookup; a mod weapon with its own search asks nobody.
 - `LivingEntity#getArrowsInBody` and `setArrowsInBody` are not implemented.
+- The item meta of a crossbow is not a `CrossbowMeta`, so a plugin cannot read or write what a crossbow is loaded with (Paper can).
 
 ## Material enum extension (stage 2)
 

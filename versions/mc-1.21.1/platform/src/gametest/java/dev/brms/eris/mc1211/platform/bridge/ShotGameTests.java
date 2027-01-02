@@ -591,6 +591,40 @@ public final class ShotGameTests {
         helper.succeed();
     }
 
+    /**
+     * The right click of a bow or an unloaded crossbow looks for an arrow too. Through the game
+     * mode, as the packet does.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickWhileTheClickLooksForAnArrowKeepsEverything(GameTestHelper helper) {
+        for (Item weapon : new Item[] {Items.BOW, Items.CROSSBOW}) {
+            ServerPlayer player = player(helper);
+            ItemStack held = new ItemStack(weapon);
+            quiver(player, held);
+            List<ReadyArrow> seen = new ArrayList<>();
+            try (Subscription plugin =
+                    onArrow(
+                            helper,
+                            player,
+                            ready -> {
+                                seen.add(ready);
+                                kick(helper, player);
+                            })) {
+                player.gameMode.useItem(player, helper.getLevel(), held, InteractionHand.MAIN_HAND);
+            }
+            require(helper, player.hasDisconnected() && seen.size() == 1, weapon + ": asked");
+            require(helper, !player.isUsingItem(), weapon + ": the draw started");
+            require(helper, saved(helper, player, Items.ARROW) == 3, weapon + ": arrows saved");
+            require(
+                    helper,
+                    saved(helper, player, Items.SPECTRAL_ARROW) == 3,
+                    weapon + ": spectral saved");
+            require(helper, saved(helper, player, weapon) == 1, weapon + ": weapon saved");
+            require(helper, projectiles(helper).isEmpty(), weapon + ": an arrow flies");
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH)
     public static void aKickDuringACrossbowLoadKeepsTheArrows(GameTestHelper helper) {
         // From either question the load asks.

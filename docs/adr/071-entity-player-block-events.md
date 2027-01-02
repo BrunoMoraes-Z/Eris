@@ -586,4 +586,4 @@ Where Eris differs from Paper:
 - `PlayerReadyArrowEvent` comes once per lookup and per stack tested; how often the game and mods look differs. A weapon of a mod that searches the inventory itself asks nobody.
 - Only what uses the game's methods above is asked: a mod's throwable, crossbow or quiver with its own code is not.
 
-**Gaps for `eris-architect`:** `LivingEntity#getArrowsInBody` and `setArrowsInBody` stay unsupported (nothing on `LivingEntityBridge` carries the count), so a handler reads it only from the event.
+**Gaps for `eris-architect`:** `LivingEntity#getArrowsInBody` and `setArrowsInBody` stay unsupported (nothing on `LivingEntityBridge` carries the count), so a handler reads it only from the event. `getItemMeta()` of a crossbow is not a `CrossbowMeta` (seen in the differential), so a handler of the load event cannot read the charged projectiles; the differential counts them by shooting.
