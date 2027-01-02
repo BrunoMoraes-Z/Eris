@@ -99,6 +99,7 @@
     "ExperienceOrbHoldMixin",
     "ArrowAccess",
     "PigAccess",
+    "StriderAccess",
     "BiomeAccess",
     "BoatAccess",
     "BlockEntityDataPacketMixin",

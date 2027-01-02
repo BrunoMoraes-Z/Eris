@@ -165,6 +165,10 @@ class BlockEntityDataTest {
         assertThat(state).isInstanceOf(org.bukkit.block.Beacon.class);
         assertThat(block.getState(false)).isInstanceOf(org.bukkit.block.Beacon.class);
         put(state, "a", "beacon");
+        var beacon = (org.bukkit.block.Beacon) state;
+        assertThat(beacon.getCustomName()).isNull();
+        beacon.setCustomName("Lamp");
+        assertThat(((org.bukkit.block.Beacon) state.copy()).getCustomName()).isEqualTo("Lamp");
         state.update();
         assertThat(read(block.getState(), "a")).isEqualTo("beacon");
         block.setType(Material.AIR);

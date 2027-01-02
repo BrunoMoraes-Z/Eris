@@ -171,8 +171,35 @@ class MobTypesTest {
         sheep.setSheared(true);
         assertThatThrownBy(sheep::getColor).isInstanceOf(UnsupportedOperationException.class);
         ((Shulker) wrap(living("minecraft:shulker"))).setColor(org.bukkit.DyeColor.RED);
-        assertThatThrownBy(((Strider) wrap(living("minecraft:strider")))::hasSaddle)
-                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    /** WorldGuard asks a strider for its saddle to tell whether a click would ride it. */
+    @Test
+    void aStriderAnswersForItsSaddle() {
+        FakeWorlds.FakeLiving entity = living("minecraft:strider");
+        Strider strider = (Strider) wrap(entity);
+        assertThat(strider.hasSaddle()).isFalse();
+        strider.setSaddle(true);
+        assertThat(strider.hasSaddle()).isTrue();
+    }
+
+    @Test
+    void aPiglinAndADragonFireballAnswerWhatNeedsNoContract() {
+        FakeWorlds.FakeLiving entity = living("minecraft:piglin");
+        Piglin piglin = (Piglin) wrap(entity);
+        assertThat(piglin.isBaby()).isFalse();
+        piglin.setBaby(true);
+        assertThat(piglin.isBaby()).isTrue();
+        piglin.setBaby(false);
+        assertThat(piglin.isAdult()).isTrue();
+
+        FakeWorlds.FakeEntity ball =
+                new FakeWorlds.FakeEntity(game, "minecraft:dragon_fireball", AT);
+        DragonFireball fireball = (DragonFireball) wrap(ball);
+        assertThat(fireball.getYield()).isEqualTo(1.0F);
+        assertThat(fireball.isIncendiary()).isTrue();
+        fireball.setYield(0);
+        assertThat(fireball.getDirection()).isEqualTo(fireball.getVelocity());
     }
 
     /** A mod's mob keeps the shape of its category; only an event about the vanilla type asks. */
