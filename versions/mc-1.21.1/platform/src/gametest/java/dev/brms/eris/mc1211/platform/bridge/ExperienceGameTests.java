@@ -4,9 +4,11 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.BlockExperience;
 import dev.brms.eris.bridge.ExperienceHooks;
+import dev.brms.eris.bridge.ExperienceOrbBridge;
 import dev.brms.eris.bridge.FurnaceExtract;
 import dev.brms.eris.bridge.ItemMend;
 import dev.brms.eris.bridge.LevelChange;
+import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
@@ -18,10 +20,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.FurnaceResultSlot;
@@ -330,6 +334,180 @@ public final class ExperienceGameTests {
             }
         } finally {
             sweep(helper);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anOrbIsReadAndWrittenAndKeepsALargeValueOverASave(GameTestHelper helper) {
+        sweep(helper);
+        try {
+            ExperienceOrb orb = orb(helper, 7);
+            ExperienceOrbBridge view = bridge(helper).entity(orb).experienceOrb().orElseThrow();
+            ServerPlayer other = player(helper);
+            boolean none = bridge(helper).entity(other).experienceOrb().isEmpty();
+            leave(helper, other);
+            require(helper, none, "a player is no orb");
+            equal(helper, view.value(), 7, "value");
+            equal(helper, view.count(), 1, "count");
+            view.setCount(0);
+            equal(helper, view.count(), 1, "a count below 1");
+            view.setValue(-4);
+            equal(helper, view.value(), 0, "a value below 0");
+            view.setCount(3);
+            view.setValue(40_000);
+            CompoundTag saved = orb.saveWithoutId(new CompoundTag());
+            equal(helper, saved.getShort("Value"), Short.MAX_VALUE, "the short beside it");
+            ExperienceOrb loaded = new ExperienceOrb(EntityType.EXPERIENCE_ORB, helper.getLevel());
+            loaded.load(saved);
+            equal(helper, loaded.value, 40_000, "after a load");
+            CompoundTag again = loaded.saveWithoutId(new CompoundTag());
+            ExperienceOrb twice = new ExperienceOrb(EntityType.EXPERIENCE_ORB, helper.getLevel());
+            twice.load(again);
+            equal(helper, twice.value, 40_000, "after a second save");
+            ExperienceOrb copy = new ExperienceOrb(EntityType.EXPERIENCE_ORB, helper.getLevel());
+            copy.restoreFrom(orb);
+            equal(helper, copy.value, 40_000, "the copy of a dimension change");
+            // What /data merge writes wins over what was kept.
+            saved.putShort("Value", (short) 5);
+            loaded.load(saved);
+            equal(helper, loaded.value, 5, "merged data");
+            equal(
+                    helper,
+                    loaded.value == 5
+                            && loaded.saveWithoutId(new CompoundTag()).contains("ErisValue"),
+                    false,
+                    "a key left behind");
+            // An orb no plugin wrote saves as the game does, whatever a mod set.
+            ExperienceOrb modded = orb(helper, 1);
+            modded.value = 40_000;
+            CompoundTag plain = modded.saveWithoutId(new CompoundTag());
+            equal(helper, plain.contains("ErisValue"), false, "a key without a plugin");
+            equal(helper, plain.getShort("Value"), (short) 40_000, "the game's own value");
+            orb.discard();
+            equal(helper, view.value(), 40_000, "a read after removal");
+            view.setValue(1);
+            view.setCount(9);
+            equal(helper, orb.value, 40_000, "a write after removal");
+            require(
+                    helper,
+                    MixinAudit.isApplied("ExperienceOrbDataMixin"),
+                    "ExperienceOrbDataMixin was not applied");
+        } finally {
+            sweep(helper);
+        }
+        helper.succeed();
+    }
+
+    /** The orb that stays after a merge was a mod's; the one that went was a plugin's. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aLargeValueStaysKeptOverAMerge(GameTestHelper helper) {
+        sweep(helper);
+        try {
+            ExperienceOrb target = orb(helper, 1);
+            target.value = 40_000;
+            ExperienceOrb source =
+                    new ExperienceOrb(
+                            helper.getLevel(), target.getX(), target.getY(), target.getZ(), 1);
+            source.setId(target.getId() + 40_000);
+            helper.getLevel().addFreshEntity(source);
+            bridge(helper).entity(source).experienceOrb().orElseThrow().setValue(40_000);
+            target.tickCount = 1;
+            target.tick();
+            equal(helper, orbs(helper).size(), 1, "merged");
+            ExperienceOrb kept = new ExperienceOrb(EntityType.EXPERIENCE_ORB, helper.getLevel());
+            kept.load(orbs(helper).get(0).saveWithoutId(new CompoundTag()));
+            equal(helper, kept.value, 40_000, "after the merge and a load");
+        } finally {
+            sweep(helper);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anOrbPaysWhatThePluginWrotePickupByPickup(GameTestHelper helper) {
+        ExperienceHooks hooks = hooks(helper);
+        ServerPlayer player = player(helper);
+        sweep(helper);
+        try {
+            ExperienceOrb orb = orb(helper, 7);
+            try (Subscription s =
+                    hooks.pickup()
+                            .subscribe(e -> {
+                                ExperienceOrbBridge view = e.orb().experienceOrb().orElseThrow();
+                                if (view.value() == 7) {
+                                    view.setValue(5);
+                                    view.setCount(2);
+                                }
+                            })) {
+                orb.playerTouch(player);
+                player.takeXpDelay = 0;
+                equal(helper, player.totalExperience, 5, "the first pickup");
+                require(helper, orb.isAlive(), "a pickup is left");
+                orb.playerTouch(player);
+            }
+            equal(helper, player.totalExperience, 10, "both pickups");
+            require(helper, !orb.isAlive(), "the orb stayed");
+        } finally {
+            sweep(helper);
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /** A handler that changes one of the two values: a merge would make or destroy experience. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aMergeThatWouldChangeTheSumIsNotMade(GameTestHelper helper) {
+        ExperienceHooks hooks = hooks(helper);
+        sweep(helper);
+        try {
+            ExperienceOrb target = orb(helper, 5);
+            ExperienceOrb source =
+                    new ExperienceOrb(
+                            helper.getLevel(), target.getX(), target.getY(), target.getZ(), 5);
+            source.setId(target.getId() + 40_000);
+            helper.getLevel().addFreshEntity(source);
+            target.tickCount = 1;
+            try (Subscription s =
+                    hooks.orbMerge()
+                            .subscribe(
+                                    e -> e.source().experienceOrb().orElseThrow().setValue(11))) {
+                target.tick();
+            }
+            equal(helper, orbs(helper).size(), 2, "orbs");
+            equal(helper, lying(helper), 16, "experience");
+        } finally {
+            sweep(helper);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCooldownAPluginSetsIsAskedAsItsOwn(GameTestHelper helper) {
+        ExperienceHooks hooks = hooks(helper);
+        ServerPlayer player = player(helper);
+        try {
+            PlayerBridge wrapped = bridge(helper).wrap(player);
+            wrapped.setExperienceCooldown(6);
+            equal(helper, player.takeXpDelay, 6, "without a listener");
+            equal(helper, wrapped.experienceCooldown(), 6, "read");
+            wrapped.setExperienceCooldown(-3);
+            equal(helper, player.takeXpDelay, 0, "below 0");
+            List<String> seen = new ArrayList<>();
+            try (Subscription s =
+                    hooks.cooldown()
+                            .subscribe(e -> {
+                                seen.add(e.reason() + " " + e.ticks());
+                                e.ticks(e.ticks() == 8 ? 9 : -5);
+                            })) {
+                wrapped.setExperienceCooldown(8);
+                equal(helper, player.takeXpDelay, 9, "the answer");
+                wrapped.setExperienceCooldown(4);
+                equal(helper, player.takeXpDelay, 0, "a negative answer");
+            }
+            equal(helper, seen, List.of("PLUGIN 8", "PLUGIN 4"), "asked");
+        } finally {
+            leave(helper, player);
         }
         helper.succeed();
     }

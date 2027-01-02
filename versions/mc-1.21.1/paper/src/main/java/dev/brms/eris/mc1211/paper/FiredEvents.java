@@ -283,6 +283,16 @@ public final class FiredEvents {
                     com.destroystokyo.paper.event.player.PlayerAttackEntityCooldownResetEvent.class,
                     com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent.class,
                     org.bukkit.event.player.PlayerRecipeDiscoverEvent.class,
+                    // ADR-071 E1: animals
+                    org.bukkit.event.entity.EntityBreedEvent.class,
+                    org.bukkit.event.entity.EntityEnterLoveModeEvent.class,
+                    io.papermc.paper.event.entity.EntityFertilizeEggEvent.class,
+                    io.papermc.paper.event.entity.EntityDyeEvent.class,
+                    org.bukkit.event.entity.SheepDyeWoolEvent.class,
+                    org.bukkit.event.entity.SheepRegrowWoolEvent.class,
+                    io.papermc.paper.event.entity.EntityToggleSitEvent.class,
+                    io.papermc.paper.event.entity.TameableDeathMessageEvent.class,
+                    org.bukkit.event.entity.EntityEnterBlockEvent.class,
                     // ADR-070: raids
                     org.bukkit.event.raid.RaidTriggerEvent.class,
                     org.bukkit.event.raid.RaidSpawnWaveEvent.class,
@@ -415,7 +425,16 @@ public final class FiredEvents {
                     com.destroystokyo.paper.event.player.PlayerElytraBoostEvent.class,
                     com.destroystokyo.paper.event.player.PlayerReadyArrowEvent.class,
                     io.papermc.paper.event.entity.EntityLoadCrossbowEvent.class,
-                    org.bukkit.event.entity.ArrowBodyCountChangeEvent.class);
+                    org.bukkit.event.entity.ArrowBodyCountChangeEvent.class,
+                    // ADR-071 track E2: movement states of mobs
+                    org.bukkit.event.entity.EntityToggleGlideEvent.class,
+                    org.bukkit.event.entity.EntityToggleSwimEvent.class,
+                    org.bukkit.event.entity.EntityPoseChangeEvent.class,
+                    org.bukkit.event.entity.HorseJumpEvent.class,
+                    com.destroystokyo.paper.event.entity.CreeperIgniteEvent.class,
+                    org.bukkit.event.entity.PigZombieAngerEvent.class,
+                    com.destroystokyo.paper.event.entity.EndermanAttackPlayerEvent.class,
+                    com.destroystokyo.paper.event.entity.EndermanEscapeEvent.class);
 
     private FiredEvents() {}
 

@@ -11,10 +11,10 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
-| 🧩 API methods | `███████░░░░░░░░░░░░░` | **36.2%** | 1702 | 4696 | 2994 |
-| ⚡ Events | `███████████████░░░░░` | **76.9%** | 310 | 403 | 93 |
+| 🧩 API methods | `███████░░░░░░░░░░░░░` | **36.3%** | 1704 | 4696 | 2992 |
+| ⚡ Events | `████████████████░░░░` | **81.1%** | 327 | 403 | 76 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **12.3%** | 89 | 721 | 632 |
-| 🔭 API types a plugin can reach today | `████████░░░░░░░░░░░░` | **39.8%** | 287 | 721 | 434 |
+| 🔭 API types a plugin can reach today | `████████░░░░░░░░░░░░` | **40.6%** | 293 | 721 | 428 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
 | 🔧 CraftBukkit classes present by name | `███░░░░░░░░░░░░░░░░░` | **13.8%** | 108 | 784 | 676 |
 
@@ -26,7 +26,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 34.5% of the methods |
-| 📜 Paper API | 🟡 | 36.2% of the whole API, 76.9% of the events |
+| 📜 Paper API | 🟡 | 36.3% of the whole API, 81.1% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 108 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members in progress. Spigot remapper: done, nightly gate open |
@@ -44,9 +44,9 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | API layer | Methods | Events |
 |---|---|---|
-| 🪣 **Bukkit** (`org.bukkit`)¹ | `████████░░░░░░░░░░░░` 1651 / 4315 (38.3%) | 222 / 261 |
-| 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 30 / 276 (10.9%) | 47 / 68 |
-| 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 40 / 73 |
+| 🪣 **Bukkit** (`org.bukkit`)¹ | `████████░░░░░░░░░░░░` 1653 / 4315 (38.3%) | 232 / 261 |
+| 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 30 / 276 (10.9%) | 51 / 68 |
+| 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 43 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `████████████████████` 37 / 37 (100%) | 1 / 1 |
 
 ¹ Includes the members Paper added to Bukkit interfaces. These rows also credit members implemented through a subtype, so they add up to the total; the higher Bukkit and Paper figures than before come from that change of counting.
@@ -75,7 +75,7 @@ Details: [Paper API](compatibility/paper-api.md) · [Plugin roadmap](PLUGIN-ROAD
 
 | Area | Progress | % | Done / Total |
 |---|---|---:|---:|
-| 🐾 Entities | `██████░░░░░░░░░░░░░░` | 31.9% | 492 / 1542 |
+| 🐾 Entities | `██████░░░░░░░░░░░░░░` | 32.0% | 494 / 1542 |
 | 🌍 Core (`Server`, `World`, `Bukkit`) | `██████████░░░░░░░░░░` | 51.9% | 387 / 745 |
 | 🎒 Inventories and items | `███████░░░░░░░░░░░░░` | 32.8% | 209 / 637 |
 | 🧊 Blocks | `█████░░░░░░░░░░░░░░░` | 26.8% | 157 / 585 |
@@ -91,7 +91,7 @@ Details: [Paper API](compatibility/paper-api.md) · [Plugin roadmap](PLUGIN-ROAD
 | ✉️ Plugin messaging¹ | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 22 |
 | 📁 Other packages | `█░░░░░░░░░░░░░░░░░░░` | 3.0% | 20 / 657 |
 
-The rows add up to 1478, not 1702: methods implemented only through a subtype are not credited to their area.
+The rows add up to 1480, not 1704: methods implemented only through a subtype are not credited to their area.
 
 ¹ `sendPluginMessage` and `PluginMessageListener` work; the report does not credit them to these interfaces.
 
@@ -101,7 +101,7 @@ The rows add up to 1478, not 1702: methods implemented only through a subtype ar
 
 | Area | Progress | % | Done / Total |
 |---|---|---:|---:|
-| 🐾 Entity | `███████████░░░░░░░░░` | 54.8% | 68 / 124 |
+| 🐾 Entity | `██████████████░░░░░░` | 68.5% | 85 / 124 |
 | 🧑 Player | `█████████████████░░░` | 83.9% | 99 / 118 |
 | 🧊 Block | `█████████████████░░░` | 86.9% | 53 / 61 |
 | 🎒 Inventory | `██████████████████░░` | 92.0% | 23 / 25 |

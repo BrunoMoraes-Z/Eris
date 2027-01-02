@@ -1,0 +1,5 @@
+name: AnimalDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.animaldrive.AnimalDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071 E1) that feeds, breeds, dyes, sits, kills and hives animals.

@@ -1084,6 +1084,16 @@ public final class ErisMachinePlayer extends UnsupportedPlayer {
     }
 
     @Override
+    public int getExpCooldown() {
+        return 0;
+    }
+
+    @Override
+    public void setExpCooldown(int ticks) {
+        ignored();
+    }
+
+    @Override
     public float getExp() {
         return bridge.exp();
     }

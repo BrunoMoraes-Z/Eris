@@ -32,6 +32,11 @@ class TradeStationDifferentialTest {
                     "unrewarded",
                     "cheaper",
                     "full",
+                    "edit-price",
+                    "edit-price-shift",
+                    "edit-uses",
+                    "edit-cancel",
+                    "edit-replace",
                     "anvil-watch",
                     "anvil-cancel",
                     "anvil-damaged",
@@ -71,6 +76,7 @@ class TradeStationDifferentialTest {
         // Both sides could agree on nothing: the events must really have been raised.
         assertThat(result.markdown())
                 .containsPattern("i6 click event 1 PlayerTradeEvent villager=WANDERING_TRADER")
+                .containsPattern("i6 edit-uses after .* uses=5 max=20 price=3 xp=5")
                 .containsPattern("i6 anvil-watch event state=CHIPPED")
                 .containsPattern("i6 cutter-watch event 1 \\[")
                 .containsPattern("i6 loom-watch event 1 \\[")

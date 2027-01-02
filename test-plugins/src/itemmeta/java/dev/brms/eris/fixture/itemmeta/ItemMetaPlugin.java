@@ -35,6 +35,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BannerMeta;
 import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.BookMeta;
+import org.bukkit.inventory.meta.CrossbowMeta;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.inventory.meta.FireworkEffectMeta;
@@ -89,6 +90,7 @@ public final class ItemMetaPlugin extends JavaPlugin implements Listener {
         step(this::books);
         step(this::potions);
         step(this::fireworks);
+        step(this::crossbow);
         step(this::storedLeatherBanner);
         step(() -> skulls(player));
         step(this::probes);
@@ -614,6 +616,89 @@ public final class ItemMetaPlugin extends JavaPlugin implements Listener {
                 });
     }
 
+    // --- crossbow
+    // ----------------------------------------------------------------------------------
+
+    private static ItemStack loadedArrow() {
+        ItemStack arrow = new ItemStack(Material.TIPPED_ARROW);
+        arrow.editMeta(PotionMeta.class, m -> m.setBasePotionType(PotionType.POISON));
+        return arrow;
+    }
+
+    private static String describeLoad(CrossbowMeta meta) {
+        return meta.hasChargedProjectiles()
+                + " "
+                + meta.getChargedProjectiles().stream()
+                        .map(i -> i.getType() + "x" + i.getAmount())
+                        .toList();
+    }
+
+    private void crossbow() {
+        CrossbowMeta meta = meta(Material.CROSSBOW, CrossbowMeta.class);
+        line("crossbow empty", () -> describeLoad(meta));
+        meta.addChargedProjectile(loadedArrow());
+        meta.addChargedProjectile(new ItemStack(Material.FIREWORK_ROCKET));
+        line("crossbow add", () -> describeLoad(meta));
+        line(
+                "crossbow other item",
+                () -> {
+                    CrossbowMeta other = meta(Material.CROSSBOW, CrossbowMeta.class);
+                    other.addChargedProjectile(new ItemStack(Material.STONE, 3));
+                    return describeLoad(other);
+                });
+        line(
+                "crossbow add null",
+                () -> {
+                    meta.addChargedProjectile(null);
+                    return "added";
+                });
+        line(
+                "crossbow add air",
+                () -> {
+                    meta.addChargedProjectile(new ItemStack(Material.AIR));
+                    return "added";
+                });
+        line(
+                "crossbow set bad",
+                () -> {
+                    CrossbowMeta other = (CrossbowMeta) meta.clone();
+                    try {
+                        other.setChargedProjectiles(
+                                Arrays.asList(new ItemStack(Material.ARROW), null));
+                    } catch (IllegalArgumentException e) {
+                        return "refused " + describeLoad(other);
+                    }
+                    return describeLoad(other);
+                });
+        line(
+                "crossbow set null",
+                () -> {
+                    CrossbowMeta other = (CrossbowMeta) meta.clone();
+                    other.setChargedProjectiles(null);
+                    return describeLoad(other);
+                });
+        line(
+                "crossbow set empty",
+                () -> {
+                    CrossbowMeta other = (CrossbowMeta) meta.clone();
+                    other.setChargedProjectiles(List.of());
+                    return describeLoad(other) + " " + other.equals(meta);
+                });
+        line(
+                "crossbow applied",
+                () -> {
+                    ItemStack stack = new ItemStack(Material.CROSSBOW);
+                    stack.setItemMeta(meta);
+                    ItemStack bow = new ItemStack(Material.BOW);
+                    bow.setItemMeta(meta);
+                    return describeLoad((CrossbowMeta) stack.getItemMeta())
+                            + " "
+                            + stack.getItemMeta().equals(meta)
+                            + " "
+                            + (bow.getItemMeta() instanceof CrossbowMeta);
+                });
+    }
+
     // --- enchanted book, leather, banner, block state ------------------------------------------
 
     private void storedLeatherBanner() {
@@ -1088,6 +1173,15 @@ public final class ItemMetaPlugin extends JavaPlugin implements Listener {
                                 m.setPower(2);
                                 m.addEffect(effect(FireworkEffect.Type.BALL_LARGE));
                             });
+                    return stack;
+                });
+        items.put(
+                "crossbow",
+                () -> {
+                    ItemStack stack = new ItemStack(Material.CROSSBOW);
+                    stack.editMeta(
+                            CrossbowMeta.class,
+                            m -> m.setChargedProjectiles(List.of(loadedArrow())));
                     return stack;
                 });
         items.put(

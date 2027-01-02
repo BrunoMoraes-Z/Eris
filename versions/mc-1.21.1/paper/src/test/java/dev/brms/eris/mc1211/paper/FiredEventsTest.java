@@ -478,6 +478,38 @@ class FiredEventsTest {
                             java.net.InetAddress.getLoopbackAddress()));
             moments.playerRecipeDiscover.fire(
                     new dev.brms.eris.bridge.RecipeDiscover(player, "minecraft:bread"));
+            // ADR-071 E1: animals.
+            var farm = new LocationRecord(overworld.key(), 1, 65, 1, 0, 0);
+            var cow = new FakeWorlds.FakeLiving(bridge, "minecraft:cow", farm);
+            var sheep = new FakeWorlds.FakeLiving(bridge, "minecraft:sheep", farm);
+            var wolf = new FakeWorlds.FakeLiving(bridge, "minecraft:wolf", farm);
+            bridge.blocks.adr071.animalsBreed.fire(
+                    new dev.brms.eris.bridge.EntityBreed(
+                            cow,
+                            cow,
+                            cow,
+                            java.util.Optional.of(player),
+                            java.util.Optional.empty(),
+                            1));
+            bridge.blocks.adr071.animalsLove.fire(
+                    new dev.brms.eris.bridge.EnterLove(cow, java.util.Optional.empty(), 600));
+            bridge.blocks.adr071.animalsFertilize.fire(
+                    new dev.brms.eris.bridge.FertilizeEgg(
+                            cow, cow, java.util.Optional.empty(), java.util.Optional.empty(), 1));
+            bridge.blocks.adr071.animalsDye.fire(
+                    new dev.brms.eris.bridge.EntityDye(wolf, "red", java.util.Optional.empty()));
+            bridge.blocks.adr071.animalsDye.fire(
+                    new dev.brms.eris.bridge.EntityDye(sheep, "red", java.util.Optional.empty()));
+            bridge.blocks.adr071.animalsRegrow.fire(new dev.brms.eris.bridge.SheepRegrow(sheep));
+            bridge.blocks.adr071.animalsSit.fire(new dev.brms.eris.bridge.EntitySit(wolf, true));
+            bridge.blocks.adr071.animalsPetDeath.fire(
+                    new dev.brms.eris.bridge.PetDeathMessage(wolf, "{\"text\":\"x\"}"));
+            bridge.blocks.adr071.animalsEnterBlock.fire(
+                    new dev.brms.eris.bridge.EnterBlock(
+                            cow,
+                            new dev.brms.eris.bridge.BlockRef(
+                                    "minecraft:overworld",
+                                    new dev.brms.eris.bridge.BlockCoord(1, 64, 1))));
             // ADR-070: raids.
             var raid = new FakeEventContracts.FakeRaid();
             bridge.raidsHooks.trigger.fire(new dev.brms.eris.bridge.RaidTrigger(raid, player));
@@ -511,6 +543,31 @@ class FiredEventsTest {
             shots.itemsLoadCrossbow.fire(
                     new dev.brms.eris.bridge.CrossbowLoad(player, bow, false, true));
             shots.combatBodyArrows.fire(new dev.brms.eris.bridge.BodyArrows(player, 0, 1, false));
+            // ADR-071 track E2: movement states of mobs.
+            var moving = bridge.blocks.adr071;
+            var movedAt = new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0);
+            moving.mobsGlide.fire(new dev.brms.eris.bridge.EntityToggle(player, true));
+            moving.mobsSwim.fire(new dev.brms.eris.bridge.EntityToggle(player, true));
+            moving.mobsPose.fire(new dev.brms.eris.bridge.PoseChange(player, "SWIMMING"));
+            moving.mobsHorseJump.fire(
+                    new dev.brms.eris.bridge.HorseJump(
+                            new FakeWorlds.FakeLiving(bridge, "minecraft:horse", movedAt), 1));
+            moving.mobsIgnite.fire(
+                    new dev.brms.eris.bridge.CreeperIgnite(
+                            new FakeWorlds.FakeLiving(bridge, "minecraft:creeper", movedAt), true));
+            moving.mobsAnger.fire(
+                    new dev.brms.eris.bridge.MobAnger(
+                            new FakeWorlds.FakeLiving(
+                                    bridge, "minecraft:zombified_piglin", movedAt),
+                            dev.brms.eris.bridge.MobAnger.Kind.ZOMBIFIED_PIGLIN,
+                            Optional.of(player),
+                            0,
+                            400));
+            var enderman = new FakeWorlds.FakeLiving(bridge, "minecraft:enderman", movedAt);
+            moving.mobsStare.fire(new dev.brms.eris.bridge.EndermanStare(enderman, player, false));
+            moving.mobsEscape.fire(
+                    new dev.brms.eris.bridge.EndermanEscape(
+                            enderman, dev.brms.eris.bridge.EndermanEscape.Reason.STARE));
             bridge.lightning.fire(
                     new dev.brms.eris.bridge.LightningStrike(
                             new FakeWorlds.FakeBolt(

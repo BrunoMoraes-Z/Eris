@@ -80,6 +80,7 @@ public class ErisItemMeta extends UnsupportedItemMeta implements Damageable, Rep
             case BANNER -> new ErisBannerMeta(server, data);
             case BLOCK_STATE -> new ErisBlockStateMeta(server, data);
             case SHIELD -> new ErisShieldMeta(server, data);
+            case CROSSBOW -> new ErisCrossbowMeta(server, data);
             case BASE -> new ErisItemMeta(server, data);
         };
     }

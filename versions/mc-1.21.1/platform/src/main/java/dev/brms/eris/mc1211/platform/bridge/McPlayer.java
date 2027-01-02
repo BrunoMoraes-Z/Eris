@@ -10,6 +10,7 @@ import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.ParticleBurst;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.RetainedWrapper;
 import dev.brms.eris.bridge.SpawnPointSet;
 import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
@@ -50,6 +51,47 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         player.connection.send(
                 new ClientboundLevelEventPacket(
                         eventId, BlockPos.containing(at.x(), at.y(), at.z()), data, false));
+    }
+
+    // The binding's wrapper, told about the new player object of a respawn; null before the
+    // player is admitted and once he left. Written and told under the lock, so that the last
+    // object it is told is the newest one, whichever thread retains it.
+    private Object wrapper;
+    private final Object wrapperLock = new Object();
+
+    /**
+     * Unlike an entity's, a player's wrapper is not given to the game object: the game builds a new
+     * one at a respawn and restores nothing of Eris's onto it. The bridge keeps it and hands each
+     * new object to it, so that {@code getHandle()} is right off the server thread too.
+     */
+    @Override
+    public void retainWrapper(Object held) {
+        synchronized (wrapperLock) {
+            wrapper = held;
+            tell();
+        }
+    }
+
+    @Override
+    void refreshed(Entity player) {
+        tell();
+    }
+
+    /** The player left: his wrapper keeps the object it has. */
+    void letGoOfWrapper() {
+        synchronized (wrapperLock) {
+            wrapper = null;
+        }
+    }
+
+    /** Reads the object under the lock: a refresh writes it before it asks for the lock. */
+    private void tell() {
+        synchronized (wrapperLock) {
+            Entity player = lastSeen();
+            if (player != null && wrapper instanceof RetainedWrapper retained) {
+                retained.heldBy(player);
+            }
+        }
     }
 
     private volatile int lastLatency;
@@ -646,6 +688,24 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         }
         titledMenu = opened ? player.containerMenu : null;
         return opened;
+    }
+
+    @Override
+    public int experienceCooldown() {
+        return handle() instanceof ServerPlayer player ? player.takeXpDelay : 0;
+    }
+
+    @Override
+    public void setExperienceCooldown(int ticks) {
+        bridge.requireMainThread("player experience cooldown");
+        if (!(writable() instanceof ServerPlayer player)) {
+            return;
+        }
+        int wanted = bridge.experienceHooks().pluginCooldown(player, Math.max(0, ticks));
+        // Looked up again: the handler may have respawned or removed the player.
+        if (writable() instanceof ServerPlayer live) {
+            live.takeXpDelay = wanted;
+        }
     }
 
     @Override

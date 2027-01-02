@@ -15,6 +15,7 @@ import dev.brms.eris.bridge.EntityDiscard;
 import dev.brms.eris.bridge.EntityFlag;
 import dev.brms.eris.bridge.EntityKind;
 import dev.brms.eris.bridge.EntityOrigin;
+import dev.brms.eris.bridge.ExperienceOrbBridge;
 import dev.brms.eris.bridge.HorseBridge;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.LightningInfo;
@@ -159,7 +160,11 @@ class McEntity implements EntityBridge {
         this.ref = new WeakReference<>(entity);
         this.lastWorldKey = worldKeyOf(entity);
         this.lastEntityId = entity.getId();
+        refreshed(entity);
     }
+
+    /** After {@link #refresh}: a player's bridge tells its wrapper here (ADR-009 Amendment J). */
+    void refreshed(Entity entity) {}
 
     /**
      * The live game object, or {@code null} when gone (or, off the server thread, when the cached
@@ -202,7 +207,7 @@ class McEntity implements EntityBridge {
     }
 
     @Override
-    public final void retainWrapper(Object wrapper) {
+    public void retainWrapper(Object wrapper) {
         Entity entity = writable();
         if (entity != null) {
             EntityPluginDataCarrier carrier = (EntityPluginDataCarrier) entity;
@@ -997,6 +1002,11 @@ class McEntity implements EntityBridge {
     @Override
     public final Optional<RaiderBridge> raider() {
         return traits.raider() ? Optional.of(new McRaider(this)) : Optional.empty();
+    }
+
+    @Override
+    public final Optional<ExperienceOrbBridge> experienceOrb() {
+        return traits.orb() ? Optional.of(new McExperienceOrb(this)) : Optional.empty();
     }
 
     // --- ADR-066: box, place and state -------------------------------------------------------

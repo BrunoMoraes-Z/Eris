@@ -1,8 +1,10 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and I1, see "Track I1 as implemented", and I2, see "Track I2 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I1, I2, I5, I7, X1 and B5 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and E2, see "Track E2 as implemented", and I1, see "Track I1 as implemented", and I2, see "Track I2 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I1, I2, I5, I7, X1 and B5 are fired. The table below is the design text, `bridge-api` is what compiles
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and I6, see "Track I6 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5, I7, X1, B5 and I6 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and I1, see "Track I1 as implemented", and I2, see "Track I2 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I1, I2, I5, I7, X1, B5 and E1 are fired. The table below is the design text, `bridge-api` is what compiles
+
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and I6, see "Track I6 as implemented", and E1, see "Track E1 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5, I7, X1, B5, I6 and E1 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -654,10 +656,7 @@ Where Eris differs from Paper:
 - Mods' repair ratio (`getXpRepairRatio`) applies, as on NeoForge.
 - `PlayerExpChangeEvent` comes before the mods' `XpChange`, which can still change or refuse the gain.
 
-**Gaps for `eris-architect`:**
-
-- `ExperienceOrb#getExperience`, `setExperience`, `getCount` and `setCount` stay unsupported: nothing on `EntityBridge` carries an orb's value. A handler of the pickup or merge events that reads it throws.
-- `Player#getExpCooldown` and `setExpCooldown` stay unsupported (no bridge accessor), so `PlayerExpCooldownChangeEvent` never has reason `PLUGIN`.
+The two gaps this track left (the orb's value and count, and the player's cooldown) are closed by piece G3 below.
 
 
 ## Track I1 as implemented
@@ -833,7 +832,6 @@ Where Eris differs from Paper:
 
 - A replaced trade the payments do not pay is a refusal (Paper hands out the result for free).
 - A handler that closes the window refuses the trade; Paper gives the result free, with the payment back.
-- A recipe changed in place counts as a replaced one. On Paper it is the merchant's own offer, which keeps the edit and counts the use; in Eris the edit is for this trade only and the use is not counted. The payload cannot tell an edit from `setTrade`: a contract gap.
 - `PlayerPurchaseEvent` is raised for every merchant that is no `AbstractVillager` and uses the vanilla menu (a mod's); Paper raises it only for a plugin's own merchant. Its `setRewardExp` cannot take away a mod merchant's own reward.
 - A take that no player click makes (a mod calling `onTake` directly) is not asked; machine players are not asked.
 - A handler that closes the window, removes the villager, kills the player, moves something onto the cursor or the target slot, uses up the stock, or changes the payments so that another offer is active, refuses the trade. Any `setItem` on a payment slot refuses it, also a refill with the same item: the game computes the result anew.
@@ -854,3 +852,80 @@ The platform side of the mob views: `slime()`, `sheep()`, `shulker()`, `piglin()
 - The dragon's phase is the Bukkit name at the game's phase id; the hover phase is `HOVER` (which the neutral value of the binding uses too).
 - `isSaddled` answers for a pig and a strider only, also once removed. It is not the game's `Saddleable`, which a horse is too.
 - Not here: slime wander (piece G9).
+
+## Track E2 as implemented
+
+The eight events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `MobMovementDifferentialTest`, checks in `MobMovementGameTests`. The pack has no elytra mod: `TestModGlider`, an item that glides through NeoForge's `canElytraFly` and `elytraFlightTick`, stands in for the accepted "Curios elytra". The platform hooks are in `ErisMobMovementHooks`, behind the delegator `ErisMobHooks` that the other `MobHooks` tracks extend.
+
+| Event | Site in Eris |
+|---|---|
+| `EntityToggleGlideEvent` | The flag write of `LivingEntity#updateFallFlying` and `#travel` and of `Player#travel`; `Player#startFallFlying` and `#stopFallFlying` |
+| `EntityToggleSwimEvent` | The flag write of `Entity#setSwimming`, living entities only |
+| `EntityPoseChangeEvent` | The data write of `Entity#setPose`. A game pose without a Bukkit constant raises nothing |
+| `HorseJumpEvent` | `AbstractHorse#handleStartJump` (camels override it and raise none, as on Paper) |
+| `CreeperIgniteEvent` | The flag write of `Creeper#ignite` |
+| `PigZombieAngerEvent` | The anger time write of `ZombifiedPiglin#startPersistentAngerTimer` |
+| `EndermanAttackPlayerEvent` | The last return of `EnderMan#isLookingAtMe`, starting cancelled when the game would not take the look |
+| `EndermanEscapeEvent` | `EnderMan#customServerAiStep` (`RUNAWAY`), the teleport tries of `#hurt` (`INDIRECT`, one question), the tick of the look goal (`STARE`). Paper has no site for the other two reasons |
+
+- **Glide.** The question is about the value the game and the mods computed, so NeoForge's `canElytraFly` decides first and nobody is made to glide. A refused write is skipped: nothing is sent to the client. A refused start sets and clears the flag, as Paper, to correct the client. A refused stop is asked again each tick the game still wants it, as on Paper.
+- **Iterations.** The goal that looks for a staring player asks inside a walk of the level's player list, so while a plugin listens it walks a copy, and takes no player who left the level: a handler that sent one to another world stopped the server otherwise. No other question of this track is asked inside a walk of a live list: entities tick over a list that is copied when changed, passengers are an immutable list, the piglins that alert or refresh each other are collected first, and no event changes the goals of a mob.
+- **Anger.** A refusal forgets the target and stops the retaliation goal, as Paper, so it is not asked every tick; a neighbour that is still angry may alert the piglin again, which asks again (only a group refused as a whole is tested). `PigZombieAngerEvent` has no target setter: only the new anger is writable.
+- **Cost** without a listener: the three per tick sites read one volatile field and wrap only the write; with a listener and no change they compare a flag or the pose. Neither allocates (`NoPluginAllocationGameTests#movementStateHooksAllocateNothing`).
+- **Promotion.** Nothing is asked inside a chunk promotion, nor for an entity that is not in its level yet (`ChunkPromotionHookGameTests`).
+
+Where Eris differs from Paper:
+
+- A refused ignition by hand wears and consumes nothing (rule 1); Paper wears the flint and steel and uses up the fire charge. A lit creeper that is loaded is not asked about.
+- A client that could not start a glide and does not glide raises nothing (Paper raises `false`).
+- A mod that sets the gliding flag again every tick after the game cleared it makes the event repeat while a plugin listens.
+- Swim, pose and the other events are not raised for an entity outside its level (Paper raises the pose of a new entity that is not generated by worldgen).
+- `EndermanAttackPlayerEvent` is not asked after a mod's `EnderManAngerEvent` refusal or an ender mask (Paper raises it cancelled for a carved pumpkin), nor for machine players (ADR-016).
+- `Entity#getPose`, `Creeper#setIgnited` and `isIgnited` are not implemented.
+
+## Track E1 as implemented
+
+The nine events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources; item, child, experience and bee counts in `AnimalGameTests`, compared by `AnimalDifferentialTest`.
+
+| Event | Site in Eris |
+|---|---|
+| `EntityEnterLoveModeEvent` | `Animal#setInLove`; for a feeding, before the food is used: `Animal#mobInteract`, `Panda#mobInteract`, and the condition of the love branch of `handleEating` of horses, llamas and camels |
+| `EntityBreedEvent` | Before `finalizeSpawnChildFromBreeding` in `Animal#spawnChildFromBreeding`, `FoxBreedGoal#breed`, and the child made by `VillagerMakeLove#breed`. After NeoForge's `BabyEntitySpawnEvent` |
+| `EntityFertilizeEggEvent` | `Frog` and `Sniffer#spawnChildFromBreeding`, `TurtleBreedGoal#breed` |
+| `EntityDyeEvent`, `SheepDyeWoolEvent` | `Cat` and `Wolf#mobInteract`, `DyeItem#interactLivingEntity`. The wool event extends the other and shares its listeners, so one event object |
+| `SheepRegrowWoolEvent` | `Sheep#ate` |
+| `EntityToggleSitEvent` | `setInSittingPose`, `Fox#setSitting`, `Panda#sit` on every call, as Paper; the camel's three methods on a change. Not while saved data is read, and not for an entity that is in no level |
+| `TameableDeathMessageEvent` | The message to the owner in `TamableAnimal#die` |
+| `EntityEnterBlockEvent` | `BeehiveBlockEntity#addOccupant` |
+
+- **Refusals cost nothing.** Food and dye stay in the hand and the client is sent its inventory. A refused birth leaves the parents in love, as on Paper; a refused clutch ends their love, as on Paper. A refused bee stays in the world and stays out for 400 ticks.
+- **Experience** of a birth is the event's; 0 gives no orb.
+- **A handler that removes the child** refuses the birth like a cancel (Paper resets the parents and drops the experience). One that removes a parent does not: the child is born and the experience dropped.
+- **Spawn refused afterwards.** A cancelled `CreatureSpawnEvent` after an accepted birth leaves the parents on cooldown and the experience dropped, as on Paper.
+- **A kick is not a cancel** (ADR-009): the feeding or dyeing completes. A handler that kills the player refuses it.
+- **Machine players** are asked about neither love nor dye (ADR-040).
+- **Spawn reason.** A bred child now says `BREEDING`.
+- **Mods.** NeoForge's event is posted first and a mod's cancel asks nothing. The child is the one the mod left.
+- **Cost** without a listener: each site reads one volatile field.
+
+## Piece G3 as implemented
+
+`ExperienceOrb#getExperience`, `setExperience`, `getCount`, `setCount` and `Player#getExpCooldown`, `setExpCooldown` answer; compared by `ExperienceDifferentialTest`.
+
+- The orb view reads a removed orb and writes only a live one. A value below 0 is taken as 0 and a count below 1 as 1: the game removes an orb at exactly 0.
+- **A large value over a save.** The game writes `Value` as a short. Only an orb a plugin wrote also writes `ErisValue`, and only above 32767, with `Value` then 32767; on load it counts only while `Value` still is 32767, so `/data merge` wins. A merge carries the mark over. An orb no plugin wrote saves exactly as on NeoForge, and a value a mod or a command set is cut as before. A Paper world's integer `Value` is read as NeoForge reads it.
+- **Cooldown.** The platform asks `PlayerExpCooldownChangeEvent` with reason `PLUGIN` once and writes the answer, never below 0; without a listener it writes the ticks given.
+- **Merge.** An orb pair with different values, one of them written by a plugin (a handler of the merge event included), is not merged: the count of one would be paid with the value of the other. Paper merges it. Pairs a mod merges unequal are left alone.
+
+## Piece G5 as implemented
+
+A recipe of `PlayerPurchaseEvent` or `PlayerTradeEvent` changed in place changes the merchant's own offer, as on Paper, and `setTrade` with another object replaces the trade of that purchase, also with equal values; a handler may do both. Compared by the `edit-` cases of `TradeStationDifferentialTest`.
+
+- The offer stays the same object (`MerchantOfferAccess`, accessors only), and only the fields the handler changed are written, so a use counted meanwhile is not undone.
+- Uses, limits, experience, prices and demand are written right after the event, also when the purchase is cancelled or refused. The ingredients are written only where the purchase takes the merchant's own offer, and put back when the payments do not pay them; an unchanged ingredient keeps its cost object, a mod's test included. The result cannot be written.
+- After a refusal with an edit the window's result is computed again, so that no result stays that the payments no longer cover.
+
+Where Eris differs from Paper:
+
+- An edit that leaves the offer out of stock (`setUses` up to the limit) refuses this purchase, as a handler using up the stock already did. Paper makes the trade.
+- An edited price the payments do not pay is a refusal with the ingredients unchanged.

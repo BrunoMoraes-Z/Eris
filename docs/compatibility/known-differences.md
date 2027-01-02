@@ -99,6 +99,8 @@
 **Trades and stations (ADR-071 track I6, 2027-01-01).**
 
 - A trade a plugin replaces with one the payment does not cover is refused; Paper hands out the result for free.
+- A recipe kept and edited after the event does nothing, because it is a copy; so is `getRecipe` of a merchant. `setTrade` with an unchanged recipe of the merchant is no replacement; with a changed one it is, and the use is not counted (Paper counts it on the offer).
+- Editing the recipe of the event changes the merchant's offer, as on Paper; an edit that leaves it out of stock refuses that purchase, and an edited price the payment does not cover is refused with the ingredients unchanged.
 - `PlayerPurchaseEvent` is raised for a mod's merchant too; Paper raises it for a plugin's own merchant only.
 - A stonecutter or loom key the window does not offer leaves the player's pick.
 - Only vanilla anvil, stonecutter, loom, beacon and merchant menus, and only real players' clicks, are asked.
@@ -108,7 +110,7 @@
 - `TradeSelectEvent` is asked for the vanilla merchant menu only; a mod's subclass of it is not. It is not fired for a window that is no longer valid, nor again for a selection made from inside it.
 - A handler that closes or reopens the window, removes the villager, kills or disconnects the player, refuses the selection: nothing moves and the window is resent.
 - `event.getMerchant()` and `MerchantInventory#getMerchant()` answer (ADR-071 W1). The recipes of a villager or trader can be read only while a player trades with it (otherwise there are none); they cannot be written, and the recipes handed out are copies.
-- A villager's `getInventory()` is the one it carries, and cannot be opened. A spawn by class of an experience orb, villager, wandering trader or fish is refused. `isTrading()` and `getTrader()` throw off the server thread.
+- A villager's `getInventory()` is the one it carries, and cannot be opened. A spawn by class of a villager, wandering trader or fish is refused. `isTrading()` and `getTrader()` throw off the server thread.
 - Writing a villager's profession or type, or a tropical fish's pattern or colours, is ignored with one warning; reading them answers a neutral value (see the mob types below).
 
 **Destroying and mining (ADR-067, 2026-12-27).**
@@ -264,7 +266,7 @@
 
 - Slime, magma cube, turtle, witch, warden, piglin, ender dragon, dragon fireball, sheep, strider, shulker, elder guardian, bat, evoker, illusioner, every `AbstractHorse` (a mod's by its game class, whatever its category) and skeleton horse have their own interfaces, and a beacon's state is a `Beacon`.
 - `HorseDifferentialTest` compares, with Paper build 133 and with the CraftBukkit facade off and on, the members of the eight vanilla horses and their inventory, and each other type from a spawn, `World#getEntities` and `EntitySpawnEvent`.
-- A read of these types' own members never throws: a protection listener that meets an exception lifts its protection. Where the bridge has a view (slime, sheep, shulker, piglin, dragon, orb, carried inventory, arrows in body) the answer is the game's; until the platform provides it (ADR-071 G3), and for what no contract carries, the answer is neutral. The writes with a view reach the game; the piglin's barter and interest lists are empty and their writes ignored with one warning. Other writes the bridge lacks still throw.
+- A read of these types' own members never throws: a protection listener that meets an exception lifts its protection. Where the bridge has a view (slime, sheep, shulker, piglin, dragon, orb, carried inventory, arrows in body) the answer is the game's; for what no contract carries, the answer is neutral. The writes with a view reach the game; the piglin's barter and interest lists are empty and their writes ignored with one warning. Other writes the bridge lacks still throw.
 - Neutral answers: slime size 1 and wandering; sheep white and not sheared; shulker no colour, closed, attached down; dragon hovering, no boss bar, parts or battle; orb value 0, count 1, reason unknown; villager without profession, plains, level 1, empty reputation; piglin and villager inventory with no slot (an added item is returned as a leftover); turtle's home its own place; warden calm; witch not drinking; bat not awake; evoker and illusioner no spell; elder guardian no laser; strider no boost, not shivering; zombified piglin no anger; fish school of one, not from a bucket, tropical fish white `KOB`; large and small fireball yield 1 and incendiary; TNT yield 4, fuse 80; beacon tier 0, no effects, not locked; end gateway no exit; trial spawner cooldown 36000, range 14, nothing tracked; breeding members of animals: not in love, no breed item.
 - Answered for real: a strider's saddle, whether a piglin or zombified piglin is a baby, a beacon's custom name, a fireball's direction, acceleration and power (the velocity), a fish's bucket item, whether a trial spawner is ominous.
 - Still throwing: `PiglinAbstract#getConversionTime` of one that is not converting and the zombified piglin's (as Paper), the dragon's podium, a trial spawner's two configurations, and the members every entity, living entity or mob shares that Eris does not implement.
@@ -352,6 +354,13 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - What a piglin, pillager, villager, wandering trader or allay carries cannot be opened as a window: the game keeps that container valid for ever, so the window would outlive the mob. Paper opens it and closes it when the mob unloads.
 - Whether a slime wanders is not acted on yet: it answers `true` and a write does nothing.
 
+**Experience orbs (ADR-071 piece G3).**
+
+- A negative orb value is taken as 0 and a count below 1 as 1; Paper stores both.
+- Two orbs a plugin gave different values do not merge.
+- A value above 32767 is kept over a save only where a plugin wrote it; the game's own `Value` is then 32767, which is what a server without Eris pays. An orb of a Paper world with such a value loses it, as on NeoForge.
+- The Clumps mod (not in the test pack, in ATM10) merges orbs into a map of its own and pays from it: a write to an orb it has already merged is ignored.
+
 ## Shot events (ADR-071, track I3)
 
 - A trident kept with `setShouldConsume(false)` cannot be picked up and does not come back by Loyalty; on Paper the player can end with two.
@@ -359,13 +368,24 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - A cooldown a handler sets during an accepted pearl throw stays (Paper writes the pearl's own over it).
 - A refused throw is still heard, and a trident's `PlayerItemDamageEvent` comes before the launch event.
 - `PlayerReadyArrowEvent` is asked only by the game's arrow lookup; a mod weapon with its own search asks nobody.
-- `LivingEntity#getArrowsInBody` and `setArrowsInBody` are not implemented.
-- The item meta of a crossbow is not a `CrossbowMeta`, so a plugin cannot read or write what a crossbow is loaded with (Paper can).
+- `CrossbowMeta`: a projectile with a count above 99 is stored with 99, the most the game's stack codec holds (Eris keeps the meta in that form; Paper keeps the stack until the item is written). Paper keeps the stack object given to `addChargedProjectile`, so changing it afterwards changes the meta; Eris takes a copy.
 
 **Entities and blocks turned into items (ADR-071 track I4).**
 
 - A refused `EntityDropItemEvent` loses the item as on Paper, but the code that dropped it still gets the item entity (Paper gets null), so a mod never receives a null it does not expect.
 - A handler of a bucket, harvest, shear, name or placement event that changes the hand's stack or the block refuses the action; a bucket edited to nothing does too.
+
+## Animal events (ADR-071, track E1)
+
+- [ ] A refused `EntityEnterLoveModeEvent` keeps the food (Paper uses it up before it asks). A horse, llama or camel that the food also heals, ages or tames still takes it.
+- [ ] `TameableDeathMessageEvent` comes after the pet's `EntityDeathEvent`, where Paper asks before; a death that a mod cancels asks nothing.
+- [ ] A handler that removes the bee or breaks the hive refuses the bee's entry; Paper stores it anyway.
+- [ ] A handler that removes the animal, empties the hand or swaps the stack refuses the love or the dye.
+- [ ] A handler that removes the child of a birth refuses the birth; Paper resets the parents and drops the experience.
+- [ ] A dye colour of a mod has no `DyeColor` constant: no dye event. A pet death message a handler sets to null is not sent.
+- [ ] Machine players (ADR-040) are asked about neither love nor dye, and are nobody's breeder.
+- [ ] A mod animal that overrides `spawnChildFromBreeding`, `mobInteract` or `setInSittingPose` without reaching the game's method is not asked; a mod that calls `finalizeSpawnChildFromBreeding` directly is not asked.
+- [ ] A child of a bred animal now says `BREEDING` in `CreatureSpawnEvent` (it said `DEFAULT`).
 
 ## Material enum extension (stage 2)
 
@@ -397,3 +417,17 @@ Paper removes a kicked player inside `Player#kick`. Eris, when the kick comes fr
 - A charged creeper cannot be made (`Creeper#setPowered` is ignored with one warning). `Zombie#setVillager` throws, as on Paper.
 - Still throwing because an invented answer could mislead a protection (`EntityReadsTest` holds the exact list): of every entity `isInvisible`, the rain, bubble column and powder snow reads, `getPose`, `getSpawnCategory`, `getEntitySpawnReason`, `getPistonMoveReaction`, `getAsString`, `getTrackedBy`, `getTrackedPlayers`, `isTicking`, `hasNoPhysics` and the swim sounds; of living entities the item in use, the movement inputs, the timers of arrows and stingers, the sounds, `getMemory`, `canUseEquipmentSlot`, `getCategory`, `getBodyYaw`, `getHurtDirection`; of mobs `getPathfinder`, `isAggressive`, `isLeftHanded`, `isInDaylight`, the head limits and the experience reward; and the dragon's podium.
 - There is no `Zombie` type, so a plugin that casts a zombie to it fails (EssentialsX `/spawnmob zombie`).
+
+## Movement states of mobs (ADR-071, track E2)
+
+- A refused ignition by hand neither wears the flint and steel nor uses up the fire charge; Paper does both. A lit creeper loaded from disk raises no `CreeperIgniteEvent`.
+- `EntityToggleGlideEvent` is not raised for a client that tried to start gliding and could not while not gliding (Paper raises it with `false`).
+- `EntityPoseChangeEvent`, `EntityToggleSwimEvent`, `EntityToggleGlideEvent`, `HorseJumpEvent`, `CreeperIgniteEvent`, `PigZombieAngerEvent` and the enderman events are raised only for entities already in the world and never inside a chunk promotion.
+- `EndermanAttackPlayerEvent` is not raised for a player a mod or the enderman mask already excluded (a carved pumpkin: Paper raises it, cancelled), nor for machine players.
+- A mod that writes the gliding flag again after the game cleared it, every tick, makes the event repeat every tick while a plugin listens.
+- `Entity#getPose` is not implemented; the pose is read from the event.
+- A mod mob that lights its own fuse from its own `mobInteract` (Creeper Overhaul's creepers) does not light after a refusal, but its item is still worn or used up.
+- Supplementaries' cannon writes the pose of its rider again at the end of the player's pose update: a player riding it raises two `EntityPoseChangeEvent`s a tick while a plugin listens.
+- `PigZombieAngerEvent#setNewAnger` with a negative number gives 0.
+- A creeper, zombified piglin, enderman or horse of a mod raises these events only when Eris gives it the matching Bukkit type.
+- Details: ADR-071, "Track E2 as implemented".
