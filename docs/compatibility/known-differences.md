@@ -369,6 +369,9 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 
 **Block physics (ADR-071 track H1).**
 
+- A mod that calls `BlockState#handleNeighborChanged` itself, not through the game's neighbour updater, is not asked about: Mekanism's `WorldUtils`, AE2's `SpatialStorageHelper`, Create's `SlidingDoorBlockEntity`, Supplementaries' `SpringLauncherHeadBlock` and `PearlMarker`, and NeoForge's `ComparatorBlock#onNeighborChange`. The block changes that follow raise their own events.
+- A neighbour update of a block whose chunk is not loaded is asked about without loading it; what a handler then puts there is not protected from the old block's reaction.
+
 - One update reaching a block raises one `BlockPhysicsEvent`. Paper raises it twice, with the same values, for the updates of `updateNeighborsAt` (once before and once inside `executeUpdate`).
 - A handler that replaced the block at the updated position (or, for a plant without ground, changed it) ends the update there, so that the old block's reaction cannot remove or drop what the handler put. Paper runs the old state's reaction.
 - The event's `getSourceBlock()` and changed state are as on Paper. A mod that cancels NeoForge's `NeighborNotifyEvent` stops the updates before any plugin is asked.

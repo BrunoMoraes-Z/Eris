@@ -861,7 +861,7 @@ The platform side of the mob views: `slime()`, `sheep()`, `shulker()`, `piglin()
 | `CollectingNeighborUpdater$MultiNeighborUpdate#runNext` | not injected: the call it guards is the row above | | |
 | `Level#notifyAndUpdatePhysics` | `Level#markAndNotifyBlock` | the new state, the block itself | the direct and indirect shape updates of the new state |
 | `BushBlock#updateShape` | its `canSurvive` call, only when the answer is no | the state in the world, the block itself | the removal of the plant |
-| `DoublePlantBlock#preventDropFromBottomPart` | its head | as above | the removal of the bottom half |
+| `DoublePlantBlock#preventDropFromBottomPart`, which `DoorBlock` calls too (a creative player, or one without the tool, breaking the top half of a plant or a door) | its head | as above | the removal of the bottom half |
 
 - **`NeighborNotifyEvent` of NeoForge is not used.** It fires once per source with a set of directions, before any receiving block is known; a cancel drops every direction; it does not cover the shape updates or the two plant sites. A mod that cancels it stops the update before a plugin is asked.
 - **One question per update.** Paper asks twice for the updates of `updateNeighborsAt`, in `runNext` and again in `executeUpdate`, with identical values. Eris asks once: half the cost on the hottest path.
@@ -869,7 +869,7 @@ The platform side of the mob views: `slime()`, `sheep()`, `shulker()`, `piglin()
 - **Handler changes.** Where the game would now apply the old block's reaction to a position the handler rewrote, the update ends there (see `known-differences.md`). Nothing is remembered per position, so a handler that keeps writing on every event loops as on Paper, up to the game's own `max-chained-neighbor-updates`. (Read from Paper's bytecode, not measured there; a first version of the GameTest reached 1.7 million questions on Eris before the chain limit.)
 - **Payload.** `BlockRef`s (one when the source is the block), the payload and one supplier; the world key is cached. The binding builds `BlockPhysicsEvent` with one cached `BlockData` per state (`getChangedBlockData` clones).
 - **Not asked:** off the server thread, during a chunk promotion, and in a `WorldGenRegion`.
-- **Parts.** With only a block's own events refused, a bed keeps its head and a door its lower half when the other part is removed, on Paper as on Eris (`PhysicsDifferentialTest`). The creative double plant is covered by a GameTest only.
+- **Parts.** With only a block's own events refused, a bed keeps its head and a door its lower half when the other part is removed, on Paper as on Eris (`PhysicsDifferentialTest`). The creative break of a double plant's or a door's top half is covered by a GameTest only.
 - **Test pack:** not run. No pack test loads WorldGuard, so the cost with WorldGuard on the pack, asked by the H1 row, is not measured.
 
 ### Measurement for choice 4
@@ -908,3 +908,5 @@ One solo run after the fixes (2027-01-02; `BEFORE` is the jar without them, in t
 | Eris after | 9.1 | 15.3 | 18.1 |
 
 Eris before and after run the same code with no listener and read 1.4 ms/tick apart, so one run does not establish the gain, about 1.6 to 1.9 ms/tick. Allocation with WorldGuard went from 26.1 to 20.8 MB/tick; with an empty listener it is unchanged (19.3 and 19.5). The target, Paper's figures with a listener, is not met: Eris is about 4 ms/tick above Paper in this scene. Two more runs are to come.
+
+**Open.** The time gain rests on that one run until the two repetitions are made. Choice 4 (a switch in `eris.toml`) stays the owner's, open, with these figures: Eris is about 4 ms/tick above Paper with WorldGuard in this scene, and the test pack with WorldGuard is not yet measured.

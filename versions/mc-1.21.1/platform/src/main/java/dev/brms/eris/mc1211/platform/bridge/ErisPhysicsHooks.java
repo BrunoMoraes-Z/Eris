@@ -12,6 +12,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -76,8 +77,19 @@ final class ErisPhysicsHooks implements PhysicsMixinSupport.Handler {
                     || PromotionGuard.active()) {
                 return false;
             }
-            // One chunk lookup for the read before and the read after.
-            LevelChunk chunk = guardChange || changed == null ? server.getChunkAt(pos) : null;
+            // One chunk lookup for the read before and the read after, and one that loads
+            // nothing: an update may name a block in a chunk the game has not read.
+            LevelChunk chunk =
+                    guardChange || changed == null
+                            ? server.getChunkSource()
+                                    .getChunkNow(
+                                            SectionPos.blockToSectionCoord(pos.getX()),
+                                            SectionPos.blockToSectionCoord(pos.getZ()))
+                            : null;
+            // A block that names no state is asked about for the one in the world.
+            if (chunk == null && changed == null) {
+                return false;
+            }
             BlockState current = chunk == null ? null : chunk.getBlockState(pos);
             BlockState reported = changed == null ? current : changed;
             String key = key(server);
@@ -95,7 +107,8 @@ final class ErisPhysicsHooks implements PhysicsMixinSupport.Handler {
             }
             // Handing a replaced block its old state's reaction could remove or drop what the
             // handler put there.
-            return payload.cancelled() || guardChange && chunk.getBlockState(pos) != current;
+            return payload.cancelled()
+                    || guardChange && chunk != null && chunk.getBlockState(pos) != current;
         } catch (Throwable t) {
             if (!failed) {
                 failed = true;

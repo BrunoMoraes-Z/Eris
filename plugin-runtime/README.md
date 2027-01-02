@@ -8,7 +8,7 @@ loaders, event bus, scheduler and failure boundary. Depends only on `bridge-api`
 | `descriptor` | `paper-plugin.yml` / `plugin.yml` mapped to `PluginDescriptor` records (Bukkit's validation rules) |
 | `graph` | `DependencyGraph`: deterministic topological order, cycle detection, transitive rejection |
 | `loader` | `PluginClassLoader`: parent (plugin layer), own jar, then declared dependencies only (ADR-007); `PluginLayerLoader`: the filtered plugin layer; `LayerFiles`: verified, atomic extraction of the embedded layer jars |
-| `event` | `EventBus`: copy-on-write arrays per type, `LambdaMetafactory` invokers, no allocation per dispatch |
+| `event` | `EventBus`: copy-on-write arrays per type, one hidden invoker class per handler method, no allocation per dispatch |
 | `scheduler` | `Scheduler`: sync tasks on the `TickSource`, async tasks on a bounded platform-thread pool |
 | `boundary` | `FailureBoundary`: catch, time, count, trip after N failures per window |
 | root | `PluginRuntime`: discovery, load/enable/disable orchestration, cleanup; `PluginBinding`: the service the plugin layer provides to the platform |

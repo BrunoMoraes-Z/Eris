@@ -38,7 +38,7 @@ import org.bukkit.plugin.RegisteredListener;
  * (ADR-042), so {@code HandlerList.unregisterAll} and {@code getRegisteredListeners} behave as on
  * Paper. Listener scanning follows {@code SimplePluginManager.createRegisteredListeners} (public
  * and declared methods annotated {@code \@EventHandler}); handlers are bound with {@code
- * LambdaMetafactory}. Dispatch follows Paper's {@code PaperEventManager#callEvent}: the baked array
+ * ListenerInvokers}. Dispatch follows Paper's {@code PaperEventManager#callEvent}: the baked array
  * of the event's list, listeners of disabled plugins skipped, each call through the plugin's
  * failure boundary.
  */

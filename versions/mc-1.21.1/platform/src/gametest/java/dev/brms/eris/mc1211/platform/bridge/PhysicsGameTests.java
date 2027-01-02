@@ -31,9 +31,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.DoublePlantBlock;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -419,6 +420,26 @@ public final class PhysicsGameTests {
         helper.succeed();
     }
 
+    /** An update naming a block of a chunk that is not loaded loads nothing. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anUpdateInAnUnloadedChunkLoadsNothing(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos far = helper.absolutePos(BlockPos.ZERO).offset(16 * 500, 0, 16 * 500);
+        int[] asked = new int[1];
+        try (Subscription one = listen(helper, physics -> asked[0]++)) {
+            PhysicsMixinSupport.Handler handler = PhysicsMixinSupport.handler();
+            handler.refused(level, Blocks.STONE.defaultBlockState(), far, far, true);
+            handler.refused(level, null, far, far, true);
+        }
+        require(
+                helper,
+                level.getChunkSource().getChunkNow(far.getX() >> 4, far.getZ() >> 4) == null,
+                "the chunk was loaded");
+        // The state is known in the first question, and read from the world in the second.
+        require(helper, asked[0] == 1, "asked " + asked[0]);
+        helper.succeed();
+    }
+
     /** In creative the bottom half goes with the top one unless a plugin refuses. */
     @GameTest(template = "empty", batch = BATCH)
     @SuppressWarnings("removal") // the only way to a creative player in the level
@@ -438,10 +459,19 @@ public final class PhysicsGameTests {
         try {
             player.setGameMode(GameType.CREATIVE);
             player.teleportTo(centre.getX(), centre.getY(), centre.getZ() + 2);
-            int accepted = brokenFlower(helper, player, centre, false);
-            int refused = brokenFlower(helper, player, centre, true);
-            require(helper, accepted == 0, "the game's own creative break dropped " + accepted);
-            require(helper, refused == 1, "a refusal leaves the lower half to drop: " + refused);
+            // A sunflower's method, and a door, which calls it too.
+            for (var block : new Block[] {Blocks.SUNFLOWER, Blocks.OAK_DOOR}) {
+                int accepted = brokenTop(helper, player, centre, block, false);
+                int refused = brokenTop(helper, player, centre, block, true);
+                require(
+                        helper,
+                        accepted == 0,
+                        block + ": the game's own creative break dropped " + accepted);
+                require(
+                        helper,
+                        refused == 1,
+                        block + ": a refusal leaves the lower half to drop: " + refused);
+            }
         } finally {
             level.getServer().getPlayerList().remove(player);
             channel.close();
@@ -449,18 +479,22 @@ public final class PhysicsGameTests {
         helper.succeed();
     }
 
-    private static int brokenFlower(
-            GameTestHelper helper, ServerPlayer player, BlockPos centre, boolean refuse) {
+    private static int brokenTop(
+            GameTestHelper helper,
+            ServerPlayer player,
+            BlockPos centre,
+            Block block,
+            boolean refuse) {
         ServerLevel level = helper.getLevel();
         items(level, centre).forEach(ItemEntity::discard);
         put(level, centre.below(), Blocks.GRASS_BLOCK.defaultBlockState());
-        put(level, centre, Blocks.SUNFLOWER.defaultBlockState());
+        put(level, centre, block.defaultBlockState());
         put(
                 level,
                 centre.above(),
-                Blocks.SUNFLOWER
-                        .defaultBlockState()
-                        .setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER));
+                block.defaultBlockState()
+                        .setValue(
+                                BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
         // Only the first question about the top half, which is the bottom half's: the later
         // ones are about the removal of the top.
         int[] asked = new int[1];
@@ -475,6 +509,6 @@ public final class PhysicsGameTests {
             player.gameMode.destroyBlock(centre.above());
         }
         require(helper, level.getBlockState(centre.above()).isAir(), "the top stayed");
-        return count(items(level, centre), Items.SUNFLOWER);
+        return count(items(level, centre), block.asItem());
     }
 }
