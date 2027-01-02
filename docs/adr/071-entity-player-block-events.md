@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5, I7, X1 and B5 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and I6, see "Track I6 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5, I7, X1, B5 and I6 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -612,3 +612,33 @@ Where Eris differs from Paper:
 - A connection inside the process has the loopback address. As on Paper, nothing is raised for a status ping or a login that closes before authentication.
 - For a target of several parts, `PrePlayerAttackEntityEvent` names the parent; Paper names the part that was hit.
 - `Player#setSpectatorTarget` is still not implemented.
+
+## Track I6 as implemented
+
+The six events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources; compared by `TradeStationDifferentialTest`, item, use and level counts in `PurchaseGameTests` and `StationChoiceGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerTradeEvent`, `PlayerPurchaseEvent` | `MerchantResultSlot#remove` (click, drop, bundle), the `mayPickup` call of `doClick` for a number or offhand key into an empty slot, and the `moveItemStackTo` of `MerchantMenu#quickMoveStack` when the result has room; `onTake` pays what was answered |
+| `AnvilDamagedEvent` | `AnvilBlock#damage` in the block lambda of `AnvilMenu#onTake`, after the game's own roll |
+| `PlayerStonecutterRecipeSelectEvent`, `PlayerLoomPatternSelectEvent` | `clickMenuButton`, before the index is set |
+| `PlayerChangeBeaconEffectEvent` | `BeaconMenu#updateEffects`, before the payment is taken |
+
+- **One question per trade.** A shift-click asks again for each trade, as Paper does (its `onTake` inside the `while` of `doClick`). `Slot#mayPickup` never asks.
+- **Payment and result.** The question comes before the slot gives anything. Afterwards the menu, the player, the villager, the result, the cursor, the target slot and the offer are looked at again, and the payments must pay the offer; else nothing moves and the window is resent.
+- **Counting.** `setIncreaseTradeUses(false)` skips `MerchantOffer#increaseUses` of the offer being taken, on any merchant; `setRewardExp(false)` skips `rewardTradeXp` of a villager or wandering trader, so no experience and no villager experience, as Paper. `TradeWithVillagerEvent` and the advancement trigger run either way.
+- **Replaced trade.** An untouched trade is the merchant's own offer. A replaced one is a new offer: it is paid and counted, the result handed out is still the one shown, and the merchant's uses do not move (as Paper).
+- **Anvil.** Levels and inputs are taken first. A cancel leaves the block and plays no sound. A block the handler changed, and a player the handler killed or kicked, leave the anvil alone.
+- **Cost:** without a listener each Mixin reads one static field; no payload is built.
+
+Where Eris differs from Paper:
+
+- A replaced trade the payments do not pay is a refusal (Paper hands out the result for free).
+- `PlayerPurchaseEvent` is raised for every merchant that is no `AbstractVillager` and uses the vanilla menu (a mod's); Paper raises it only for a plugin's own merchant. Its `setRewardExp` cannot take away a mod merchant's own reward.
+- A take that no player click makes (a mod calling `onTake` directly) is not asked; machine players are not asked.
+- A handler that closes the window, removes the villager, kills or kicks the player, moves something onto the cursor or the target slot, or changes the payments so that another offer is active, refuses the trade.
+- A stonecutter or loom key the menu does not offer leaves the player's pick (Paper's loom applies it anyway); the window is resent. A cancelled stonecutter pick leaves the old index (Paper sets the new one).
+- A stonecutter recipe of a mod's own type is shown as a `StonecuttingRecipe` with its key, result and the input in the window.
+- The beacon's secondary effect is shown as the client sent it; Paper first drops an impossible one.
+- Anvils, stonecutters, looms, beacons and merchant menus of mods, subclasses of the vanilla ones included, are not asked.
+

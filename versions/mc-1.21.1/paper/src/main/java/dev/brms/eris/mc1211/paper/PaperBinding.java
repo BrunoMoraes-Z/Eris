@@ -1807,6 +1807,12 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.inventory.PrepareItemCraftEvent.class,
                     org.bukkit.event.enchantment.PrepareItemEnchantEvent.class,
                     org.bukkit.event.enchantment.EnchantItemEvent.class,
+                    // ADR-071 track I6; PlayerTradeEvent shares the purchase event's list.
+                    io.papermc.paper.event.player.PlayerPurchaseEvent.class,
+                    com.destroystokyo.paper.event.block.AnvilDamagedEvent.class,
+                    io.papermc.paper.event.player.PlayerStonecutterRecipeSelectEvent.class,
+                    io.papermc.paper.event.player.PlayerLoomPatternSelectEvent.class,
+                    io.papermc.paper.event.player.PlayerChangeBeaconEffectEvent.class,
                     org.bukkit.event.player.PlayerDropItemEvent.class,
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     org.bukkit.event.inventory.InventoryMoveItemEvent.class,

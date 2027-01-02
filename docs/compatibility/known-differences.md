@@ -96,6 +96,13 @@
 - `EnchantItemEvent`: `setItem` and a change of the item's type are ignored. A handler that closes the window, or moves the item or the lapis out of their slots, refuses the enchant and nothing is taken; Paper still takes the levels. Lapis is taken from what the slot holds after the event, a refill included.
 - Tables of mods, subclasses of the vanilla one included, are not asked.
 
+**Trades and stations (ADR-071 track I6, 2027-01-01).**
+
+- A trade a plugin replaces with one the payment does not cover is refused; Paper hands out the result for free.
+- `PlayerPurchaseEvent` is raised for a mod's merchant too; Paper raises it for a plugin's own merchant only.
+- A stonecutter or loom key the window does not offer leaves the player's pick.
+- Only vanilla anvil, stonecutter, loom, beacon and merchant menus, and only real players' clicks, are asked.
+
 **Trading (ADR-070 track T, 2026-12-29).**
 
 - `TradeSelectEvent` is asked for the vanilla merchant menu only; a mod's subclass of it is not. It is not fired for a window that is no longer valid, nor again for a selection made from inside it.

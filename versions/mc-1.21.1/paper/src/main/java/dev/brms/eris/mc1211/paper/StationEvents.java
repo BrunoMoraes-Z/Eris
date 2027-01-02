@@ -171,7 +171,7 @@ final class StationEvents {
         return new StonecuttingRecipe(parsed, known.getResult(), new RecipeChoice.ExactChoice(input));
     }
 
-    @SuppressWarnings("removal") // PatternType#getKey
+    @SuppressWarnings({"deprecation", "removal"}) // PatternType#getKey
     private void onLoom(RecipePick hook) {
         if (!manager.hasListeners(PlayerLoomPatternSelectEvent.class)) {
             return;
@@ -238,7 +238,7 @@ final class StationEvents {
         return parsed == null ? null : org.bukkit.Registry.EFFECT.get(parsed);
     }
 
-    @SuppressWarnings("removal") // PotionEffectType#getKey
+    @SuppressWarnings({"deprecation", "removal"}) // PotionEffectType#getKey
     private static Optional<String> key(PotionEffectType effect) {
         return Optional.ofNullable(effect).map(type -> type.getKey().toString());
     }

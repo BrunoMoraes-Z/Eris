@@ -39,6 +39,7 @@ import org.bukkit.potion.PotionEffectType;
  * The joined client takes and presses on cues; each case prints what the event said and what the
  * window, the player and the block hold afterwards.
  */
+@SuppressWarnings({"deprecation", "removal"}) // Registry.BANNER_PATTERN and getKey
 final class TradeStationCases implements Listener {
 
     /** Ticks a cue gets: the client takes about half a second for each. */
