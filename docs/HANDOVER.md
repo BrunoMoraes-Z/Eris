@@ -9,7 +9,6 @@ What was unfinished when work stopped, the errors found and the next step of eac
 ## Needs a test or a review
 
 - **`feature/ev-e6-beacon`** (beacon and container lock events). Tests green after a hang and a duplication at a chunk unload were fixed. **Open risk, test it first:** with only a beacon listener, a handler that reads a neighbour chunk at every deactivation may keep the departing chunk loading and unloading for ever. If so, apply track K's throttle (`askedUnloads`, `hold`). `isLocked` and `getLock` still throw for vanilla containers and need a contract (key `Lock` in `blockEntityData`). Then review.
-- **`fix/listener-reads`** (entity reads that answer instead of throwing). The review's two blocking points are fixed: an invented arrow, trident or falling block made plugins lose or double items, so those reads throw again. Needs a short second review: creeper ignited and fuse, the TNT cart, "can be picked up", item health, and the neutral values already on main (villager profession, fish colours).
 
 ## Work in progress
 
@@ -36,6 +35,7 @@ E3 (slime, turtle, witch), E4 (dragon, piglin, villager), E5 (other mob states),
 
 ## Also open
 
+- Entity reads that throw until a contract carries the true value (ADR-072 Amendment A, pieces D1 to D3), and with them a villager's profession, type, level and experience and a tropical fish's colours and pattern, which that amendment does not name yet.
 - `TradeStationDifferentialTest` failed once on 2027-01-02 and passed when repeated on the same commit. On Eris the client's click did not open the anvil in two cases (`anvil-watch`, `anvil-cancel`) and the stonecutter in one (`cutter-watch`), and the anvil block was gone (`AIR`) at the end of the two; the cases after them worked, with no error in the log. Why the block was gone is not explained: look there first if it fails again (does the anvil fall, is the chunk or the player's position late?).
 - The full regression has not run since before 2026-12-31.
 - Hooks already on main were not all checked for asking inside a walk of a live list (a handler that sends a player to another world stopped the server in one new track).

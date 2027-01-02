@@ -11,7 +11,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
-| 🧩 API methods | `███████░░░░░░░░░░░░░` | **36.3%** | 1704 | 4696 | 2992 |
+| 🧩 API methods | `███████░░░░░░░░░░░░░` | **36.2%** | 1701 | 4696 | 2995 |
 | ⚡ Events | `████████████████░░░░` | **81.1%** | 327 | 403 | 76 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **12.3%** | 89 | 721 | 632 |
 | 🔭 API types a plugin can reach today | `████████░░░░░░░░░░░░` | **40.6%** | 293 | 721 | 428 |
@@ -26,7 +26,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 34.5% of the methods |
-| 📜 Paper API | 🟡 | 36.3% of the whole API, 81.1% of the events |
+| 📜 Paper API | 🟡 | 36.2% of the whole API, 81.1% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 108 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members in progress. Spigot remapper: done, nightly gate open |
@@ -44,7 +44,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 
 | API layer | Methods | Events |
 |---|---|---|
-| 🪣 **Bukkit** (`org.bukkit`)¹ | `████████░░░░░░░░░░░░` 1653 / 4315 (38.3%) | 232 / 261 |
+| 🪣 **Bukkit** (`org.bukkit`)¹ | `████████░░░░░░░░░░░░` 1650 / 4315 (38.2%) | 232 / 261 |
 | 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 30 / 276 (10.9%) | 51 / 68 |
 | 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 43 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `████████████████████` 37 / 37 (100%) | 1 / 1 |
@@ -75,7 +75,7 @@ Details: [Paper API](compatibility/paper-api.md) · [Plugin roadmap](PLUGIN-ROAD
 
 | Area | Progress | % | Done / Total |
 |---|---|---:|---:|
-| 🐾 Entities | `██████░░░░░░░░░░░░░░` | 32.0% | 494 / 1542 |
+| 🐾 Entities | `██████░░░░░░░░░░░░░░` | 31.8% | 491 / 1542 |
 | 🌍 Core (`Server`, `World`, `Bukkit`) | `██████████░░░░░░░░░░` | 51.9% | 387 / 745 |
 | 🎒 Inventories and items | `███████░░░░░░░░░░░░░` | 32.8% | 209 / 637 |
 | 🧊 Blocks | `█████░░░░░░░░░░░░░░░` | 26.8% | 157 / 585 |
@@ -91,7 +91,7 @@ Details: [Paper API](compatibility/paper-api.md) · [Plugin roadmap](PLUGIN-ROAD
 | ✉️ Plugin messaging¹ | `░░░░░░░░░░░░░░░░░░░░` | 0.0% | 0 / 22 |
 | 📁 Other packages | `█░░░░░░░░░░░░░░░░░░░` | 3.0% | 20 / 657 |
 
-The rows add up to 1480, not 1704: methods implemented only through a subtype are not credited to their area.
+The rows add up to 1477, not 1701: methods implemented only through a subtype are not credited to their area.
 
 ¹ `sendPluginMessage` and `PluginMessageListener` work; the report does not credit them to these interfaces.
 
