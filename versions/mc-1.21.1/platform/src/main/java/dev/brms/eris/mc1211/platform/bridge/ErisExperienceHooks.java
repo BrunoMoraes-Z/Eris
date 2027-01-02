@@ -18,6 +18,7 @@ import dev.brms.eris.bridge.LiveStack;
 import dev.brms.eris.bridge.OrbMerge;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.ExperienceMixinSupport;
+import dev.brms.eris.mc1211.platform.ExperienceOrbData;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -234,6 +235,27 @@ final class ErisExperienceHooks
         }
     }
 
+    /**
+     * The wait a plugin sets, asked as its own (ADR-071 G3). Without a listener it is the ticks
+     * given.
+     */
+    int pluginCooldown(ServerPlayer player, int ticks) {
+        try {
+            if (!cooldownHook.hasSubscribers() || !asked(player)) {
+                return ticks;
+            }
+            ExperienceCooldown payload =
+                    new ExperienceCooldown(
+                            bridge.wrap(player), ExperienceCooldown.Reason.PLUGIN, ticks);
+            cooldownHook.fire(payload);
+            // A negative wait never runs out: the game tests for exactly 0.
+            return Math.max(0, payload.ticks());
+        } catch (Throwable t) {
+            failed("player.experienceCooldown", t);
+            return ticks;
+        }
+    }
+
     @Override
     public int amount(ServerPlayer player, ExperienceOrb orb, int amount) {
         try {
@@ -370,6 +392,8 @@ final class ErisExperienceHooks
         try {
             // The game merges from a list it took before any handler ran: an orb a handler
             // removed must not be merged, or its experience would count twice.
+            // Nor two orbs a handler gave different values: the count of one would be paid
+            // with the value of the other.
             if (!mergeable(target, source)) {
                 return false;
             }
@@ -387,7 +411,14 @@ final class ErisExperienceHooks
     }
 
     private static boolean mergeable(ExperienceOrb target, ExperienceOrb source) {
-        return !target.isRemoved() && !source.isRemoved();
+        return !target.isRemoved()
+                && !source.isRemoved()
+                // A mod may merge unequal orbs: only an orb a plugin wrote must match.
+                && (target.value == source.value || !written(target) && !written(source));
+    }
+
+    private static boolean written(ExperienceOrb orb) {
+        return ((ExperienceOrbData) orb).eris$valueWritten();
     }
 
     @Override

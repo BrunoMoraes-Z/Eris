@@ -15,6 +15,7 @@ import dev.brms.eris.bridge.EntityDiscard;
 import dev.brms.eris.bridge.EntityFlag;
 import dev.brms.eris.bridge.EntityKind;
 import dev.brms.eris.bridge.EntityOrigin;
+import dev.brms.eris.bridge.ExperienceOrbBridge;
 import dev.brms.eris.bridge.HorseBridge;
 import dev.brms.eris.bridge.InventoryBridge;
 import dev.brms.eris.bridge.LightningInfo;
@@ -997,6 +998,11 @@ class McEntity implements EntityBridge {
     @Override
     public final Optional<RaiderBridge> raider() {
         return traits.raider() ? Optional.of(new McRaider(this)) : Optional.empty();
+    }
+
+    @Override
+    public final Optional<ExperienceOrbBridge> experienceOrb() {
+        return traits.orb() ? Optional.of(new McExperienceOrb(this)) : Optional.empty();
     }
 
     // --- ADR-066: box, place and state -------------------------------------------------------

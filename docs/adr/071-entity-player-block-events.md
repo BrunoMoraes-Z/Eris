@@ -648,10 +648,7 @@ Where Eris differs from Paper:
 - Mods' repair ratio (`getXpRepairRatio`) applies, as on NeoForge.
 - `PlayerExpChangeEvent` comes before the mods' `XpChange`, which can still change or refuse the gain.
 
-**Gaps for `eris-architect`:**
-
-- `ExperienceOrb#getExperience`, `setExperience`, `getCount` and `setCount` stay unsupported: nothing on `EntityBridge` carries an orb's value. A handler of the pickup or merge events that reads it throws.
-- `Player#getExpCooldown` and `setExpCooldown` stay unsupported (no bridge accessor), so `PlayerExpCooldownChangeEvent` never has reason `PLUGIN`.
+The two gaps this track left (the orb's value and count, and the player's cooldown) are closed by piece G3 below.
 
 
 ## Track I1 as implemented
@@ -848,3 +845,12 @@ The platform side of the mob views: `slime()`, `sheep()`, `shulker()`, `piglin()
 - The dragon's phase is the Bukkit name at the game's phase id; the hover phase is `HOVER` (the rule above says `HOVERING`, which is no constant of `EnderDragon.Phase`).
 - `isSaddled` answers for a pig and a strider only, also once removed. It is not the game's `Saddleable`, which a horse is too.
 - Not here: slime wander (piece G9).
+
+## Piece G3 as implemented
+
+`ExperienceOrb#getExperience`, `setExperience`, `getCount`, `setCount` and `Player#getExpCooldown`, `setExpCooldown` answer; compared by `ExperienceDifferentialTest`.
+
+- The orb view reads a removed orb and writes only a live one. A value below 0 is taken as 0 and a count below 1 as 1: the game removes an orb at exactly 0.
+- **A large value over a save.** The game writes `Value` as a short. Only an orb a plugin wrote also writes `ErisValue`, and only above 32767; on load it counts only while the short still is the one it was written beside, so `/data merge` wins. An orb no plugin wrote saves exactly as on NeoForge, and a value a mod or a command set is cut as before. A Paper world's integer `Value` is read as NeoForge reads it.
+- **Cooldown.** The platform asks `PlayerExpCooldownChangeEvent` with reason `PLUGIN` once and writes the answer, never below 0; without a listener it writes the ticks given.
+- **Merge.** An orb pair with different values, one of them written by a plugin (a handler of the merge event included), is not merged: the count of one would be paid with the value of the other. Paper merges it. Pairs a mod merges unequal are left alone.

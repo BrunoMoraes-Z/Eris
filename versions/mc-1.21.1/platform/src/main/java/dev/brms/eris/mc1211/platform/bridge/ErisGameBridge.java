@@ -630,6 +630,10 @@ public final class ErisGameBridge implements GameBridge {
         return blocks.hooksImpl().bucket();
     }
 
+    ErisExperienceHooks experienceHooks() {
+        return hooks.experience();
+    }
+
     @Override
     public PlayerHooks hooks() {
         return hooks;

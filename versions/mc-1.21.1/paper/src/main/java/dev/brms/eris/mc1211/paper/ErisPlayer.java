@@ -1899,6 +1899,16 @@ public class ErisPlayer extends UnsupportedPlayer {
     }
 
     @Override
+    public int getExpCooldown() {
+        return bridge.experienceCooldown();
+    }
+
+    @Override
+    public void setExpCooldown(int ticks) {
+        AsyncGuard.run(server, "Player#setExpCooldown", () -> bridge.setExperienceCooldown(ticks));
+    }
+
+    @Override
     public float getExp() {
         return bridge.exp();
     }

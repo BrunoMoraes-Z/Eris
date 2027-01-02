@@ -101,11 +101,9 @@ class TypedWrappersTest {
         assertThat(wrap("squid")).isNotInstanceOf(Fish.class);
     }
 
-    /** The bridge has no orb value or villager inventory: a clear error, not a made-up answer. */
+    /** The bridge has no villager profession or inventory: a clear error, not a made-up answer. */
     @Test
     void whatTheBridgeDoesNotCarryThrows() {
-        ExperienceOrb orb = (ExperienceOrb) wrap("experience_orb");
-        assertThatThrownBy(orb::getExperience).isInstanceOf(UnsupportedOperationException.class);
         Villager villager = (Villager) wrap("villager");
         assertThatThrownBy(villager::getProfession)
                 .isInstanceOf(UnsupportedOperationException.class);

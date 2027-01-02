@@ -2206,7 +2206,7 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public void setValue(int value) {
             game.requireMain("mob data");
-            value = value;
+            this.value = value;
         }
 
         volatile int count = 1;

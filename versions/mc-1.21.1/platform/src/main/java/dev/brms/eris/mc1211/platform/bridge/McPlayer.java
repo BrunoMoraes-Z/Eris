@@ -649,6 +649,24 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     }
 
     @Override
+    public int experienceCooldown() {
+        return handle() instanceof ServerPlayer player ? player.takeXpDelay : 0;
+    }
+
+    @Override
+    public void setExperienceCooldown(int ticks) {
+        bridge.requireMainThread("player experience cooldown");
+        if (!(writable() instanceof ServerPlayer player)) {
+            return;
+        }
+        int wanted = bridge.experienceHooks().pluginCooldown(player, Math.max(0, ticks));
+        // Looked up again: the handler may have respawned or removed the player.
+        if (writable() instanceof ServerPlayer live) {
+            live.takeXpDelay = wanted;
+        }
+    }
+
+    @Override
     public void closeInventory() {
         bridge.requireMainThread("player close inventory");
         ServerPlayer player = current();

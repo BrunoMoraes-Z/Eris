@@ -350,6 +350,12 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - What a piglin, pillager, villager, wandering trader or allay carries cannot be opened as a window: the game keeps that container valid for ever, so the window would outlive the mob. Paper opens it and closes it when the mob unloads.
 - Whether a slime wanders is not acted on yet: it answers `true` and a write does nothing.
 
+**Experience orbs (ADR-071 piece G3).**
+
+- A negative orb value is taken as 0 and a count below 1 as 1; Paper stores both.
+- Two orbs a plugin gave different values do not merge.
+- A value above 32767 is kept over a save only where a plugin wrote it. An orb of a Paper world with such a value loses it, as on NeoForge.
+
 ## Shot events (ADR-071, track I3)
 
 - A trident kept with `setShouldConsume(false)` cannot be picked up and does not come back by Loyalty; on Paper the player can end with two.

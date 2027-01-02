@@ -105,6 +105,7 @@
     "ExperienceGrindstoneMixin",
     "ExperienceLevelMixin",
     "ExperienceOrbHoldMixin",
+    "ExperienceOrbDataMixin",
     "ArrowAccess",
     "PigAccess",
     "StriderAccess",
