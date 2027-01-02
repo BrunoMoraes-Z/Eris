@@ -711,17 +711,40 @@ public final class ItemUseGameTests {
             }
             String when = what + " " + hand;
             require(helper, asked.size() == 1, when + ": asked " + asked.size());
-            require(helper, player.hasDisconnected(), when + ": still connected");
+            require(
+                    helper,
+                    dev.brms.eris.mc1211.platform.ErisKickState.leaving(player),
+                    when + ": not kicked");
             require(helper, result.consumesAction(), when + ": " + result);
             require(
                     helper,
                     player.getItemInHand(hand) == stack && stack.getCount() == count,
                     when + ": held " + player.getItemInHand(hand));
+            // What the server does once the action is over (ADR-009 amendment I).
+            player.connection.getConnection().handleDisconnection();
+            require(helper, player.hasDisconnected(), when + ": still connected");
+            require(
+                    helper,
+                    saved(helper, player, stack.getItem()) == count,
+                    when + ": saved " + saved(helper, player, stack.getItem()));
         } finally {
             if (!player.hasDisconnected()) {
                 leave(helper, player);
             }
         }
+    }
+
+    private static int saved(GameTestHelper helper, ServerPlayer player, Item item) {
+        var data = helper.getLevel().getServer().getPlayerList().load(player).orElseThrow();
+        String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString();
+        int count = 0;
+        for (var tag : data.getList("Inventory", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            var stack = (net.minecraft.nbt.CompoundTag) tag;
+            if (stack.getString("id").equals(id)) {
+                count += stack.getInt("count");
+            }
+        }
+        return count;
     }
 
     private static net.minecraft.world.InteractionResult onBlock(

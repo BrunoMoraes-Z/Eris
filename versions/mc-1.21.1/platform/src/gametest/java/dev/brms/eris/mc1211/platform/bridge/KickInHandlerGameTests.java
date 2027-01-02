@@ -453,13 +453,12 @@ public final class KickInHandlerGameTests {
         Subscription ticking =
                 bridge(helper)
                         .ticks()
-                        .subscribe(
-                                () -> {
-                                    if (calls[0]++ == 0) {
-                                        bridge(helper).wrap(player).kick("bye");
-                                        gone[0] = !listed(helper, player);
-                                    }
-                                });
+                        .subscribe(() -> {
+                            if (calls[0]++ == 0) {
+                                bridge(helper).wrap(player).kick("bye");
+                                gone[0] = !listed(helper, player);
+                            }
+                        });
         helper.runAfterDelay(
                 3,
                 () -> {

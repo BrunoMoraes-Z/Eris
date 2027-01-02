@@ -1696,6 +1696,8 @@ public final class FluidGameTests {
                             e.cancelled(true);
                         })) {
             useOn(player, InteractionHand.MAIN_HAND, centre.below(), Direction.UP);
+            // The removal comes after the use (ADR-009 amendment I): what the server does next.
+            player.connection.getConnection().handleDisconnection();
             require(
                     helper,
                     server.getPlayerList().getPlayer(player.getUUID()) == null,

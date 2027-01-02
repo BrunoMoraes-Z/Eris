@@ -358,11 +358,7 @@ public final class PlayerMomentGameTests {
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
         player.getInventory().setItem(9, new ItemStack(Items.ARROW, 4));
         kickAtRelease(
-                helper,
-                player,
-                Items.ARROW,
-                net.minecraft.world.entity.projectile.Arrow.class,
-                4);
+                helper, player, Items.ARROW, net.minecraft.world.entity.projectile.Arrow.class, 4);
     }
 
     @GameTest(template = "empty", batch = BATCH)
@@ -411,8 +407,7 @@ public final class PlayerMomentGameTests {
                                     .getKey(item)
                                     .toString();
                     int saved = 0;
-                    for (var tag :
-                            data.getList("Inventory", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+                    for (var tag : data.getList("Inventory", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
                         var stack = (net.minecraft.nbt.CompoundTag) tag;
                         if (stack.getString("id").equals(id)) {
                             saved += stack.getInt("count");
