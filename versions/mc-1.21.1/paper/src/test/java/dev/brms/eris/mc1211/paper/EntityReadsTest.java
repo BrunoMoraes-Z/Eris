@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.brms.eris.bridge.LocationRecord;
 import java.io.IOException;
@@ -39,13 +40,28 @@ class EntityReadsTest {
             new LocationRecord("minecraft:overworld", 4, 64, 4, 0, 0);
 
     /**
-     * Still throwing, as {@code Interface#method}. The shared members wait for their contracts
-     * (ADR-071, "Reads of entities"): an invented answer could mislead a protection. The podium is
-     * Paper's own field (ADR-071, Mob data).
+     * Still throwing, as {@code Interface#method}: an invented answer could mislead a protection, or
+     * cost an item where a plugin reads and then removes or hands out (ADR-071, "Reads of
+     * entities"). They wait for their contracts; the podium is Paper's own field.
      */
     private static final Set<String> STILL_THROWING =
             Set.of(
+                    "AbstractArrow#getAttachedBlock",
+                    "AbstractArrow#getDamage",
+                    "AbstractArrow#getItem",
+                    "AbstractArrow#getItemStack",
+                    "AbstractArrow#getPickupStatus",
+                    "AbstractArrow#isInBlock",
+                    "ArmorStand#getDisabledSlots",
+                    "ArmorStand#hasEquipmentLock",
+                    "ArmorStand#isMarker",
+                    "ArmorStand#isSlotDisabled",
+                    "ArmorStand#isSmall",
+                    "ArmorStand#isVisible",
+                    "Creeper#isPowered",
                     "EnderDragon#getPodium",
+                    "Enderman#getCarriedBlock",
+                    "Enderman#getCarriedMaterial",
                     "Entity#getAsString",
                     "Entity#getEntitySpawnReason",
                     "Entity#getPistonMoveReaction",
@@ -65,6 +81,20 @@ class EntityReadsTest {
                     "Entity#isInWaterOrRainOrBubbleColumn",
                     "Entity#isInvisible",
                     "Entity#isTicking",
+                    "FallingBlock#canHurtEntities",
+                    "FallingBlock#getBlockData",
+                    "FallingBlock#getBlockState",
+                    "FallingBlock#getDamagePerBlock",
+                    "FallingBlock#getMaterial",
+                    "FallingBlock#getMaxDamage",
+                    "Firework#getFireworkMeta",
+                    "Firework#getItem",
+                    "Item#getOwner",
+                    "Item#getThrower",
+                    "Item#isUnlimitedLifetime",
+                    "ItemFrame#getItemDropChance",
+                    "ItemFrame#isFixed",
+                    "ItemFrame#isVisible",
                     "LivingEntity#canBreatheUnderwater",
                     "LivingEntity#canUseEquipmentSlot",
                     "LivingEntity#getActiveItem",
@@ -96,6 +126,14 @@ class EntityReadsTest {
                     "LivingEntity#hasActiveItem",
                     "LivingEntity#isInvisible",
                     "LivingEntity#isJumping",
+                    "LootableInventory#canPlayerLoot",
+                    "LootableInventory#getLastFilled",
+                    "LootableInventory#getLastLooted",
+                    "LootableInventory#getNextRefill",
+                    "LootableInventory#hasBeenFilled",
+                    "LootableInventory#hasPendingRefill",
+                    "LootableInventory#hasPlayerLooted",
+                    "LootableInventory#isRefillEnabled",
                     "Mob#getAmbientSound",
                     "Mob#getHeadRotationSpeed",
                     "Mob#getMaxHeadPitch",
@@ -103,7 +141,12 @@ class EntityReadsTest {
                     "Mob#getPossibleExperienceReward",
                     "Mob#isAggressive",
                     "Mob#isInDaylight",
-                    "Mob#isLeftHanded");
+                    "Mob#isLeftHanded",
+                    "Painting#getArt",
+                    "ThrowableProjectile#getItem",
+                    "Trident#getDamage",
+                    "Trident#getLoyaltyLevel",
+                    "Trident#hasGlint");
 
     private final FakeBridge game = new FakeBridge();
     private PaperBinding binding;
@@ -150,6 +193,13 @@ class EntityReadsTest {
             }
         }
         assertThat(types).isGreaterThan(100);
+        assertThat(throwing)
+                .as("reads a plugin acts on: never invented")
+                .contains(
+                        "AbstractArrow#getItemStack",
+                        "AbstractArrow#getPickupStatus",
+                        "Item#getOwner",
+                        "Item#getThrower");
         assertThat(throwing).containsExactlyInAnyOrderElementsOf(STILL_THROWING);
     }
 
@@ -175,7 +225,8 @@ class EntityReadsTest {
                         server.objects()
                                 .entity(new FakeWorlds.FakeLiving(game, "minecraft:creeper", AT));
         creeper.setPowered(true);
-        assertThat(creeper.isPowered()).isFalse();
+        // A charge is what a stacker merges away: unknown rather than "none".
+        assertThatThrownBy(creeper::isPowered).isInstanceOf(UnsupportedOperationException.class);
     }
 
     private static Set<Class<?>> interfacesOf(Class<?> type) {
