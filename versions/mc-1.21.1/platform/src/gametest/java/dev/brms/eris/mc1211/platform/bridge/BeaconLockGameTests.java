@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -63,7 +64,8 @@ public final class BeaconLockGameTests {
     private static final BlockPos BEACON = new BlockPos(1, 3, 1);
     private static final BlockPos CHEST = new BlockPos(1, 2, 1);
     private static final TicketType<ChunkPos> HOLD =
-            TicketType.create("eris_test_beacon", java.util.Comparator.comparingLong(ChunkPos::toLong));
+            TicketType.create(
+                    "eris_test_beacon", java.util.Comparator.comparingLong(ChunkPos::toLong));
 
     private BeaconLockGameTests() {}
 
@@ -162,8 +164,7 @@ public final class BeaconLockGameTests {
     public static void anUnloadTellsEveryBeaconOffWithoutLoadingItsChunk(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         ThreadLocalRandom random = ThreadLocalRandom.current();
-        ChunkPos pos =
-                new ChunkPos(random.nextInt(2_000, 500_000), random.nextInt(2_000, 500_000));
+        ChunkPos pos = new ChunkPos(random.nextInt(2_000, 500_000), random.nextInt(2_000, 500_000));
         BlockPos first = new BlockPos(pos.getMinBlockX() + 3, 80, pos.getMinBlockZ() + 3);
         BlockPos second = first.east(4);
         BlockPos chest = first.south(4);
@@ -210,7 +211,9 @@ public final class BeaconLockGameTests {
                                                     instanceof BeaconBlockEntity)
                                             + " "
                                             + world.blockState(
-                                                    chest.getX(), chest.getY(), chest.getZ())
+                                                            chest.getX(),
+                                                            chest.getY(),
+                                                            chest.getZ())
                                                     .startsWith("minecraft:chest")
                                             + " "
                                             + ((ChestBlockEntity) level.getBlockEntity(chest))
@@ -308,14 +311,14 @@ public final class BeaconLockGameTests {
         ServerPlayer player = join(helper, Vec3.atCenterOf(helper.absolutePos(CHEST.above())));
         require(helper, !chest.canOpen(player), "the lock does not hold by itself");
         List<LockCheck> asked = new ArrayList<>();
-        Consumer<LockCheck>[] answer = new Consumer[] {null};
+        AtomicReference<Consumer<LockCheck>> answer = new AtomicReference<>();
         try (Subscription listening =
                 hooks(helper)
                         .lockCheck()
                         .subscribe(check -> {
                             asked.add(check);
-                            if (answer[0] != null) {
-                                answer[0].accept(check);
+                            if (answer.get() != null) {
+                                answer.get().accept(check);
                             }
                         })) {
             require(helper, !chest.canOpen(player), "an untouched event keeps it shut");
@@ -325,36 +328,31 @@ public final class BeaconLockGameTests {
                             && asked.get(0).messageJson().orElseThrow().contains("isLocked")
                             && asked.get(0).sound().isPresent(),
                     "payload");
-            answer[0] = check -> check.result(Tri.TRUE);
+            answer.set(check -> check.result(Tri.TRUE));
             require(helper, chest.canOpen(player), "allow");
-            answer[0] =
-                    check -> {
-                        check.messageJson(Optional.empty());
-                        check.sound(Optional.empty());
-                    };
+            answer.set(check -> {
+                check.messageJson(Optional.empty());
+                check.sound(Optional.empty());
+            });
             require(helper, !chest.canOpen(player), "no message, no sound");
-            answer[0] =
-                    check ->
-                            check.keyItem(
-                                    Optional.of(
-                                            bridge(helper).itemCodec().snapshot(named("secret"))));
+            answer.set(check ->
+                    check.keyItem(
+                            Optional.of(bridge(helper).itemCodec().snapshot(named("secret")))));
             require(helper, chest.canOpen(player), "custom key");
             require(helper, player.getMainHandItem().isEmpty(), "custom key given away");
-            answer[0] =
-                    check ->
-                            check.keyItem(
-                                    Optional.of(
-                                            bridge(helper).itemCodec().snapshot(named("wrong"))));
+            answer.set(check ->
+                    check.keyItem(
+                            Optional.of(bridge(helper).itemCodec().snapshot(named("wrong")))));
             require(helper, !chest.canOpen(player), "wrong custom key");
             player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, named("secret"));
             require(helper, !chest.canOpen(player), "a custom key replaces the hand");
-            answer[0] = null;
+            answer.set(null);
             require(helper, chest.canOpen(player), "the key in the hand");
             require(helper, player.getMainHandItem().getCount() == 1, "the key was used up");
             player.getInventory().clearContent();
             player.setGameMode(GameType.SPECTATOR);
             require(helper, chest.canOpen(player), "a spectator passes");
-            answer[0] = check -> check.result(Tri.FALSE);
+            answer.set(check -> check.result(Tri.FALSE));
             require(helper, !chest.canOpen(player), "deny stops a spectator");
         }
         player.setGameMode(GameType.SURVIVAL);
@@ -368,8 +366,7 @@ public final class BeaconLockGameTests {
     public static void anAllowedLockKeepsAModsOwnRefusal(GameTestHelper helper) {
         ServerPlayer player = join(helper, Vec3.atCenterOf(helper.absolutePos(CHEST.above())));
         ChestBlockEntity chest =
-                new ChestBlockEntity(
-                        helper.absolutePos(CHEST), Blocks.CHEST.defaultBlockState()) {
+                new ChestBlockEntity(helper.absolutePos(CHEST), Blocks.CHEST.defaultBlockState()) {
                     @Override
                     public boolean canOpen(Player who) {
                         return super.canOpen(who) && false;
@@ -446,8 +443,7 @@ public final class BeaconLockGameTests {
     public static void anIdleBeaconTickAllocatesNothingMoreWithListeners(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BeaconBlockEntity beacon =
-                (BeaconBlockEntity)
-                        place(helper, BEACON, Blocks.BEACON.defaultBlockState());
+                (BeaconBlockEntity) place(helper, BEACON, Blocks.BEACON.defaultBlockState());
         Runnable tick =
                 () ->
                         BeaconBlockEntity.tick(

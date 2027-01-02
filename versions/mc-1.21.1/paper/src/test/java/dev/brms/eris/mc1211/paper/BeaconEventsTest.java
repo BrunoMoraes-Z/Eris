@@ -85,9 +85,8 @@ class BeaconEventsTest {
             hooks.blockBeacon.fire(new BeaconToggle(AT, BeaconToggle.Kind.ON));
             hooks.blockBeacon.fire(new BeaconToggle(AT, BeaconToggle.Kind.OFF));
             assertThat(seen)
-                    .extracting(Object::getClass)
-                    .containsExactly(
-                            (Class) BeaconActivatedEvent.class, BeaconDeactivatedEvent.class);
+                    .extracting(event -> event.getClass().getSimpleName())
+                    .containsExactly("BeaconActivatedEvent", "BeaconDeactivatedEvent");
 
             var player = new FakeBridge.FakePlayer("Probe");
             var info = new EffectInfo("minecraft:regeneration", 340, 0, true, true, true);

@@ -362,6 +362,8 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 
 - `BeaconActivatedEvent` and the deactivation of a beacon that lost its base come after the beacon's sound and advancement criterion, not just before them.
 - What a `BeaconDeactivatedEvent` handler writes into a chunk that is unloading is lost.
+- A lock refusal the plugins did not change is the game's own overlay chat message, where Paper sends an action bar packet; on screen they are the same.
+- `PlainTextComponentSerializer` shows the key of the locked message (`container.isLocked`), where Paper translates it (a limit of the runtime, not of this event).
 - `BlockLockCheckEvent#getBlockState` throws for a mod's container; the events' block, result and key work.
 - A mod that calls `canOpen` only to ask (Lootr) raises `BlockLockCheckEvent` too.
 - The `Beacon` block state and the lock of container states are not implemented.

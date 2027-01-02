@@ -1139,6 +1139,25 @@ class FiredEventsTest {
                                 java.util.List.of(pillager)));
             }
             adr071.blockNote.fire(new dev.brms.eris.bridge.NotePlay(levelAt, "harp", 5));
+            // ADR-071 track E6: beacons and locks.
+            for (var kind : dev.brms.eris.bridge.BeaconToggle.Kind.values()) {
+                adr071.blockBeacon.fire(new dev.brms.eris.bridge.BeaconToggle(levelAt, kind));
+            }
+            adr071.blockBeaconEffect.fire(
+                    new dev.brms.eris.bridge.BeaconEffect(
+                            levelAt,
+                            player,
+                            new dev.brms.eris.bridge.EffectInfo(
+                                    "minecraft:speed", 200, 0, true, true, true),
+                            true));
+            adr071.blockLockCheck.fire(
+                    new dev.brms.eris.bridge.LockCheck(
+                            levelAt,
+                            player,
+                            Optional.empty(),
+                            dev.brms.eris.bridge.Tri.UNDEFINED,
+                            Optional.empty(),
+                            Optional.empty()));
             adr071.blockCanBuild.fire(
                     new dev.brms.eris.bridge.BlockCanBuild(
                             Optional.of(player), levelAt, "minecraft:torch", false, true));

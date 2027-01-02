@@ -11,7 +11,7 @@ import java.util.Deque;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.text.TranslatableComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
@@ -294,8 +294,9 @@ public final class BeaconDrivePlugin extends JavaPlugin implements Listener {
                         + " key="
                         + event.getKeyItem().getType()
                         + " message="
-                        + PlainTextComponentSerializer.plainText()
-                                .serialize(event.getLockedMessage())
+                        + (event.getLockedMessage() instanceof TranslatableComponent text
+                                ? text.key() + " " + text.arguments().size()
+                                : String.valueOf(event.getLockedMessage()))
                         + " sound="
                         + event.getLockedSound().name().asString());
         switch (mode) {
