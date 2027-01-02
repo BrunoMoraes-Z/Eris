@@ -259,6 +259,11 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
             strider.remove();
         });
 
+        // ---- A rocket without a shooter, as a dispenser's: WorldGuard asks who spawned it
+        // --------
+        at(() -> unowned("firework hit inside", world, 106.5, 107.5));
+        at(() -> unowned("firework hit outside", world, 93.5, 105.5));
+
         // ---- Mob spawning ---------------------------------------------------------------------
         at(() -> spawn("spawn inside", new Location(world, 105.5, Y + 1, 105.5)));
         at(() -> spawn("spawn outside", new Location(world, 93.5, Y + 1, 105.5)));
@@ -601,6 +606,27 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
                 label,
                 event.isCancelled(),
                 " useBlock=" + event.useInteractedBlock() + " useItem=" + event.useItemInHand());
+    }
+
+    /**
+     * A rocket nobody set off, as a dispenser's is to WorldGuard (it has no spawning entity), and a
+     * hit of it on a cow at {@code (x, z)}.
+     */
+    private void unowned(String label, World world, double x, double z) {
+        org.bukkit.entity.Firework rocket =
+                (org.bukkit.entity.Firework)
+                        world.spawnEntity(
+                                new Location(world, 114.5, Y + 3, 99.5),
+                                EntityType.FIREWORK_ROCKET);
+        Entity cow = world.spawnEntity(new Location(world, 93.5, Y + 1, 93.5), EntityType.COW);
+        cow.teleport(new Location(world, x, Y + 1, z));
+        EntityDamageByEntityEvent hit =
+                new EntityDamageByEntityEvent(
+                        rocket, cow, EntityDamageEvent.DamageCause.ENTITY_EXPLOSION, 2.0);
+        call(hit);
+        report(label, hit.isCancelled(), " shooter=" + rocket.getShooter());
+        cow.remove();
+        rocket.remove();
     }
 
     /**

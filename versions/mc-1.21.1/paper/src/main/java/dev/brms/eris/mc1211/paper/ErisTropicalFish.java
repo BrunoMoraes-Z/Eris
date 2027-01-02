@@ -6,7 +6,9 @@ import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedTropicalFish;
 
 /**
- * A tropical fish (ADR-071 W1). Its own members cannot be read; writes are ignored with a warning.
+ * A tropical fish (ADR-071 W1). Its pattern and colours throw until the bridge carries them, so
+ * that no plugin restores or hands out another fish than the one it took; writes of them are
+ * ignored with a warning. The school reads answer.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public class ErisTropicalFish extends UnsupportedTropicalFish {
@@ -32,7 +34,7 @@ public class ErisTropicalFish extends UnsupportedTropicalFish {
         erisServer().objects().ignoreWrite("TropicalFish#setPatternColor");
     }
 
-    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
+    // A fish alone in its school.
 
     @Override
     public int getSchoolSize() {
@@ -47,20 +49,5 @@ public class ErisTropicalFish extends UnsupportedTropicalFish {
     @Override
     public io.papermc.paper.entity.SchoolableFish getSchoolLeader() {
         return null;
-    }
-
-    @Override
-    public org.bukkit.DyeColor getBodyColor() {
-        return org.bukkit.DyeColor.WHITE;
-    }
-
-    @Override
-    public org.bukkit.DyeColor getPatternColor() {
-        return org.bukkit.DyeColor.WHITE;
-    }
-
-    @Override
-    public org.bukkit.entity.TropicalFish.Pattern getPattern() {
-        return org.bukkit.entity.TropicalFish.Pattern.KOB;
     }
 }

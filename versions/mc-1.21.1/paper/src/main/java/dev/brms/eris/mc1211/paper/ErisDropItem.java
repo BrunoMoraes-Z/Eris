@@ -18,9 +18,8 @@ import org.bukkit.inventory.ItemStack;
  * drops, so this class holds a stack and a few facts and nothing else. {@link #getItemStack()}
  * returns the one stack instance, so a plugin that changes it in place (as a CraftBukkit mirror
  * allows) is seen as well as one that calls {@link #setItemStack}; {@link #remove()} drops the item
- * from the break, and the other members throw a clear {@link UnsupportedOperationException}, like
- * the rest of the {@code Item} stub. It is never valid and never in a world, as an unspawned item
- * on Paper.
+ * from the break, and the other members answer or throw as those of the {@code Item} stub. It is
+ * never valid and never in a world, as an unspawned item on Paper.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 final class ErisDropItem extends UnsupportedItem {
@@ -77,6 +76,12 @@ final class ErisDropItem extends UnsupportedItem {
     @Override
     public void setPickupDelay(int delay) {
         this.pickupDelay = Math.min(delay, Short.MAX_VALUE);
+    }
+
+    /** As Paper: the delay 32767 is "never" (CraftItem#canPlayerPickup). */
+    @Override
+    public boolean canPlayerPickup() {
+        return getPickupDelay() != Short.MAX_VALUE;
     }
 
     @Override
