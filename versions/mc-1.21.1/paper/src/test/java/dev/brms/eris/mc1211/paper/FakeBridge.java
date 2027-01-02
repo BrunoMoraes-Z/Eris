@@ -1161,6 +1161,9 @@ final class FakeBridge implements GameBridge {
     /** What {@code selectEntities} answers. */
     final List<dev.brms.eris.bridge.EntityBridge> selected = new CopyOnWriteArrayList<>();
 
+    /** What {@code feedbackSender} built. */
+    final List<FakeSender> feedbackSenders = new CopyOnWriteArrayList<>();
+
     /** Every {@code selectEntities}: sender, selector. */
     final List<Object[]> selections = new CopyOnWriteArrayList<>();
 
@@ -1206,6 +1209,20 @@ final class FakeBridge implements GameBridge {
                     commands.remove(name, handler);
                     aliases.forEach(alias -> commands.remove(alias, handler));
                 };
+            }
+
+            @Override
+            public java.util.Optional<CommandSenderBridge> feedbackSender(
+                    java.util.function.Consumer<String> receiver) {
+                FakeSender built =
+                        new FakeSender("feedback") {
+                            @Override
+                            public void sendComponent(String componentJson) {
+                                receiver.accept(componentJson);
+                            }
+                        };
+                feedbackSenders.add(built);
+                return java.util.Optional.of(built);
             }
 
             @Override

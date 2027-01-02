@@ -5,6 +5,8 @@ package dev.brms.eris.testkit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.DifferentialRun.Result;
+import java.nio.file.Files;
+import java.nio.file.StandardOpenOption;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -48,6 +50,52 @@ class ServerEventDifferentialTest {
                     .console("srvevent", "server: exception \\w+ root=event boom")
                     .stop()
                     .build();
+
+    // ADR-072, piece C2. No player joins: a server resource pack would hold the join.
+    private static final String SETTINGS =
+            String.join(
+                    "\n",
+                    "level-type=flat",
+                    "generate-structures=false",
+                    "allow-flight=true",
+                    "hide-online-players=true",
+                    "log-ips=false",
+                    "max-world-size=12345",
+                    "enforce-whitelist=false",
+                    "resource-pack=http\\://127.0.0.1/pack.zip",
+                    "resource-pack-sha1=0123456789abcdef0123456789abcdef01234567",
+                    "resource-pack-prompt={\"text\"\\:\"Take it\",\"color\"\\:\"red\"}",
+                    "require-resource-pack=true",
+                    "");
+
+    static final FixtureScript FACTS =
+            FixtureScript.named("server-facts")
+                    .plugin(TestEnvironment.serverdrivePlugin())
+                    .file(
+                            "world/datapacks/erisprobe/pack.mcmeta",
+                            "{\"pack\":{\"pack_format\":1,\"description\":\"probe\"}}")
+                    .prepare((target, directory) ->
+                            Files.writeString(
+                                    directory.resolve("server.properties"),
+                                    SETTINGS,
+                                    StandardOpenOption.APPEND))
+                    .awaitConsole("fixture enabled", "server: enabled")
+                    .console("srvfacts", "server: facts done")
+                    .collectConsole("server: fact .*")
+                    .console("srvwrites", "server: writes done")
+                    .collectConsole("server: write .*")
+                    .stop()
+                    .build();
+
+    @Test
+    void serverFactsAndSwitchesAnswerAsOnPaper() throws Exception {
+        Result result = DifferentialRun.both(FACTS);
+        System.out.println(result.markdown());
+
+        result.requireMatch();
+        assertThat(result.reference().exitCode()).as("Paper exit code").isZero();
+        assertThat(result.eris().exitCode()).as("Eris exit code").isZero();
+    }
 
     @Test
     void serverEventsBehaveTheSameOnPaperAndOnEris() throws Exception {

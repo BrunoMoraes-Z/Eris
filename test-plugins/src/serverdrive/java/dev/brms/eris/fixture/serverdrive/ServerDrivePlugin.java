@@ -28,6 +28,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * The differential fixture of the server and whitelist events. It listens to nothing of the login
  * events on purpose: the whitelist check has to work on its own.
  */
+@SuppressWarnings({"deprecation", "removal"}) // the old forms are what plugins call
 public final class ServerDrivePlugin extends JavaPlugin implements Listener {
 
     /** An event of the fixture's own, whose listener throws. */
@@ -55,7 +56,6 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
     }
 
     @Override
-    @SuppressWarnings("deprecation") // broadcastMessage: the path the fixture reports
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         switch (command.getName()) {
             case "srvticks" -> ticks();
@@ -72,11 +72,138 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
                                         throw new IllegalStateException("task boom");
                                     });
             case "srvevent" -> Bukkit.getPluginManager().callEvent(new Boom());
+            case "srvfacts" -> facts();
+            case "srvwrites" -> writes();
             default -> {
                 return false;
             }
         }
         return true;
+    }
+
+    private static String plain(Component text) {
+        return text == null ? "null" : PlainTextComponentSerializer.plainText().serialize(text);
+    }
+
+    /** The reads of the server's settings and data packs (ADR-072, piece C2). */
+    private void facts() {
+        var server = getServer();
+        report("fact view=" + server.getViewDistance());
+        report("fact simulation=" + server.getSimulationDistance());
+        report("fact worldType=" + server.getWorldType());
+        report("fact structures=" + server.getGenerateStructures());
+        report("fact flight=" + server.getAllowFlight());
+        report("fact hardcore=" + server.isHardcore());
+        report("fact hidden=" + server.getHideOnlinePlayers());
+        report("fact logips=" + server.isLoggingIPs());
+        report("fact secure=" + server.isEnforcingSecureProfiles());
+        report("fact transfers=" + server.isAcceptingTransfers());
+        report("fact maxworld=" + server.getMaxWorldSize());
+        report("fact enabledPacks=" + server.getInitialEnabledPacks());
+        report("fact disabledPacks=" + server.getInitialDisabledPacks());
+        report("fact pack=" + server.getResourcePack());
+        report("fact packHash=" + server.getResourcePackHash());
+        report("fact packPrompt=" + server.getResourcePackPrompt());
+        report("fact packRequired=" + server.isResourcePackRequired());
+        var pack = server.getServerResourcePack();
+        report(
+                "fact serverPack="
+                        + (pack == null
+                                ? "none"
+                                : pack.getId() + " " + pack.getHash() + " " + pack.getPrompt()));
+        report("fact enforced=" + server.isWhitelistEnforced());
+        report("fact ticks=" + server.getTickTimes().length);
+        report("fact previews=" + server.shouldSendChatPreviews());
+        report("fact noPermission=" + plain(server.permissionMessage()));
+        report("fact shutdown=" + plain(server.shutdownMessage()));
+        // The packs each server ships differ; the vanilla one and the fixture's are compared.
+        for (var data : server.getDatapackManager().getPacks()) {
+            if (compared(data.getName())) {
+                report(
+                        "fact paper "
+                                + data.getName()
+                                + " "
+                                + data.getCompatibility()
+                                + " enabled="
+                                + data.isEnabled()
+                                + " required="
+                                + data.isRequired()
+                                + " title="
+                                + plain(data.getTitle()));
+            }
+        }
+        for (var data : server.getDataPackManager().getDataPacks()) {
+            String id = String.valueOf(data.getKey());
+            if (id.equals("minecraft:vanilla") || id.contains("erisprobe")) {
+                report(
+                        "fact bukkit "
+                                + id
+                                + " "
+                                + data.getCompatibility()
+                                + " enabled="
+                                + data.isEnabled()
+                                + " title="
+                                + data.getTitle());
+            }
+        }
+        report("facts done");
+    }
+
+    private static boolean compared(String name) {
+        return name.equals("vanilla") || name.contains("erisprobe");
+    }
+
+    private void writes() {
+        var server = getServer();
+        server.setWhitelist(true);
+        report("write whitelist=" + server.hasWhitelist());
+        server.setWhitelist(false);
+        server.setWhitelistEnforced(true);
+        report("write enforced=" + server.isWhitelistEnforced());
+        server.setWhitelistEnforced(false);
+        server.reloadWhitelist();
+        server.setMaxPlayers(3);
+        report("write limit=" + server.getMaxPlayers());
+        server.setMotd("\u00a7aset by a plugin");
+        report("write motd=" + server.getMotd());
+        server.motd(
+                Component.text("a component", net.kyori.adventure.text.format.NamedTextColor.RED));
+        report("write component=" + server.getMotd());
+        server.setDefaultGameMode(org.bukkit.GameMode.ADVENTURE);
+        report("write mode=" + server.getDefaultGameMode());
+        server.setDefaultGameMode(org.bukkit.GameMode.SURVIVAL);
+        server.savePlayers();
+        report(
+                "write data="
+                        + server.createBlockData(org.bukkit.Material.LEVER, made -> {})
+                                .getAsString());
+        var inventory =
+                server.createInventory(
+                        null, org.bukkit.event.inventory.InventoryType.HOPPER, Component.text("t"));
+        report("write inventory=" + inventory.getType() + " " + inventory.getSize());
+        List<String> heard = new ArrayList<>();
+        CommandSender sender =
+                server.createCommandSender(message ->
+                        heard.add(
+                                message
+                                                instanceof
+                                                net.kyori.adventure.text.TranslatableComponent said
+                                        ? said.key()
+                                        : plain(message)));
+        boolean ran = server.dispatchCommand(sender, "difficulty");
+        sender.sendMessage("own line");
+        report(
+                "write sender="
+                        + sender.getName()
+                        + " op="
+                        + sender.isOp()
+                        + " console="
+                        + (sender instanceof org.bukkit.command.ConsoleCommandSender)
+                        + " ran="
+                        + ran
+                        + " heard="
+                        + heard);
+        report("writes done");
     }
 
     private void ticks() {

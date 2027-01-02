@@ -14,3 +14,7 @@ commands:
     description: Schedules a task that throws
   srvevent:
     description: Fires an event whose listener throws
+  srvfacts:
+    description: Reports what Server answers about itself
+  srvwrites:
+    description: Changes server settings and reports what it then answers

@@ -1675,6 +1675,16 @@ final class ErisObjects {
         return console;
     }
 
+    // Weak on both sides: a sender lives as long as the plugin keeps it.
+    private final java.util.Map<CommandSenderBridge, java.lang.ref.WeakReference<CommandSender>>
+            feedbackSenders = new java.util.WeakHashMap<>();
+
+    void feedbackSender(CommandSenderBridge made, CommandSender sender) {
+        synchronized (feedbackSenders) {
+            feedbackSenders.put(made, new java.lang.ref.WeakReference<>(sender));
+        }
+    }
+
     /**
      * Wraps any command source: players as {@code Player}, the console as the console and every
      * other source (command block, RCON, a test harness) as a console-like sender of its own, so a
@@ -1691,6 +1701,14 @@ final class ErisObjects {
         }
         if (sender == bridge.console()) {
             return console;
+        }
+        // A plugin's feedback sender (ADR-072) comes back as the object the plugin holds.
+        synchronized (feedbackSenders) {
+            java.lang.ref.WeakReference<CommandSender> made = feedbackSenders.get(sender);
+            CommandSender own = made == null ? null : made.get();
+            if (own != null) {
+                return own;
+            }
         }
         // ADR-034 Amendment A: the other kinds the platform builds reach plugins as Paper's types.
         // An if chain, not a switch: a switch on the enum would add a synthetic class (see above).

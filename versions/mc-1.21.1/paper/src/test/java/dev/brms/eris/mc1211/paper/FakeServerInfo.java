@@ -43,6 +43,58 @@ final class FakeServerInfo implements ServerInfoBridge {
         stopAsked = true;
     }
 
+    long[] tickTimes = {1L, 2L};
+    final List<dev.brms.eris.bridge.DataPackInfo> dataPacks = new ArrayList<>();
+
+    /** The writes of ADR-072, as "name value". */
+    final List<String> writes = new ArrayList<>();
+
+    @Override
+    public long[] tickTimes() {
+        return tickTimes.clone();
+    }
+
+    @Override
+    public List<dev.brms.eris.bridge.DataPackInfo> dataPacks() {
+        game.requireMain("data pack read");
+        return List.copyOf(dataPacks);
+    }
+
+    private void wrote(String what) {
+        game.requireMain(what);
+        writes.add(what);
+    }
+
+    @Override
+    public void setWhitelistEnabled(boolean enabled) {
+        wrote("whitelist " + enabled);
+    }
+
+    @Override
+    public void reloadWhitelist() {
+        wrote("reload whitelist");
+    }
+
+    @Override
+    public void setDefaultGameMode(dev.brms.eris.bridge.GameModeKind mode) {
+        wrote("mode " + mode);
+    }
+
+    @Override
+    public void setMotd(String motd) {
+        wrote("motd " + motd);
+    }
+
+    @Override
+    public void setMaxPlayers(int players) {
+        wrote("limit " + players);
+    }
+
+    @Override
+    public void savePlayers() {
+        wrote("save players");
+    }
+
     @Override
     public dev.brms.eris.bridge.ServerHooks hooks() {
         return game.serverHooks;

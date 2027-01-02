@@ -156,6 +156,17 @@ public class ErisServer extends UnsupportedServer {
     }
 
     @Override
+    @SuppressWarnings({"rawtypes", "unchecked"}) // the generated stub erases the type argument
+    public org.bukkit.block.data.BlockData createBlockData(
+            org.bukkit.Material material, java.util.function.Consumer consumer) {
+        org.bukkit.block.data.BlockData data = createBlockData(material);
+        if (consumer != null) {
+            consumer.accept(data);
+        }
+        return data;
+    }
+
+    @Override
     public org.bukkit.block.data.BlockData createBlockData(String data) {
         return blocks.parse(data);
     }
@@ -217,6 +228,16 @@ public class ErisServer extends UnsupportedServer {
             org.bukkit.event.inventory.InventoryType type,
             String title) {
         return objects.createInventory(holder, type, title);
+    }
+
+    @Override
+    public org.bukkit.inventory.Inventory createInventory(
+            org.bukkit.inventory.InventoryHolder holder,
+            org.bukkit.event.inventory.InventoryType type,
+            net.kyori.adventure.text.Component title) {
+        Preconditions.checkArgument(
+                type.isCreatable(), "Cannot open an inventory of type %s", type);
+        return objects.createInventory(holder, type, title == null ? null : ErisText.legacy(title));
     }
 
     // ---- Boss bars (ADR-053), with the checks of Paper's CraftServer. ----
@@ -647,6 +668,9 @@ public class ErisServer extends UnsupportedServer {
         }
         if (sender instanceof ErisBlockCommandSender block) {
             return block.bridge();
+        }
+        if (sender instanceof ErisFeedbackSender feedback) {
+            return feedback.bridge();
         }
         if (sender instanceof ErisEntity entity) {
             // ADR-034 Amendment B: a fresh sender from any entity, never remembered.
@@ -1599,6 +1623,231 @@ public class ErisServer extends UnsupportedServer {
     @Override
     public boolean hasWhitelist() {
         return bridge.serverInfo().whitelistEnforced();
+    }
+
+    // --- ADR-072: what the server was started with, and its switches ------------------------
+
+    private dev.brms.eris.bridge.ServerSettings facts() {
+        return bridge.serverInfo().settings();
+    }
+
+    private Optional<dev.brms.eris.bridge.ResourcePack> serverPack() {
+        return facts().resourcePack();
+    }
+
+    @Override
+    public int getViewDistance() {
+        return facts().viewDistance();
+    }
+
+    @Override
+    public int getSimulationDistance() {
+        return facts().simulationDistance();
+    }
+
+    @Override
+    public String getWorldType() {
+        return facts().worldType();
+    }
+
+    @Override
+    public boolean getGenerateStructures() {
+        return facts().generateStructures();
+    }
+
+    @Override
+    public boolean getAllowFlight() {
+        return facts().allowFlight();
+    }
+
+    @Override
+    public boolean isHardcore() {
+        return facts().hardcore();
+    }
+
+    @Override
+    public boolean getHideOnlinePlayers() {
+        return facts().hideOnlinePlayers();
+    }
+
+    @Override
+    public boolean isLoggingIPs() {
+        return facts().logIps();
+    }
+
+    @Override
+    public boolean isEnforcingSecureProfiles() {
+        return facts().secureProfiles();
+    }
+
+    @Override
+    public boolean isAcceptingTransfers() {
+        return facts().acceptsTransfers();
+    }
+
+    @Override
+    public int getMaxWorldSize() {
+        return facts().maxWorldSize();
+    }
+
+    @Override
+    public List<String> getInitialEnabledPacks() {
+        return facts().enabledPacks();
+    }
+
+    @Override
+    public List<String> getInitialDisabledPacks() {
+        return facts().disabledPacks();
+    }
+
+    @Override
+    public String getResourcePack() {
+        return serverPack().map(dev.brms.eris.bridge.ResourcePack::url).orElse("");
+    }
+
+    @Override
+    public String getResourcePackHash() {
+        return serverPack().map(pack -> pack.hash().toUpperCase(Locale.ROOT)).orElse("");
+    }
+
+    @Override
+    public String getResourcePackPrompt() {
+        return serverPack().map(pack -> new ServerPackView(pack).getPrompt()).orElse("");
+    }
+
+    @Override
+    public boolean isResourcePackRequired() {
+        return serverPack().map(dev.brms.eris.bridge.ResourcePack::required).orElse(false);
+    }
+
+    @Override
+    public org.bukkit.packs.ResourcePack getServerResourcePack() {
+        return serverPack().map(ServerPackView::new).orElse(null);
+    }
+
+    /** {@code enforce-whitelist}; {@link #hasWhitelist()} is whether the list is on. */
+    @Override
+    public boolean isWhitelistEnforced() {
+        return bridge.serverInfo().kicksUnlisted();
+    }
+
+    @Override
+    public long[] getTickTimes() {
+        return bridge.serverInfo().tickTimes();
+    }
+
+    /** As Paper, which writes the setting too and kicks nobody. */
+    @Override
+    public void setWhitelist(boolean value) {
+        AsyncGuard.run(
+                this, "Server#setWhitelist", () -> bridge.serverInfo().setWhitelistEnabled(value));
+    }
+
+    @Override
+    public void setWhitelistEnforced(boolean value) {
+        AsyncGuard.run(
+                this,
+                "Server#setWhitelistEnforced",
+                () -> bridge.serverInfo().setKicksUnlisted(value));
+    }
+
+    @Override
+    public void reloadWhitelist() {
+        AsyncGuard.run(this, "Server#reloadWhitelist", () -> bridge.serverInfo().reloadWhitelist());
+    }
+
+    @Override
+    public void setDefaultGameMode(org.bukkit.GameMode mode) {
+        Preconditions.checkArgument(mode != null, "GameMode cannot be null");
+        dev.brms.eris.bridge.GameModeKind kind =
+                dev.brms.eris.bridge.GameModeKind.valueOf(mode.name());
+        AsyncGuard.run(
+                this,
+                "Server#setDefaultGameMode",
+                () -> bridge.serverInfo().setDefaultGameMode(kind));
+    }
+
+    @Override
+    public void setMotd(String motd) {
+        Preconditions.checkArgument(motd != null, "motd cannot be null");
+        AsyncGuard.run(this, "Server#setMotd", () -> bridge.serverInfo().setMotd(motd));
+    }
+
+    /** The game keeps a legacy string: hex colours, hover and click are lost. */
+    @Override
+    public void motd(Component motd) {
+        Preconditions.checkArgument(motd != null, "motd cannot be null");
+        setMotd(LegacyComponentSerializer.legacySection().serialize(motd));
+    }
+
+    @Override
+    public void setMaxPlayers(int maxPlayers) {
+        Preconditions.checkArgument(maxPlayers >= 0, "maxPlayers must be >= 0");
+        AsyncGuard.run(
+                this, "Server#setMaxPlayers", () -> bridge.serverInfo().setMaxPlayers(maxPlayers));
+    }
+
+    @Override
+    public void savePlayers() {
+        AsyncGuard.run(this, "Server#savePlayers", () -> bridge.serverInfo().savePlayers());
+    }
+
+    @Override
+    public void shutdown() {
+        bridge.serverInfo().stop();
+    }
+
+    @Override
+    public boolean shouldSendChatPreviews() {
+        return false;
+    }
+
+    @Override
+    public Component permissionMessage() {
+        return net.kyori.adventure.text.minimessage.MiniMessage.miniMessage()
+                .deserialize(
+                        settings.string(
+                                ErisConfigDefaults.MESSAGES,
+                                "no-permission",
+                                ErisConfigDefaults.MESSAGES_NO_PERMISSION));
+    }
+
+    @Override
+    public Component shutdownMessage() {
+        String message = getShutdownMessage();
+        return message == null ? null : fromLegacy(message);
+    }
+
+    @SuppressWarnings("removal")
+    private final org.bukkit.packs.DataPackManager dataPacks = ErisDataPacks.bukkit(this);
+    private final io.papermc.paper.datapack.DatapackManager datapacks = ErisDataPacks.paper(this);
+
+    @Override
+    @SuppressWarnings("removal")
+    public org.bukkit.packs.DataPackManager getDataPackManager() {
+        return dataPacks;
+    }
+
+    @Override
+    public io.papermc.paper.datapack.DatapackManager getDatapackManager() {
+        return datapacks;
+    }
+
+    @Override
+    @SuppressWarnings({"rawtypes", "unchecked"}) // the generated stub erases the type argument
+    public CommandSender createCommandSender(java.util.function.Consumer consumer) {
+        java.util.function.Consumer<? super Component> feedback =
+                (java.util.function.Consumer<? super Component>) consumer;
+        java.util.Objects.requireNonNull(feedback, "feedback");
+        ErisFeedbackSender sender = new ErisFeedbackSender(this, feedback);
+        dev.brms.eris.bridge.CommandSenderBridge made =
+                bridge.commands()
+                        .feedbackSender(sender::receive)
+                        .orElseThrow(
+                                () -> Unsupported.method("Server#createCommandSender(Consumer)"));
+        sender.bridge(made);
+        objects.feedbackSender(made, sender);
+        return sender;
     }
 
     @Override

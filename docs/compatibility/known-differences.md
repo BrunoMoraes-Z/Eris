@@ -367,6 +367,15 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - A refused `EntityDropItemEvent` loses the item as on Paper, but the code that dropped it still gets the item entity (Paper gets null), so a mod never receives a null it does not expect.
 - A handler of a bucket, harvest, shear, name or placement event that changes the hand's stack or the block refuses the action; a bucket edited to nothing does too.
 
+## Server settings and switches (ADR-072, piece C2)
+
+- The data pack managers only read. `Datapack#setEnabled`, `refreshPacks`, `computeDisplayName`, sources, pack formats, required features and `isEnabledByFeature` throw: the bridge carries none of them. Hidden packs (a mod's packs inside the mod data pack) are not listed, and the repository is not read again by a call, so a pack added while the server runs appears after `/datapack list` or `/reload`. Paper's `CraftDataPackManager#getDataPacks` reads it on every call.
+- `DataPackManager#getDataPack` of an unknown key answers null (Paper throws).
+- `getEnabledDataPacks` and `getDisabledDataPacks` answer the server's packs for every world.
+- `motd(Component)` keeps the 16 colours and the formats: the game stores a string, so hex colours, hover and click are lost.
+- `getViewDistance` and `getSimulationDistance` answer the distance in use, Paper the one of `server.properties`; they differ only when a mod changes it.
+- The switches (`setWhitelist`, `setMaxPlayers`, `setMotd` and the others) called off the server thread are applied on the next tick, with one warning.
+
 ## Material enum extension (stage 2)
 
 - [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.
