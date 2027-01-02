@@ -21,6 +21,7 @@ import dev.brms.eris.bridge.ItemPickup;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.DropSupport;
 import dev.brms.eris.mc1211.platform.InventoryMixinSupport;
+import dev.brms.eris.mc1211.platform.ItemUseMixinSupport;
 import dev.brms.eris.mc1211.platform.PickupMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.HorseInventoryMenuAccess;
 import java.util.ArrayDeque;
@@ -728,7 +729,7 @@ final class ErisInventoryHooks
             int falling = left.take(now, added);
             if (falling > 0) {
                 // Not Player#drop: its ItemTossEvent may be cancelled, which hands the stack back.
-                player.spawnAtLocation(now.split(falling));
+                ItemUseMixinSupport.dropUnasked(player, now.split(falling));
             }
         }
     }

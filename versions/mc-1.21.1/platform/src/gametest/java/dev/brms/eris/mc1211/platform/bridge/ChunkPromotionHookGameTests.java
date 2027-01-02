@@ -27,6 +27,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -77,6 +78,12 @@ public final class ChunkPromotionHookGameTests {
                     "blocks.hooks.sponge",
                     "blocks.hooks.tntPrime",
                     "entityHooks.combat.effect",
+                    "entityHooks.dropItem",
+                    "hooks.items.bucketEntity",
+                    "hooks.items.harvest",
+                    "hooks.items.nameEntity",
+                    "hooks.items.placeEntity",
+                    "hooks.items.shearBlock",
                     "entityHooks.combat.explosionPrime",
                     "entityHooks.combat.knockback",
                     "entityHooks.death",
@@ -391,6 +398,7 @@ public final class ChunkPromotionHookGameTests {
         machines(helper);
         var cow = helper.spawn(EntityType.COW, new BlockPos(3, 2, 3));
         cooking(helper, cow);
+        itemUses(helper, cow, player);
         cow.hurt(level.damageSources().generic(), 1);
         cow.setHealth(5);
         cow.heal(2);
@@ -462,6 +470,73 @@ public final class ChunkPromotionHookGameTests {
         player.hurt(level.damageSources().genericKill(), 10_000);
         effects.put("the player died", player.isDeadOrDying());
         return cow;
+    }
+
+    /** A mod that drops, buckets, picks, shears, names and places itself (ADR-071 I4). */
+    private static void itemUses(GameTestHelper helper, LivingEntity cow, ServerPlayer player) {
+        ServerLevel level = helper.getLevel();
+        cow.spawnAtLocation(new net.minecraft.world.item.ItemStack(Items.STICK));
+        net.minecraft.world.entity.ai.behavior.BehaviorUtils.throwItem(
+                cow,
+                new net.minecraft.world.item.ItemStack(Items.STICK),
+                helper.absoluteVec(new Vec3(5.5, 2, 3.5)));
+        var spilled =
+                new net.minecraft.world.entity.item.ItemEntity(
+                        level,
+                        cow.getX(),
+                        cow.getY(),
+                        cow.getZ(),
+                        new net.minecraft.world.item.ItemStack(Items.BUNDLE));
+        net.minecraft.world.item.ItemUtils.onContainerDestroyed(
+                spilled, List.of(new net.minecraft.world.item.ItemStack(Items.STICK)));
+
+        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        player.setItemInHand(hand, new net.minecraft.world.item.ItemStack(Items.WATER_BUCKET));
+        var cod = helper.spawn(EntityType.COD, new BlockPos(5, 2, 3));
+        player.interactOn(cod, hand);
+        var tag = new net.minecraft.world.item.ItemStack(Items.NAME_TAG);
+        tag.set(
+                net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+                net.minecraft.network.chat.Component.literal("Rex"));
+        player.setItemInHand(hand, tag);
+        player.interactOn(cow, hand);
+
+        BlockPos at = new BlockPos(6, 3, 6);
+        var up =
+                new net.minecraft.world.phys.BlockHitResult(
+                        Vec3.atCenterOf(helper.absolutePos(at)),
+                        Direction.UP,
+                        helper.absolutePos(at),
+                        false);
+        helper.setBlock(at.below(), Blocks.GRASS_BLOCK);
+        helper.setBlock(
+                at,
+                Blocks.SWEET_BERRY_BUSH
+                        .defaultBlockState()
+                        .setValue(net.minecraft.world.level.block.SweetBerryBushBlock.AGE, 3));
+        helper.getBlockState(at).useWithoutItem(level, player, up);
+        helper.setBlock(at, Blocks.PUMPKIN);
+        var shears = new net.minecraft.world.item.ItemStack(Items.SHEARS);
+        player.setItemInHand(hand, shears);
+        helper.getBlockState(at).useItemOn(shears, level, player, hand, up);
+        helper.setBlock(at, Blocks.AIR);
+        // What was dropped here, or an earlier pass's stand, would leave no room for the stand.
+        level.getEntities(
+                        (Entity) null,
+                        new net.minecraft.world.phys.AABB(helper.absolutePos(at)).inflate(1),
+                        e -> !(e instanceof ServerPlayer))
+                .forEach(Entity::discard);
+        var stands = new net.minecraft.world.item.ItemStack(Items.ARMOR_STAND);
+        player.setItemInHand(hand, stands);
+        stands.useOn(
+                new net.minecraft.world.item.context.UseOnContext(
+                        player,
+                        hand,
+                        new net.minecraft.world.phys.BlockHitResult(
+                                Vec3.atCenterOf(helper.absolutePos(at.below())),
+                                Direction.UP,
+                                helper.absolutePos(at.below()),
+                                false)));
     }
 
     /** A mod that composts, brews, cooks and crafts itself. */
