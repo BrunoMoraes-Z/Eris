@@ -147,6 +147,17 @@ public final class ItemUseMixinSupport {
         }
     }
 
+    /**
+     * Whether {@code player} left or died, which a handler can cause by a kick. A use refused for
+     * such a player must be consumed: the game would go on to use the held stack, after the
+     * inventory was saved.
+     */
+    public static boolean left(Player player) {
+        return !player.isAlive()
+                || player.isRemoved()
+                || player instanceof ServerPlayer real && real.hasDisconnected();
+    }
+
     /** The bucket handler, if {@code player} is one it asks about; else null. */
     public static Handler bucket(Player player) {
         return asked(bucket, player);

@@ -49,7 +49,10 @@ abstract class MinecartItemRefusalMixin {
                         context.getClickedPos(),
                         context.getClickedFace())) {
             PluginSpawnRefusal.resync(context.getPlayer());
-            ci.setReturnValue(InteractionResult.FAIL);
+            ci.setReturnValue(
+                    ItemUseMixinSupport.left(context.getPlayer())
+                            ? InteractionResult.CONSUME
+                            : InteractionResult.FAIL);
             return false;
         }
         boolean added = original.call(level, entity);

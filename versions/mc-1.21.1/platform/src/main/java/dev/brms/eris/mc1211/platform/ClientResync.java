@@ -20,6 +20,16 @@ public final class ClientResync {
 
     /** Sends {@code player} its inventory and, if it sees it, all of {@code entity} again. */
     public static void entityAndInventory(ServerPlayer player, Entity entity) {
+        try {
+            send(player, entity);
+        } catch (RuntimeException e) {
+            // The refusal stands even if the client cannot be told (a mod's menu or entity).
+            System.getLogger("eris")
+                    .log(System.Logger.Level.WARNING, "Could not resend an entity: " + e);
+        }
+    }
+
+    private static void send(ServerPlayer player, Entity entity) {
         if (player.connection == null) {
             return;
         }

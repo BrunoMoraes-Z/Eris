@@ -79,7 +79,11 @@ interface BucketableMixin {
             ItemStack answer = handler.bucket((ServerPlayer) player, hand, entity, filled);
             if (answer == null) {
                 ClientResync.entityAndInventory((ServerPlayer) player, entity);
-                ci.setReturnValue(Optional.of(InteractionResult.FAIL));
+                ci.setReturnValue(
+                        Optional.of(
+                                ItemUseMixinSupport.left(player)
+                                        ? InteractionResult.CONSUME
+                                        : InteractionResult.FAIL));
                 return;
             }
             if (answer != filled) {

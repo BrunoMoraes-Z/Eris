@@ -667,6 +667,180 @@ public final class ItemUseGameTests {
         require(helper, held(player, placing.item()) == 1, what + " no block: item");
     }
 
+    // --- a handler that kicks -------------------------------------------------------------
+
+    private static java.util.function.Consumer<Object> kicking(
+            ServerPlayer player, List<Object> asked) {
+        return event -> {
+            asked.add(event);
+            player.connection.disconnect(Component.literal("out"));
+        };
+    }
+
+    /**
+     * Runs {@code use} for a new player holding {@code stack} in {@code hand}, whose handler kicks
+     * it. The use is consumed, so the game does nothing more with the held stack.
+     */
+    private static void kicked(
+            GameTestHelper helper,
+            String what,
+            InteractionHand hand,
+            ItemStack stack,
+            java.util.function.Function<java.util.function.Consumer<Object>, Subscription> listen,
+            java.util.function.Function<ServerPlayer, net.minecraft.world.InteractionResult> use) {
+        ServerPlayer player = join(helper);
+        List<Object> asked = new ArrayList<>();
+        int count = stack.getCount();
+        try {
+            player.getInventory().clearContent();
+            player.setItemInHand(hand, stack);
+            net.minecraft.world.InteractionResult result;
+            try (Subscription s = listen.apply(kicking(player, asked))) {
+                result = use.apply(player);
+            }
+            String when = what + " " + hand;
+            require(helper, asked.size() == 1, when + ": asked " + asked.size());
+            require(helper, player.hasDisconnected(), when + ": still connected");
+            require(helper, result.consumesAction(), when + ": " + result);
+            require(
+                    helper,
+                    player.getItemInHand(hand) == stack && stack.getCount() == count,
+                    when + ": held " + player.getItemInHand(hand));
+        } finally {
+            if (!player.hasDisconnected()) {
+                leave(helper, player);
+            }
+        }
+    }
+
+    private static net.minecraft.world.InteractionResult onBlock(
+            GameTestHelper helper, ServerPlayer player, InteractionHand hand, BlockPos at) {
+        return player.gameMode.useItemOn(
+                player,
+                helper.getLevel(),
+                player.getItemInHand(hand),
+                hand,
+                hit(helper, at, Direction.UP));
+    }
+
+    @GameTest(template = "empty", batch = "eris_item_use")
+    public static void aHandlerThatKicksLeavesNothingToUse(GameTestHelper helper) {
+        BlockState air = Blocks.AIR.defaultBlockState();
+        for (InteractionHand hand : InteractionHand.values()) {
+            Entity cod = fish(helper, EntityType.COD);
+            kicked(
+                    helper,
+                    "bucket",
+                    hand,
+                    new ItemStack(Items.WATER_BUCKET),
+                    handler -> hooks().bucketEntity().subscribe(handler::accept),
+                    player -> player.interactOn(cod, hand));
+            require(helper, !cod.isRemoved(), "bucket: fish");
+
+            var cow = mob(helper, EntityType.COW);
+            kicked(
+                    helper,
+                    "name",
+                    hand,
+                    tags(),
+                    handler -> hooks().nameEntity().subscribe(handler::accept),
+                    player -> player.interactOn(cow, hand));
+            require(helper, name(cow) == null, "name: " + name(cow));
+
+            for (BlockState block :
+                    List.of(
+                            Blocks.PUMPKIN.defaultBlockState(),
+                            Blocks.BEEHIVE
+                                    .defaultBlockState()
+                                    .setValue(BeehiveBlock.HONEY_LEVEL, 5))) {
+                reset(helper, Blocks.STONE.defaultBlockState(), block);
+                kicked(
+                        helper,
+                        "shear " + block.getBlock().getName().getString(),
+                        hand,
+                        new ItemStack(Items.SHEARS),
+                        handler -> hooks().shearBlock().subscribe(handler::accept),
+                        player -> onBlock(helper, player, hand, AT));
+                require(helper, helper.getBlockState(AT) == block, "shear: block");
+                require(helper, around(helper, ItemEntity.class).isEmpty(), "shear: drops");
+            }
+
+            reset(helper, Blocks.STONE.defaultBlockState(), air);
+            kicked(
+                    helper,
+                    "place stand",
+                    hand,
+                    new ItemStack(Items.ARMOR_STAND, 2),
+                    handler -> hooks().placeEntity().subscribe(handler::accept),
+                    player -> onBlock(helper, player, hand, FLOOR));
+            reset(helper, Blocks.OBSIDIAN.defaultBlockState(), air);
+            kicked(
+                    helper,
+                    "place crystal",
+                    hand,
+                    new ItemStack(Items.END_CRYSTAL, 2),
+                    handler -> hooks().placeEntity().subscribe(handler::accept),
+                    player -> onBlock(helper, player, hand, FLOOR));
+            reset(helper, Blocks.STONE.defaultBlockState(), air);
+            helper.setBlock(FLOOR.above(), Blocks.RAIL);
+            kicked(
+                    helper,
+                    "place cart",
+                    hand,
+                    new ItemStack(Items.MINECART),
+                    handler -> hooks().placeEntity().subscribe(handler::accept),
+                    player -> onBlock(helper, player, hand, AT));
+            reset(helper, Blocks.STONE.defaultBlockState(), air);
+            kicked(
+                    helper,
+                    "place boat",
+                    hand,
+                    new ItemStack(Items.OAK_BOAT),
+                    handler -> hooks().placeEntity().subscribe(handler::accept),
+                    player -> {
+                        Vec3 above = helper.absoluteVec(new Vec3(2.5, 3.5, 2.5));
+                        player.teleportTo(helper.getLevel(), above.x, above.y, above.z, 0, 90);
+                        return player.gameMode.useItem(
+                                player, helper.getLevel(), player.getItemInHand(hand), hand);
+                    });
+            require(
+                    helper,
+                    helper.getLevel()
+                            .getEntities(
+                                    (Entity) null,
+                                    area(helper),
+                                    e -> !(e instanceof ServerPlayer || e.isRemoved()))
+                            .isEmpty(),
+                    "placed " + hand);
+        }
+
+        // The game picks berries only with the main hand; the held block must not follow.
+        for (BlockState plant :
+                List.of(
+                        Blocks.SWEET_BERRY_BUSH
+                                .defaultBlockState()
+                                .setValue(SweetBerryBushBlock.AGE, 3),
+                        Blocks.CAVE_VINES.defaultBlockState().setValue(CaveVines.BERRIES, true))) {
+            boolean bush = plant.is(Blocks.SWEET_BERRY_BUSH);
+            reset(helper, Blocks.GRASS_BLOCK.defaultBlockState(), air);
+            if (!bush) {
+                helper.setBlock(AT.above(), Blocks.STONE);
+            }
+            helper.setBlock(AT, plant);
+            kicked(
+                    helper,
+                    "harvest " + plant.getBlock().getName().getString(),
+                    InteractionHand.MAIN_HAND,
+                    new ItemStack(Items.STONE, 4),
+                    handler -> hooks().harvest().subscribe(handler::accept),
+                    player -> onBlock(helper, player, InteractionHand.MAIN_HAND, AT));
+            require(helper, helper.getBlockState(AT) == plant, "harvest: plant");
+            require(helper, around(helper, ItemEntity.class).isEmpty(), "harvest: drops");
+        }
+        reset(helper, Blocks.STONE.defaultBlockState(), air);
+        helper.succeed();
+    }
+
     // --- drops ----------------------------------------------------------------------------
 
     @GameTest(template = "empty", batch = "eris_item_use")

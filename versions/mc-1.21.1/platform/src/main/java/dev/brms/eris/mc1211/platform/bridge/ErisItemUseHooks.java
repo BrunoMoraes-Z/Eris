@@ -158,7 +158,7 @@ final class ErisItemUseHooks implements ItemUseHooks, ItemUseMixinSupport.Handle
     }
 
     private static boolean gone(ServerPlayer player) {
-        return !player.isAlive() || player.isRemoved() || player.hasDisconnected();
+        return ItemUseMixinSupport.left(player);
     }
 
     private static boolean offHand(InteractionHand hand) {
@@ -313,7 +313,8 @@ final class ErisItemUseHooks implements ItemUseHooks, ItemUseMixinSupport.Handle
         if (PromotionGuard.active()) {
             return ItemUseMixinSupport.Naming.UNEDITED;
         }
-        if (tag == taken && player.getItemInHand(hand) != tag) {
+        // Nobody is asked for a player who left in an earlier offer of the same use.
+        if (gone(player) || tag == taken && player.getItemInHand(hand) != tag) {
             return ItemUseMixinSupport.Naming.REFUSED;
         }
         if (!asking.add(target)) {

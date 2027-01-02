@@ -55,7 +55,10 @@ abstract class NameTagItemMixin {
                         target,
                         stack.get(DataComponents.CUSTOM_NAME));
         if (answer.refused()) {
-            ci.setReturnValue(InteractionResult.PASS);
+            ci.setReturnValue(
+                    ItemUseMixinSupport.left(player)
+                            ? InteractionResult.CONSUME
+                            : InteractionResult.PASS);
             return false;
         }
         if (!answer.edited()) {

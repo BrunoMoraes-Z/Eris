@@ -60,7 +60,10 @@ abstract class PumpkinShearMixin {
         ItemStack seeds = new ItemStack(Items.PUMPKIN_SEEDS, 4);
         List<ItemStack> answer = handler.shearBlock((ServerPlayer) player, hand, level, pos, seeds);
         if (answer == null) {
-            ci.setReturnValue(ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION);
+            ci.setReturnValue(
+                    ItemUseMixinSupport.left(player)
+                            ? ItemInteractionResult.CONSUME
+                            : ItemInteractionResult.SKIP_DEFAULT_BLOCK_INTERACTION);
             return false;
         }
         if (answer.size() != 1 || answer.get(0) != seeds) {

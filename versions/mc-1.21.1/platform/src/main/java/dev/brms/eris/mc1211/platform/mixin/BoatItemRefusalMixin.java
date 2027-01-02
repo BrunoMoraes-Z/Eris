@@ -55,7 +55,11 @@ abstract class BoatItemRefusalMixin {
                         entity,
                         block.getBlockPos(),
                         block.getDirection())) {
-            ci.setReturnValue(InteractionResultHolder.fail(player.getItemInHand(hand)));
+            ItemStack held = player.getItemInHand(hand);
+            ci.setReturnValue(
+                    ItemUseMixinSupport.left(player)
+                            ? InteractionResultHolder.consume(held)
+                            : InteractionResultHolder.fail(held));
             return false;
         }
         boolean added = original.call(level, entity);
