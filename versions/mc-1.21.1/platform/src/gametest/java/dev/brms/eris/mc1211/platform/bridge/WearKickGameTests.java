@@ -259,7 +259,8 @@ public final class WearKickGameTests {
         }
     }
 
-    private static void deathWhileQuitting(GameTestHelper helper, Consumer<ServerPlayer> death) {
+    private static void deathWhileQuitting(
+            GameTestHelper helper, Consumer<ServerPlayer> death, int questions) {
         ServerPlayer player = player(helper);
         player.getInventory().add(new ItemStack(Items.DIAMOND, 5));
         int[] asked = new int[1];
@@ -268,6 +269,7 @@ public final class WearKickGameTests {
             whileQuitting(helper, player, death);
         }
         require(helper, player.isDeadOrDying(), "the player did not die");
+        equal(helper, asked[0], questions, "resurrect questions");
         rejoin(
                 helper,
                 player,
@@ -277,7 +279,8 @@ public final class WearKickGameTests {
 
     @GameTest(template = "empty", batch = "eris_wear_quit_kill")
     public static void aKillWhileQuittingDropsTheInventory(GameTestHelper helper) {
-        deathWhileQuitting(helper, ServerPlayer::kill);
+        // A kill goes through totems, so nobody is asked.
+        deathWhileQuitting(helper, ServerPlayer::kill, 0);
     }
 
     @GameTest(template = "empty", batch = "eris_wear_quit_hurt")
@@ -287,7 +290,8 @@ public final class WearKickGameTests {
                 player -> {
                     player.invulnerableTime = 0;
                     player.hurt(player.damageSources().generic(), 1000);
-                });
+                },
+                1);
     }
 
     @GameTest(template = "empty", batch = "eris_wear_quit_wear")
