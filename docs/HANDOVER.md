@@ -12,7 +12,6 @@ What was unfinished when work stopped, the errors found and the next step of eac
 
 ## Work in progress
 
-- **`feature/api-b1-player-state`** (38 player methods, ADR-072 piece B1). All written. Not run: two test fixes, the new case of `PlayerStateDifferentialTest`, `MixinAuditTest`. Next: `spotlessCheck`, platform and paper tests, scope `players,blocks`, both system tests; then review.
 - **`feature/api-c2-server`** (37 server methods, piece C2). All written, nothing verified. The last run stopped in `paper:compileJava` on `-Werror` (raw types in `ErisServer`, removal warnings on `DataPackManager`); the suppressions were added afterwards and not run. Next: platform, paper and craftbukkit tests, `ServerApiGameTests`, `ServerHookGameTests`, `ServerEventDifferentialTest`, `MixinAuditTest`; then review.
 - **`fix/dispenser-rocket`** (a question, not a known fault). In a WorldGuard fixture a dispenser with a rocket fired on Paper and not on Eris within 8 ticks. Not reproduced: in a GameTest it fires. The differential probe is not valid yet, because Paper does not fire in it either. Next: copy the first fixture exactly (stone platform, dispenser at y=209) until Paper fires, record ticks and chunk state for 40 ticks, then add WorldGuard.
 

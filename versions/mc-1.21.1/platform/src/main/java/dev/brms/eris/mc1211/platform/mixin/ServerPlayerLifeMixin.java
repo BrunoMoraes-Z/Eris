@@ -72,4 +72,9 @@ abstract class ServerPlayerLifeMixin implements LifeNotes {
     public void eris$noteQuitSave() {
         eris$saved = true;
     }
+
+    @Override
+    public void eris$forgetQuitSave() {
+        eris$saved = false;
+    }
 }

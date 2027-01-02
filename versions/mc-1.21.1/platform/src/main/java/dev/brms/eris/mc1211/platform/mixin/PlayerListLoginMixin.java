@@ -8,8 +8,10 @@ import com.llamalad7.mixinextras.sugar.Local;
 import dev.brms.eris.mc1211.platform.LifeNotes;
 import dev.brms.eris.mc1211.platform.LoginPlaceMixinSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import net.minecraft.network.Connection;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.players.PlayerList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -20,6 +22,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** ADR-067: the place of a login, and the note that a player is leaving. */
 @Mixin(value = PlayerList.class, priority = ProtectionMixinPriority.VALUE)
 abstract class PlayerListLoginMixin {
+
+    /**
+     * Target: the start of {@code placeNewPlayer}. Reason (ADR-072): a player object that a mod
+     * puts back has not quit any more, and its writes count again.
+     */
+    @Inject(method = "placeNewPlayer", at = @At("HEAD"), require = 1)
+    private void eris$forgetQuitSave(
+            Connection connection,
+            ServerPlayer player,
+            CommonListenerCookie cookie,
+            CallbackInfo callback) {
+        ((LifeNotes) player).eris$forgetQuitSave();
+    }
 
     /**
      * Target: the second {@code ServerLevel} local of {@code placeNewPlayer}, the world the player

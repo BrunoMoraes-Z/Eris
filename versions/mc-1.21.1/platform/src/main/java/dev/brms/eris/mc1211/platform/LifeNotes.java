@@ -25,4 +25,7 @@ public interface LifeNotes {
     boolean eris$quitSaved();
 
     void eris$noteQuitSave();
+
+    /** The player joins: this object may have quit before, when a mod puts it back. */
+    void eris$forgetQuitSave();
 }

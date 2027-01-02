@@ -589,6 +589,65 @@ public final class PlayerActionGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", batch = BATCH + "_quitevent")
+    public static void theQuitEventStillSavesAndDrops(GameTestHelper helper) {
+        Joined joined = join(helper);
+        ServerPlayer player = joined.player();
+        PlayerBridge bridge = joined.bridge();
+        var server = helper.getLevel().getServer();
+        BlockPos at = player.blockPosition();
+        clearItems(helper, at);
+        int slot = player.getInventory().selected;
+        player.getInventory().setItem(slot, new ItemStack(Items.DIRT, 5));
+        var file =
+                server.getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR)
+                        .resolve(player.getStringUUID() + ".dat");
+        List<Boolean> done = new ArrayList<>();
+        try (Subscription s =
+                bridge(helper)
+                        .hooks()
+                        .quit()
+                        .subscribe(e -> {
+                            try {
+                                java.nio.file.Files.deleteIfExists(file);
+                            } catch (java.io.IOException failure) {
+                                helper.fail("could not delete: " + failure);
+                            }
+                            bridge.saveData();
+                            done.add(java.nio.file.Files.exists(file));
+                            done.add(bridge.dropHeld(false));
+                        })) {
+            server.getPlayerList().remove(player);
+        } finally {
+            if (server.getPlayerList().getPlayer(player.getUUID()) != null) {
+                leave(helper, player);
+            }
+        }
+        equal(helper, done, List.of(true, true), "saved and dropped in the quit event");
+        equal(helper, count(helper, at), 1, "dropped");
+        equal(helper, player.getInventory().getItem(slot).getCount(), 4, "kept");
+        clearItems(helper, at);
+
+        // The same object put back, as a mod may: its writes count again.
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        player.revive();
+        server.getPlayerList()
+                .placeNewPlayer(
+                        connection,
+                        player,
+                        CommonListenerCookie.createInitial(player.getGameProfile(), false));
+        try {
+            player.getInventory()
+                    .setItem(player.getInventory().selected, new ItemStack(Items.DIRT));
+            require(helper, bridge(helper).wrap(player).dropHeld(true), "still refused");
+        } finally {
+            clearItems(helper, player.blockPosition());
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", batch = BATCH + "_dead")
     public static void aDeadPlayerIsNotPutToSleepInAModsBed(GameTestHelper helper) {
         Joined joined = join(helper);
