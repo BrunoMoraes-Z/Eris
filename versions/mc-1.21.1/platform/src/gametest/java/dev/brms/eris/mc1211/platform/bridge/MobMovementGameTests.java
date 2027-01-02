@@ -547,12 +547,13 @@ public final class MobMovementGameTests {
         ServerPlayer player = join(helper);
         int[] asked = {0};
         try (Subscription stare =
-                hooks().stare().subscribe(event -> {
-                    if (is(event.enderman(), enderman)) {
-                        asked[0]++;
-                        player.teleportTo(nether, 0.5, 100, 0.5, 0, 0);
-                    }
-                })) {
+                hooks().stare()
+                        .subscribe(event -> {
+                            if (is(event.enderman(), enderman)) {
+                                asked[0]++;
+                                player.teleportTo(nether, 0.5, 100, 0.5, 0, 0);
+                            }
+                        })) {
             lookAt(player, enderman);
             for (int i = 0; i < 10 && asked[0] == 0; i++) {
                 enderman.tickCount++;
