@@ -271,6 +271,7 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void drive(Player bot) {
+        bot.sendMessage("wg: welcome");
         home = new Location(bot.getWorld(), 0.5, Y, 0.5, 0, 0);
         for (int x = -12; x <= 12; x++) {
             for (int z = -12; z <= 12; z++) {
@@ -280,7 +281,12 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
         players(bot);
         mobs(bot);
         endermen(bot);
-        then(10, () -> say("done"));
+        then(
+                10,
+                () -> {
+                    say("done");
+                    bot.sendMessage("wg: scenario done");
+                });
         run();
     }
 
