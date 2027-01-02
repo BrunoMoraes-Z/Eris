@@ -12,9 +12,9 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 | What | Progress | % | ✅ Done | 🎯 Total | ⏳ Left |
 |---|---|---:|---:|---:|---:|
 | 🧩 API methods | `███████░░░░░░░░░░░░░` | **32.7%** | 1535 | 4696 | 3161 |
-| ⚡ Events | `███████████████░░░░░` | **75.4%** | 304 | 403 | 99 |
+| ⚡ Events | `███████████████░░░░░` | **76.9%** | 310 | 403 | 93 |
 | 📦 API types with any implementation | `██░░░░░░░░░░░░░░░░░░` | **12.3%** | 89 | 721 | 632 |
-| 🔭 API types a plugin can reach today | `████████░░░░░░░░░░░░` | **39.7%** | 286 | 721 | 435 |
+| 🔭 API types a plugin can reach today | `████████░░░░░░░░░░░░` | **39.8%** | 287 | 721 | 434 |
 | 🎯 Target plugins matching Paper | `████░░░░░░░░░░░░░░░░` | **22.2%** | 2 | 9 | 7 |
 | 🔧 CraftBukkit classes present by name | `██░░░░░░░░░░░░░░░░░░` | **12.1%** | 95 | 784 | 689 |
 
@@ -26,7 +26,7 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 |---|:---:|---|
 | 🧱 NeoForge mods behave as on official NeoForge | 🟡 | Verified up to the 468-mod ATM10 pack; heavy load and long runs open |
 | 🪣 Bukkit API | 🟡 | 34.5% of the methods |
-| 📜 Paper API | 🟡 | 32.7% of the whole API, 75.4% of the events |
+| 📜 Paper API | 🟡 | 32.7% of the whole API, 76.9% of the events |
 | 🚰 Spigot API | 🟡 | 37 of 37 methods; `PlayerSpawnLocationEvent` fires |
 | 🔧 CraftBukkit layer | 🟡 | 95 of 784 class names |
 | 🧬 NMS (`net.minecraft`) access | 🟡 | Per-plugin grant done; Paper-only members and the Spigot remapper in progress |
@@ -45,8 +45,8 @@ Coverage and events: `paperCoverageReport` with the block entity data states. Te
 | API layer | Methods | Events |
 |---|---|---|
 | 🪣 **Bukkit** (`org.bukkit`)¹ | `███████░░░░░░░░░░░░░` 1491 / 4315 (34.6%) | 222 / 261 |
-| 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 42 / 68 |
-| 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 39 / 73 |
+| 📜 **Paper** (`io.papermc.paper`) | `██░░░░░░░░░░░░░░░░░░` 23 / 276 (8.3%) | 47 / 68 |
+| 🧨 **Destroystokyo** (`com.destroystokyo.paper`) | `████░░░░░░░░░░░░░░░░` 21 / 105 (20.0%) | 40 / 73 |
 | 🚰 **Spigot** (`org.spigotmc`, `spigot()`)² | `████████████████████` 37 / 37 (100%) | 1 / 1 |
 
 ¹ Includes the members Paper added to Bukkit interfaces. These rows also credit members implemented through a subtype, so they add up to the total; the higher Bukkit and Paper figures than before come from that change of counting.
@@ -102,8 +102,8 @@ The rows add up to 1349, not 1535: methods implemented only through a subtype ar
 | Area | Progress | % | Done / Total |
 |---|---|---:|---:|
 | 🐾 Entity | `███████████░░░░░░░░░` | 54.8% | 68 / 124 |
-| 🧑 Player | `████████████████░░░░` | 79.7% | 94 / 118 |
-| 🧊 Block | `█████████████████░░░` | 85.2% | 52 / 61 |
+| 🧑 Player | `█████████████████░░░` | 83.9% | 99 / 118 |
+| 🧊 Block | `█████████████████░░░` | 86.9% | 53 / 61 |
 | 🎒 Inventory | `██████████████████░░` | 92.0% | 23 / 25 |
 | 🌍 World and border | `████████████████░░░░` | 81.8% | 18 / 22 |
 | 🖥️ Server | `██████████████████░░` | 90.0% | 18 / 20 |
