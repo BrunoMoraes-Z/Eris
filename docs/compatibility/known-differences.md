@@ -358,6 +358,14 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - A refused `EntityDropItemEvent` loses the item as on Paper, but the code that dropped it still gets the item entity (Paper gets null), so a mod never receives a null it does not expect.
 - A handler of a bucket, harvest, shear, name or placement event that changes the hand's stack or the block refuses the action; a bucket edited to nothing does too.
 
+## Beacons and locks (ADR-071, track E6)
+
+- `BeaconActivatedEvent` and the deactivation of a beacon that lost its base come after the beacon's sound and advancement criterion, not just before them.
+- What a `BeaconDeactivatedEvent` handler writes into a chunk that is unloading is lost.
+- `BlockLockCheckEvent#getBlockState` throws for a mod's container; the events' block, result and key work.
+- A mod that calls `canOpen` only to ask (Lootr) raises `BlockLockCheckEvent` too.
+- The `Beacon` block state and the lock of container states are not implemented.
+
 ## Material enum extension (stage 2)
 
 - [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.

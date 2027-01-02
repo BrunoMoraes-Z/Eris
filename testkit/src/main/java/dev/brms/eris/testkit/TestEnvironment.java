@@ -461,6 +461,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.itemdrive");
     }
 
+    /** The {@code beacondrive} fixture plugin: beacons and container locks (ADR-071 E6). */
+    public static Path beaconDrivePlugin() {
+        return required("eris.test.fixture.beacondrive");
+    }
+
     /** The {@code stationdrive} fixture plugin: windows opened without a block (ADR-069). */
     public static Path stationDrivePlugin() {
         return required("eris.test.fixture.stationdrive");

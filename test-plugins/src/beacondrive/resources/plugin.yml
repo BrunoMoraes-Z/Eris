@@ -1,0 +1,7 @@
+name: BeaconDrive
+version: '1.0'
+main: dev.brms.eris.fixture.beacondrive.BeaconDrivePlugin
+api-version: '1.21'
+commands:
+  beacondrive:
+    description: Arms the beacon and lock cases for the next join.
