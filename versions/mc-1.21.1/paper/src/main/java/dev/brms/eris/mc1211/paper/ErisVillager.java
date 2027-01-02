@@ -6,9 +6,10 @@ import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedVillager;
 
 /**
- * A villager: a {@code Merchant} through {@link ErisAbstractVillager} (ADR-071 W1). Profession,
- * level and the rest of its own reads answer neutrally; their writes are not implemented or are
- * ignored.
+ * A villager: a {@code Merchant} through {@link ErisAbstractVillager} (ADR-071 W1). Its profession,
+ * type, level and experience throw until the bridge carries them: a plugin that picks up and
+ * restores villagers, or spares those with a profession, would destroy a trader on an invented
+ * answer. Writes of the profession and type are ignored.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public class ErisVillager extends UnsupportedVillager {
@@ -29,27 +30,7 @@ public class ErisVillager extends UnsupportedVillager {
         erisServer().objects().ignoreWrite("Villager#setVillagerType");
     }
 
-    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
-
-    @Override
-    public org.bukkit.entity.Villager.Profession getProfession() {
-        return org.bukkit.entity.Villager.Profession.NONE;
-    }
-
-    @Override
-    public org.bukkit.entity.Villager.Type getVillagerType() {
-        return org.bukkit.entity.Villager.Type.PLAINS;
-    }
-
-    @Override
-    public int getVillagerLevel() {
-        return 1;
-    }
-
-    @Override
-    public int getVillagerExperience() {
-        return 0;
-    }
+    // Neither of these makes a plugin destroy or hand out a villager: they answer neutrally.
 
     @Override
     public int getRestocksToday() {

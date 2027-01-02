@@ -86,12 +86,10 @@ final class NeutralReads {
         // Falling blocks and dropped items.
         of.put("FallingBlock#getCancelDrop()", "false");
         of.put("Item#canMobPickup()", "true");
-        of.put("Item#canPlayerPickup()", "true");
         of.put("Item#getHealth()", "5");
 
         // Mobs.
         of.put("Creeper#isIgnited()", "false");
-        of.put("Creeper#getIgniter()", "null");
         of.put("Creeper#getFuseTicks()", "0");
         of.put("Creeper#getMaxFuseTicks()", "30");
         of.put("Creeper#getExplosionRadius()", "3");

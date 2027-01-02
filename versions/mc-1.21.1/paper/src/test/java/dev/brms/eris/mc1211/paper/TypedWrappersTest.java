@@ -101,13 +101,17 @@ class TypedWrappersTest {
         assertThat(wrap("squid")).isNotInstanceOf(Fish.class);
     }
 
-    /** With no view, a read answers a neutral value and never throws (ADR-071, Mob data). */
+    /**
+     * With no view, a read answers a neutral value, except where a plugin would act on an invented
+     * one (ADR-071, Mob data).
+     */
     @Test
     void whatTheBridgeDoesNotCarryAnswersNeutrally() {
         ExperienceOrb orb = (ExperienceOrb) wrap("experience_orb");
         assertThat(orb.getExperience()).isZero();
         Villager villager = (Villager) wrap("villager");
-        assertThat(villager.getProfession()).isEqualTo(Villager.Profession.NONE);
+        assertThatThrownBy(villager::getProfession)
+                .isInstanceOf(UnsupportedOperationException.class);
         assertThat(villager.getInventory().getSize()).isZero();
         assertThat(villager.isTrading()).isFalse();
     }
@@ -122,8 +126,16 @@ class TypedWrappersTest {
         fish.setPattern(TropicalFish.Pattern.KOB);
         fish.setBodyColor(org.bukkit.DyeColor.RED);
         fish.setPatternColor(org.bukkit.DyeColor.BLUE);
-        assertThat(villager.getVillagerType()).isEqualTo(Villager.Type.PLAINS);
-        assertThat(villager.getVillagerLevel()).isEqualTo(1);
+        for (org.assertj.core.api.ThrowableAssert.ThrowingCallable read :
+                List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                        villager::getVillagerType,
+                        villager::getVillagerLevel,
+                        villager::getVillagerExperience,
+                        fish::getPattern,
+                        fish::getBodyColor,
+                        fish::getPatternColor)) {
+            assertThatThrownBy(read).isInstanceOf(UnsupportedOperationException.class);
+        }
     }
 
     /** A spawn by class is for calling members that are missing: nothing may be left behind. */

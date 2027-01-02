@@ -58,6 +58,7 @@ class EntityReadsTest {
                     "ArmorStand#isSlotDisabled",
                     "ArmorStand#isSmall",
                     "ArmorStand#isVisible",
+                    "Creeper#getIgniter",
                     "Creeper#isPowered",
                     "EnderDragon#getPodium",
                     "Enderman#getCarriedBlock",
@@ -146,7 +147,14 @@ class EntityReadsTest {
                     "ThrowableProjectile#getItem",
                     "Trident#getDamage",
                     "Trident#getLoyaltyLevel",
-                    "Trident#hasGlint");
+                    "Trident#hasGlint",
+                    "TropicalFish#getBodyColor",
+                    "TropicalFish#getPattern",
+                    "TropicalFish#getPatternColor",
+                    "Villager#getProfession",
+                    "Villager#getVillagerExperience",
+                    "Villager#getVillagerLevel",
+                    "Villager#getVillagerType");
 
     private final FakeBridge game = new FakeBridge();
     private PaperBinding binding;
@@ -201,6 +209,32 @@ class EntityReadsTest {
                         "Item#getOwner",
                         "Item#getThrower");
         assertThat(throwing).containsExactlyInAnyOrderElementsOf(STILL_THROWING);
+    }
+
+    /** As Paper, the delay 32767 means nobody picks it up; an item and a listed block drop. */
+    @Test
+    void whetherAPlayerMayPickAnItemUpFollowsItsDelay() {
+        ErisServer server = (ErisServer) Bukkit.getServer();
+        var spawned =
+                (org.bukkit.entity.Item)
+                        server.objects()
+                                .entity(
+                                        new FakeItems.FakeItemEntity(
+                                                game,
+                                                dev.brms.eris.bridge.ItemSnapshot.of(
+                                                        "minecraft:stone", 1)));
+        var listed =
+                new ErisDropItem(
+                        server, Bukkit.getWorld("world"), 0, 64, 0, new ItemStack(Material.STONE));
+        for (org.bukkit.entity.Item item : java.util.List.of(spawned, listed)) {
+            item.setPickupDelay(10);
+            assertThat(item.canPlayerPickup()).isTrue();
+            item.setPickupDelay(32767);
+            assertThat(item.canPlayerPickup()).isFalse();
+            item.setPickupDelay(0);
+            item.setPickupDelay(Integer.MAX_VALUE);
+            assertThat(item.canPlayerPickup()).isFalse();
+        }
     }
 
     /** WorldGuard asks a rocket who set it off; a dispenser's has nobody (the owner answers). */

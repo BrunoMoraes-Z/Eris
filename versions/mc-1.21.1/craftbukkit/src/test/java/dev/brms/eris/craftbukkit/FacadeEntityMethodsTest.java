@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.bridge.AttributeBridge;
 import dev.brms.eris.bridge.DamageRequest;
+import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.GameBridge;
+import dev.brms.eris.bridge.ItemBridge;
 import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.TickSource;
@@ -70,6 +72,10 @@ class FacadeEntityMethodsTest {
     }
 
     private static CraftServer mainThreadServer() throws Exception {
+        return mainThreadServer(null);
+    }
+
+    private static CraftServer mainThreadServer(ItemBridge items) throws Exception {
         TickSource ticks =
                 (TickSource)
                         Proxy.newProxyInstance(
@@ -83,7 +89,11 @@ class FacadeEntityMethodsTest {
                                 FacadeEntityMethodsTest.class.getClassLoader(),
                                 new Class<?>[] {GameBridge.class},
                                 (proxy, method, args) ->
-                                        method.getName().equals("ticks") ? ticks : null);
+                                        switch (method.getName()) {
+                                            case "ticks" -> ticks;
+                                            case "items" -> items;
+                                            default -> null;
+                                        });
         Constructor<?> allocate =
                 ReflectionFactory.getReflectionFactory()
                         .newConstructorForSerialization(
@@ -92,6 +102,12 @@ class FacadeEntityMethodsTest {
         Field bridge = ErisServer.class.getDeclaredField("bridge");
         bridge.setAccessible(true);
         bridge.set(server, game);
+        Class<?> itemsType = Class.forName("dev.brms.eris.mc1211.paper.ErisItems");
+        Constructor<?> itemsMade = itemsType.getDeclaredConstructor(ErisServer.class);
+        itemsMade.setAccessible(true);
+        Field held = ErisServer.class.getDeclaredField("items");
+        held.setAccessible(true);
+        held.set(server, itemsMade.newInstance(server));
         return server;
     }
 
@@ -118,6 +134,45 @@ class FacadeEntityMethodsTest {
                 .map(made -> (Object[]) made[1])
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("no call of " + name));
+    }
+
+    /** As the plain binding's item: pickup follows the delay, the other reads answer. */
+    @Test
+    void aFacadeItemAnswersWhetherItCanBePickedUp() throws Exception {
+        int[] delay = {10};
+        ItemBridge items =
+                (ItemBridge)
+                        Proxy.newProxyInstance(
+                                FacadeEntityMethodsTest.class.getClassLoader(),
+                                new Class<?>[] {ItemBridge.class},
+                                (proxy, method, args) ->
+                                        switch (method.getName()) {
+                                            case "pickupDelay" -> delay[0];
+                                            case "setPickupDelay" -> {
+                                                delay[0] = (int) args[1];
+                                                yield null;
+                                            }
+                                            default -> null;
+                                        });
+        CraftServer server = mainThreadServer(items);
+        org.bukkit.entity.Item item =
+                (org.bukkit.entity.Item)
+                        new CraftFacadeImpl()
+                                .newItemEntity(
+                                        server,
+                                        recording(
+                                                EntityBridge.class,
+                                                "minecraft:item",
+                                                new ArrayList<>(),
+                                                null));
+
+        assertThat(item.canPlayerPickup()).isTrue();
+        item.setPickupDelay(Integer.MAX_VALUE);
+        assertThat(delay[0]).isEqualTo(32767);
+        assertThat(item.canPlayerPickup()).isFalse();
+        assertThat(item.canMobPickup()).isTrue();
+        assertThat(item.getHealth()).isEqualTo(5);
+        assertThat(item.getFrictionState()).isEqualTo(net.kyori.adventure.util.TriState.NOT_SET);
     }
 
     @Test

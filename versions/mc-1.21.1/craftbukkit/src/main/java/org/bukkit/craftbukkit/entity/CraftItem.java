@@ -10,8 +10,9 @@ import org.bukkit.inventory.ItemStack;
 
 /**
  * A dropped item (ADR-020): a {@link CraftEntity} whose {@code getHandle()} is the live {@code
- * ItemEntity}, with the members the bridge supports (stack, pickup delay). The rest of {@code Item}
- * throws a clear {@link UnsupportedOperationException}.
+ * ItemEntity}, with the members the bridge supports (stack, pickup delay). Mobs may pick it up,
+ * health is 5 and friction not set, as the plain binding answers; the rest of {@code Item} throws a
+ * clear {@link UnsupportedOperationException}.
  */
 @SuppressWarnings({"deprecation", "removal", "unchecked"})
 public class CraftItem extends CraftEntity implements Item {
@@ -75,7 +76,7 @@ public class CraftItem extends CraftEntity implements Item {
 
     @Override
     public boolean canMobPickup() {
-        throw Unsupported.method("Item#canMobPickup()");
+        return true;
     }
 
     @Override
@@ -85,7 +86,7 @@ public class CraftItem extends CraftEntity implements Item {
 
     @Override
     public boolean canPlayerPickup() {
-        throw Unsupported.method("Item#canPlayerPickup()");
+        return getPickupDelay() != Short.MAX_VALUE;
     }
 
     @Override
@@ -105,7 +106,7 @@ public class CraftItem extends CraftEntity implements Item {
 
     @Override
     public int getHealth() {
-        throw Unsupported.method("Item#getHealth()");
+        return 5;
     }
 
     @Override
@@ -115,7 +116,7 @@ public class CraftItem extends CraftEntity implements Item {
 
     @Override
     public net.kyori.adventure.util.TriState getFrictionState() {
-        throw Unsupported.method("Frictional#getFrictionState()");
+        return net.kyori.adventure.util.TriState.NOT_SET;
     }
 
     @Override
