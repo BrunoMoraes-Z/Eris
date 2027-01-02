@@ -398,7 +398,11 @@ public final class NoPluginAllocationGameTests {
         // the furnace Mixins. The state handed to the tick is read only there (the lit state does
         // not change), so air leaves the walk out. The one Eris hook on the walk is asked below.
         var noNeighbours = Blocks.AIR.defaultBlockState();
-        long[] chunkTest = perCall(() -> booleanSink = level.hasChunkAt(furnaceAt));
+        var chunks = level.getChunkSource();
+        long[] chunkTest =
+                perCall(() -> {
+                    booleanSink = chunks.hasChunk(furnaceAt.getX() >> 4, furnaceAt.getZ() >> 4);
+                });
         long[] smelting =
                 perCall(() -> {
                     try {
@@ -418,7 +422,7 @@ public final class NoPluginAllocationGameTests {
         System.out.println("ERIS-ALLOC-CALL furnaceTick " + describe(smelting));
         System.out.println("ERIS-ALLOC-CALL idleStandTick " + describe(idle));
         if (chunkTest[2] > 0) {
-            helper.fail("hasChunkAt allocates " + describe(chunkTest));
+            helper.fail("hasChunk allocates " + describe(chunkTest));
         }
         if (furnace.getItem(2).isEmpty()) {
             helper.fail("the measured furnace never smelted");
