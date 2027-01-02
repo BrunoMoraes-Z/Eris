@@ -159,7 +159,11 @@ class McEntity implements EntityBridge {
         this.ref = new WeakReference<>(entity);
         this.lastWorldKey = worldKeyOf(entity);
         this.lastEntityId = entity.getId();
+        refreshed(entity);
     }
+
+    /** After {@link #refresh}: a player's bridge tells its wrapper here (ADR-009 Amendment J). */
+    void refreshed(Entity entity) {}
 
     /**
      * The live game object, or {@code null} when gone (or, off the server thread, when the cached
@@ -202,7 +206,7 @@ class McEntity implements EntityBridge {
     }
 
     @Override
-    public final void retainWrapper(Object wrapper) {
+    public void retainWrapper(Object wrapper) {
         Entity entity = writable();
         if (entity != null) {
             EntityPluginDataCarrier carrier = (EntityPluginDataCarrier) entity;

@@ -13,6 +13,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
@@ -419,6 +420,71 @@ public final class NmsGameTests {
                     entry.getKey() + " is " + field.get(server) + ", not " + answered);
         }
         helper.succeed();
+    }
+
+    /**
+     * ADR-009 Amendment J: off the server thread {@code CraftPlayer#getHandle()} answers the new
+     * player object right after a respawn, with no call on the server thread in between
+     * (ProtocolLib reads players in packet listeners). A change of dimension keeps the object; a
+     * player who left keeps the last one.
+     */
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal") // the only mock player in the level
+    public static void aPlayersHandleFollowsTheRespawnOffTheServerThread(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ClassLoader layer = PluginService.layerLoader();
+        Class<?> bukkit = Class.forName("org.bukkit.Bukkit", true, layer);
+        var byUuid = bukkit.getMethod("getPlayer", java.util.UUID.class);
+        var list = helper.getLevel().getServer().getPlayerList();
+        ServerPlayer first = helper.makeMockServerPlayerInLevel();
+        ServerPlayer current = first;
+        try {
+            Object held = byUuid.invoke(null, first.getUUID());
+            var handle = held.getClass().getMethod("getHandle");
+            require(helper, offThread(handle, held) == first, "before any respawn");
+
+            first.setHealth(0);
+            ServerPlayer reborn = list.respawn(first, false, Entity.RemovalReason.KILLED);
+            current = reborn;
+            require(helper, reborn != first, "a new object");
+            require(helper, offThread(handle, held) == reborn, "after a death");
+
+            ServerPlayer returned =
+                    list.respawn(reborn, true, Entity.RemovalReason.CHANGED_DIMENSION);
+            current = returned;
+            require(helper, offThread(handle, held) == returned, "after the End return");
+
+            var nether =
+                    helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+            returned.teleportTo(nether, 0.5, 80, 0.5, 0, 0);
+            require(helper, offThread(handle, held) == returned, "in the nether");
+            returned.teleportTo(helper.getLevel(), 0.5, 80, 0.5, 0, 0);
+
+            list.remove(returned);
+            ServerPlayer again = helper.makeMockServerPlayerInLevel();
+            current = again;
+            Object rejoined = byUuid.invoke(null, again.getUUID());
+            require(helper, rejoined != held, "a new wrapper after a rejoin");
+            require(helper, offThread(handle, rejoined) == again, "after a rejoin");
+            require(helper, offThread(handle, held) == returned, "the one who left");
+        } finally {
+            if (list.getPlayer(current.getUUID()) == current) {
+                list.remove(current);
+            }
+        }
+        helper.succeed();
+    }
+
+    private static Object offThread(java.lang.reflect.Method handle, Object wrapper) {
+        return java.util.concurrent.CompletableFuture.supplyAsync(
+                        () -> {
+                            try {
+                                return handle.invoke(wrapper);
+                            } catch (ReflectiveOperationException e) {
+                                return e.getCause();
+                            }
+                        })
+                .join();
     }
 
     private static void untypedHandle(

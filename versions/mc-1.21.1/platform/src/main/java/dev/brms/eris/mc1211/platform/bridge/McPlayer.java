@@ -10,6 +10,7 @@ import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.ParticleBurst;
 import dev.brms.eris.bridge.PlayerBridge;
+import dev.brms.eris.bridge.RetainedWrapper;
 import dev.brms.eris.bridge.SpawnPointSet;
 import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import dev.brms.eris.mc1211.platform.PlayerStateMixinSupport;
@@ -50,6 +51,40 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         player.connection.send(
                 new ClientboundLevelEventPacket(
                         eventId, BlockPos.containing(at.x(), at.y(), at.z()), data, false));
+    }
+
+    // The binding's wrapper, told about the new player object of a respawn; null before the
+    // player is admitted and once he left.
+    private volatile Object wrapper;
+
+    /**
+     * Unlike an entity's, a player's wrapper is not given to the game object: the game builds a new
+     * one at a respawn and restores nothing of Eris's onto it. The bridge keeps it and hands each
+     * new object to it, so that {@code getHandle()} is right off the server thread too.
+     */
+    @Override
+    public void retainWrapper(Object held) {
+        wrapper = held;
+        Entity player = lastSeen();
+        if (player != null) {
+            tell(held, player);
+        }
+    }
+
+    @Override
+    void refreshed(Entity player) {
+        tell(wrapper, player);
+    }
+
+    /** The player left: his wrapper keeps the object it has. */
+    void letGoOfWrapper() {
+        wrapper = null;
+    }
+
+    private static void tell(Object wrapper, Entity player) {
+        if (wrapper instanceof RetainedWrapper retained) {
+            retained.heldBy(player);
+        }
     }
 
     private volatile int lastLatency;

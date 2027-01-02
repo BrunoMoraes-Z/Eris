@@ -506,11 +506,15 @@ public final class ErisGameBridge implements GameBridge {
         McPlayer left = players.remove(player.getUUID());
         if (left != null) {
             left.latency(); // the last value stays after the player left
+            left.letGoOfWrapper();
         }
     }
 
     void forget(UUID uuid) {
-        players.remove(uuid);
+        McPlayer left = players.remove(uuid);
+        if (left != null) {
+            left.letGoOfWrapper();
+        }
     }
 
     /**
