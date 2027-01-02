@@ -107,8 +107,13 @@ public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener 
                             5,
                             () -> {
                                 say("events keep=" + keep + " " + events);
+                                // Lost drops are counted while the player is dead: the walking
+                                // client respawns beside them and picks them up.
+                                if (!keep) {
+                                    report(false, () -> {});
+                                }
                                 player().spigot().respawn();
-                                later(10, () -> report(keep, then));
+                                later(10, keep ? () -> report(true, then) : then);
                             });
                 });
     }
