@@ -291,6 +291,14 @@
 - A mod's dispense behaviour that dresses an entity through the game's helper raises `BlockDispenseEvent` and then `BlockDispenseArmorEvent`.
 - `BlockBreakBlockEvent` is asked after the mods' drop events, and not at all when a mod cancelled them.
 
+**Changes to a player at a respawn.**
+
+As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRespawnEvent` and `PlayerPostRespawnEvent` stays, and after a death experience, health, food and effects set in `PlayerRespawnEvent` are reset (experience stays with `keepInventory`).
+
+- The held slot is kept when a handler changed it or what it holds; otherwise it is the game's (Paper keeps it through every death).
+- A stack a handler put in a slot where a mod restored one of its own goes to a free slot.
+- Attribute modifiers added by a handler after a death are lost, as attribute base values are not.
+
 **Player state events (ADR-071 track B5).**
 
 - When the last sleeper gets up, Eris announces "0 of N sleeping" as the game and NeoForge do; Paper stays silent.

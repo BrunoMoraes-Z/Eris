@@ -24,6 +24,7 @@ import dev.brms.eris.mc1211.platform.ErisJoinState;
 import dev.brms.eris.mc1211.platform.LifeNotes;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import dev.brms.eris.mc1211.platform.RespawnChanges;
 import dev.brms.eris.mc1211.platform.SignMixinSupport;
 import java.util.Optional;
 import java.util.Set;
@@ -95,6 +96,7 @@ final class ErisHooks implements PlayerHooks {
     private final Consumer<PlayerRespawnPositionEvent> respawnPositionListener =
             this::onRespawnPosition;
     private final Consumer<PlayerEvent.PlayerRespawnEvent> respawnedListener = this::onRespawned;
+    private final Consumer<PlayerEvent.PlayerRespawnEvent> restoreListener = this::onRestore;
     private final Set<String> warned = ConcurrentHashMap.newKeySet();
     private final System.Logger logger;
     private final ErisGameBridge bridge;
@@ -175,6 +177,9 @@ final class ErisHooks implements PlayerHooks {
                 PlayerRespawnPositionEvent.class,
                 respawnPositionListener);
         NeoForge.EVENT_BUS.addListener(respawnedListener);
+        // After the mods restored theirs, and before PlayerPostRespawnEvent, also at LOWEST.
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.LOWEST, false, PlayerEvent.PlayerRespawnEvent.class, restoreListener);
         LoginFlow.install(this);
     }
 
@@ -522,6 +527,7 @@ final class ErisHooks implements PlayerHooks {
         NeoForge.EVENT_BUS.unregister(changedListener);
         NeoForge.EVENT_BUS.unregister(respawnPositionListener);
         NeoForge.EVENT_BUS.unregister(respawnedListener);
+        NeoForge.EVENT_BUS.unregister(restoreListener);
     }
 
     private void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
@@ -653,6 +659,12 @@ final class ErisHooks implements PlayerHooks {
         }
     }
 
+    private void onRestore(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            RespawnChanges.apply(player);
+        }
+    }
+
     private void onRespawnPosition(PlayerRespawnPositionEvent event) {
         if (!respawn.hasSubscribers() || !(event.getEntity() instanceof ServerPlayer player)) {
             return;
@@ -703,6 +715,7 @@ final class ErisHooks implements PlayerHooks {
                                         : RespawnCause.DEATH,
                         bed,
                         anchor);
+        RespawnChanges.watch(player);
         respawn.fire(payload);
         LocationRecord changed = payload.location();
         if (changed.equals(original)) {
