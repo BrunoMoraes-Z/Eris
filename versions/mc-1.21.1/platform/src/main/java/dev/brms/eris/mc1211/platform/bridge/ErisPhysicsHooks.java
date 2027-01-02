@@ -59,11 +59,7 @@ final class ErisPhysicsHooks implements PhysicsMixinSupport.Handler {
 
     @Override
     public boolean refused(
-            Level level,
-            BlockState changed,
-            BlockPos pos,
-            BlockPos source,
-            boolean guardChange) {
+            Level level, BlockState changed, BlockPos pos, BlockPos source, boolean guardChange) {
         try {
             // Nothing is asked off the server thread (world generation, mods' own threads) or
             // while a chunk is promoted; the update then happens as without a listener.
@@ -73,8 +69,7 @@ final class ErisPhysicsHooks implements PhysicsMixinSupport.Handler {
                     || PromotionGuard.active()) {
                 return false;
             }
-            BlockState current =
-                    guardChange || changed == null ? server.getBlockState(pos) : null;
+            BlockState current = guardChange || changed == null ? server.getBlockState(pos) : null;
             BlockState reported = changed == null ? current : changed;
             String key = key(server);
             BlockRef block = ref(key, pos);
@@ -99,7 +94,8 @@ final class ErisPhysicsHooks implements PhysicsMixinSupport.Handler {
                 failed = true;
                 logger.log(
                         System.Logger.Level.WARNING,
-                        "Eris block hook 'physics' failed and was skipped (the game goes on): " + t);
+                        "Eris block hook 'physics' failed and was skipped (the game goes on): "
+                                + t);
             }
             return false;
         }

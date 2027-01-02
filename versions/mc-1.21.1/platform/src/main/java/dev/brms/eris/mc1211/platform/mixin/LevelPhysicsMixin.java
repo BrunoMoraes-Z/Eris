@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * ADR-071 H1: {@code BlockPhysicsEvent} before the shape updates that follow a block change, Paper's
- * site in {@code notifyAndUpdatePhysics} (NeoForge's {@code markAndNotifyBlock}). A refusal skips
- * the shape updates of the new state and nothing else.
+ * ADR-071 H1: {@code BlockPhysicsEvent} before the shape updates that follow a block change,
+ * Paper's site in {@code notifyAndUpdatePhysics} (NeoForge's {@code markAndNotifyBlock}). A refusal
+ * skips the shape updates of the new state and nothing else.
  */
 @Mixin(value = Level.class, priority = ProtectionMixinPriority.VALUE)
 public abstract class LevelPhysicsMixin {

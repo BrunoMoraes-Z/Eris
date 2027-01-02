@@ -8,7 +8,6 @@ import java.util.Deque;
 import java.util.List;
 import java.util.TreeMap;
 import org.bukkit.Bukkit;
-import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Item;
@@ -61,10 +60,12 @@ public final class PhysDrivePlugin extends JavaPlugin implements Listener {
     private void next() {
         Step step = steps.poll();
         if (step != null) {
-            later(step.delay(), () -> {
-                step.run().run();
-                next();
-            });
+            later(
+                    step.delay(),
+                    () -> {
+                        step.run().run();
+                        next();
+                    });
         }
     }
 
@@ -106,38 +107,59 @@ public final class PhysDrivePlugin extends JavaPlugin implements Listener {
     }
 
     private void scene(String mode, String name, Runnable build, Runnable act, String... watch) {
-        then(2, () -> {
-            int index = scene++;
-            ox = 4 + (index % 5) * SPAN;
-            oz = 4 + (index / 5) * SPAN;
-            // Catches what falls, so that a drop is counted on both servers.
-            for (int x = -2; x <= 8; x++) {
-                for (int z = -2; z <= 2; z++) {
-                    put(x, -4, z, "stone");
-                }
-            }
-            build.run();
-        });
-        then(5, () -> {
-            seen.clear();
-            cancel = mode.equals("cancel");
-            recording = true;
-            act.run();
-        });
-        then(80, () -> {
-            recording = false;
-            StringBuilder state = new StringBuilder();
-            for (String spot : watch) {
-                String[] p = spot.split(",");
-                state.append(spot)
-                        .append('=')
-                        .append(at(Integer.parseInt(p[0]), Integer.parseInt(p[1]),
-                                Integer.parseInt(p[2])).getBlockData().getAsString())
-                        .append(' ');
-            }
-            say(name + " " + mode + ": " + state + "drops=" + drops()
-                    + " events=" + seen.size() + " " + seen);
-        });
+        then(
+                2,
+                () -> {
+                    int index = scene++;
+                    ox = 4 + (index % 5) * SPAN;
+                    oz = 4 + (index / 5) * SPAN;
+                    // Catches what falls, so that a drop is counted on both servers.
+                    for (int x = -2; x <= 8; x++) {
+                        for (int z = -2; z <= 2; z++) {
+                            put(x, -4, z, "stone");
+                        }
+                    }
+                    build.run();
+                });
+        then(
+                5,
+                () -> {
+                    seen.clear();
+                    cancel = mode.equals("cancel");
+                    recording = true;
+                    act.run();
+                });
+        then(
+                80,
+                () -> {
+                    recording = false;
+                    StringBuilder state = new StringBuilder();
+                    for (String spot : watch) {
+                        String[] p = spot.split(",");
+                        state.append(spot)
+                                .append('=')
+                                .append(
+                                        at(
+                                                        Integer.parseInt(p[0]),
+                                                        Integer.parseInt(p[1]),
+                                                        Integer.parseInt(p[2]))
+                                                .getBlockData()
+                                                .getAsString())
+                                .append(' ');
+                    }
+                    say(
+                            name
+                                    + " "
+                                    + mode
+                                    + ": "
+                                    + state
+                                    + "drops="
+                                    + drops()
+                                    + " events="
+                                    + seen.size()
+                                    + " "
+                                    + seen);
+                });
     }
 
     /** What lies in the scene, removed so that no later scene sees it. */
@@ -176,8 +198,12 @@ public final class PhysDrivePlugin extends JavaPlugin implements Listener {
         if (x < -3 || x > 9 || z < -3 || z > 9 || y < -5 || y > 8) {
             return;
         }
-        String row = event.getChangedType().name() + "@" + spot(block) + "<"
-                + spot(event.getSourceBlock());
+        String row =
+                event.getChangedType().name()
+                        + "@"
+                        + spot(block)
+                        + "<"
+                        + spot(event.getSourceBlock());
         if (seen.isEmpty() || !seen.get(seen.size() - 1).equals(row)) {
             seen.add(row);
         }
@@ -189,77 +215,129 @@ public final class PhysDrivePlugin extends JavaPlugin implements Listener {
     // ---- the scenes -------------------------------------------------------------------------
 
     private void sand(String mode) {
-        scene(mode, "sand", () -> {
-            put(0, -3, 0, "stone");
-            put(0, 0, 0, "stone");
-            put(0, 1, 0, "sand");
-        }, () -> change(0, 0, 0, "air"), "0,0,0", "0,1,0", "0,-2,0");
+        scene(
+                mode,
+                "sand",
+                () -> {
+                    put(0, -3, 0, "stone");
+                    put(0, 0, 0, "stone");
+                    put(0, 1, 0, "sand");
+                },
+                () -> change(0, 0, 0, "air"),
+                "0,0,0",
+                "0,1,0",
+                "0,-2,0");
     }
 
     private void torch(String mode) {
-        scene(mode, "torch", () -> {
-            put(0, 0, 0, "stone");
-            put(0, 1, 0, "torch");
-        }, () -> change(0, 0, 0, "air"), "0,0,0", "0,1,0");
+        scene(
+                mode,
+                "torch",
+                () -> {
+                    put(0, 0, 0, "stone");
+                    put(0, 1, 0, "torch");
+                },
+                () -> change(0, 0, 0, "air"),
+                "0,0,0",
+                "0,1,0");
     }
 
     private void dust(String mode) {
-        scene(mode, "dust", () -> {
-            for (int x = 0; x <= 4; x++) {
-                put(x, 0, 0, "stone");
-                if (x > 0) {
-                    put(x, 1, 0, "redstone_wire[east=side,west=side]");
-                }
-            }
-        }, () -> change(0, 1, 0, "redstone_block"), "1,1,0", "4,1,0");
+        scene(
+                mode,
+                "dust",
+                () -> {
+                    for (int x = 0; x <= 4; x++) {
+                        put(x, 0, 0, "stone");
+                        if (x > 0) {
+                            put(x, 1, 0, "redstone_wire[east=side,west=side]");
+                        }
+                    }
+                },
+                () -> change(0, 1, 0, "redstone_block"),
+                "1,1,0",
+                "4,1,0");
     }
 
     private void plant(String mode) {
-        scene(mode, "plant", () -> {
-            put(0, 0, 0, "grass_block");
-            put(0, 1, 0, "sunflower[half=lower]");
-            put(0, 2, 0, "sunflower[half=upper]");
-        }, () -> change(0, 0, 0, "air"), "0,1,0", "0,2,0");
+        scene(
+                mode,
+                "plant",
+                () -> {
+                    put(0, 0, 0, "grass_block");
+                    put(0, 1, 0, "sunflower[half=lower]");
+                    put(0, 2, 0, "sunflower[half=upper]");
+                },
+                () -> change(0, 0, 0, "air"),
+                "0,1,0",
+                "0,2,0");
     }
 
     private void portal(String mode) {
-        scene(mode, "portal", () -> {
-            for (int x = 0; x <= 3; x++) {
-                for (int y = 0; y <= 4; y++) {
-                    boolean edge = x == 0 || x == 3 || y == 0 || y == 4;
-                    put(x, y, 0, edge ? "obsidian" : "nether_portal[axis=x]");
-                }
-            }
-        }, () -> change(0, 2, 0, "air"), "1,1,0", "2,2,0", "2,3,0");
+        scene(
+                mode,
+                "portal",
+                () -> {
+                    for (int x = 0; x <= 3; x++) {
+                        for (int y = 0; y <= 4; y++) {
+                            boolean edge = x == 0 || x == 3 || y == 0 || y == 4;
+                            put(x, y, 0, edge ? "obsidian" : "nether_portal[axis=x]");
+                        }
+                    }
+                },
+                () -> change(0, 2, 0, "air"),
+                "1,1,0",
+                "2,2,0",
+                "2,3,0");
     }
 
     private void water(String mode) {
-        scene(mode, "water", () -> {
-            for (int x = -1; x <= 5; x++) {
-                put(x, 0, 0, "stone");
-                put(x, 1, -1, "stone");
-                put(x, 1, 1, "stone");
-            }
-            put(-1, 1, 0, "stone");
-            put(5, 1, 0, "stone");
-        }, () -> change(0, 1, 0, "water"), "0,1,0", "1,1,0", "4,1,0");
+        scene(
+                mode,
+                "water",
+                () -> {
+                    for (int x = -1; x <= 5; x++) {
+                        put(x, 0, 0, "stone");
+                        put(x, 1, -1, "stone");
+                        put(x, 1, 1, "stone");
+                    }
+                    put(-1, 1, 0, "stone");
+                    put(5, 1, 0, "stone");
+                },
+                () -> change(0, 1, 0, "water"),
+                "0,1,0",
+                "1,1,0",
+                "4,1,0");
     }
 
     private void rail(String mode) {
-        scene(mode, "rail", () -> {
-            for (int x = 0; x <= 2; x++) {
-                put(x, 0, 0, "stone");
-                put(x, 1, 0, "rail[shape=east_west]");
-            }
-        }, () -> change(1, 0, 0, "air"), "0,1,0", "1,1,0", "2,1,0");
+        scene(
+                mode,
+                "rail",
+                () -> {
+                    for (int x = 0; x <= 2; x++) {
+                        put(x, 0, 0, "stone");
+                        put(x, 1, 0, "rail[shape=east_west]");
+                    }
+                },
+                () -> change(1, 0, 0, "air"),
+                "0,1,0",
+                "1,1,0",
+                "2,1,0");
     }
 
     private void observer(String mode) {
-        scene(mode, "observer", () -> {
-            put(1, 0, 0, "stone");
-            put(2, 0, 0, "stone");
-            put(1, 1, 0, "observer[facing=west]");
-            put(2, 1, 0, "redstone_lamp");
-        }, () -> change(0, 1, 0, "stone"), "1,1,0", "2,1,0");
+        scene(
+                mode,
+                "observer",
+                () -> {
+                    put(1, 0, 0, "stone");
+                    put(2, 0, 0, "stone");
+                    put(1, 1, 0, "observer[facing=west]");
+                    put(2, 1, 0, "redstone_lamp");
+                },
+                () -> change(0, 1, 0, "stone"),
+                "1,1,0",
+                "2,1,0");
     }
 }

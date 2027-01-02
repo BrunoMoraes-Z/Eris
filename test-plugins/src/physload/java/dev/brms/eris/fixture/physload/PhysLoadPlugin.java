@@ -106,12 +106,48 @@ public final class PhysLoadPlugin extends JavaPlugin implements Listener {
         for (int i = 0; i < 48; i++) {
             int x = 2 + (i % 12) * 10;
             int z = 60 + (i / 12) * 4;
-            command("fill " + x + " " + (Y - 1) + " " + z + " " + (x + 8) + " " + (Y - 1) + " "
-                    + (z + 2) + " minecraft:stone");
-            command("fill " + x + " " + Y + " " + z + " " + (x + 8) + " " + Y + " " + z
-                    + " minecraft:stone");
-            command("fill " + x + " " + Y + " " + (z + 2) + " " + (x + 8) + " " + Y + " " + (z + 2)
-                    + " minecraft:stone");
+            command(
+                    "fill "
+                            + x
+                            + " "
+                            + (Y - 1)
+                            + " "
+                            + z
+                            + " "
+                            + (x + 8)
+                            + " "
+                            + (Y - 1)
+                            + " "
+                            + (z + 2)
+                            + " minecraft:stone");
+            command(
+                    "fill "
+                            + x
+                            + " "
+                            + Y
+                            + " "
+                            + z
+                            + " "
+                            + (x + 8)
+                            + " "
+                            + Y
+                            + " "
+                            + z
+                            + " minecraft:stone");
+            command(
+                    "fill "
+                            + x
+                            + " "
+                            + Y
+                            + " "
+                            + (z + 2)
+                            + " "
+                            + (x + 8)
+                            + " "
+                            + Y
+                            + " "
+                            + (z + 2)
+                            + " minecraft:stone");
             command("setblock " + (x + 8) + " " + Y + " " + (z + 1) + " minecraft:stone");
         }
         flow();

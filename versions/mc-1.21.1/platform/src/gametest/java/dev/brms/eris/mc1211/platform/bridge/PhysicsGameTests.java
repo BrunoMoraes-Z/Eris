@@ -164,8 +164,7 @@ public final class PhysicsGameTests {
         require(helper, chain.indexOf(centre.west(2)) < chain.indexOf(centre.east()), "" + chain);
 
         List<BlockPos> asked = new ArrayList<>();
-        try (Subscription one =
-                listen(helper, physics -> asked.add(pos(physics.block().pos())))) {
+        try (Subscription one = listen(helper, physics -> asked.add(pos(physics.block().pos())))) {
             List<BlockPos> heard = order(helper, centre, false);
             require(helper, heard.equals(single), "order with a listener " + heard);
             require(helper, asked.equals(single), "asked in another order " + asked);
@@ -175,11 +174,7 @@ public final class PhysicsGameTests {
             require(
                     helper,
                     asked.stream()
-                            .filter(
-                                    p ->
-                                            helper.getLevel()
-                                                    .getBlockState(p)
-                                                    .is(TestModBlocks.PROBE))
+                            .filter(p -> helper.getLevel().getBlockState(p).is(TestModBlocks.PROBE))
                             .toList()
                             .equals(chain),
                     "chain asked in another order " + asked);
@@ -241,8 +236,7 @@ public final class PhysicsGameTests {
         helper.runAfterDelay(
                 5,
                 () -> {
-                    try (Subscription one =
-                            listen(helper, physics -> physics.cancelled(true))) {
+                    try (Subscription one = listen(helper, physics -> physics.cancelled(true))) {
                         level.setBlock(sand.below(), Blocks.AIR.defaultBlockState(), 3);
                         level.setBlock(torch.below(), Blocks.AIR.defaultBlockState(), 3);
                     }
@@ -251,7 +245,10 @@ public final class PhysicsGameTests {
                 40,
                 () -> {
                     require(helper, level.getBlockState(sand).is(Blocks.SAND), "the sand fell");
-                    require(helper, level.getBlockState(torch).is(Blocks.TORCH), "the torch popped");
+                    require(
+                            helper,
+                            level.getBlockState(torch).is(Blocks.TORCH),
+                            "the torch popped");
                     require(helper, items(level, centre).isEmpty(), "something dropped");
                     helper.succeed();
                 });
@@ -403,15 +400,14 @@ public final class PhysicsGameTests {
         try (Subscription one = listen(helper, physics -> asked[0]++)) {
             PhysicsMixinSupport.Handler handler = PhysicsMixinSupport.handler();
             Thread thread =
-                    new Thread(
-                            () ->
-                                    refused[0] =
-                                            handler.refused(
-                                                    level,
-                                                    Blocks.STONE.defaultBlockState(),
-                                                    centre,
-                                                    centre,
-                                                    true));
+                    new Thread(() ->
+                            refused[0] =
+                                    handler.refused(
+                                            level,
+                                            Blocks.STONE.defaultBlockState(),
+                                            centre,
+                                            centre,
+                                            true));
             thread.start();
             thread.join();
         }

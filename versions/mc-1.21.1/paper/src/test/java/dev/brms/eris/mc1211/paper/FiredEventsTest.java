@@ -1138,6 +1138,10 @@ class FiredEventsTest {
                                 Optional.of(pillager),
                                 java.util.List.of(pillager)));
             }
+            // ADR-071 track H1: a neighbour update.
+            adr071.blockPhysics.fire(
+                    new dev.brms.eris.bridge.BlockPhysics(
+                            levelAt, () -> "minecraft:stone", levelAt));
             adr071.blockNote.fire(new dev.brms.eris.bridge.NotePlay(levelAt, "harp", 5));
             adr071.blockCanBuild.fire(
                     new dev.brms.eris.bridge.BlockCanBuild(

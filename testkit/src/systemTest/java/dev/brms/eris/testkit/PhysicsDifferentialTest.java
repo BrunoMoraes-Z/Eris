@@ -9,10 +9,10 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * ADR-071 track H1: {@code BlockPhysicsEvent} on Paper build 133 and on Eris. Sand, torch,
- * redstone dust, double plant, portal, water, rail and an observer, each with the listener
- * accepting and cancelling. A row holds the watched blocks, the drops and every event of the
- * scene, identical neighbouring events written once.
+ * ADR-071 track H1: {@code BlockPhysicsEvent} on Paper build 133 and on Eris. Sand, torch, redstone
+ * dust, double plant, portal, water, rail and an observer, each with the listener accepting and
+ * cancelling. A row holds the watched blocks, the drops and every event of the scene, identical
+ * neighbouring events written once.
  */
 class PhysicsDifferentialTest {
 
