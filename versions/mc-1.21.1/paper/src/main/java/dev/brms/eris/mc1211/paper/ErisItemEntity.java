@@ -8,9 +8,11 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedItem;
 import org.bukkit.inventory.ItemStack;
 
 /**
- * A dropped item (ADR-020): the stack it holds and its pickup delay. Owner, thrower and the other
- * {@code Item} members throw a clear {@link UnsupportedOperationException}. Under the CraftBukkit
- * facade an item entity is this class too, so {@code getHandle()} is not offered for it yet.
+ * A dropped item (ADR-020): the stack it holds and its pickup delay. Owner, thrower, the unlimited
+ * lifetime and the writes the bridge lacks throw a clear {@link UnsupportedOperationException}, so
+ * that no loot protection reads "anyone"; some other reads answer ({@code NeutralReads}). Under the
+ * CraftBukkit facade an item entity is this class too, so {@code getHandle()} is not offered for it
+ * yet.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 final class ErisItemEntity extends UnsupportedItem {

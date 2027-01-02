@@ -7,7 +7,9 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedTrident;
 
 /**
  * A {@code Trident}, so that the {@code instanceof} checks of plugins hold on the projectile
- * events. What the interface adds to {@code Projectile} throws until the bridge carries it.
+ * events. Its item, pickup, damage, loyalty and glint throw until the bridge carries them: a plugin
+ * that saves a trident must not be handed a plain one. Some other reads answer ({@code
+ * NeutralReads}).
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public final class ErisTrident extends UnsupportedTrident {

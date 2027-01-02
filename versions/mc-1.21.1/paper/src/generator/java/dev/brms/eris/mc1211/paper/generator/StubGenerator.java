@@ -103,7 +103,7 @@ public final class StubGenerator {
         source.append(
                 options.containsKey("delegate")
                         ? "} forwards to a delegate; subclasses override what they change. */\n"
-                        : "} throws {@link UnsupportedOperationException}; subclasses override what Eris implements. */\n");
+                        : "} throws {@link UnsupportedOperationException}, or answers if it is a read of {@code NeutralReads}; subclasses override what Eris implements. */\n");
         source.append(
                 "@SuppressWarnings({\"deprecation\", \"removal\", \"unchecked\", \"rawtypes\", \"dep-ann\"})\n");
         source.append("public abstract class ").append(className);

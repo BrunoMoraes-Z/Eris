@@ -369,9 +369,11 @@ G1 with G2 comes first: it stops the exceptions in protection listeners. Until G
 
 **Track G2 as implemented.** Wrappers over the views with the neutral values above when a view is empty. Every read member of the W1 and W2 types, the three fireballs, primed TNT, the zombified piglin, the beacon, end gateway and trial spawner states answers (`MobTypesTest` calls them all, `BlockEntityDataTest` those of the three states; the exceptions are a trial spawner's two configurations, the dragon's podium and the zombified piglin's conversion time, which Paper throws too); the neutral values are listed in `known-differences.md`. A carried inventory without a view has no slot. The dragon fireball keeps its yield and incendiary flag. Not done: writes no contract covers still throw, except those already ignored.
 
-**Reads of entities (follow-up).** No read of an entity type's own members throws: the stub generator writes the answers of `NeutralReads` for every entity type that declares the member, so a new type gets them, and `EntityReadsTest` calls every read of every `EntityType` and pins the members that still throw (the shared ones that wait for their contracts, and the podium).
+**Reads of entities (follow-up).** Reads that are safe to answer do not throw: the stub generator writes the answers of `NeutralReads` for every entity type that declares the member, so a new type gets them, and `EntityReadsTest` calls every read of every `EntityType` and pins the members that still throw (the shared ones that wait for their contracts, and the podium).
 
-**Seen, not part of this round:** the members of `LargeFireball`, `SmallFireball`, `TNTPrimed` and `PigZombie` (yield, fuse, anger) and the other members of the W1 and W2 types still throw. The same argument applies to those a listener may read.
+**Seen at the time of the amendment:** the members of `LargeFireball`, `SmallFireball`, `TNTPrimed` and `PigZombie` and the other members of the W1 and W2 types threw; track G2 and the follow-up above answer their reads, within the limit below.
+
+**The limit on neutral reads.** An invented answer is worse than an exception where a plugin reads and then acts: a member answers neutrally only if a wrong value cannot make a plugin destroy, hand out or unprotect something. Contracts that answer the rest truly are still to be written.
 
 ## Track A0 as implemented
 

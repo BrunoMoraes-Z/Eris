@@ -10,7 +10,7 @@ import org.bukkit.block.data.BlockData;
 /**
  * A {@code FallingBlock} (ADR-045). Its block data is known from the first {@code
  * EntityChangeBlockEvent} about it (take-off or landing) while the wrapper lives; before that it
- * throws, as do the members not overridden here.
+ * throws, so that a plugin never takes an unknown block for air.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public class ErisFallingBlock extends UnsupportedFallingBlock implements FallingBlockData {
@@ -33,14 +33,14 @@ public class ErisFallingBlock extends UnsupportedFallingBlock implements Falling
     @Override
     public BlockData getBlockData() {
         BlockData known = state;
-        // Only a falling block an event was about is told what it carries: otherwise nothing.
-        return known != null ? known.clone() : Material.AIR.createBlockData();
+        // Unknown content throws: a plugin that read AIR would remove or drop nothing.
+        return known != null ? known.clone() : super.getBlockData();
     }
 
     @Override
     public Material getMaterial() {
         BlockData known = state;
-        return known != null ? known.getMaterial() : Material.AIR;
+        return known != null ? known.getMaterial() : super.getMaterial();
     }
 
     /** What it carries, as a state at the block it is in, as {@code CraftFallingBlock}. */

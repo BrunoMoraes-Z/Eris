@@ -19,8 +19,8 @@ import org.bukkit.potion.PotionType;
 
 /**
  * A {@code Arrow}, so that the {@code instanceof} checks of plugins hold on the projectile events,
- * with its potion, which protection plugins read when an arrow hurts. What {@code AbstractArrow}
- * adds to {@code Projectile} throws until the bridge carries it.
+ * with its potion, which protection plugins read when an arrow hurts. Its item, pickup and damage
+ * throw until the bridge carries them; some other reads answer ({@code NeutralReads}).
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public final class ErisArrow extends UnsupportedArrow {
