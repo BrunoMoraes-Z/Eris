@@ -3,6 +3,9 @@
 package dev.brms.eris.mc1211.platform;
 
 import dev.brms.eris.bridge.SpawnPointSet;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.Connection;
 import net.minecraft.resources.ResourceKey;
@@ -86,6 +89,10 @@ public final class PlayerMomentMixinSupport {
 
     private static volatile Handler handler;
 
+    // Told each new player object of a respawn, whoever listens (ADR-009 Amendment J).
+    // One per bridge: a second bridge on the server must not take the first one's place.
+    private static final List<Consumer<ServerPlayer>> PLACED = new CopyOnWriteArrayList<>();
+
     // The cause note of the next respawn point change. Server thread only.
     private static ServerPlayer causePlayer;
     private static SpawnPointSet.Cause cause;
@@ -99,6 +106,22 @@ public final class PlayerMomentMixinSupport {
 
     public static void set(Handler next) {
         handler = next;
+    }
+
+    /** Adds one to be told when a respawn has put its new player object in the player list. */
+    public static void addPlacedListener(Consumer<ServerPlayer> listener) {
+        PLACED.add(listener);
+    }
+
+    public static void removePlacedListener(Consumer<ServerPlayer> listener) {
+        PLACED.remove(listener);
+    }
+
+    /** {@code player} is the new object of a respawn and is in the player list. */
+    public static void placed(ServerPlayer player) {
+        for (Consumer<ServerPlayer> listener : PLACED) {
+            listener.accept(player);
+        }
     }
 
     /** Switches off what {@code held} still holds; a newer handler stays. */

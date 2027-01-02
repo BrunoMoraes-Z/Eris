@@ -157,14 +157,18 @@ final class ErisObjects {
         if (player.machine().isPresent()) {
             return player(player);
         }
-        return players.computeIfAbsent(
-                player.uuid(),
-                id -> {
-                    server.playerCache().name(id, player.name());
-                    seedPlayed(id);
-                    bridges.put(id, player);
-                    return newPlayer(player);
-                });
+        Player wrapper =
+                players.computeIfAbsent(
+                        player.uuid(),
+                        id -> {
+                            server.playerCache().name(id, player.name());
+                            seedPlayed(id);
+                            bridges.put(id, player);
+                            return newPlayer(player);
+                        });
+        // For the new player object of a respawn (ADR-009 Amendment J).
+        player.retainWrapper(wrapper);
+        return wrapper;
     }
 
     /**

@@ -10,6 +10,8 @@ import dev.brms.eris.bridge.MerchantTrade;
 import dev.brms.eris.bridge.OpenView;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.TradeMixinSupport;
+import dev.brms.eris.mc1211.platform.mixin.MerchantOfferAccess;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.core.component.DataComponentMap;
@@ -28,6 +30,10 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 /**
  * The hook of a trade being made (ADR-071 track I6). Only the vanilla menu class, as the selection
  * hook. A handler runs between the game's checks and the take, so they are made again after it.
+ *
+ * <p>An offer the handler edited in place (G5) is the merchant's own object, and only the fields
+ * that changed are written to it: its numbers at once, also for a purchase that is not made, its
+ * costs only where that offer is what the purchase takes.
  */
 final class ErisPurchaseHooks implements TradeMixinSupport.Handler {
 
@@ -109,6 +115,13 @@ final class ErisPurchaseHooks implements TradeMixinSupport.Handler {
         if (payload == null) {
             return UNASKED;
         }
+        MerchantTrade edit = payload.editedOffer().orElse(null);
+        if (edit != null) {
+            writeNumbers(offer, was, edit);
+        }
+        boolean own = !payload.tradeReplaced();
+        ItemCost firstWas = offer.getItemCostA();
+        Optional<ItemCost> secondWas = offer.getItemCostB();
         MerchantOffer taken = null;
         if (!payload.cancelled()
                 && player.containerMenu == menu
@@ -122,18 +135,84 @@ final class ErisPurchaseHooks implements TradeMixinSupport.Handler {
                 && menu.tradeContainer.getActiveOffer() == offer
                 // A handler may have used up the merchant's stock.
                 && !offer.isOutOfStock()) {
-            // An untouched trade is the merchant's own offer, never one rebuilt from the copy.
-            taken = payload.trade().equals(was) ? offer : offer(payload.trade());
+            // The merchant's own offer is never rebuilt from the copy.
+            if (!own) {
+                taken = offer(payload.trade());
+            } else if (edit == null || writeCosts(offer, was, edit)) {
+                taken = offer;
+            }
         }
         if (taken == null || !paid(menu, taken)) {
+            ((MerchantOfferAccess) offer).eris$costA(firstWas);
+            ((MerchantOfferAccess) offer).eris$costB(secondWas);
+            // The result in the window may be one the payments no longer cover.
+            if (edit != null && player.containerMenu == menu) {
+                menu.tradeContainer.updateSellItem();
+            }
             resend(player);
             return TradeMixinSupport.Take.REFUSED;
         }
         // Only a plugin's change counts: the purchase event starts without reward, as Paper's.
         boolean villager = menu.trader instanceof AbstractVillager;
         boolean reward = !villager || payload.rewardExperience();
-        return new TradeMixinSupport.Take(
-                taken, payload.countUse(), reward, payload.trade().experienceReward());
+        boolean orb = own ? taken.shouldRewardExp() : payload.trade().experienceReward();
+        return new TradeMixinSupport.Take(taken, payload.countUse(), reward, orb);
+    }
+
+    /** The fields the handler changed, so that a use counted meanwhile is not undone. */
+    private static void writeNumbers(MerchantOffer offer, MerchantTrade was, MerchantTrade edit) {
+        MerchantOfferAccess fields = (MerchantOfferAccess) offer;
+        if (edit.uses() != was.uses()) {
+            fields.eris$uses(edit.uses());
+        }
+        if (edit.maxUses() != was.maxUses()) {
+            fields.eris$maxUses(edit.maxUses());
+        }
+        if (edit.experienceReward() != was.experienceReward()) {
+            fields.eris$rewardExperience(edit.experienceReward());
+        }
+        if (edit.villagerExperience() != was.villagerExperience()) {
+            fields.eris$experience(edit.villagerExperience());
+        }
+        if (Float.compare(edit.priceMultiplier(), was.priceMultiplier()) != 0) {
+            fields.eris$priceMultiplier(edit.priceMultiplier());
+        }
+        if (edit.demand() != was.demand()) {
+            fields.eris$demand(edit.demand());
+        }
+        if (edit.specialPrice() != was.specialPrice()) {
+            fields.eris$specialPrice(edit.specialPrice());
+        }
+    }
+
+    /**
+     * Writes the ingredients the handler changed; an unchanged one keeps its own cost object and so
+     * its own test. False where the edit has no cost the game takes, and nothing is written.
+     */
+    private boolean writeCosts(MerchantOffer offer, MerchantTrade was, MerchantTrade edit) {
+        List<ItemSnapshot> wanted = edit.ingredients();
+        if (wanted.isEmpty()) {
+            return false;
+        }
+        ItemCost first = unchanged(was, wanted, 0) ? offer.getItemCostA() : cost(wanted.get(0));
+        if (first == null) {
+            return false;
+        }
+        Optional<ItemCost> second = Optional.empty();
+        if (wanted.size() > 1) {
+            second =
+                    unchanged(was, wanted, 1)
+                            ? offer.getItemCostB()
+                            : Optional.ofNullable(cost(wanted.get(1)));
+        }
+        ((MerchantOfferAccess) offer).eris$costA(first);
+        ((MerchantOfferAccess) offer).eris$costB(second);
+        return true;
+    }
+
+    private boolean unchanged(MerchantTrade was, List<ItemSnapshot> wanted, int index) {
+        return index < was.ingredients().size()
+                && ItemStack.matches(stack(was.ingredients().get(index)), stack(wanted.get(index)));
     }
 
     /** Whether {@code now} is the stack that was there, unchanged; two empty stacks are. */

@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.EntityCategory;
 import dev.brms.eris.bridge.EntityKind;
 import dev.brms.eris.bridge.HorseBridge;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.PathfinderMob;
@@ -50,6 +51,7 @@ final class EntityTraits {
             HorseBridge.Breed breed,
             boolean container,
             boolean raider,
+            boolean orb,
             Mobs mobs) {}
 
     /**
@@ -75,6 +77,7 @@ final class EntityTraits {
                             breedOf(type),
                             ContainerEntity.class.isAssignableFrom(type),
                             Raider.class.isAssignableFrom(type),
+                            ExperienceOrb.class.isAssignableFrom(type),
                             new Mobs(
                                     Slime.class.isAssignableFrom(type),
                                     Sheep.class.isAssignableFrom(type),

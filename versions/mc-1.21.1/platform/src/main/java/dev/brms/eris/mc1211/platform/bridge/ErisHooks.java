@@ -24,6 +24,7 @@ import dev.brms.eris.mc1211.platform.ErisJoinState;
 import dev.brms.eris.mc1211.platform.LifeNotes;
 import dev.brms.eris.mc1211.platform.MoveSupport;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
 import dev.brms.eris.mc1211.platform.RespawnChanges;
 import dev.brms.eris.mc1211.platform.SignMixinSupport;
 import java.util.Optional;
@@ -97,6 +98,7 @@ final class ErisHooks implements PlayerHooks {
             this::onRespawnPosition;
     private final Consumer<PlayerEvent.PlayerRespawnEvent> respawnedListener = this::onRespawned;
     private final Consumer<PlayerEvent.PlayerRespawnEvent> restoreListener = this::onRestore;
+    private final Consumer<ServerPlayer> placedListener = this::onPlaced;
     private final Set<String> warned = ConcurrentHashMap.newKeySet();
     private final System.Logger logger;
     private final ErisGameBridge bridge;
@@ -179,6 +181,7 @@ final class ErisHooks implements PlayerHooks {
                 PlayerRespawnPositionEvent.class,
                 respawnPositionListener);
         NeoForge.EVENT_BUS.addListener(respawnedListener);
+        PlayerMomentMixinSupport.addPlacedListener(placedListener);
         // After the mods restored theirs, and before PlayerPostRespawnEvent, also at LOWEST.
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOWEST, false, PlayerEvent.PlayerRespawnEvent.class, restoreListener);
@@ -530,6 +533,7 @@ final class ErisHooks implements PlayerHooks {
         NeoForge.EVENT_BUS.unregister(respawnPositionListener);
         NeoForge.EVENT_BUS.unregister(respawnedListener);
         NeoForge.EVENT_BUS.unregister(restoreListener);
+        PlayerMomentMixinSupport.removePlacedListener(placedListener);
     }
 
     private void onJoin(PlayerEvent.PlayerLoggedInEvent event) {
@@ -653,10 +657,13 @@ final class ErisHooks implements PlayerHooks {
                 new PlayerChangedWorld(bridge.wrap(player), event.getFrom().location().toString()));
     }
 
+    /** The game built a new ServerPlayer: point the wrapper at it. */
+    private void onPlaced(ServerPlayer player) {
+        bridge.refreshPlayer(player);
+    }
+
     private void onRespawned(PlayerEvent.PlayerRespawnEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            // The game built a new ServerPlayer: point the wrapper at it.
-            bridge.refreshPlayer(player);
+        if (event.getEntity() instanceof ServerPlayer) {
             bridge.mcWorlds().refreshPlayers();
         }
     }

@@ -815,6 +815,35 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> hooks.respawned().subscribe(spawnEvents::onRespawned),
                 com.destroystokyo.paper.event.player.PlayerPostRespawnEvent.class);
+        // ADR-071 track E1: animals.
+        var animalEvents = new AnimalEvents(server, manager);
+        var animals = entityHooks.animals();
+        lazy(
+                () -> animals.breed().subscribe(animalEvents::onBreed),
+                org.bukkit.event.entity.EntityBreedEvent.class);
+        lazy(
+                () -> animals.love().subscribe(animalEvents::onLove),
+                org.bukkit.event.entity.EntityEnterLoveModeEvent.class);
+        lazy(
+                () -> animals.fertilize().subscribe(animalEvents::onFertilize),
+                io.papermc.paper.event.entity.EntityFertilizeEggEvent.class);
+        // SheepDyeWoolEvent shares this event's handler list.
+        lazy(
+                () -> animals.dye().subscribe(animalEvents::onDye),
+                io.papermc.paper.event.entity.EntityDyeEvent.class,
+                org.bukkit.event.entity.SheepDyeWoolEvent.class);
+        lazy(
+                () -> animals.regrow().subscribe(animalEvents::onRegrow),
+                org.bukkit.event.entity.SheepRegrowWoolEvent.class);
+        lazy(
+                () -> animals.sit().subscribe(animalEvents::onSit),
+                io.papermc.paper.event.entity.EntityToggleSitEvent.class);
+        lazy(
+                () -> animals.petDeath().subscribe(animalEvents::onPetDeath),
+                io.papermc.paper.event.entity.TameableDeathMessageEvent.class);
+        lazy(
+                () -> animals.enterBlock().subscribe(animalEvents::onEnterBlock),
+                org.bukkit.event.entity.EntityEnterBlockEvent.class);
         // ADR-070 track R: raid events.
         var raidEvents = new RaidEvents(server, manager);
         lazy(
@@ -957,6 +986,33 @@ public final class PaperBinding implements AutoCloseable {
                                 .bodyArrows()
                                 .subscribe(shotEvents::onBodyArrows),
                 org.bukkit.event.entity.ArrowBodyCountChangeEvent.class);
+        // ADR-071 track E2: movement states of mobs.
+        var mobHooks = entityHooks.mobs();
+        var movement = new MobMovementEvents(server, manager);
+        lazy(
+                () -> mobHooks.glide().subscribe(movement::onGlide),
+                org.bukkit.event.entity.EntityToggleGlideEvent.class);
+        lazy(
+                () -> mobHooks.swim().subscribe(movement::onSwim),
+                org.bukkit.event.entity.EntityToggleSwimEvent.class);
+        lazy(
+                () -> mobHooks.pose().subscribe(movement::onPose),
+                org.bukkit.event.entity.EntityPoseChangeEvent.class);
+        lazy(
+                () -> mobHooks.horseJump().subscribe(movement::onHorseJump),
+                org.bukkit.event.entity.HorseJumpEvent.class);
+        lazy(
+                () -> mobHooks.ignite().subscribe(movement::onIgnite),
+                com.destroystokyo.paper.event.entity.CreeperIgniteEvent.class);
+        lazy(
+                () -> mobHooks.anger().subscribe(movement::onAnger),
+                org.bukkit.event.entity.PigZombieAngerEvent.class);
+        lazy(
+                () -> mobHooks.stare().subscribe(movement::onStare),
+                com.destroystokyo.paper.event.entity.EndermanAttackPlayerEvent.class);
+        lazy(
+                () -> mobHooks.escape().subscribe(movement::onEscape),
+                com.destroystokyo.paper.event.entity.EndermanEscapeEvent.class);
         // ADR-071 track B5: player state.
         var moments = new PlayerMomentEvents(server, manager);
         @SuppressWarnings({

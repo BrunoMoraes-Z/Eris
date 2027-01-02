@@ -72,10 +72,17 @@ final class StationEvents {
         hook.cancelled(event.isCancelled());
         hook.rewardExperience(event.isRewardingExp());
         hook.countUse(event.willIncreaseTradeUses());
-        // A plugin may change the recipe in place as well as replace it.
-        MerchantTrade after = trade(event.getTrade());
-        if (!after.equals(before)) {
-            hook.trade(after);
+        // As on Paper the recipe given is the merchant's offer: another object replaces the trade
+        // of this purchase, a change of the one given edits the offer. A plugin may do both. The
+        // merchant's own recipe read anew and unchanged is the offer too.
+        MerchantRecipe taken = event.getTrade();
+        if (taken != recipe
+                && !(taken instanceof Traders.OwnRecipe && trade(taken).equals(before))) {
+            hook.trade(trade(taken));
+        }
+        MerchantTrade edited = trade(recipe);
+        if (!edited.equals(before)) {
+            hook.editOffer(edited);
         }
     }
 

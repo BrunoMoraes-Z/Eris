@@ -92,7 +92,12 @@ final class TradeStationCases implements Listener {
                                     "cancel-third",
                                     "unrewarded",
                                     "cheaper",
-                                    "full")) {
+                                    "full",
+                                    "edit-price",
+                                    "edit-price-shift",
+                                    "edit-uses",
+                                    "edit-cancel",
+                                    "edit-replace")) {
                         cases.add(() -> trade(name));
                     }
                     for (String name : List.of("watch", "cancel", "damaged", "broken")) {
@@ -185,7 +190,14 @@ final class TradeStationCases implements Listener {
     /** The click mode and button of a case. */
     private static String take(String name) {
         return switch (name) {
-            case "shift", "cancel-shift", "cancel-third", "unrewarded", "cheaper", "full" -> "1 0";
+            case "shift",
+                    "cancel-shift",
+                    "cancel-third",
+                    "unrewarded",
+                    "cheaper",
+                    "full",
+                    "edit-price-shift" ->
+                    "1 0";
             case "number", "cancel-number" -> "2 0";
             case "offhand" -> "2 40";
             case "drop", "cancel-drop" -> "4 0";
@@ -206,7 +218,13 @@ final class TradeStationCases implements Listener {
                         + " "
                         + StationDrivePlugin.holdings(player)
                         + " uses="
-                        + trader.getRecipe(0).getUses());
+                        + trader.getRecipe(0).getUses()
+                        + " max="
+                        + trader.getRecipe(0).getMaxUses()
+                        + " price="
+                        + trader.getRecipe(0).getIngredients().get(0).getAmount()
+                        + " xp="
+                        + trader.getRecipe(0).getVillagerExperience());
         player.closeInventory();
         plugin.later(
                 CUE,
@@ -253,6 +271,25 @@ final class TradeStationCases implements Listener {
                 MerchantRecipe cheaper = new MerchantRecipe(trade.getResult(), 16);
                 cheaper.addIngredient(new ItemStack(Material.EMERALD, 1));
                 event.setTrade(cheaper);
+            }
+            // The recipe of the event is the merchant's offer: changed in place it lasts.
+            case "edit-price", "edit-price-shift" ->
+                    trade.setIngredients(List.of(new ItemStack(Material.EMERALD, 1)));
+            case "edit-uses" -> {
+                trade.setUses(4);
+                trade.setMaxUses(20);
+                trade.setVillagerExperience(5);
+            }
+            case "edit-cancel" -> {
+                trade.setUses(3);
+                trade.setMaxUses(20);
+                event.setCancelled(true);
+            }
+            case "edit-replace" -> {
+                MerchantRecipe other = new MerchantRecipe(trade.getResult(), 16);
+                other.addIngredient(new ItemStack(Material.EMERALD, 1));
+                trade.setUses(3);
+                event.setTrade(other);
             }
             default -> {}
         }

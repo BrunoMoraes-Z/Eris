@@ -790,6 +790,9 @@ final class FakeWorlds implements WorldDirectory {
             }
             FakeEntity entity = newEntity(entityTypeKey, at);
             entity.game = game;
+            if (entityTypeKey.equals("minecraft:experience_orb")) {
+                entity.orb = new FakeOrb(game);
+            }
             created.add(entityTypeKey + " " + finalizeSpawn);
             return Optional.of(entity);
         }
@@ -2512,7 +2515,7 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public void setValue(int value) {
             game.requireMain("mob data");
-            value = value;
+            this.value = value;
         }
 
         volatile int count = 1;

@@ -29,7 +29,6 @@ class SilentDefaultsTest {
                             Set.of(
                                     "broadcastEvent",
                                     "collidesIn",
-                                    "experienceOrb",
                                     "hasVisualFire",
                                     "isInvisible",
                                     "isPersistent",
@@ -85,7 +84,6 @@ class SilentDefaultsTest {
                                     "digSpeed",
                                     "dropHeld",
                                     "exhaustion",
-                                    "experienceCooldown",
                                     "experienceToNextLevel",
                                     "fishingHook",
                                     "giveLevels",
@@ -105,7 +103,6 @@ class SilentDefaultsTest {
                                     "resourcePackStatus",
                                     "saveData",
                                     "setCanSeeEntity",
-                                    "setExperienceCooldown",
                                     "setHealthScale",
                                     "setItemCooldown",
                                     "setLastDeathPoint",
