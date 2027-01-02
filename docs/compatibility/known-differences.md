@@ -329,6 +329,6 @@
 Paper removes a kicked player inside `Player#kick`. Eris, when the kick comes from an event handler, removes and saves the player after the action that raised the event:
 
 - Until then `isOnline()` answers true, and `PlayerQuitEvent` is called after the handler returns, not inside `kick`.
-- What the handler did not cancel still happens (a block is placed, an item picked up) and is in the saved data. The hand item events and `PlayerStopUsingItemEvent` are the exception: there a kick counts as a refusal and nothing moves.
+- What the handler did not cancel still happens (a block is placed, an item picked up) and is in the saved data.
 - A lethal hit with a kick in its damage handler goes on: the player dies, the items drop and the save is of the dead player. Paper's `die` returns for a removed player, so there the player keeps them. What Paper does for a kick from `PlayerDeathEvent`, raised after that check, is not compared **[to verify]**.
-- `PlayerKickEvent` and its cancel behave as on Paper, and nothing more the player sends is handled. A kick outside an event handler (a command, a scheduled task) is not affected.
+- `PlayerKickEvent` and its cancel behave as on Paper, and packets not yet dispatched are dropped (`shouldHandleMessage`). Chat or a command already queued on the server may still run [to verify]. A kick outside an event handler (a command, a scheduled task) is not affected.

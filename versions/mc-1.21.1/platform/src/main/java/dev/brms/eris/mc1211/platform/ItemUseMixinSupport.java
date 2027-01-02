@@ -148,15 +148,14 @@ public final class ItemUseMixinSupport {
     }
 
     /**
-     * Whether {@code player} left, died or was kicked by the handler, and is then still waiting to
-     * be removed (ADR-009 amendment I). A use refused for such a player must be consumed: the game
-     * would go on to use the held stack.
+     * Whether {@code player} really left or died. A use refused for such a player must be consumed:
+     * the game would go on to use the held stack. A kick by a handler is neither and refuses
+     * nothing (ADR-009 amendment I).
      */
     public static boolean left(Player player) {
         return !player.isAlive()
                 || player.isRemoved()
-                || player instanceof ServerPlayer real
-                        && (real.hasDisconnected() || ErisKickState.leaving(real));
+                || player instanceof ServerPlayer real && real.hasDisconnected();
     }
 
     /** The bucket handler, if {@code player} is one it asks about; else null. */

@@ -444,6 +444,33 @@ public final class KickInHandlerGameTests {
                 });
     }
 
+    /** The same for the end of the tick. */
+    @GameTest(template = "empty", batch = TICK_BATCH)
+    public static void aKickFromTheTickEndHookStaysImmediate(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        boolean[] gone = new boolean[1];
+        int[] calls = new int[1];
+        Subscription ticking =
+                bridge(helper)
+                        .serverInfo()
+                        .hooks()
+                        .tickEnd()
+                        .subscribe(e -> {
+                            if (calls[0]++ == 0) {
+                                bridge(helper).wrap(player).kick("bye");
+                                gone[0] = !listed(helper, player);
+                            }
+                        });
+        helper.runAfterDelay(
+                3,
+                () -> {
+                    ticking.close();
+                    require(helper, calls[0] > 0, "no tick");
+                    require(helper, gone[0], "deferred");
+                    helper.succeed();
+                });
+    }
+
     /** A scheduled task is no event handler. */
     @GameTest(template = "empty", batch = TICK_BATCH)
     public static void aKickFromTheSchedulersTickStaysImmediate(GameTestHelper helper) {
