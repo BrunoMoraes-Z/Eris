@@ -117,6 +117,7 @@ final class PaperMetaFormat {
             case "COLORABLE_ARMOR" -> "minecraft:leather_chestplate";
             case "BANNER" -> "minecraft:white_banner";
             case "SHIELD" -> "minecraft:shield";
+            case "CROSSBOW" -> "minecraft:crossbow";
             case "TILE_ENTITY" ->
                     map.get("blockMaterial") != null
                             ? "minecraft:"
@@ -851,16 +852,7 @@ final class PaperMetaFormat {
             if (item.isEmpty()) {
                 throw new IllegalArgumentException("Empty nested item");
             }
-            Map<String, Object> out = new LinkedHashMap<>();
-            out.put("id", item.typeKey());
-            out.put("count", item.count());
-            Map<String, Object> inner = new LinkedHashMap<>();
-            item.set().forEach((key, snbt) -> inner.put(key, Snbt.parse(snbt)));
-            item.removed().forEach(key -> inner.put("!" + key, new LinkedHashMap<>()));
-            if (!inner.isEmpty()) {
-                out.put("components", inner);
-            }
-            return out;
+            return nestedStack(item);
         }
 
         private static Map<String, Object> effect(PotionEffect effect) {
@@ -908,6 +900,40 @@ final class PaperMetaFormat {
             out.put("has_twinkle", (byte) (effect.hasFlicker() ? 1 : 0));
             return out;
         }
+    }
+
+    // --- a stack inside a component ------------------------------------------------------------
+
+    /** A stack as the game's codec writes it inside a component ({@code id}, count, patch). */
+    static Map<String, Object> nestedStack(ItemSnapshot item) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("id", item.typeKey());
+        out.put("count", item.count());
+        Map<String, Object> inner = new LinkedHashMap<>();
+        item.set().forEach((key, snbt) -> inner.put(key, Snbt.parse(snbt)));
+        item.removed().forEach(key -> inner.put("!" + key, new LinkedHashMap<>()));
+        if (!inner.isEmpty()) {
+            out.put("components", inner);
+        }
+        return out;
+    }
+
+    /** The reverse of {@link #nestedStack}; every component is kept, a mod's too. */
+    static ItemSnapshot nestedStack(Map<?, ?> tree) {
+        Map<String, String> set = new LinkedHashMap<>();
+        Set<String> removed = new LinkedHashSet<>();
+        if (tree.get("components") instanceof Map<?, ?> components) {
+            components.forEach((key, value) -> {
+                String name = String.valueOf(key);
+                if (name.startsWith("!")) {
+                    removed.add(name.substring(1));
+                } else {
+                    set.put(name, Snbt.write(value));
+                }
+            });
+        }
+        int count = tree.get("count") instanceof Number number ? number.intValue() : 1;
+        return new ItemSnapshot(String.valueOf(tree.get("id")), count, set, removed, null);
     }
 
     private static final Set<String> BOOK_KEYS =

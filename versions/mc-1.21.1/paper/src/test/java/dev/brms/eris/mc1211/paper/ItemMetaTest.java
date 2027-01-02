@@ -39,6 +39,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.BannerMeta;
 import org.bukkit.inventory.meta.BlockStateMeta;
 import org.bukkit.inventory.meta.BookMeta;
+import org.bukkit.inventory.meta.CrossbowMeta;
 import org.bukkit.inventory.meta.FireworkEffectMeta;
 import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -113,9 +114,76 @@ class ItemMetaTest {
         assertThat(stack("leather_boots").getItemMeta()).isInstanceOf(LeatherArmorMeta.class);
         assertThat(stack("red_banner").getItemMeta()).isInstanceOf(BannerMeta.class);
         assertThat(stack("shulker_box").getItemMeta()).isInstanceOf(BlockStateMeta.class);
+        assertThat(stack("crossbow").getItemMeta()).isInstanceOf(CrossbowMeta.class);
         assertThat(stack("stone").getItemMeta()).isNotInstanceOf(BlockStateMeta.class);
         assertThat(stack(ItemSnapshot.of("mod:player_head", 1)).getItemMeta())
                 .isNotInstanceOf(SkullMeta.class);
+    }
+
+    @Test
+    void aCrossbowHoldsItsProjectilesWholeAndInOrder() {
+        CrossbowMeta meta = (CrossbowMeta) stack("crossbow").getItemMeta();
+        assertThat(meta.hasChargedProjectiles()).isFalse();
+        assertThat(meta.getChargedProjectiles()).isEmpty();
+
+        ItemSnapshot modded =
+                new ItemSnapshot(
+                        "mod:bolt",
+                        1,
+                        Map.of("mod:charge", "{power:3b}"),
+                        java.util.Set.of("minecraft:lore"),
+                        null);
+        meta.addChargedProjectile(stack(modded));
+        meta.addChargedProjectile(stack("arrow"));
+        meta.addChargedProjectile(stack("stick"));
+
+        ItemStack crossbow = stack("crossbow");
+        assertThat(crossbow.setItemMeta(meta)).isTrue();
+        CrossbowMeta read = (CrossbowMeta) crossbow.getItemMeta();
+        assertThat(read).isEqualTo(meta);
+        assertThat(read.getChargedProjectiles())
+                .extracting(item -> snapshot(item).typeKey())
+                .containsExactly("mod:bolt", "minecraft:arrow", "minecraft:stick");
+        ItemSnapshot back = snapshot(read.getChargedProjectiles().get(0));
+        assertThat(back.set()).isEqualTo(modded.set());
+        assertThat(back.removed()).isEqualTo(modded.removed());
+
+        read.setChargedProjectiles(java.util.List.of());
+        assertThat(read.hasChargedProjectiles()).isFalse();
+        assertThat(snapshot(crossbow).set()).containsKey("minecraft:charged_projectiles");
+        crossbow.setItemMeta(read);
+        assertThat(snapshot(crossbow).set()).doesNotContainKey("minecraft:charged_projectiles");
+    }
+
+    @Test
+    void aCrossbowRefusesNoItemAndAnEmptyOne() {
+        CrossbowMeta meta = (CrossbowMeta) stack("crossbow").getItemMeta();
+        meta.addChargedProjectile(stack("arrow"));
+
+        assertThatThrownBy(() -> meta.addChargedProjectile(null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> meta.addChargedProjectile(stack("air")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(meta.getChargedProjectiles()).hasSize(1);
+        meta.setChargedProjectiles(null);
+        assertThat(meta.hasChargedProjectiles()).isFalse();
+    }
+
+    /** The map Paper's {@code CraftMetaCrossbow} writes, and Eris's own. */
+    @Test
+    void aCrossbowIsReadFromPapersMapAndFromItsOwn() {
+        CrossbowMeta meta = (CrossbowMeta) stack("crossbow").getItemMeta();
+        meta.addChargedProjectile(stack("spectral_arrow"));
+
+        var paper =
+                ErisItemMeta.deserialize(
+                        Map.of(
+                                "meta-type",
+                                "CROSSBOW",
+                                "charged-projectiles",
+                                java.util.List.of(stack("spectral_arrow"))));
+        assertThat(paper).isInstanceOf(CrossbowMeta.class).isEqualTo(meta);
+        assertThat(ErisItemMeta.deserialize(meta.serialize())).isEqualTo(meta);
     }
 
     @Test
