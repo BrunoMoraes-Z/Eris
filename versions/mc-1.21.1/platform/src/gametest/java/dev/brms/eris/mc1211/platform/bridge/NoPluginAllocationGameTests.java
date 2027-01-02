@@ -1323,9 +1323,7 @@ public final class NoPluginAllocationGameTests {
                         var same =
                                 (net.minecraft.world.item.Item)
                                         item.invoke(
-                                                looking,
-                                                net.minecraft.world.item.Items.BOW,
-                                                bow);
+                                                looking, net.minecraft.world.item.Items.BOW, bow);
                         intSink = same == net.minecraft.world.item.Items.BOW ? 1 : 0;
                     });
             calls.put(

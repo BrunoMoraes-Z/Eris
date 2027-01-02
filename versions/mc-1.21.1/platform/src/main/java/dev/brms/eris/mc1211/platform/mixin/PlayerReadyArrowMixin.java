@@ -34,9 +34,7 @@ abstract class PlayerReadyArrowMixin {
                                     "Lnet/minecraft/world/item/ItemStack;getItem()Lnet/minecraft/world/item/Item;"),
             require = 1)
     private Item eris$item(Item item, @Local(argsOnly = true) ItemStack weapon) {
-        return ShotMixinSupport.ready() == null
-                ? item
-                : ShotMixinSupport.weaponItem(weapon, item);
+        return ShotMixinSupport.ready() == null ? item : ShotMixinSupport.weaponItem(weapon, item);
     }
 
     /** Target: the test of the two hands. */
