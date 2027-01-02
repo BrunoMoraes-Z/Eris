@@ -29,7 +29,9 @@ abstract class PlayerListRespawnPointMixin {
                     + "Lnet/minecraft/world/entity/Entity$RemovalReason;)"
                     + "Lnet/minecraft/server/level/ServerPlayer;";
 
-    /** Target: NeoForge's {@code firePlayerRespawnPositionEvent}, after which the point is known. */
+    /**
+     * Target: NeoForge's {@code firePlayerRespawnPositionEvent}, after which the point is known.
+     */
     @ModifyExpressionValue(
             method = RESPAWN,
             at =

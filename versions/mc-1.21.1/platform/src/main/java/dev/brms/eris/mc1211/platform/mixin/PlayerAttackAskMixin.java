@@ -64,8 +64,7 @@ abstract class PlayerAttackAskMixin {
         if (hook == null || !PlayerMomentMixinSupport.real((Player) (Object) this)) {
             return skip;
         }
-        boolean refused =
-                hook.refuseAttack((ServerPlayer) (Object) this, target, !skip) || skip;
+        boolean refused = hook.refuseAttack((ServerPlayer) (Object) this, target, !skip) || skip;
         if (!refused) {
             eris$hits <<= 1;
         }

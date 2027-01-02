@@ -315,25 +315,20 @@ public final class PlayerMomentGameTests {
                 ServerPlayer old = player;
                 try (Subscription s =
                         hooks.spawnPoint()
-                                .subscribe(
-                                        e -> {
-                                            e.player()
-                                                    .inventory()
-                                                    .set(
-                                                            3,
-                                                            bridge.itemCodec()
-                                                                    .snapshot(
-                                                                            new ItemStack(
-                                                                                    Items.DIAMOND,
-                                                                                    7)));
-                                            e.player()
-                                                    .inventory()
-                                                    .set(
-                                                            5,
-                                                            bridge.itemCodec()
-                                                                    .snapshot(ItemStack.EMPTY));
-                                            old.giveExperienceLevels(5);
-                                        })) {
+                                .subscribe(e -> {
+                                    e.player()
+                                            .inventory()
+                                            .set(
+                                                    3,
+                                                    bridge.itemCodec()
+                                                            .snapshot(
+                                                                    new ItemStack(
+                                                                            Items.DIAMOND, 7)));
+                                    e.player()
+                                            .inventory()
+                                            .set(5, bridge.itemCodec().snapshot(ItemStack.EMPTY));
+                                    old.giveExperienceLevels(5);
+                                })) {
                     player =
                             server.getPlayerList()
                                     .respawn(

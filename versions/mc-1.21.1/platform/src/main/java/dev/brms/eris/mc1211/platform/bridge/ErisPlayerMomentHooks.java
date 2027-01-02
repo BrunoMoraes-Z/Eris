@@ -211,7 +211,8 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
                 return;
             }
             fire(
-                    stopUsing, player,
+                    stopUsing,
+                    player,
                     new StopUsing(
                             bridge.wrap(player),
                             bridge.itemCodec().snapshot(event.getItem().copy()),
@@ -323,7 +324,8 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
             while (hit instanceof PartEntity<?> part) {
                 hit = part.getParent();
             }
-            if (!(hit instanceof net.minecraft.world.entity.LivingEntity) || !open(cooldown, player)) {
+            if (!(hit instanceof net.minecraft.world.entity.LivingEntity)
+                    || !open(cooldown, player)) {
                 return false;
             }
             AttackCooldownReset payload =
@@ -362,12 +364,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
             BlockRef at = ref(player, bed);
             boolean explode = !BedBlock.canSetSpawn(level);
             BedFail payload =
-                    new BedFail(
-                            bridge.wrap(player),
-                            reason(problem),
-                            at,
-                            explode,
-                            message);
+                    new BedFail(bridge.wrap(player), reason(problem), at, explode, message);
             fire(bedFail, player, payload);
             if (payload.cancelled()) {
                 return true;
@@ -518,8 +515,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
                 // Never dropped: plugins free what they held for the login.
                 // tell, not execute: execute would run it at once on this thread.
                 MinecraftServer server = bridge.server();
-                server.tell(
-                        new TickTask(server.getTickCount(), () -> disconnected.fire(payload)));
+                server.tell(new TickTask(server.getTickCount(), () -> disconnected.fire(payload)));
             }
         } catch (Throwable t) {
             failed("connection close", t);
