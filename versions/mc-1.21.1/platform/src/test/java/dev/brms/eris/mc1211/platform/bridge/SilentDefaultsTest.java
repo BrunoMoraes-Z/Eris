@@ -29,7 +29,6 @@ class SilentDefaultsTest {
                             Set.of(
                                     "broadcastEvent",
                                     "collidesIn",
-                                    "experienceOrb",
                                     "hasVisualFire",
                                     "isInvisible",
                                     "isPersistent",
@@ -78,7 +77,6 @@ class SilentDefaultsTest {
                                     "closeInventory",
                                     "clientBrand",
                                     "clientViewDistance",
-                                    "experienceCooldown",
                                     "healthScale",
                                     "isListed",
                                     "knownRecipes",
@@ -86,7 +84,6 @@ class SilentDefaultsTest {
                                     "openSign",
                                     "resourcePackStatus",
                                     "setCanSeeEntity",
-                                    "setExperienceCooldown",
                                     "setHealthScale",
                                     "setListed")),
                     new Row(

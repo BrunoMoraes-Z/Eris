@@ -21,6 +21,7 @@ enum MetaKind {
     LEATHER("minecraft:dyed_color"),
     BANNER("minecraft:banner_patterns"),
     SHIELD("minecraft:banner_patterns", "minecraft:base_color", "minecraft:block_entity_data"),
+    CROSSBOW("minecraft:charged_projectiles"),
     BLOCK_STATE(
             "minecraft:block_entity_data",
             "minecraft:container",
@@ -102,6 +103,7 @@ enum MetaKind {
             case "firework_star" -> FIREWORK_EFFECT;
             case "enchanted_book" -> ENCHANTED_BOOK;
             case "shield" -> SHIELD;
+            case "crossbow" -> CROSSBOW;
             case "leather_helmet",
                     "leather_chestplate",
                     "leather_leggings",

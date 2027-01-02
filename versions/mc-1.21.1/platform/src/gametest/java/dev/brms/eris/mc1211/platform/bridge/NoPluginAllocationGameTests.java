@@ -1343,6 +1343,157 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /**
+     * ADR-071 track E2: the glide, swim and pose writes run every tick for every entity. Without a
+     * plugin, and with a listener while nothing changes, they allocate nothing.
+     */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void movementStateHooksAllocateNothing(GameTestHelper helper) throws Throwable {
+        if (dev.brms.eris.mc1211.platform.MobMovementMixinSupport.glide() != null
+                || dev.brms.eris.mc1211.platform.MobMovementMixinSupport.swim() != null
+                || dev.brms.eris.mc1211.platform.MobMovementMixinSupport.pose() != null) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+        ServerPlayer player = player(helper);
+        var zombie =
+                helper.spawnWithNoFreeWill(
+                        net.minecraft.world.entity.EntityType.ZOMBIE,
+                        new net.minecraft.core.BlockPos(1, 2, 1));
+        try {
+            var entity = net.minecraft.world.entity.Entity.class;
+            var updated = merged(net.minecraft.world.entity.LivingEntity.class, "eris$updated");
+            var landed = merged(net.minecraft.world.entity.LivingEntity.class, "eris$landed");
+            var flying = merged(net.minecraft.world.entity.player.Player.class, "eris$flying");
+            var swim = merged(entity, "eris$swim");
+            var pose = merged(entity, "eris$pose");
+            net.minecraft.world.entity.LivingEntity living = zombie;
+            net.minecraft.world.entity.Entity any = zombie;
+            net.minecraft.world.entity.player.Player looking = player;
+            var data = zombie.getEntityData();
+            @SuppressWarnings("rawtypes")
+            net.minecraft.network.syncher.EntityDataAccessor key = null;
+            Object standing = zombie.getPose();
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put(
+                    "glide update",
+                    () ->
+                            intSink =
+                                    (boolean) updated.invokeExact(living, living, 7, false)
+                                            ? 1
+                                            : 0);
+            calls.put(
+                    "glide land",
+                    () -> intSink = (boolean) landed.invokeExact(living, living, 7, false) ? 1 : 0);
+            calls.put(
+                    "glide fly",
+                    () ->
+                            intSink =
+                                    (boolean) flying.invokeExact(looking, looking, 7, false)
+                                            ? 1
+                                            : 0);
+            calls.put(
+                    "swim", () -> intSink = (boolean) swim.invokeExact(any, any, 4, false) ? 1 : 0);
+            calls.put(
+                    "pose",
+                    () -> intSink = (boolean) pose.invokeExact(any, data, key, standing) ? 1 : 0);
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            // The switches on, as with a plugin that listens: this server has no plugin runtime.
+            // Nothing changes in these calls, so the handler may never be reached.
+            var support = dev.brms.eris.mc1211.platform.MobMovementMixinSupport.class;
+            var type = dev.brms.eris.mc1211.platform.MobMovementMixinSupport.Handler.class;
+            var reached =
+                    (dev.brms.eris.mc1211.platform.MobMovementMixinSupport.Handler)
+                            java.lang.reflect.Proxy.newProxyInstance(
+                                    support.getClassLoader(),
+                                    new Class<?>[] {type},
+                                    (proxy, method, arguments) -> {
+                                        throw new AssertionError("asked without a change");
+                                    });
+            for (boolean listening : new boolean[] {false, true}) {
+                if (listening) {
+                    dev.brms.eris.mc1211.platform.MobMovementMixinSupport.set(
+                            reached, reached, reached, null, null, null, null, null);
+                }
+                try {
+                    for (var entry : calls.entrySet()) {
+                        long bytes = smallestRound(entry.getValue());
+                        System.out.println(
+                                "ERIS-ALLOC movement "
+                                        + entry.getKey()
+                                        + (listening ? " listening" : " idle")
+                                        + " bytes="
+                                        + bytes
+                                        + "/"
+                                        + PER_CALL_SAMPLES);
+                        if (bytes != 0) {
+                            failures.add(entry.getKey() + " allocates " + bytes + " B");
+                        }
+                    }
+                } finally {
+                    dev.brms.eris.mc1211.platform.MobMovementMixinSupport.set(
+                            null, null, null, null, null, null, null, null);
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            zombie.discard();
+        }
+        helper.succeed();
+    }
+
+    /** ADR-071 track E1: sitting is set every tick by the cat goals. */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void animalHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        if (dev.brms.eris.mc1211.platform.AnimalMixinSupport.sit() != null
+                || dev.brms.eris.mc1211.platform.AnimalMixinSupport.love() != null) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+        ServerPlayer player = player(helper);
+        var wolf = helper.spawn(net.minecraft.world.entity.EntityType.WOLF, new BlockPos(2, 2, 2));
+        var fox = helper.spawn(net.minecraft.world.entity.EntityType.FOX, new BlockPos(2, 2, 2));
+        var panda =
+                helper.spawn(net.minecraft.world.entity.EntityType.PANDA, new BlockPos(2, 2, 2));
+        var horse =
+                helper.spawn(net.minecraft.world.entity.EntityType.HORSE, new BlockPos(2, 2, 2));
+        try {
+            var stick =
+                    new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK);
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put("tameableSit", () -> wolf.setInSittingPose(false));
+            calls.put("foxSit", () -> fox.setSitting(false));
+            calls.put("pandaSit", () -> panda.sit(false));
+            calls.put("horseFed", () -> booleanSink = horse.fedFood(player, stick) == null);
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC animals "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            wolf.discard();
+            fox.discard();
+            panda.discard();
+            horse.discard();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     /** ADR-071 track I3: the arrow lookup and the arrow count are passed through untouched. */
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void shotHooksAllocateNothingWithoutPlugins(GameTestHelper helper)

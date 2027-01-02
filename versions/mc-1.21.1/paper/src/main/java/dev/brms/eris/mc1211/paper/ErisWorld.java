@@ -675,8 +675,7 @@ public class ErisWorld extends UnsupportedWorld {
      */
     private static boolean membersMissing(org.bukkit.entity.EntityType type) {
         String name = type.name();
-        return name.equals("EXPERIENCE_ORB")
-                || name.equals("VILLAGER")
+        return name.equals("VILLAGER")
                 || name.equals("WANDERING_TRADER")
                 || name.equals("COD")
                 || name.equals("SALMON")

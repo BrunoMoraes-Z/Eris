@@ -7,7 +7,7 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedExperienceOrb;
 
 /**
  * An experience orb, which the experience events demand by type (ADR-071 W1). Its value and count
- * come from its bridge view. what the interface adds is not implemented.
+ * come from its bridge view; for an orb that is gone writes do nothing.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public class ErisExperienceOrb extends UnsupportedExperienceOrb {

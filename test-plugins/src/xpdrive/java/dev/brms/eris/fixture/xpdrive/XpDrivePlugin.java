@@ -65,6 +65,13 @@ public final class XpDrivePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void on(PlayerPickupExperienceEvent event) {
         seen.add("pickup");
+        if (answer.equals("orb")) {
+            ExperienceOrb orb = event.getExperienceOrb();
+            seen.add("orb value=" + orb.getExperience() + " count=" + orb.getCount());
+            orb.setExperience(4);
+            orb.setCount(2);
+            answer = "";
+        }
         if (answer.equals("refuse")) {
             event.setCancelled(true);
         }
@@ -259,6 +266,20 @@ public final class XpDrivePlugin extends JavaPlugin implements Listener {
                 });
     }
 
+    /** The wait a plugin sets, and what it reads right after. */
+    private void wait(Player player, String label, String mode, int ticks) {
+        then(40, () -> clear(player));
+        then(
+                5,
+                () -> {
+                    seen.clear();
+                    answer = mode;
+                    player.setExpCooldown(ticks);
+                    say(label + ": read=" + player.getExpCooldown() + " " + seen);
+                    answer = "";
+                });
+    }
+
     /** 41 equal orbs in one place away from the bot: at least one pair may merge. */
     private void merge(Player player, Location home, String label, String mode) {
         Location away = home.clone().add(16, 0, 0);
@@ -350,6 +371,8 @@ public final class XpDrivePlugin extends JavaPlugin implements Listener {
         pickup(player, "pickup gain", "gain", 7, false);
         pickup(player, "pickup cooldown", "cooldown", 7, false);
         pickup(player, "pickup levels", "", 100, false);
+        pickup(player, "pickup orb", "orb", 7, false);
+        wait(player, "wait plugin", "cooldown", 7);
         pickup(player, "mend none", "", 10, true);
         pickup(player, "mend refuse", "mend-refuse", 10, true);
         pickup(player, "mend edit", "mend-edit", 10, true);

@@ -133,7 +133,6 @@ class TypedWrappersTest {
         Location at = new Location(world, 0, 64, 0);
         for (Class<? extends Entity> type :
                 List.<Class<? extends Entity>>of(
-                        ExperienceOrb.class,
                         Villager.class,
                         WanderingTrader.class,
                         Cod.class,

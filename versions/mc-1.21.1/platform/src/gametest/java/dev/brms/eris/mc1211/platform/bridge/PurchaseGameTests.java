@@ -494,6 +494,231 @@ public final class PurchaseGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCheaperOfferEditedInPlaceIsPaidAndCounted(GameTestHelper helper) {
+        for (Way way : Way.values()) {
+            Deal deal = deal(helper);
+            MerchantOffer offer = deal.villager.getOffers().get(0);
+            try (Subscription listening =
+                    listen(helper, deal.player, t -> t.editOffer(priced(t.trade(), 1)))) {
+                take(deal, way);
+            }
+            // One emerald each: a shift-click goes on until the stock of 16 is gone.
+            int trades = way == Way.SHIFT ? 16 : 1;
+            require(helper, deal.villager.getOffers().get(0) == offer, way + " another offer");
+            require(helper, offer.getUses() == trades, way + " uses " + offer.getUses());
+            require(helper, offer.getBaseCostA().getCount() == 1, way + " cost");
+            require(helper, bread(helper, deal.player) - held(way) == 6 * trades, way + " bread");
+            require(
+                    helper,
+                    emeralds(helper, deal.player) == EMERALDS - trades,
+                    way + " emeralds " + emeralds(helper, deal.player));
+            finish(helper, deal.player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aDearerOfferTheInputsDoNotPayIsRefusedAndPutBack(GameTestHelper helper) {
+        for (Way way : Way.values()) {
+            Deal deal = deal(helper);
+            MerchantOffer offer = deal.villager.getOffers().get(0);
+            ItemCost cost = offer.getItemCostA();
+            try (Subscription listening =
+                    listen(
+                            helper,
+                            deal.player,
+                            t -> t.editOffer(edited(priced(t.trade(), 40), 2, 16, 1)))) {
+                take(deal, way);
+            }
+            require(helper, offer.getItemCostA() == cost, way + " the cost was kept");
+            require(helper, offer.getUses() == 2, way + " uses " + offer.getUses());
+            require(helper, emeralds(helper, deal.player) == EMERALDS, way + " emeralds");
+            require(helper, bread(helper, deal.player) == held(way), way + " bread");
+            finish(helper, deal.player);
+        }
+        helper.succeed();
+    }
+
+    /** The numbers reach the offer whether the purchase is made or not. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void editedUsesLimitsAndExperienceReachTheOffer(GameTestHelper helper) {
+        for (boolean cancel : new boolean[] {false, true}) {
+            for (Way way : Way.values()) {
+                Deal deal = deal(helper);
+                MerchantOffer offer = deal.villager.getOffers().get(0);
+                int[] asked = {0};
+                try (Subscription listening =
+                        listen(
+                                helper,
+                                deal.player,
+                                t -> {
+                                    if (asked[0]++ == 0) {
+                                        t.editOffer(edited(t.trade(), 4, 20, 5));
+                                    }
+                                    t.cancelled(cancel);
+                                })) {
+                    take(deal, way);
+                }
+                int trades = cancel ? 0 : way == Way.SHIFT ? 6 : 1;
+                String what = (cancel ? "cancelled " : "") + way;
+                require(helper, offer.getUses() == 4 + trades, what + " uses " + offer.getUses());
+                require(helper, offer.getMaxUses() == 20, what + " limit " + offer.getMaxUses());
+                require(helper, offer.getXp() == 5, what + " xp of the offer");
+                require(
+                        helper,
+                        deal.villager.getVillagerXp() == 5 * trades,
+                        what + " villager " + deal.villager.getVillagerXp());
+                require(
+                        helper,
+                        emeralds(helper, deal.player) == EMERALDS - 3 * trades,
+                        what + " emeralds");
+                finish(helper, deal.player);
+            }
+        }
+        helper.succeed();
+    }
+
+    /** The replacement is what this purchase makes; the edit stays on the merchant's offer. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anEditBesideAReplacementChangesTheOfferOnly(GameTestHelper helper) {
+        for (Way way : new Way[] {Way.CLICK, Way.NUMBER_KEY, Way.DROP}) {
+            Deal deal = deal(helper);
+            MerchantOffer offer = deal.villager.getOffers().get(0);
+            try (Subscription listening =
+                    listen(
+                            helper,
+                            deal.player,
+                            t -> {
+                                MerchantTrade was = t.trade();
+                                t.trade(priced(was, 1));
+                                t.editOffer(edited(priced(was, 5), 3, 16, 1));
+                            })) {
+                take(deal, way);
+            }
+            require(helper, emeralds(helper, deal.player) == EMERALDS - 1, way + " emeralds");
+            require(helper, offer.getUses() == 3, way + " uses " + offer.getUses());
+            require(helper, offer.getBaseCostA().getCount() == 3, way + " cost");
+            finish(helper, deal.player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void editedUsesStayWhereTheUseIsNotCounted(GameTestHelper helper) {
+        Deal deal = deal(helper);
+        MerchantOffer offer = deal.villager.getOffers().get(0);
+        try (Subscription listening =
+                listen(
+                        helper,
+                        deal.player,
+                        t -> {
+                            t.countUse(false);
+                            t.editOffer(edited(t.trade(), 7, 16, 1));
+                        })) {
+            take(deal, Way.CLICK);
+        }
+        require(helper, offer.getUses() == 7, "uses " + offer.getUses());
+        require(helper, emeralds(helper, deal.player) == EMERALDS - 3, "emeralds");
+        finish(helper, deal.player);
+        helper.succeed();
+    }
+
+    /** Only what the handler changed is written: a use counted meanwhile is not undone. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anEditDoesNotUndoAUseCountedMeanwhile(GameTestHelper helper) {
+        Deal deal = deal(helper);
+        MerchantOffer offer = deal.villager.getOffers().get(0);
+        try (Subscription listening =
+                listen(
+                        helper,
+                        deal.player,
+                        t -> {
+                            MerchantTrade was = t.trade();
+                            offer.increaseUses();
+                            t.editOffer(edited(was, was.uses(), 20, 1));
+                        })) {
+            take(deal, Way.CLICK);
+        }
+        require(helper, offer.getUses() == 2, "uses " + offer.getUses());
+        require(helper, offer.getMaxUses() == 20, "limit " + offer.getMaxUses());
+        finish(helper, deal.player);
+        helper.succeed();
+    }
+
+    /** A dearer price on a cancelled trade leaves no result the payments do not cover. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPriceRaisedOnACancelledTradeGivesNothingFree(GameTestHelper helper) {
+        for (Way way : Way.values()) {
+            Deal deal = deal(helper);
+            try (Subscription listening =
+                    listen(
+                            helper,
+                            deal.player,
+                            t -> {
+                                MerchantTrade was = t.trade();
+                                // A special price counts without new ingredients.
+                                t.editOffer(
+                                        new MerchantTrade(
+                                                was.result(),
+                                                was.ingredients(),
+                                                was.uses(),
+                                                was.maxUses(),
+                                                was.experienceReward(),
+                                                was.villagerExperience(),
+                                                was.priceMultiplier(),
+                                                was.demand(),
+                                                40));
+                                t.cancelled(true);
+                            })) {
+                take(deal, way);
+            }
+            take(deal, Way.SHIFT);
+            require(helper, emeralds(helper, deal.player) == EMERALDS, way + " emeralds");
+            require(helper, bread(helper, deal.player) == held(way), way + " bread");
+            finish(helper, deal.player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anEditedOfferSurvivesASaveOfTheVillager(GameTestHelper helper) {
+        Deal deal = deal(helper);
+        try (Subscription listening =
+                listen(
+                        helper,
+                        deal.player,
+                        t -> t.editOffer(edited(priced(t.trade(), 2), 4, 20, 5)))) {
+            take(deal, Way.CLICK);
+        }
+        Villager loaded = helper.spawnWithNoFreeWill(EntityType.VILLAGER, STAND.east(2));
+        loaded.load(deal.villager.saveWithoutId(new CompoundTag()));
+        MerchantOffer offer = loaded.getOffers().get(0);
+        require(
+                helper,
+                offer.getBaseCostA().getCount() == 2
+                        && offer.getUses() == 5
+                        && offer.getMaxUses() == 20
+                        && offer.getXp() == 5,
+                "saved " + offer.getBaseCostA() + " " + offer.getUses() + " " + offer.getMaxUses());
+        loaded.discard();
+        finish(helper, deal.player);
+        helper.succeed();
+    }
+
+    private static MerchantTrade edited(MerchantTrade trade, int uses, int maxUses, int xp) {
+        return new MerchantTrade(
+                trade.result(),
+                trade.ingredients(),
+                uses,
+                maxUses,
+                trade.experienceReward(),
+                xp,
+                trade.priceMultiplier(),
+                trade.demand(),
+                trade.specialPrice());
+    }
+
     private record Deal(ServerPlayer player, Villager villager, MerchantMenu menu) {}
 
     /** A window with the payment of the bread trade selected. */
