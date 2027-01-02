@@ -216,12 +216,13 @@ public final class MobMovementGameTests {
         List<Boolean> asked = new ArrayList<>();
         boolean[] refuse = {true};
         try (Subscription glide =
-                hooks().glide().subscribe(event -> {
-                    if (is(event.entity(), player)) {
-                        asked.add(event.on());
-                        event.cancelled(refuse[0]);
-                    }
-                })) {
+                hooks().glide()
+                        .subscribe(event -> {
+                            if (is(event.entity(), player)) {
+                                asked.add(event.on());
+                                event.cancelled(refuse[0]);
+                            }
+                        })) {
             player.setOnGround(false);
             require(helper, player.tryToStartFallFlying(), "the mod's elytra cannot start");
             require(helper, !player.isFallFlying(), "a refused glide started");

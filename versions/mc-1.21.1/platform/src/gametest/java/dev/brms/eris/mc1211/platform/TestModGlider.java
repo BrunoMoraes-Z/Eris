@@ -12,8 +12,8 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.registries.RegisterEvent;
 
 /**
- * Stand-in for a mod's elytra: not an {@code ElytraItem}, it glides through NeoForge's item methods,
- * and stops when its stack is damaged, as a jetpack out of fuel (ADR-071 E2).
+ * Stand-in for a mod's elytra: not an {@code ElytraItem}, it glides through NeoForge's item
+ * methods, and stops when its stack is damaged, as a jetpack out of fuel (ADR-071 E2).
  */
 @EventBusSubscriber(modid = ErisPlatform.MOD_ID)
 public final class TestModGlider {
