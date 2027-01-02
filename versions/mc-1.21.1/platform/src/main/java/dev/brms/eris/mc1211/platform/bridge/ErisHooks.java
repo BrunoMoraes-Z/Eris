@@ -119,6 +119,7 @@ final class ErisHooks implements PlayerHooks {
     private final ErisCommandListHooks commandList;
     private final ErisInputHooks input;
     private final ErisExperienceHooks experience;
+    private final ErisPlayerMomentHooks moments;
     private final ErisPlayerItemHooks items;
     // Server thread only: the player a plugin's respawn is replacing right now.
     private ServerPlayer pluginRespawn;
@@ -164,6 +165,7 @@ final class ErisHooks implements PlayerHooks {
         this.commandList = new ErisCommandListHooks(bridge, logger);
         this.input = new ErisInputHooks(bridge, logger);
         this.experience = new ErisExperienceHooks(bridge, logger);
+        this.moments = new ErisPlayerMomentHooks(bridge, logger);
         this.items = new ErisPlayerItemHooks(bridge);
         NeoForge.EVENT_BUS.addListener(joinListener);
         NeoForge.EVENT_BUS.addListener(quitListener);
@@ -431,6 +433,51 @@ final class ErisHooks implements PlayerHooks {
         return bridge.eggs().eggThrow();
     }
 
+    @Override
+    public HookPoint<dev.brms.eris.bridge.SpawnPointSet> spawnPoint() {
+        return moments.spawnPoint();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.PlayerAttack> attack() {
+        return moments.attack();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.StopUsing> stopUsing() {
+        return moments.stopUsing();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BedFail> bedFail() {
+        return moments.bedFail();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.DeepSleep> deepSleep() {
+        return moments.deepSleep();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.Spectate> spectate() {
+        return moments.spectate();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.AttackCooldownReset> attackCooldown() {
+        return moments.attackCooldown();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.ConnectionClosed> disconnected() {
+        return moments.disconnected();
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.RecipeDiscover> recipeDiscover() {
+        return moments.recipeDiscover();
+    }
+
     /** The plain hook point the move gate fires (ADR-030). */
     SimpleHookPoint<PlayerMove> moveHook() {
         return move;
@@ -457,6 +504,7 @@ final class ErisHooks implements PlayerHooks {
         commandList.close();
         input.close();
         experience.close();
+        moments.close();
         LoginFlow.uninstall(this);
         CommandMixinSupport.clear(typedCommands);
         SignMixinSupport.clearClick(signCommands);

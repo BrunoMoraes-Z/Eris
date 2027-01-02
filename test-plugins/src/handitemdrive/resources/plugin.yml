@@ -1,0 +1,8 @@
+name: HandItemDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.handitemdrive.HandItemDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that drives the hand, stand, frame, pot, lectern and book events.
+commands:
+  handdone:
+    description: The walking test client reports that its step ended.

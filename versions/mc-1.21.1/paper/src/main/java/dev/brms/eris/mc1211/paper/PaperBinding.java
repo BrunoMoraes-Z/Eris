@@ -566,6 +566,36 @@ public final class PaperBinding implements AutoCloseable {
         itemEvents = new ItemEvents(server, manager);
         deathEvents = new DeathEvents(server, manager, logger);
         lazy(() -> entityHooks.itemMerge().subscribe(itemEvents::onMerge), ItemMergeEvent.class);
+        // ADR-071 track I1: hands, armour, stands, frames, pots, lecterns and books.
+        var handEvents = new HandItemEvents(server, manager);
+        var handHooks = hooks.items();
+        lazy(
+                () -> handHooks.swapHands().subscribe(handEvents::onSwapHands),
+                org.bukkit.event.player.PlayerSwapHandItemsEvent.class);
+        lazy(
+                () -> handHooks.pickItem().subscribe(handEvents::onPickItem),
+                io.papermc.paper.event.player.PlayerPickItemEvent.class);
+        lazy(
+                () -> handHooks.armorChange().subscribe(handEvents::onArmorChange),
+                com.destroystokyo.paper.event.player.PlayerArmorChangeEvent.class);
+        lazy(
+                () -> handHooks.armorStand().subscribe(handEvents::onArmorStand),
+                org.bukkit.event.player.PlayerArmorStandManipulateEvent.class);
+        lazy(
+                () -> handHooks.frame().subscribe(handEvents::onFrame),
+                io.papermc.paper.event.player.PlayerItemFrameChangeEvent.class);
+        lazy(
+                () -> handHooks.flowerPot().subscribe(handEvents::onFlowerPot),
+                io.papermc.paper.event.player.PlayerFlowerPotManipulateEvent.class);
+        lazy(
+                () -> handHooks.lecternInsert().subscribe(handEvents::onLecternInsert),
+                io.papermc.paper.event.player.PlayerInsertLecternBookEvent.class);
+        lazy(
+                () -> handHooks.lecternPage().subscribe(handEvents::onLecternPage),
+                io.papermc.paper.event.player.PlayerLecternPageChangeEvent.class);
+        lazy(
+                () -> handHooks.editBook().subscribe(handEvents::onEditBook),
+                org.bukkit.event.player.PlayerEditBookEvent.class);
         // ADR-067: the three pickup events and the arrow's. PlayerPickupArrowEvent is registered in
         // PlayerPickupItemEvent's list, so one subscription serves both hooks.
         lazy(
@@ -884,6 +914,42 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> growth.leavesDecay().subscribe(growthEvents::onLeavesDecay),
                 org.bukkit.event.block.LeavesDecayEvent.class);
+        // ADR-071 track B5: player state.
+        var moments = new PlayerMomentEvents(server, manager);
+        @SuppressWarnings({
+            "deprecation",
+            "removal"
+        }) // PlayerSpawnChangeEvent, plugins listen to it
+        Class<?> spawnChange = org.bukkit.event.player.PlayerSpawnChangeEvent.class;
+        lazy(
+                () -> hooks.spawnPoint().subscribe(moments::onSpawnPoint),
+                spawnChange,
+                com.destroystokyo.paper.event.player.PlayerSetSpawnEvent.class);
+        lazy(
+                () -> hooks.attack().subscribe(moments::onAttack),
+                io.papermc.paper.event.player.PrePlayerAttackEntityEvent.class);
+        lazy(
+                () -> hooks.stopUsing().subscribe(moments::onStopUsing),
+                io.papermc.paper.event.player.PlayerStopUsingItemEvent.class);
+        lazy(
+                () -> hooks.bedFail().subscribe(moments::onBedFail),
+                io.papermc.paper.event.player.PlayerBedFailEnterEvent.class);
+        lazy(
+                () -> hooks.deepSleep().subscribe(moments::onDeepSleep),
+                io.papermc.paper.event.player.PlayerDeepSleepEvent.class);
+        lazy(
+                () -> hooks.spectate().subscribe(moments::onSpectate),
+                com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent.class,
+                com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent.class);
+        lazy(
+                () -> hooks.attackCooldown().subscribe(moments::onCooldownReset),
+                com.destroystokyo.paper.event.player.PlayerAttackEntityCooldownResetEvent.class);
+        lazy(
+                () -> hooks.disconnected().subscribe(moments::onConnectionClosed),
+                com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent.class);
+        lazy(
+                () -> hooks.recipeDiscover().subscribe(moments::onRecipeDiscover),
+                org.bukkit.event.player.PlayerRecipeDiscoverEvent.class);
         // ADR-071 track I2: wear and totems.
         var wear = new WearEvents(server, manager);
         var wearHooks = hooks.items();
@@ -1610,7 +1676,8 @@ public final class PaperBinding implements AutoCloseable {
         followAny(
                 dev.brms.eris.bridge.MenuResult.class,
                 () -> hooks.menus().prepare().subscribe(menuEvents::onPrepare),
-                com.destroystokyo.paper.event.inventory.PrepareResultEvent.class);
+                com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
+                org.bukkit.event.inventory.PrepareItemCraftEvent.class);
         follow(
                 org.bukkit.event.enchantment.PrepareItemEnchantEvent.class,
                 () -> hooks.menus().enchantOffers().subscribe(menuEvents::onOffers));
@@ -1742,6 +1809,7 @@ public final class PaperBinding implements AutoCloseable {
                     com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
                     com.destroystokyo.paper.event.inventory.PrepareResultEvent.class
                             .getSuperclass(),
+                    org.bukkit.event.inventory.PrepareItemCraftEvent.class,
                     org.bukkit.event.enchantment.PrepareItemEnchantEvent.class,
                     org.bukkit.event.enchantment.EnchantItemEvent.class,
                     org.bukkit.event.player.PlayerDropItemEvent.class,

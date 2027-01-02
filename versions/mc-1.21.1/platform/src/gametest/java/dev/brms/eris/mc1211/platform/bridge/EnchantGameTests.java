@@ -103,17 +103,20 @@ public final class EnchantGameTests {
                                 })) {
             EnchantmentMenu menu = open(helper, player);
             menu.getSlot(0).set(new ItemStack(Items.DIAMOND_SWORD));
+            MenuMixinSupport.settle();
             require(helper, costs.equals(List.of(4, 9, 30)), "offered " + costs);
             require(helper, !counted.isEmpty() && counted.getFirst() == 1, "item " + counted);
             require(helper, menu.costs[0] == 5 && menu.levelClue[0] == 3, "edit not written");
             require(helper, menu.costs[2] == 30, "costs " + menu.costs[2]);
             cancel[0] = true;
             menu.getSlot(0).set(new ItemStack(Items.IRON_SWORD));
+            MenuMixinSupport.settle();
             for (int i = 0; i < 3; i++) {
                 require(helper, menu.costs[i] == 0 && menu.enchantClue[i] == -1, "not cleared");
             }
             costs.clear();
             menu.getSlot(0).set(new ItemStack(Items.DIRT));
+            MenuMixinSupport.settle();
             require(helper, costs.isEmpty(), "asked about dirt");
         }
         player.closeContainer();
@@ -135,12 +138,14 @@ public final class EnchantGameTests {
 
             menu = open(helper, player);
             menu.getSlot(0).set(new ItemStack(Items.IRON_SWORD));
+            MenuMixinSupport.settle();
             require(helper, player.containerMenu == player.inventoryMenu, "asked outside a click");
             menu = open(helper, player);
             player.getInventory().clearContent();
             // The sword goes in while nobody is asked, then the lapis is shift-clicked.
             listening.close();
             menu.getSlot(0).set(new ItemStack(Items.DIAMOND_SWORD));
+            MenuMixinSupport.settle();
             player.getInventory().setItem(0, new ItemStack(Items.LAPIS_LAZULI, 1));
             try (Subscription again = offers(helper, player, o -> player.closeContainer())) {
                 menu.clicked(hotbarSlot(player, 0), 0, ClickType.QUICK_MOVE, player);
@@ -345,6 +350,7 @@ public final class EnchantGameTests {
                 EnchantmentMenu menu = open(helper, player);
                 if (slot == 1) {
                     menu.getSlot(0).set(new ItemStack(Items.DIAMOND_SWORD));
+                    MenuMixinSupport.settle();
                 }
                 player.getInventory().setItem(0, item.copy());
                 int[] asked = {0};
@@ -464,6 +470,66 @@ public final class EnchantGameTests {
         helper.succeed();
     }
 
+    /**
+     * A mod writes item and lapis and presses a button before the server task: the refusal of the
+     * offers, still owed, holds.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusalHoldsForAPressBeforeTheServerTask(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        int[] asked = {0};
+        try (Levels levels = new Levels(helper);
+                Subscription listening =
+                        offers(
+                                helper,
+                                player,
+                                o -> {
+                                    asked[0]++;
+                                    o.cancelled(true);
+                                })) {
+            EnchantmentMenu menu = writeUnasked(helper, player);
+            boolean pressed = menu.clickMenuButton(player, 0);
+            require(helper, enchantedSwords(player) == 0, "enchanted although refused");
+            require(helper, !pressed, "pressed");
+            require(helper, player.experienceLevel == LEVELS, levels(player));
+            counts(helper, player, 1, LAPIS, "refused press");
+            require(helper, asked[0] == 1, "asked " + asked[0]);
+            MenuMixinSupport.settle();
+            require(helper, asked[0] == 1, "asked again " + asked[0]);
+        }
+        player.closeContainer();
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** The same press when the handler closes the window: nothing is enchanted or taken. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCloseOnTheOwedOffersStopsThePress(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        try (Levels levels = new Levels(helper);
+                Subscription listening = offers(helper, player, o -> player.closeContainer())) {
+            EnchantmentMenu menu = writeUnasked(helper, player);
+            boolean pressed = menu.clickMenuButton(player, 0);
+            require(helper, player.containerMenu == player.inventoryMenu, "still open");
+            require(helper, enchantedSwords(player) == 0, "enchanted in a closed window");
+            require(helper, !pressed, "pressed");
+            require(helper, player.experienceLevel == LEVELS, levels(player));
+            counts(helper, player, 1, LAPIS, "closed press");
+        }
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** Item and lapis written as a mod does it, with the offers still owed to the plugins. */
+    private static EnchantmentMenu writeUnasked(GameTestHelper helper, ServerPlayer player) {
+        EnchantmentMenu menu = open(helper, player);
+        player.experienceLevel = LEVELS;
+        menu.getSlot(1).set(new ItemStack(Items.LAPIS_LAZULI, LAPIS));
+        menu.getSlot(0).set(new ItemStack(Items.DIAMOND_SWORD));
+        require(helper, menu.costs[0] > 0, "no offers of the game");
+        return menu;
+    }
+
     /** A mod that fixes the levels offered at this test's table. */
     private static final class Levels implements AutoCloseable {
         private final Consumer<EnchantmentLevelSetEvent> listener;
@@ -506,6 +572,7 @@ public final class EnchantGameTests {
         player.experienceLevel = LEVELS;
         menu.getSlot(1).set(new ItemStack(Items.LAPIS_LAZULI, LAPIS));
         menu.getSlot(0).set(item);
+        MenuMixinSupport.settle();
         return menu;
     }
 
@@ -528,6 +595,25 @@ public final class EnchantGameTests {
             }
         }
         throw new IllegalStateException("no hotbar slot");
+    }
+
+    /** As a mod's transfer: item and lapis go in one by one, the handler closes on the offers. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModsTransferIntoTheTableLosesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        try (Levels levels = new Levels(helper);
+                Subscription listening = offers(helper, player, o -> player.closeContainer())) {
+            EnchantmentMenu menu = open(helper, player);
+            menu.getSlot(1).safeInsert(new ItemStack(Items.LAPIS_LAZULI, 3));
+            menu.getSlot(0).safeInsert(new ItemStack(Items.DIAMOND_SWORD));
+            require(helper, player.containerMenu == menu, "asked during the transfer");
+            MenuMixinSupport.settle();
+            require(helper, player.containerMenu == player.inventoryMenu, "not asked");
+            counts(helper, player, 1, 3, "transfer");
+        } finally {
+            leave(helper, player);
+        }
+        helper.succeed();
     }
 
     private static void counts(

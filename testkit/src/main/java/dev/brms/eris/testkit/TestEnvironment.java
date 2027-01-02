@@ -261,6 +261,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.leveldrive");
     }
 
+    /** The {@code handitemdrive} fixture plugin: drives the hand and item events (ADR-071). */
+    public static Path handItemDrivePlugin() {
+        return required("eris.test.fixture.handitemdrive");
+    }
+
     /** The {@code signleashdrive} fixture plugin: drives the sign and leash events (ADR-071). */
     public static Path signLeashDrivePlugin() {
         return required("eris.test.fixture.signleashdrive");
@@ -279,6 +284,11 @@ public final class TestEnvironment {
     /** The {@code xpdrive} fixture plugin: drives the experience events (ADR-071). */
     public static Path xpDrivePlugin() {
         return required("eris.test.fixture.xpdrive");
+    }
+
+    /** The {@code momentdrive} fixture plugin: drives the player state events (ADR-071). */
+    public static Path momentDrivePlugin() {
+        return required("eris.test.fixture.momentdrive");
     }
 
     /** The {@code dispensedrive} fixture plugin: dispensers and broken blocks (ADR-071). */
@@ -439,6 +449,11 @@ public final class TestEnvironment {
     /** The {@code stationdrive} fixture plugin: windows opened without a block (ADR-069). */
     public static Path stationDrivePlugin() {
         return required("eris.test.fixture.stationdrive");
+    }
+
+    /** The {@code craftdrive} fixture plugin: recipes and crafting grids (ADR-070 track X). */
+    public static Path craftDrivePlugin() {
+        return required("eris.test.fixture.craftdrive");
     }
 
     /** The {@code owngriddrive} fixture plugin: clicks in the player's own screen (ADR-070). */

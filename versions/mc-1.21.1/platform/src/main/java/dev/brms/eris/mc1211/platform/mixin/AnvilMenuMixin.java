@@ -40,7 +40,7 @@ abstract class AnvilMenuMixin implements MenuMixinSupport.MenuVeto {
                             shift = At.Shift.AFTER),
             require = 1)
     private void eris$prepare(String name, CallbackInfoReturnable<Boolean> cir) {
-        MenuMixinSupport.changed((AbstractContainerMenu) (Object) this);
+        MenuMixinSupport.picked((AbstractContainerMenu) (Object) this);
     }
 
     @Override

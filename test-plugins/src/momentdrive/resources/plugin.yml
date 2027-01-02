@@ -1,0 +1,8 @@
+name: MomentDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.momentdrive.MomentDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that has the bot set spawn points, sleep, attack, shoot and spectate.
+commands:
+  momentwalked:
+    description: What the walking client runs where it arrives.

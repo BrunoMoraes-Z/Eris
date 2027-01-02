@@ -91,7 +91,8 @@ final class CookingEvents {
             return;
         }
         CampfireRecipe recipe =
-                (CampfireRecipe) Recipes.cooking(server, hook.recipe().orElseThrow(), hook.item());
+                (CampfireRecipe)
+                        BukkitRecipes.cooking(server, hook.recipe().orElseThrow(), hook.item());
         var event = new CampfireStartEvent(block, source, recipe);
         event.setTotalCookTime(hook.total());
         manager.callEvent(event);
@@ -113,7 +114,7 @@ final class CookingEvents {
                         block,
                         server.items().stack(hook.source()),
                         server.items().stack(was),
-                        Recipes.cooking(server, hook.recipe(), hook.source()));
+                        BukkitRecipes.cooking(server, hook.recipe(), hook.source()));
         manager.callEvent(event);
         hook.cancelled(event.isCancelled());
         ItemSnapshot now = server.items().snapshotOf(event.getResult());
@@ -133,7 +134,7 @@ final class CookingEvents {
         ItemSnapshot was = hook.result();
         ItemStack result = server.items().stack(was);
         var recipe =
-                Recipes.crafting(
+                BukkitRecipes.crafting(
                         server,
                         hook.recipeKey(),
                         server.bridge().recipes().byKey(hook.recipeKey()).orElse(null),

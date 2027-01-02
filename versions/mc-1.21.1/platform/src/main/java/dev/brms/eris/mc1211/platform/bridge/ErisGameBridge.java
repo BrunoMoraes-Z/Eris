@@ -77,6 +77,7 @@ public final class ErisGameBridge implements GameBridge {
     private final ErisWearHooks wear;
     private final ErisEggHooks eggs;
     private final ErisLecternHooks lecterns;
+    private final ErisHandItemHooks handItems;
     private final ErisHooks hooks;
     private final ErisWorldHooks worldHooks;
     private final ErisEntityHooks entityHooks;
@@ -84,7 +85,6 @@ public final class ErisGameBridge implements GameBridge {
     private final ErisInventoryHooks inventoryHooks;
     private final ItemCodec itemCodec;
     private final McItems items;
-    private final McCraftingRecipes craftingRecipes = new McCraftingRecipes(this);
     private final McBlocks blocks;
     private final ClientStates clientStates = new ClientStates();
     private final Visibility visibility = new Visibility();
@@ -94,6 +94,7 @@ public final class ErisGameBridge implements GameBridge {
     private final McProfiles profiles;
     private final McServerInfo serverInfo;
     private final McWorlds worlds;
+    private final McRecipes recipes = new McRecipes(this);
     private final ErisWorldLifecycle worldLifecycle;
     private final ChunkLoads chunkLoads;
     private final McPluginMessaging pluginMessaging;
@@ -126,6 +127,7 @@ public final class ErisGameBridge implements GameBridge {
         this.wear = new ErisWearHooks(this, logger);
         this.eggs = new ErisEggHooks(this, logger);
         this.lecterns = new ErisLecternHooks(this, logger);
+        this.handItems = new ErisHandItemHooks(this, logger);
         this.hooks = new ErisHooks(this, logger);
         this.worldHooks = new ErisWorldHooks(this, logger);
         this.entityHooks = new ErisEntityHooks(this, worldHooks.lightningHook(), logger);
@@ -197,6 +199,7 @@ public final class ErisGameBridge implements GameBridge {
         wear.close();
         eggs.close();
         lecterns.close();
+        handItems.closeHands();
         worldHooks.close();
         inventoryHooks.unregister();
         blocks.hooksImpl().close();
@@ -579,6 +582,10 @@ public final class ErisGameBridge implements GameBridge {
         return ticks;
     }
 
+    ErisHandItemHooks handItems() {
+        return handItems;
+    }
+
     ErisLecternHooks lecterns() {
         return lecterns;
     }
@@ -675,6 +682,11 @@ public final class ErisGameBridge implements GameBridge {
     }
 
     @Override
+    public dev.brms.eris.bridge.RecipeDirectory recipes() {
+        return recipes;
+    }
+
+    @Override
     public dev.brms.eris.bridge.BossBars bossBars() {
         return bossBars;
     }
@@ -716,11 +728,6 @@ public final class ErisGameBridge implements GameBridge {
 
     ErisInventoryHooks inventoryHooksImpl() {
         return inventoryHooks;
-    }
-
-    @Override
-    public dev.brms.eris.bridge.RecipeDirectory recipes() {
-        return craftingRecipes;
     }
 
     /** The item and component converter; main thread. */

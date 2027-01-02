@@ -16,6 +16,7 @@ import org.bukkit.inventory.ItemStack;
 public final class ErisLectern extends UnsupportedLectern {
 
     private ItemStack book;
+    private Integer page;
 
     ErisLectern(ErisBlock block, ErisBlockData data, boolean placed, StateData pluginData) {
         super(block, data, placed, pluginData);
@@ -25,6 +26,16 @@ public final class ErisLectern extends UnsupportedLectern {
     ErisLectern holding(ItemStack seen) {
         this.book = seen;
         return this;
+    }
+
+    /** Sets the page the lectern showed when the event was raised. */
+    void turnedTo(int shown) {
+        this.page = shown;
+    }
+
+    @Override
+    public int getPage() {
+        return page == null ? super.getPage() : page;
     }
 
     @Override

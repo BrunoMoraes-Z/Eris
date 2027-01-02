@@ -111,7 +111,14 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.PrepareSmithingEvent.class,
                     org.bukkit.event.inventory.PrepareGrindstoneEvent.class,
                     com.destroystokyo.paper.event.inventory.PrepareResultEvent.class,
+                    // Parents of the two above, which Paper never creates by themselves (ADR-071
+                    // choice 1): their listeners are reached through the subclass.
+                    com.destroystokyo.paper.event.inventory.PrepareGrindstoneEvent.class,
+                    org.bukkit.event.inventory.PrepareInventoryResultEvent.class,
                     org.bukkit.event.inventory.SmithItemEvent.class,
+                    // ADR-070 track X: crafting.
+                    org.bukkit.event.inventory.PrepareItemCraftEvent.class,
+                    org.bukkit.event.inventory.CraftItemEvent.class,
                     // ADR-071 track A0.
                     io.papermc.paper.event.player.CartographyItemEvent.class,
                     // Heard through FurnaceStartSmeltEvent, which shares its handler list.
@@ -130,6 +137,16 @@ public final class FiredEvents {
                     org.bukkit.event.inventory.FurnaceStartSmeltEvent.class,
                     org.bukkit.event.inventory.FurnaceSmeltEvent.class,
                     org.bukkit.event.inventory.FurnaceExtractEvent.class,
+                    // ADR-071 track I1: hands, armour, stands, frames, pots, lecterns and books.
+                    org.bukkit.event.player.PlayerSwapHandItemsEvent.class,
+                    io.papermc.paper.event.player.PlayerPickItemEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerArmorChangeEvent.class,
+                    org.bukkit.event.player.PlayerArmorStandManipulateEvent.class,
+                    io.papermc.paper.event.player.PlayerItemFrameChangeEvent.class,
+                    io.papermc.paper.event.player.PlayerFlowerPotManipulateEvent.class,
+                    io.papermc.paper.event.player.PlayerInsertLecternBookEvent.class,
+                    io.papermc.paper.event.player.PlayerLecternPageChangeEvent.class,
+                    org.bukkit.event.player.PlayerEditBookEvent.class,
                     // ADR-071 track I2: wear and totems.
                     org.bukkit.event.player.PlayerItemDamageEvent.class,
                     io.papermc.paper.event.entity.EntityDamageItemEvent.class,
@@ -239,6 +256,18 @@ public final class FiredEvents {
                     // ADR-069 track 2: the command list
                     org.bukkit.event.player.PlayerCommandSendEvent.class,
                     com.destroystokyo.paper.event.brigadier.AsyncPlayerSendCommandsEvent.class,
+                    // ADR-071 track B5: player state
+                    org.bukkit.event.player.PlayerSpawnChangeEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerSetSpawnEvent.class,
+                    io.papermc.paper.event.player.PrePlayerAttackEntityEvent.class,
+                    io.papermc.paper.event.player.PlayerStopUsingItemEvent.class,
+                    io.papermc.paper.event.player.PlayerBedFailEnterEvent.class,
+                    io.papermc.paper.event.player.PlayerDeepSleepEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerAttackEntityCooldownResetEvent.class,
+                    com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent.class,
+                    org.bukkit.event.player.PlayerRecipeDiscoverEvent.class,
                     // ADR-070: raids
                     org.bukkit.event.raid.RaidTriggerEvent.class,
                     org.bukkit.event.raid.RaidSpawnWaveEvent.class,

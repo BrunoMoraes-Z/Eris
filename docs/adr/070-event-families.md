@@ -1,6 +1,6 @@
 # ADR-070: Events by family: inventory, enchantment, world, border, server, command, packet, raid, profile, vehicle
 
-- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A, U, E, N and L, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented" and "Track E as implemented", see also "Track N as implemented", see also "Track L as implemented", see also "Track T as implemented" and "Track P2 as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
+- Status: Accepted as a design by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as are tracks K, S, W, V, B, M, R, A, U, E, N and L, see "Track K as landed", "Track S as implemented", "Track W as landed", "Track V as implemented", "Track B as built", "Track M as built", "Track R as implemented" and "Track A as implemented", see also "Track U as implemented" and "Track E as implemented", see also "Track N as implemented", see also "Track L as implemented", see also "Track T as implemented", "Track P2 as implemented" and "Track X as implemented"; the other tracks' hooks are not fired yet. The Java below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-28
 - Relates to: ADR-009 (threads, Amendment H), ADR-016 (fake players), ADR-020 (inventories), ADR-031 (final cancel), ADR-041 (completion), ADR-050 (weather), ADR-062 (vehicles), ADR-067, ADR-068 (plugin worlds), ADR-069 (recipes, command list, ping, game events)
 - Evidence: **[read]** in the decompiled Paper 1.21.1 build 133, its API jar, the NeoForge 21.1.268 sources or this repository. **[scan]** a heuristic search of the Mixins of the 76-mod test pack; it can miss a target named by a string. **[to verify]** for the implementer. Nothing here was run
@@ -283,7 +283,7 @@ Not covered or open: `StonecutterView` has no contract; the pickup and collision
 - As Paper's `CraftResultInventory` (read in the build 133 jar), the contents, searches and `addItem` of the anvil, smithing table, grindstone, stonecutter, loom and cartography table cover the inputs only; the crafting inventory includes its result, as `CraftInventoryCrafting` does.
 - A station's `holderBlock` is the block it stands on, or where the player stood when a plugin opened it. The fields behind the three state views are access transformer entries, no Mixin.
 - As on Paper (differential), empty slots of a crafting inventory's `getContents` are air stacks, so `firstEmpty` is -1 and `addItem` only tops up stacks; the holder of a crafting window is its player, and of the other block stations a `BlockInventoryHolder` of the block (the player's position for a plugin-opened one), an enchanting table included; a trading window stands where the trading entity does.
-- `MaximumRepairCost` is read as 40 and not written; `StonecutterView` and `LoomView` members and `getRecipe()` with a matching recipe throw.
+- `MaximumRepairCost` is read as 40 and not written; `StonecutterView` and `LoomView` members and `getRecipe()` with a matching recipe throw (the crafting table's answers since track X).
 
 ## Track S as implemented
 
@@ -405,7 +405,7 @@ All seven events fire. Deviations from the table and what it left open, for `eri
 
 Follow-ups, found in review and not fixed:
 
-- A menu that a mod wraps (`player.containerMenu` is not the menu that runs `quickMoveStack`) is not asked, and a shift-click in it stops after one move once a change was noted.
+- A menu that a mod wraps (`player.containerMenu` is not the menu that runs `quickMoveStack`) is not asked. Its shift-click repeats as in the game (fixed after review: it stopped after one move).
 - A mod that calls `quickMoveStack` itself, outside a click, gets the event from the middle of its take.
 - A first listener registered inside a click handler installs the hook during the click, which has no scope: its events come from inside the slot changes of that one click.
 
@@ -481,6 +481,23 @@ Where Eris differs from Paper:
 - **Lootr** (1.11.38.128, run in review): it fills each player's inventory through `LootTable#fill`; the event is asked per player, and a refusal and an edit work. Its filters run afterwards, on the edited list (after a refusal they have no slot to put anything in). No other mod of the test pack injects into `fill`.
 - **Not covered:** `LootTable#fillInventory` and `populateLoot` for plugins still throw, so `plugin` is always false.
 
+## Track X as implemented
+
+`PrepareItemCraftEvent` and `CraftItemEvent` are fired. Checked against the Paper 1.21.1 build 133 jar (`javap`: `CraftingMenu#slotChangedCraftingGrid`, `CraftEventFactory#callPreCraftEvent`, `handleContainerClick`) and the NeoForge 21.1.268 sources, compared by `CraftingDifferentialTest`. Where the code differs from the tables above, or adds to them:
+
+- **Site.** The end of `CraftingMenu#slotChangedCraftingGrid`, which the crafting table and the own menu share, after the game stored and sent its result (the table above says before). The plugin changes the result in slot 0 and the menu is sent again.
+- **A mod's writes are asked afterwards.** A slot changed outside a click, a recipe book placement and a plugin's own write is owed: asked by a server task once the work that changed it is done, or at the next click on that menu, whichever comes first; until then the result cannot be picked up. This holds for every asked menu, the stations of track A and the enchanting table included. A recipe viewer's transfer (JEI) takes all ingredients first and inserts them one by one; asked at the first insert, a handler that closed or reopened the window lost the rest. A rename and a recipe button are still asked at once. A mod that fills the grid of an open window (or of the own screen) and takes the result in one go gets no result while a plugin listens. A menu the plugins would not be asked about (not open, or a fake player's) is not held; one filled before it is opened is still noted and asked. A press of an enchanting button asks what is owed before it acts, and a handler that closes the window there ends the press.
+- **Dead players.** A player a handler killed takes nothing more: the shift-click ends and the click in hand is dropped. The game's death does not close an open window; Paper's does, but keeps repeating a shift-click in the own grid.
+- **Once per take.** As the station results of track A, the event of a click comes when the game is done with the items, and so does that of a recipe book placement. Paper asks once per item a take moves; a placement it asks once at the crafting table and once per change in the own grid (`InventoryMenu#slotsChanged` has no placing check, read with `javap`). `RecipeBookMenu#handlePlacement` opens the same scope as a click.
+- **Shift-click.** It repeats while the grid changes; a grid left as it was ends it (stacks are compared, because a remaining item can keep the number of items).
+- **Own grid.** Asked also while another window is open, as on Paper.
+- **Empty grid.** A result a plugin gives over an empty grid is dropped, as designed; Paper keeps it.
+- **`CraftItemEvent`** replaces the click event of slot 0 when the grid matches a recipe the listing can describe; otherwise it is a plain click, a plugin's own result over no recipe included, as on Paper. Clicks in a crafting table now report the slot types `RESULT` and `CRAFTING`.
+- Real players, vanilla `CraftingMenu` and `InventoryMenu` only; nothing inside a chunk promotion (ADR-071). Mod terminals are not asked (choice 3).
+- A listener of another result event installs the same hook, which then does the click scope for the crafting grids too; the binding does nothing for a kind nobody listens to.
+
+**Counting (ADR-071 choice 1).** A listener of Destroystokyo's `PrepareGrindstoneEvent` or of `PrepareInventoryResultEvent` alone arms the hook and is called through the subclass (`MenuEventsTest`), so both are in `FiredEvents`.
+
 ## Consequences
 
 - `bridge-api`: seven small hook interfaces (`MenuHooks`, `FurnaceHooks`, `ChunkHooks`, `BorderHooks`, `RaidHooks`, `ServerHooks`, `ProfileHooks`), additions to `WorldHooks`, `VehicleHooks`, `PlayerHooks`, `CommandBridge`, `InventoryBridge` and `PlayerBridge`, and four views (`RaidBridge`, `AnvilState`, `MerchantBridge`, `EnchantState`). No change to the bootstrap ports or `ReleaseManifest`.
@@ -534,6 +551,6 @@ The view of the player's own screen has the own crafting inventory (5 slots: res
 - `CraftItemEvent` and the crafting events are track X.
 - `InventoryCreativeEvent` is still fired when the packet's stack equals the slot's, which Paper skips.
 - In every other window a click outside has the click type `WINDOW_BORDER_LEFT` or `WINDOW_BORDER_RIGHT` where Paper answers `LEFT` or `RIGHT`. This is older than this track; the own screen answers as Paper.
-- `CraftingInventory#getRecipe` is unsupported while a recipe matches, as at a crafting table.
+- `CraftingInventory#getRecipe` answers since ADR-069 track 3, as at a crafting table.
 
 The click differential is `OwnScreenDifferentialTest`; the item counts across close, quit and respawn are in `OwnGridGameTests`.

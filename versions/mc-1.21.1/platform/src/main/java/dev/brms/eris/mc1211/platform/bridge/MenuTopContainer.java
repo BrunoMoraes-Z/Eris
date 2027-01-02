@@ -2,6 +2,8 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.mc1211.platform.CraftGridSupport;
+import dev.brms.eris.mc1211.platform.MenuMixinSupport;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.Container;
@@ -123,7 +125,17 @@ final class MenuTopContainer implements Container {
     public void setItem(int index, ItemStack stack) {
         Slot slot = at(index);
         if (slot != null) {
-            slot.container.setItem(slot.getContainerSlot(), stack);
+            // Every write of the plugin API comes here: a written crafting grid is guarded from
+            // then on (ADR-069 section 2).
+            if (!stack.isEmpty()) {
+                CraftGridSupport.written(slot.container);
+            }
+            MenuMixinSupport.beginPluginWrite();
+            try {
+                slot.container.setItem(slot.getContainerSlot(), stack);
+            } finally {
+                MenuMixinSupport.endPluginWrite();
+            }
         }
     }
 

@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.paper;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
+import com.google.common.base.Preconditions;
 import dev.brms.eris.bridge.BanEntry;
 import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.GameBridge;
@@ -1374,6 +1375,50 @@ public class ErisServer extends UnsupportedServer {
             return org.bukkit.Registry.MEMORY_MODULE_TYPE;
         }
         throw Unsupported.method("Server#getRegistry(" + type.getSimpleName() + ".class)");
+    }
+
+    // ---- Recipes (ADR-069 section 2), with the filters of Paper's CraftServer. ----
+
+    @Override
+    public org.bukkit.inventory.Recipe getRecipe(org.bukkit.NamespacedKey recipeKey) {
+        Preconditions.checkArgument(recipeKey != null, "NamespacedKey recipeKey cannot be null");
+        return bridge.recipes()
+                .byKey(recipeKey.toString())
+                .map(info -> BukkitRecipes.recipe(this, info))
+                .orElse(null);
+    }
+
+    /** Only the recipes of the asked material are built: /condense asks once per kind of item. */
+    @Override
+    public java.util.List<org.bukkit.inventory.Recipe> getRecipesFor(
+            org.bukkit.inventory.ItemStack result) {
+        Preconditions.checkArgument(result != null, "ItemStack cannot be null");
+        java.util.List<org.bukkit.inventory.Recipe> found = new java.util.ArrayList<>();
+        for (dev.brms.eris.bridge.RecipeInfo info : bridge.recipes().all()) {
+            org.bukkit.Material made =
+                    info.result().isEmpty()
+                            ? org.bukkit.Material.AIR
+                            : items().materialOf(info.result().typeKey());
+            if (made != result.getType()) {
+                continue;
+            }
+            org.bukkit.inventory.Recipe recipe = BukkitRecipes.recipe(this, info);
+            if (recipe != null
+                    && (result.getDurability() == -1
+                            || result.getDurability() == recipe.getResult().getDurability())) {
+                found.add(recipe);
+            }
+        }
+        return found;
+    }
+
+    /** Converted on each step; removing is not supported yet. */
+    @Override
+    public java.util.Iterator<org.bukkit.inventory.Recipe> recipeIterator() {
+        return bridge.recipes().all().stream()
+                .map(info -> BukkitRecipes.recipe(this, info))
+                .filter(java.util.Objects::nonNull)
+                .iterator();
     }
 
     // Paper is not Folia: its TickThread#isTickThreadFor answers isTickThread for every region.

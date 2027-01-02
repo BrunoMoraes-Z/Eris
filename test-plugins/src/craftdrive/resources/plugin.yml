@@ -1,0 +1,7 @@
+name: CraftDrive
+version: '1.0'
+main: dev.brms.eris.fixture.craftdrive.CraftDrivePlugin
+api-version: '1.21'
+commands:
+  craftdrive:
+    description: Drives the crafting grids.

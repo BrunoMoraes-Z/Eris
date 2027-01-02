@@ -4,7 +4,6 @@ package dev.brms.eris.mc1211.platform;
 
 import javax.annotation.Nullable;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -71,7 +70,6 @@ public final class WearMixinSupport {
 
     // Server thread only.
     private static int shieldTicks = NOT_ASKED;
-    private static ItemStack heldTrident;
 
     private WearMixinSupport() {}
 
@@ -88,9 +86,6 @@ public final class WearMixinSupport {
         shield = shieldHandler;
         riptide = riptideHandler;
         totem = totemHandler;
-        if (damageHandler == null) {
-            heldTrident = null;
-        }
     }
 
     /** Switches off what {@code held} still holds; what a newer handler installed stays. */
@@ -102,24 +97,6 @@ public final class WearMixinSupport {
                 shield == held ? null : shield,
                 riptide == held ? null : riptide,
                 totem == held ? null : totem);
-    }
-
-    /** Whether a plugin listens to any of these hooks. */
-    public static boolean listening() {
-        return damage != null
-                || breaking != null
-                || cooldown != null
-                || shield != null
-                || riptide != null
-                || totem != null;
-    }
-
-    /**
-     * Whether {@code entity} is a player whose connection is gone. A handler that kicks saves and
-     * removes the player at once: what the game would still do acts on an inventory already saved.
-     */
-    public static boolean gone(Entity entity) {
-        return entity instanceof ServerPlayer player && player.hasDisconnected();
     }
 
     @Nullable
@@ -164,39 +141,28 @@ public final class WearMixinSupport {
         return previous;
     }
 
-    /** The trident a plugin is being asked about lies in its holder's inventory. */
-    public static void askedAboutHeld(ItemStack trident) {
-        heldTrident = trident;
-    }
-
-    /**
-     * Whether the trident may still fly: a handler of its damage may have emptied or broken it,
-     * taken it out of the inventory (the game would then leave the copy behind) or kicked the
-     * thrower. The game itself does none of this, so nothing changes without a listener.
-     */
-    public static boolean throwable(ItemStack trident, LivingEntity thrower) {
-        boolean held = heldTrident == trident;
-        if (held) {
-            heldTrident = null;
-        }
-        if (!listening()) {
-            return true;
-        }
-        if (trident.isEmpty() || gone(thrower)) {
-            return false;
-        }
-        return !held
-                || !(thrower instanceof Player player)
-                || player.hasInfiniteMaterials()
-                || holds(player, trident);
-    }
-
-    private static boolean holds(Player player, ItemStack stack) {
+    /** Whether {@code stack} itself, not a copy, lies in the player's inventory. */
+    public static boolean holds(Player player, ItemStack stack) {
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
             if (player.getInventory().getItem(slot) == stack) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Whether what a plugin was asked about may still be thrown: a handler may have emptied or
+     * broken the stack, or taken it out of the inventory, where the game would leave the copy
+     * behind.
+     *
+     * @param held whether the stack lay in the thrower's inventory before the question
+     */
+    public static boolean throwable(ItemStack stack, LivingEntity thrower, boolean held) {
+        return !stack.isEmpty()
+                && (!held
+                        || !(thrower instanceof Player player)
+                        || player.hasInfiniteMaterials()
+                        || holds(player, stack));
     }
 }

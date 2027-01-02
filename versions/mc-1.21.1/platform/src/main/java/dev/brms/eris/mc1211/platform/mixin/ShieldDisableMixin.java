@@ -40,7 +40,7 @@ abstract class ShieldDisableMixin {
             return;
         }
         int ticks = handler.ticks(player, attacker);
-        if (ticks == WearMixinSupport.REFUSED || WearMixinSupport.gone(player)) {
+        if (ticks == WearMixinSupport.REFUSED) {
             return;
         }
         int previous = WearMixinSupport.shieldTicks(ticks);

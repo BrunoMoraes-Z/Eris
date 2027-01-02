@@ -2,13 +2,22 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.ArmorChange;
+import dev.brms.eris.bridge.ArmorStandManipulate;
+import dev.brms.eris.bridge.BookEdit;
+import dev.brms.eris.bridge.FlowerPot;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.ItemBreak;
 import dev.brms.eris.bridge.ItemCooldown;
 import dev.brms.eris.bridge.ItemDamage;
+import dev.brms.eris.bridge.ItemFrameChange;
 import dev.brms.eris.bridge.ItemUseHooks;
+import dev.brms.eris.bridge.LecternInsert;
+import dev.brms.eris.bridge.LecternPage;
+import dev.brms.eris.bridge.PickItem;
 import dev.brms.eris.bridge.Riptide;
 import dev.brms.eris.bridge.ShieldDisable;
+import dev.brms.eris.bridge.SwapHands;
 
 /**
  * The one {@link ItemUseHooks} of the platform: it only hands each hook to the class of its track.
@@ -19,6 +28,53 @@ final class ErisPlayerItemHooks implements ItemUseHooks {
 
     ErisPlayerItemHooks(ErisGameBridge bridge) {
         this.bridge = bridge;
+    }
+
+    // ADR-071 track I1: hands, stands, frames, pots, lecterns and books.
+
+    @Override
+    public HookPoint<SwapHands> swapHands() {
+        return bridge.handItems().swapHands();
+    }
+
+    @Override
+    public HookPoint<PickItem> pickItem() {
+        return bridge.handItems().pickItem();
+    }
+
+    @Override
+    public HookPoint<ArmorChange> armorChange() {
+        return bridge.handItems().armorChange();
+    }
+
+    @Override
+    public HookPoint<ArmorStandManipulate> armorStand() {
+        return bridge.handItems().armorStand();
+    }
+
+    @Override
+    public HookPoint<ItemFrameChange> frame() {
+        return bridge.handItems().frame();
+    }
+
+    @Override
+    public HookPoint<FlowerPot> flowerPot() {
+        return bridge.handItems().flowerPot();
+    }
+
+    @Override
+    public HookPoint<LecternInsert> lecternInsert() {
+        return bridge.handItems().lecternInsert();
+    }
+
+    @Override
+    public HookPoint<LecternPage> lecternPage() {
+        return bridge.handItems().lecternPage();
+    }
+
+    @Override
+    public HookPoint<BookEdit> editBook() {
+        return bridge.handItems().editBook();
     }
 
     // ADR-071 track I2: wear.

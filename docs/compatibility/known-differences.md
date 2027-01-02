@@ -73,14 +73,22 @@
 **Station inventories and views (ADR-070 P1, 2026-12-28).**
 
 - Types, classes, slots and `getContents` of the vanilla stations (workbench, anvil, smithing table, grindstone, stonecutter, loom, cartography table, enchanting table, trading) are Paper's, placed or opened by a plugin.
-- `getRecipe()` of a crafting or smithing inventory answers `null` without a recipe and throws `UnsupportedOperationException` with one.
+- `getRecipe()` of a crafting inventory answers the matching recipe, or `null` for one the listing cannot describe (see below); `getRecipe()` of a smithing inventory answers `null` without a recipe and throws `UnsupportedOperationException` with one.
 - Not there: `StonecutterView` and `LoomView` members, `setMaximumRepairCost` (the getter answers 40), `bypassEnchantmentLevelRestriction(true)`, `Server#createInventory` of a station type. `getSelectedRecipe` is found by the shown result.
 - `getHolder()` of a trading window is `null`: Paper answers the villager or wandering trader, whose `getInventory()` Eris cannot answer yet.
 - A menu class a mod derives from a vanilla station keeps the type `CHEST`.
 - The player's own screen has Paper's view: the crafting inventory (result and 2x2 grid) on top, its slot numbers and slot types (ADR-070 P2). `setCurrentItem`, or a write through the view, on a slot a mod appended to that menu (raw slot 46 and above) throws `IndexOutOfBoundsException`; such a slot reads `null` and belongs to no inventory.
-- `openInventory` of the own crafting inventory or view opens nothing (Paper returns to the own menu). `CraftItemEvent` and the other crafting events are not fired yet.
-- A click in a crafting table, enchanting table, furnace or brewing stand has the slot type `CONTAINER` where Paper answers `RESULT`, `CRAFTING` or `FUEL`; the anvil, smithing table, grindstone, stonecutter, loom and cartography table answer `RESULT` and `CRAFTING`.
+- `openInventory` of the own crafting inventory or view opens nothing (Paper returns to the own menu). The crafting events are below.
+- A click in an enchanting table, furnace or brewing stand has the slot type `CONTAINER` where Paper answers `RESULT`, `CRAFTING` or `FUEL`; the crafting table, anvil, smithing table, grindstone, stonecutter, loom and cartography table answer `RESULT` and `CRAFTING`.
 - In every other window a click outside has the click type `WINDOW_BORDER_LEFT` or `WINDOW_BORDER_RIGHT` where Paper answers `LEFT` or `RIGHT`.
+
+**Recipes and crafting (ADR-069 track 3, ADR-070 track X, 2026-12-31).**
+
+- The recipe listing shows the game's own recipe classes. A mod's crafting recipe is a `ComplexRecipe`; recipes of mod types, and mod subclasses of cooking, stonecutting and smithing recipes, are left out. `addRecipe`, `removeRecipe`, `clearRecipes`, `resetRecipes`, `Iterator#remove`, `getCraftingRecipe` and `craftItem` are not supported.
+- A crafting grid a plugin wrote into is guarded until it is empty: the recipe book does nothing for it and no item is taken from it outside a click. Paper moves the items back into the inventory unless a plugin cancels the book click, and recipe transfer mods take them.
+- After a mod moved items itself (a recipe viewer's transfer), the prepare events come when the server has finished that task, not at each slot; the result of an open window or of the own screen cannot be picked up in between (a click or an enchanting button asks first; a window not open and a fake player are neither asked nor held; only code that takes the result of an anvil or smithing table without a click is not held). A prepare handler that writes into the grid gets the game's result for the new grid without being asked again. A player a handler killed takes nothing more from a shift-click.
+- `PrepareItemCraftEvent` comes once per take or recipe book placement, after the items moved (Paper once per item a take moves, and per change while the recipe book fills the own grid). A result a plugin gives over an empty grid is dropped. While a plugin listens to a prepare event, a shift-click that leaves the grid as it was stops after that craft: a handler that refilled it, and also a mod recipe whose ingredients all remain.
+- Menus of mods (terminals, backpacks) and mod subclasses of the crafting menus are not asked: a plugin that forbids a recipe does not stop it there.
 
 **Enchanting table (ADR-070 track E, 2026-12-29).**
 
@@ -283,11 +291,27 @@
 - A mod's dispense behaviour that dresses an entity through the game's helper raises `BlockDispenseEvent` and then `BlockDispenseArmorEvent`.
 - `BlockBreakBlockEvent` is asked after the mods' drop events, and not at all when a mod cancelled them.
 
+**Hands, stands, frames, pots, lecterns and books (ADR-071 track I1).**
+
+- A handler that changes the hands, the slot, the stand, the frame, the pot or the lectern it is being asked about, or that kicks the player, counts as a refusal (Paper goes on in part).
+- A refused block pick resends the held slot (Paper sends nothing), and an impossible slot is left to the game.
+- Machine players of mods raise none of these events; a mod's own lectern menu without a lectern block entity raises no page event, and an armour stand of a mod with its own entity type raises no manipulate event.
+- A save or signature that a handler edited replaces the stack in the slot (Paper rewrites it in place).
+- Lootr's item frames (`LootrItemFrame`) override `interact`, `hurt` and `dropItem` without calling the game's methods, so they raise no `PlayerItemFrameChangeEvent`.
+
+**Player state events (ADR-071 track B5).**
+
+- When the last sleeper gets up, Eris announces "0 of N sleeping" as the game and NeoForge do; Paper stays silent.
+- For a target of several parts, such as the ender dragon, `PrePlayerAttackEntityEvent` names the parent; Paper names the part that was hit.
+- A refused respawn point still plays the anchor's sound and is still counted by `/spawnpoint`.
+- A mod that cancels an attack, or handles the left click itself, keeps `PrePlayerAttackEntityEvent` from firing.
+- `PlayerAttackEntityCooldownResetEvent` is raised for the direct target of a melee hit only, not for sweep victims or projectiles. The client's swing resets the cooldown all the same, as on Paper.
+- A mod's bed that has its own use code instead of `BedBlock`'s raises no `PlayerBedFailEnterEvent`, and an exploding bed raises no `PlayerBedEnterEvent`.
+
 **Wear and totems (ADR-071 track I2).**
 
 - Items of mods that take damage through their own `IItemExtension#damageItem` or their own code raise no `PlayerItemDamageEvent` for what they absorb.
-- A trident that a damage handler breaks, empties or moves at the throw is not thrown.
-- A kick from a handler of these events stops whatever would still move an item or kill the player.
+- A trident or ender pearl that a handler breaks, empties or moves at the throw is not thrown.
 - `PlayerItemBreakEvent#getBrokenItem` is a copy: changing it has no effect.
 - A mod that saves an entity from death by its own means (the chorus totem of Artifacts) raises no `EntityResurrectEvent`.
 - Details: ADR-071, "Track I2 as implemented".
