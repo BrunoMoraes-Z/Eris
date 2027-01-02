@@ -90,6 +90,16 @@ public final class ErisMachinePlayer extends UnsupportedPlayer {
     }
 
     @Override
+    public String getScoreboardEntryName() {
+        return getName();
+    }
+
+    @Override
+    public int getMaxFireTicks() {
+        return 20;
+    }
+
+    @Override
     public String getName() {
         return identity.name();
     }

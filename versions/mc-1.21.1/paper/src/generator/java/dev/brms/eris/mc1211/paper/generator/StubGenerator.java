@@ -232,6 +232,23 @@ public final class StubGenerator {
         return result;
     }
 
+    /** The neutral answer of a read of an entity, or null (see {@link NeutralReads}). */
+    private static String neutral(Class<?> type, Method method) {
+        // Block states share some of these interfaces (the lootable ones) and are left alone.
+        if (!type.getName().startsWith("org.bukkit.entity.")) {
+            return null;
+        }
+        StringJoiner key =
+                new StringJoiner(
+                        ",",
+                        method.getDeclaringClass().getSimpleName() + "#" + method.getName() + "(",
+                        ")");
+        for (Class<?> parameter : method.getParameterTypes()) {
+            key.add(parameter.getSimpleName());
+        }
+        return NeutralReads.VALUES.get(key.toString());
+    }
+
     private static String render(Class<?> type, Method method) {
         Class<?>[] parameters = method.getParameterTypes();
         StringBuilder sb = new StringBuilder("\n    @Override\n    public ");
@@ -253,6 +270,10 @@ public final class StubGenerator {
                 throwsClause.add(name(exception));
             }
             sb.append(" throws ").append(throwsClause);
+        }
+        String neutral = neutral(type, method);
+        if (neutral != null) {
+            return sb.append(" {\n        return ").append(neutral).append(";\n    }\n").toString();
         }
         sb.append(" {\n        throw dev.brms.eris.mc1211.paper.Unsupported.method(\"")
                 .append(method.getDeclaringClass().getSimpleName())

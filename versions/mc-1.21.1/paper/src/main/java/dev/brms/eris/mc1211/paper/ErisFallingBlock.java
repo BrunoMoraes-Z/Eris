@@ -33,13 +33,24 @@ public class ErisFallingBlock extends UnsupportedFallingBlock implements Falling
     @Override
     public BlockData getBlockData() {
         BlockData known = state;
-        return known != null ? known.clone() : super.getBlockData();
+        // Only a falling block an event was about is told what it carries: otherwise nothing.
+        return known != null ? known.clone() : Material.AIR.createBlockData();
     }
 
     @Override
     public Material getMaterial() {
         BlockData known = state;
-        return known != null ? known.getMaterial() : super.getMaterial();
+        return known != null ? known.getMaterial() : Material.AIR;
+    }
+
+    /** What it carries, as a state at the block it is in, as {@code CraftFallingBlock}. */
+    @Override
+    public org.bukkit.block.BlockState getBlockState() {
+        return server.objects()
+                .blockState(
+                        (ErisBlock) getLocation().getBlock(),
+                        (ErisBlockData) getBlockData(),
+                        false);
     }
 
     /** As {@code CraftFallingBlock}: the game's {@code dropItem} field. */

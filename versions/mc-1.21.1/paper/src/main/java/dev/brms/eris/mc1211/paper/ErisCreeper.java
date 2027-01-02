@@ -12,7 +12,16 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedCreeper;
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public class ErisCreeper extends UnsupportedCreeper {
 
+    private final ErisServer server;
+
     public ErisCreeper(ErisServer server, LivingEntityBridge bridge) {
         super(server, bridge);
+        this.server = server;
+    }
+
+    /** No contract: EssentialsX sets it on a creeper it just spawned, which stays uncharged. */
+    @Override
+    public void setPowered(boolean powered) {
+        server.objects().ignoreWrite("Creeper#setPowered");
     }
 }
