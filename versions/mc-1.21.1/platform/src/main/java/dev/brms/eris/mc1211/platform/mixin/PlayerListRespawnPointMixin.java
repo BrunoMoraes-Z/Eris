@@ -8,6 +8,7 @@ import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import dev.brms.eris.bridge.SpawnPointSet;
 import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
+import dev.brms.eris.mc1211.platform.RespawnChanges;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.PlayerList;
 import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
@@ -30,7 +31,9 @@ abstract class PlayerListRespawnPointMixin {
                     + "Lnet/minecraft/server/level/ServerPlayer;";
 
     /**
-     * Target: NeoForge's {@code firePlayerRespawnPositionEvent}, after which the point is known.
+     * Target: NeoForge's {@code firePlayerRespawnPositionEvent}, after which the point is known and
+     * {@code PlayerRespawnEvent} has run. Last, what the handlers did to the old player's inventory
+     * is set aside (see {@link RespawnChanges}), before the new player copies anything.
      */
     @ModifyExpressionValue(
             method = RESPAWN,
@@ -49,6 +52,7 @@ abstract class PlayerListRespawnPointMixin {
     private PlayerRespawnPositionEvent eris$askLostPoint(
             PlayerRespawnPositionEvent event,
             @Local(argsOnly = true) ServerPlayer old,
+            @Local(argsOnly = true) boolean keepEverything,
             @Share("eris$lostPoint") LocalRef<PlayerMomentMixinSupport.Spawn> answer) {
         PlayerMomentMixinSupport.Handler hook = PlayerMomentMixinSupport.handler();
         if (hook == null
@@ -56,6 +60,7 @@ abstract class PlayerListRespawnPointMixin {
                 || old.getRespawnPosition() == null
                 || !event.getOriginalDimensionTransition().missingRespawnBlock()
                 || !PlayerMomentMixinSupport.real(old)) {
+            RespawnChanges.settle(old, event.getDimensionTransition().newLevel(), keepEverything);
             return event;
         }
         PlayerMomentMixinSupport.Spawn change =
@@ -63,6 +68,7 @@ abstract class PlayerListRespawnPointMixin {
                         old.getRespawnDimension(), null, 0.0F, false, false);
         change.refused = !hook.spawnPoint(old, SpawnPointSet.Cause.PLAYER_RESPAWN, change);
         answer.set(change);
+        RespawnChanges.settle(old, event.getDimensionTransition().newLevel(), keepEverything);
         return event;
     }
 
