@@ -575,7 +575,7 @@ The seven events fire; no change to `bridge-api`. Sites read with `javap` in the
 - **Items.** A refused damage never breaks the item; an edited one may. A handler that emptied or replaced the item leaves nothing to damage (Paper's `setType` would damage the new type).
 - **Client.** As on Paper the inventory is sent again after a refused or edited damage. A refused cooldown also sends the client the ticks left of the older one, or 0, because the client starts some cooldowns itself (Paper sends nothing).
 - **Machine players** are not asked about (ADR-016); mobs are, through `EntityDamageItemEvent` and `EntityResurrectEvent`.
-- **Cost:** without a listener each Mixin reads one static field; `ItemStack#hurtAndBreak` is measured by `NoPluginAllocationGameTests#wearAllocatesNothingExtra`.
+- **Cost:** without a listener each Mixin reads one static field; `ItemStack#hurtAndBreak` allocates 536 B a call both with and without `ItemStackWearMixin`, and 856 B with an empty listener (`NoPluginAllocationGameTests#wearAllocatesNothingExtra`).
 
 Where Eris differs from Paper:
 

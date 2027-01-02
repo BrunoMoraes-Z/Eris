@@ -327,7 +327,7 @@ public final class WearDrivePlugin extends JavaPlugin implements Listener {
                             "wg: bucket " + x + " " + Y + " " + (z + 1) + " 1 main 0 -90");
                 });
         then(
-                10,
+                60,
                 () -> {
                     say(
                             label

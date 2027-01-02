@@ -69,7 +69,7 @@ class WearDifferentialTest {
                     "break: none [break IRON_SWORD x1",
                     "entitydamage WOLF WOLF_ARMOR",
                     "shield ZOMBIE 100",
-                    "shield edit: [cooldown SHIELD 13, shield ZOMBIE 100]",
+                    "shield edit: [cooldown SHIELD 13, damage SHIELD 12 of 12, shield ZOMBIE 100]",
                     "cooldown ENDER_PEARL 20",
                     "resurrect HAND cancelled=false",
                     "no totem: dead [resurrect null cancelled=true]",

@@ -59,7 +59,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class WearGameTests {
 
     private static final String BATCH = "eris_wear";
-    private static final String SLOW = "eris_wear_ticking";
     private static final BlockPos AT = new BlockPos(2, 2, 2);
 
     private WearGameTests() {}
@@ -356,34 +355,35 @@ public final class WearGameTests {
     /** A hit on a raised shield with an axe, once the player can be hurt and the shield blocks. */
     private static void block(GameTestHelper helper, Consumer<Mock> setup, Consumer<Mock> check) {
         Mock mock = mock(helper);
-        mock.player().setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
-        helper.startSequence()
-                .thenIdle(65)
-                .thenExecute(() -> mock.player().startUsingItem(InteractionHand.OFF_HAND))
-                .thenIdle(10)
-                .thenExecute(() -> {
-                    try {
-                        Zombie attacker = zombie(helper);
-                        attacker.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
-                        ServerPlayer player = mock.player();
-                        attacker.moveTo(player.getX(), player.getY(), player.getZ() + 1.5);
-                        player.setYRot(0);
-                        player.setYHeadRot(0);
-                        player.setXRot(0);
-                        require(helper, player.isBlocking(), "the shield is not up");
-                        setup.accept(mock);
-                        player.invulnerableTime = 0;
-                        player.hurt(player.damageSources().mobAttack(attacker), 4);
-                        check.accept(mock);
-                        attacker.discard();
-                    } finally {
-                        remove(helper, mock);
-                    }
-                })
-                .thenSucceed();
+        try {
+            ServerPlayer player = mock.player();
+            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+            // A mock connection does not tick its player: past the spawn invulnerability by hand.
+            for (int i = 0; i < 70; i++) {
+                player.tick();
+            }
+            player.startUsingItem(InteractionHand.OFF_HAND);
+            for (int i = 0; i < 10; i++) {
+                player.doTick();
+            }
+            Zombie attacker = zombie(helper);
+            attacker.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+            attacker.moveTo(player.getX(), player.getY(), player.getZ() + 1.5);
+            player.setYRot(0);
+            player.setYHeadRot(0);
+            player.setXRot(0);
+            require(helper, player.isBlocking(), "the shield is not up");
+            setup.accept(mock);
+            player.invulnerableTime = 0;
+            player.hurt(player.damageSources().mobAttack(attacker), 4);
+            check.accept(mock);
+            attacker.discard();
+        } finally {
+            remove(helper, mock);
+        }
     }
 
-    @GameTest(template = "empty", batch = SLOW, timeoutTicks = 200)
+    @GameTest(template = "empty", batch = BATCH)
     public static void aRefusedShieldDisableKeepsTheShieldUp(GameTestHelper helper) {
         List<ShieldDisable> asked = new ArrayList<>();
         Subscription[] held = new Subscription[1];
@@ -407,9 +407,10 @@ public final class WearGameTests {
                             !mock.player().getCooldowns().isOnCooldown(Items.SHIELD),
                             "a cooldown started");
                 });
+        helper.succeed();
     }
 
-    @GameTest(template = "empty", batch = SLOW, timeoutTicks = 200)
+    @GameTest(template = "empty", batch = BATCH)
     public static void anEditedShieldDisableReachesTheCooldown(GameTestHelper helper) {
         List<ItemCooldown> cooldowns = new ArrayList<>();
         Subscription[] held = new Subscription[2];
@@ -431,6 +432,7 @@ public final class WearGameTests {
                             WearMixinSupport.NOT_ASKED,
                             "the note");
                 });
+        helper.succeed();
     }
 
     @GameTest(template = "empty", batch = BATCH)
@@ -568,8 +570,9 @@ public final class WearGameTests {
         equal(helper, lifted.getHealth(), 1.0F, "health");
         require(
                 helper,
-                lifted.hasEffect(net.minecraft.world.effect.MobEffects.REGENERATION),
-                "no regeneration");
+                // Regeneration does nothing to the undead.
+                lifted.hasEffect(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE),
+                "no fire resistance");
         lifted.discard();
 
         // A source that gets through totems is not asked about.

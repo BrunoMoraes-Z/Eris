@@ -160,7 +160,7 @@ public final class NoPluginAllocationGameTests {
     static final long TNT_NEIGHBOUR_BUDGET_BYTES = 312;
 
     /** ADR-071 I2: the game's own figure, measured with ItemStackWearMixin left out. */
-    static final long WEAR_BUDGET_BYTES = 0;
+    static final long WEAR_BUDGET_BYTES = 536;
 
     private static final int WARM_UP = 300_000;
     private static final int MEASURED = 50_000;
@@ -489,13 +489,12 @@ public final class NoPluginAllocationGameTests {
                 };
         long[] idle = perCall(wear);
         System.out.println("ERIS-ALLOC-CALL wear idle " + describe(idle));
-        try (var subscription =
-                dev.brms.eris.mc1211.platform.PluginService.bridge()
-                        .hooks()
-                        .items()
-                        .itemDamage()
-                        .subscribe(e -> {})) {
+        ErisGameBridge bridge =
+                new ErisGameBridge(level.getServer(), System.getLogger("eris-test"));
+        try (var subscription = bridge.hooks().items().itemDamage().subscribe(e -> {})) {
             System.out.println("ERIS-ALLOC-CALL wear listening " + describe(perCall(wear)));
+        } finally {
+            bridge.close();
         }
         if (pickaxe.getCount() != 1 || pickaxe.getDamageValue() != 1) {
             helper.fail("the measured item changed");
