@@ -248,8 +248,8 @@ class MobTypesTest {
                         Evoker.class,
                         Illusioner.class,
                         SkeletonHorse.class)) {
-            int before = world.getEntities().size();
             List<String> missing = missingSetters(type);
+            int before = world.getEntities().size();
             if (missing.isEmpty()) {
                 assertThat(world.spawn(at, type)).isInstanceOf(type);
                 assertThat(world.getEntities()).hasSize(before + 1);

@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -1665,7 +1666,7 @@ final class FakeWorlds implements WorldDirectory {
         /** Every dropLeash/setLeashedTo the binding caused, in order. */
         final List<String> leashCalls = new CopyOnWriteArrayList<>();
 
-        boolean mob() {
+        boolean isMob() {
             var c = category();
             return c == dev.brms.eris.bridge.EntityCategory.MOB
                     || c == dev.brms.eris.bridge.EntityCategory.CREATURE
@@ -1674,7 +1675,7 @@ final class FakeWorlds implements WorldDirectory {
         }
 
         boolean leashable() {
-            return leashableOverride != null ? leashableOverride : mob();
+            return leashableOverride != null ? leashableOverride : isMob();
         }
 
         @Override
@@ -2691,9 +2692,12 @@ final class FakeWorlds implements WorldDirectory {
         @Override
         public Optional<EntityBridge> createProjectile(String typeKey) {
             projectiles.add(typeKey);
-            FakeEntity made = new FakeEntity(game, typeKey, location());
-            made.setShooter(uuid());
-            return Optional.of(made);
+            Optional<EntityBridge> made =
+                    game.worlds
+                            .world(location().worldKey())
+                            .createEntity(location(), typeKey, false);
+            made.ifPresent(projectile -> projectile.setShooter(uuid()));
+            return made;
         }
 
         /** Non-null for a raider of the game's kind. */
@@ -2826,13 +2830,13 @@ final class FakeWorlds implements WorldDirectory {
 
         @Override
         public Optional<LivingEntityBridge> target() {
-            return mob() ? Optional.ofNullable(target) : Optional.empty();
+            return isMob() ? Optional.ofNullable(target) : Optional.empty();
         }
 
         @Override
         public void setTarget(LivingEntityBridge target) {
             game.requireMain("mob target");
-            if (!mob() || this.target == target) {
+            if (!isMob() || this.target == target) {
                 return;
             }
             targetWrites.add(target);
@@ -2843,13 +2847,13 @@ final class FakeWorlds implements WorldDirectory {
 
         @Override
         public boolean hasAi() {
-            return mob() && !noAi;
+            return isMob() && !noAi;
         }
 
         @Override
         public void setAi(boolean ai) {
             game.requireMain("mob ai");
-            if (mob()) {
+            if (isMob()) {
                 noAi = !ai;
             }
         }

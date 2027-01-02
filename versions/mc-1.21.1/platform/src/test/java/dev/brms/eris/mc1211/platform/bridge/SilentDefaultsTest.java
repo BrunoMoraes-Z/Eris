@@ -79,6 +79,7 @@ class SilentDefaultsTest {
                                     "canSeeEntity",
                                     "changeRecipes",
                                     "client",
+                                    "closeInventory",
                                     "clientBrand",
                                     "clientViewDistance",
                                     "digSpeed",
