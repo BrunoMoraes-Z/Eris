@@ -291,7 +291,6 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     mode,
                     () -> {
                         bot.getInventory().setChestplate(new ItemStack(Material.ELYTRA));
-                        bot.teleport(home.clone().add(0, 20, 0));
                         subject = bot;
                     });
             then(
@@ -301,11 +300,12 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                         onGround(bot, false);
                         command(bot, FALL_FLYING, 0);
                     });
-            // The client sends a cued packet when it gets to it.
-            then(30, () -> say("start " + mode + ": gliding=" + bot.isGliding()));
+            // The client sends a cued packet when it gets to it. The bot stays on the floor,
+            // so a refused start does not leave it floating.
+            then(40, () -> say("start " + mode + ": gliding=" + bot.isGliding()));
             then(1, () -> onGround(bot, true));
             then(
-                    30,
+                    40,
                     () -> {
                         say("land " + mode + ": gliding=" + bot.isGliding() + " " + seen);
                         answer = "";
@@ -315,14 +315,13 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     () -> {
                         seen.clear();
                         bot.setGliding(false);
-                        bot.teleport(home);
                         subject = null;
                     });
         }
         begin(bot, "", () -> subject = bot);
         then(5, () -> command(bot, SHIFT, 0));
-        then(10, () -> command(bot, UNSHIFT, 0));
-        then(10, () -> {});
+        then(40, () -> command(bot, UNSHIFT, 0));
+        then(40, () -> {});
         end("sneak", () -> "sneaking=" + bot.isSneaking());
         for (String mode : new String[] {"accept", "cancel"}) {
             AbstractHorse[] horse = new AbstractHorse[1];
@@ -338,8 +337,8 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                         subject = horse[0];
                     });
             then(20, () -> command(bot, RIDING_JUMP, 45));
-            then(10, () -> command(bot, RIDING_JUMP, 100));
-            then(10, () -> {});
+            then(40, () -> command(bot, RIDING_JUMP, 100));
+            then(40, () -> {});
             end("horse " + mode, () -> "riding=" + (bot.getVehicle() instanceof AbstractHorse));
         }
     }
