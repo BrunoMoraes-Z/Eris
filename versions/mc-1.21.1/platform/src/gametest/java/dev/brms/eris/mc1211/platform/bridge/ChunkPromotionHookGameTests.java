@@ -81,6 +81,13 @@ public final class ChunkPromotionHookGameTests {
                     "blocks.hooks.tntPrime",
                     "entityHooks.combat.effect",
                     "entityHooks.dropItem",
+                    "entityHooks.mobs.anger",
+                    "entityHooks.mobs.escape",
+                    "entityHooks.mobs.glide",
+                    "entityHooks.mobs.horseJump",
+                    "entityHooks.mobs.ignite",
+                    "entityHooks.mobs.pose",
+                    "entityHooks.mobs.swim",
                     "hooks.items.bucketEntity",
                     "hooks.items.harvest",
                     "hooks.items.nameEntity",
@@ -369,6 +376,27 @@ public final class ChunkPromotionHookGameTests {
         require(helper, cow.getHealth() == health, "the refused damage was dealt");
     }
 
+    /** What a mod may do to a mob from a chunk load (ADR-071 track E2). */
+    private static void movement(GameTestHelper helper, ServerPlayer player) {
+        ServerLevel level = helper.getLevel();
+        var zombie = helper.spawn(EntityType.ZOMBIE, new BlockPos(3, 2, 3));
+        zombie.setSwimming(true);
+        zombie.setPose(net.minecraft.world.entity.Pose.CROUCHING);
+        PluginService.bridge().living(zombie).setGliding(true);
+        zombie.setOnGround(false);
+        zombie.aiStep();
+        helper.spawn(EntityType.HORSE, new BlockPos(3, 2, 3)).handleStartJump(50);
+        helper.spawn(EntityType.CREEPER, new BlockPos(3, 2, 3)).ignite();
+        var piglin = helper.spawn(EntityType.ZOMBIFIED_PIGLIN, new BlockPos(3, 2, 3));
+        piglin.setPersistentAngerTarget(player.getUUID());
+        piglin.startPersistentAngerTimer();
+        var enderman = helper.spawn(EntityType.ENDERMAN, new BlockPos(3, 2, 3));
+        var arrow = helper.spawn(EntityType.ARROW, new BlockPos(3, 2, 3));
+        enderman.hurt(level.damageSources().arrow(arrow, null), 1);
+        // An enderman that ran leaves the area the test clears.
+        enderman.discard();
+    }
+
     /** The changes a mod might make; {@code pass} keeps the second run from being a no-op. */
     private static Entity act(
             GameTestHelper helper, int pass, ServerPlayer player, Map<String, Boolean> effects) {
@@ -407,6 +435,7 @@ public final class ChunkPromotionHookGameTests {
         cow.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, crossbow);
         crossbow.releaseUsing(level, cow, 0);
         itemUses(helper, cow, player);
+        movement(helper, player);
         cow.hurt(level.damageSources().generic(), 1);
         cow.setHealth(5);
         cow.heal(2);

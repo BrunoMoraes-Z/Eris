@@ -3,6 +3,8 @@
 package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
@@ -105,5 +107,23 @@ abstract class PlayerListRespawnPointMixin {
             }
         }
         return false;
+    }
+
+    /**
+     * The new player is in the player list here and nothing of anybody else has run with it there:
+     * no listener of the respawn event can keep it from its plugin wrapper, or hand the wrapper a
+     * player a later respawn replaced (ADR-009 Amendment J).
+     */
+    @WrapOperation(
+            method = RESPAWN,
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/level/ServerPlayer;initInventoryMenu()V"),
+            require = 1)
+    private void eris$placed(ServerPlayer player, Operation<Void> original) {
+        PlayerMomentMixinSupport.placed(player);
+        original.call(player);
     }
 }

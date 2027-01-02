@@ -296,6 +296,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.shotdrive");
     }
 
+    /** The {@code mobmovedrive} fixture plugin: drives the movement state events (ADR-071). */
+    public static Path mobMoveDrivePlugin() {
+        return required("eris.test.fixture.mobmovedrive");
+    }
+
     /** The {@code xpdrive} fixture plugin: drives the experience events (ADR-071). */
     public static Path xpDrivePlugin() {
         return required("eris.test.fixture.xpdrive");
@@ -334,6 +339,11 @@ public final class TestEnvironment {
     /** The {@code statedrive} fixture plugin: stages entity state changes (ADR-050). */
     public static Path stateDrivePlugin() {
         return required("eris.test.fixture.statedrive");
+    }
+
+    /** The {@code animaldrive} fixture plugin: feeds, breeds, dyes and hives (ADR-071 E1). */
+    public static Path animalDrivePlugin() {
+        return required("eris.test.fixture.animaldrive");
     }
 
     /** The {@code horsedrive} fixture plugin: calls the AbstractHorse members (ADR-071 W2). */

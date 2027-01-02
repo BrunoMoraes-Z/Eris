@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.Tri;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.ArrayList;
@@ -10,9 +11,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
@@ -20,6 +25,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -419,6 +427,205 @@ public final class NmsGameTests {
                     entry.getKey() + " is " + field.get(server) + ", not " + answered);
         }
         helper.succeed();
+    }
+
+    /**
+     * ADR-009 Amendment J: off the server thread {@code CraftPlayer#getHandle()} answers the new
+     * player object right after a respawn, with no call on the server thread in between
+     * (ProtocolLib reads players in packet listeners). A change of dimension keeps the object; a
+     * player who left keeps the last one.
+     */
+    @GameTest(template = "empty")
+    @SuppressWarnings("removal") // the only mock player in the level
+    public static void aPlayersHandleFollowsTheRespawnOffTheServerThread(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ClassLoader layer = PluginService.layerLoader();
+        Class<?> bukkit = Class.forName("org.bukkit.Bukkit", true, layer);
+        var byUuid = bukkit.getMethod("getPlayer", java.util.UUID.class);
+        var list = helper.getLevel().getServer().getPlayerList();
+        ServerPlayer first = helper.makeMockServerPlayerInLevel();
+        ServerPlayer current = first;
+        try {
+            Object held = byUuid.invoke(null, first.getUUID());
+            var handle = held.getClass().getMethod("getHandle");
+            require(helper, offThread(handle, held) == first, "before any respawn");
+
+            first.setHealth(0);
+            ServerPlayer reborn = list.respawn(first, false, Entity.RemovalReason.KILLED);
+            current = reborn;
+            require(helper, reborn != first, "a new object");
+            require(helper, offThread(handle, held) == reborn, "after a death");
+
+            ServerPlayer returned =
+                    list.respawn(reborn, true, Entity.RemovalReason.CHANGED_DIMENSION);
+            current = returned;
+            require(helper, offThread(handle, held) == returned, "after the End return");
+
+            var nether =
+                    helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+            returned.teleportTo(nether, 0.5, 80, 0.5, 0, 0);
+            require(helper, offThread(handle, held) == returned, "in the nether");
+            returned.teleportTo(helper.getLevel(), 0.5, 80, 0.5, 0, 0);
+
+            list.remove(returned);
+            ServerPlayer again = helper.makeMockServerPlayerInLevel();
+            current = again;
+            Object rejoined = byUuid.invoke(null, again.getUUID());
+            require(helper, rejoined != held, "a new wrapper after a rejoin");
+            require(helper, offThread(handle, rejoined) == again, "after a rejoin");
+            require(helper, offThread(handle, held) == returned, "the one who left");
+        } finally {
+            if (list.getPlayer(current.getUUID()) == current) {
+                list.remove(current);
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A real rejoin, with the same profile: the new wrapper follows the respawn, and the wrapper of
+     * the session that ended is let go of, so that nothing it is asked moves it to the new object.
+     */
+    @GameTest(template = "empty")
+    public static void aRejoinedProfileFollowsOnlyItsOwnSession(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ClassLoader layer = PluginService.layerLoader();
+        var byUuid =
+                Class.forName("org.bukkit.Bukkit", true, layer)
+                        .getMethod("getPlayer", java.util.UUID.class);
+        var list = helper.getLevel().getServer().getPlayerList();
+        var profile = new GameProfile(java.util.UUID.randomUUID(), "eris-rejoin");
+        ServerPlayer current = join(helper, profile);
+        try {
+            Object before = byUuid.invoke(null, profile.getId());
+            var handle = before.getClass().getMethod("getHandle");
+            ServerPlayer first = current;
+            list.remove(first);
+
+            current = join(helper, profile);
+            Object after = byUuid.invoke(null, profile.getId());
+            // Reaches the old wrapper's bridge, which finds the profile's new player.
+            before.getClass().getMethod("getHealth").invoke(before);
+            require(helper, offThread(handle, before) == first, "the session that ended");
+
+            current.setHealth(0);
+            current = list.respawn(current, false, Entity.RemovalReason.KILLED);
+            require(helper, offThread(handle, after) == current, "after the respawn");
+            require(helper, offThread(handle, before) == first, "still the one that ended");
+        } finally {
+            list.remove(current);
+        }
+        helper.succeed();
+    }
+
+    /** A listener above Eris's that throws must not keep the new object from the wrapper. */
+    @SuppressWarnings("removal") // the only mock player in the level
+    @GameTest(template = "empty")
+    public static void aThrowingRespawnListenerDoesNotKeepTheHandleBack(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ClassLoader layer = PluginService.layerLoader();
+        var list = helper.getLevel().getServer().getPlayerList();
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Object held =
+                Class.forName("org.bukkit.Bukkit", true, layer)
+                        .getMethod("getPlayer", java.util.UUID.class)
+                        .invoke(null, player.getUUID());
+        var handle = held.getClass().getMethod("getHandle");
+        java.util.function.Consumer<PlayerEvent.PlayerRespawnEvent> throwing =
+                event -> {
+                    if (event.getEntity().getUUID().equals(player.getUUID())) {
+                        throw new IllegalStateException("a mod's listener, on purpose");
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.HIGHEST, false, PlayerEvent.PlayerRespawnEvent.class, throwing);
+        try {
+            player.setHealth(0);
+            boolean thrown = false;
+            try {
+                list.respawn(player, false, Entity.RemovalReason.KILLED);
+            } catch (IllegalStateException expected) {
+                thrown = true;
+            }
+            require(helper, thrown, "the listener did not run");
+            require(
+                    helper,
+                    offThread(handle, held) == list.getPlayer(player.getUUID()),
+                    "the removed player after a listener threw");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(throwing);
+            ServerPlayer last = list.getPlayer(player.getUUID());
+            if (last != null) {
+                list.remove(last);
+            }
+        }
+        helper.succeed();
+    }
+
+    /** A respawn inside a respawn's handler: the outer one's player is gone when it goes on. */
+    @SuppressWarnings("removal") // the only mock player in the level
+    @GameTest(template = "empty")
+    public static void aRespawnInsideARespawnLeavesTheLivePlayer(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ClassLoader layer = PluginService.layerLoader();
+        var list = helper.getLevel().getServer().getPlayerList();
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Object held =
+                Class.forName("org.bukkit.Bukkit", true, layer)
+                        .getMethod("getPlayer", java.util.UUID.class)
+                        .invoke(null, player.getUUID());
+        var handle = held.getClass().getMethod("getHandle");
+        var nested = new java.util.concurrent.atomic.AtomicReference<ServerPlayer>();
+        var entered = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.function.Consumer<PlayerEvent.PlayerRespawnEvent> again =
+                event -> {
+                    if (event.getEntity().getUUID().equals(player.getUUID())
+                            && entered.compareAndSet(false, true)) {
+                        nested.set(
+                                list.respawn(
+                                        (ServerPlayer) event.getEntity(),
+                                        false,
+                                        Entity.RemovalReason.KILLED));
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(
+                EventPriority.HIGHEST, false, PlayerEvent.PlayerRespawnEvent.class, again);
+        try {
+            player.setHealth(0);
+            list.respawn(player, false, Entity.RemovalReason.KILLED);
+            require(helper, nested.get() != null, "no respawn inside");
+            require(helper, offThread(handle, held) == nested.get(), "the outer, removed player");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(again);
+            ServerPlayer last = list.getPlayer(player.getUUID());
+            if (last != null) {
+                list.remove(last);
+            }
+        }
+        helper.succeed();
+    }
+
+    private static ServerPlayer join(GameTestHelper helper, GameProfile profile) {
+        var server = helper.getLevel().getServer();
+        var cookie = CommonListenerCookie.createInitial(profile, false);
+        ServerPlayer player =
+                new ServerPlayer(server, helper.getLevel(), profile, cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, player, cookie);
+        return player;
+    }
+
+    private static Object offThread(java.lang.reflect.Method handle, Object wrapper) {
+        return java.util.concurrent.CompletableFuture.supplyAsync(
+                        () -> {
+                            try {
+                                return handle.invoke(wrapper);
+                            } catch (ReflectiveOperationException e) {
+                                return e.getCause();
+                            }
+                        })
+                .join();
     }
 
     private static void untypedHandle(

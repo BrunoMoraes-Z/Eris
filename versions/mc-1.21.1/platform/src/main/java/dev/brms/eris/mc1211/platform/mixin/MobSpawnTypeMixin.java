@@ -30,4 +30,9 @@ abstract class MobSpawnTypeMixin implements SpawnTypeCarrier {
     public MobSpawnType eris$spawnedNow() {
         return eris$spawnedNow;
     }
+
+    @Override
+    public void eris$spawnedAs(MobSpawnType type) {
+        eris$spawnedNow = type;
+    }
 }

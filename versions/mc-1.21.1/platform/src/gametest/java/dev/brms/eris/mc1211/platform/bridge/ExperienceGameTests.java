@@ -357,6 +357,7 @@ public final class ExperienceGameTests {
             view.setCount(3);
             view.setValue(40_000);
             CompoundTag saved = orb.saveWithoutId(new CompoundTag());
+            equal(helper, saved.getShort("Value"), Short.MAX_VALUE, "the short beside it");
             ExperienceOrb loaded = new ExperienceOrb(EntityType.EXPERIENCE_ORB, helper.getLevel());
             loaded.load(saved);
             equal(helper, loaded.value, 40_000, "after a load");
@@ -392,6 +393,31 @@ public final class ExperienceGameTests {
                     helper,
                     MixinAudit.isApplied("ExperienceOrbDataMixin"),
                     "ExperienceOrbDataMixin was not applied");
+        } finally {
+            sweep(helper);
+        }
+        helper.succeed();
+    }
+
+    /** The orb that stays after a merge was a mod's; the one that went was a plugin's. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aLargeValueStaysKeptOverAMerge(GameTestHelper helper) {
+        sweep(helper);
+        try {
+            ExperienceOrb target = orb(helper, 1);
+            target.value = 40_000;
+            ExperienceOrb source =
+                    new ExperienceOrb(
+                            helper.getLevel(), target.getX(), target.getY(), target.getZ(), 1);
+            source.setId(target.getId() + 40_000);
+            helper.getLevel().addFreshEntity(source);
+            bridge(helper).entity(source).experienceOrb().orElseThrow().setValue(40_000);
+            target.tickCount = 1;
+            target.tick();
+            equal(helper, orbs(helper).size(), 1, "merged");
+            ExperienceOrb kept = new ExperienceOrb(EntityType.EXPERIENCE_ORB, helper.getLevel());
+            kept.load(orbs(helper).get(0).saveWithoutId(new CompoundTag()));
+            equal(helper, kept.value, 40_000, "after the merge and a load");
         } finally {
             sweep(helper);
         }

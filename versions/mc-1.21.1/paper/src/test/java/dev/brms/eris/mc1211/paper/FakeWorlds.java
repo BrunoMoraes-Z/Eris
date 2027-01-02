@@ -734,6 +734,9 @@ final class FakeWorlds implements WorldDirectory {
             }
             FakeEntity entity = newEntity(entityTypeKey, at);
             entity.game = game;
+            if (entityTypeKey.equals("minecraft:experience_orb")) {
+                entity.orb = new FakeOrb(game);
+            }
             created.add(entityTypeKey + " " + finalizeSpawn);
             return Optional.of(entity);
         }

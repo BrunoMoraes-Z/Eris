@@ -11,4 +11,7 @@ import net.minecraft.world.entity.MobSpawnType;
  */
 public interface SpawnTypeCarrier {
     MobSpawnType eris$spawnedNow();
+
+    /** The reason of a child the game adds without {@code finalizeSpawn} (ADR-071 track E1). */
+    void eris$spawnedAs(MobSpawnType type);
 }
