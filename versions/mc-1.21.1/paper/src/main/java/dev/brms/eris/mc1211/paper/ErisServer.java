@@ -1773,15 +1773,14 @@ public class ErisServer extends UnsupportedServer {
 
     @Override
     public void setMotd(String motd) {
-        Preconditions.checkArgument(motd != null, "motd cannot be null");
-        AsyncGuard.run(this, "Server#setMotd", () -> bridge.serverInfo().setMotd(motd));
+        String text = motd == null ? "" : motd; // Paper: null is an empty message
+        AsyncGuard.run(this, "Server#setMotd", () -> bridge.serverInfo().setMotd(text));
     }
 
     /** The game keeps a legacy string: hex colours, hover and click are lost. */
     @Override
     public void motd(Component motd) {
-        Preconditions.checkArgument(motd != null, "motd cannot be null");
-        setMotd(LegacyComponentSerializer.legacySection().serialize(motd));
+        setMotd(motd == null ? null : LegacyComponentSerializer.legacySection().serialize(motd));
     }
 
     @Override

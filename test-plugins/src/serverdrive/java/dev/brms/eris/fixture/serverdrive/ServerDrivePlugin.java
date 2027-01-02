@@ -169,11 +169,8 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
         var server = getServer();
         server.setWhitelist(true);
         report("write whitelist=" + server.hasWhitelist());
-        properties("whitelist on");
-        server.setWhitelist(false);
         server.setWhitelistEnforced(true);
         report("write enforced=" + server.isWhitelistEnforced());
-        server.setWhitelistEnforced(false);
         server.reloadWhitelist();
         server.setMaxPlayers(3);
         report("write limit=" + server.getMaxPlayers());
@@ -184,9 +181,15 @@ public final class ServerDrivePlugin extends JavaPlugin implements Listener {
         report("write component=" + codes(server.getMotd()));
         server.setDefaultGameMode(org.bukkit.GameMode.ADVENTURE);
         report("write mode=" + server.getDefaultGameMode());
-        server.setDefaultGameMode(org.bukkit.GameMode.SURVIVAL);
         server.savePlayers();
-        properties("after the switches");
+        // Read while every switch is away from the file's value, then put them back.
+        properties("with every switch set");
+        server.setWhitelist(false);
+        server.setWhitelistEnforced(false);
+        server.setDefaultGameMode(org.bukkit.GameMode.SURVIVAL);
+        server.setMotd(null);
+        report("write no motd=" + codes(server.getMotd()) + ".");
+        properties("after");
         report(
                 "write data="
                         + server.createBlockData(org.bukkit.Material.LEVER, made -> {})

@@ -128,6 +128,7 @@ class ServerApiTest {
         server.setMaxPlayers(3);
         server.savePlayers();
         server.shutdown();
+        api().setMotd(null);
 
         assertThat(bridge.serverInfo.writes)
                 .containsExactly(
@@ -137,7 +138,8 @@ class ServerApiTest {
                         "motd hi",
                         "motd \u00a7cred",
                         "limit 3",
-                        "save players");
+                        "save players",
+                        "motd ");
         assertThat(bridge.serverInfo.stopAsked).isTrue();
         assertThatThrownBy(() -> server.setMaxPlayers(-1))
                 .isInstanceOf(IllegalArgumentException.class)
