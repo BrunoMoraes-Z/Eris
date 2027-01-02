@@ -7,7 +7,8 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedFish;
 
 /**
  * The base of the fish wrappers: {@code PlayerBucketFishEvent} and protection plugins test for
- * {@code Fish}. What the interface adds is not implemented (ADR-071 W1).
+ * {@code Fish}. Its reads answer, neutrally where the bridge carries nothing; writes without a
+ * contract are not implemented (ADR-071 W1).
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public class ErisFish extends UnsupportedFish {

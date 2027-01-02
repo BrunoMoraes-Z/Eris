@@ -5,6 +5,7 @@ package dev.brms.eris.testkit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.DifferentialRun.Result;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -24,6 +25,19 @@ class HorseDifferentialTest {
         "TRADER_LLAMA",
         "CAMEL",
     };
+
+    /** What each written value must read on both servers. */
+    private static final Map<String, String> VALUES =
+            Map.of(
+                    "SLIME", "size=3",
+                    "SHEEP", "color=LIGHT_BLUE sheared=true",
+                    "SHULKER", "was=null color=RED peek=0.5",
+                    "PIGLIN", "baby=true adult=true immune=true slots=8 first=DIAMONDx3",
+                    "ENDER_DRAGON", "phase=CHARGE_PLAYER",
+                    "STRIDER", "saddle=true",
+                    "DRAGON_FIREBALL", "yield=1.0 then=2.0 direction=0.0,0.5,0.0",
+                    "VILLAGER", "slots=8 first=BREADx2",
+                    "COW", "arrows=3");
 
     private static final String[] MOBS = {
         "SLIME",
@@ -75,6 +89,10 @@ class HorseDifferentialTest {
             script.awaitConsole(mob, "horses: mob " + mob + ": .*");
         }
         script.awaitConsole("beacon", "horses: BEACON: .*");
+        for (String value : VALUES.keySet()) {
+            script.awaitConsole("value " + value, "horses: value " + value + ": .*");
+        }
+        script.awaitConsole("heard", "horses: heard .*");
         if (facade) {
             script.awaitConsole("facade", "horses: facade=.*");
         }
@@ -95,6 +113,13 @@ class HorseDifferentialTest {
                     .contains("horses: mob " + mob + ": returned=true listed=true event=true");
         }
         assertThat(lines).contains("horses: BEACON: state=true");
+        VALUES.forEach(
+                (mob, read) -> assertThat(lines).contains("horses: value " + mob + ": " + read));
+        assertThat(lines)
+                .contains("damage:slime=2")
+                .contains("death:slime=2")
+                .contains("damage:sheep=BLUE")
+                .contains("death:sheep=BLUE");
         if (facade) {
             assertThat(lines).contains("horses: facade=true");
         }

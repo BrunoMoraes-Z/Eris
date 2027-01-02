@@ -6,8 +6,8 @@ import dev.brms.eris.bridge.LivingEntityBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedIllusioner;
 
 /**
- * An illusioner, with the raid members of {@link ErisRaider}. What the interface adds is not
- * implemented (ADR-071 W2).
+ * An illusioner, with the raid members of {@link ErisRaider}. Its reads answer, neutrally where the
+ * bridge carries nothing; writes without a contract are not implemented (ADR-071 W2).
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public class ErisIllusioner extends UnsupportedIllusioner {

@@ -75,7 +75,7 @@
 - Types, classes, slots and `getContents` of the vanilla stations (workbench, anvil, smithing table, grindstone, stonecutter, loom, cartography table, enchanting table, trading) are Paper's, placed or opened by a plugin.
 - `getRecipe()` of a crafting inventory answers the matching recipe, or `null` for one the listing cannot describe (see below); `getRecipe()` of a smithing inventory answers `null` without a recipe and throws `UnsupportedOperationException` with one.
 - Not there: `StonecutterView` and `LoomView` members, `setMaximumRepairCost` (the getter answers 40), `bypassEnchantmentLevelRestriction(true)`, `Server#createInventory` of a station type. `getSelectedRecipe` is found by the shown result.
-- `getHolder()` of a trading window is `null`: Paper answers the villager or wandering trader, whose `getInventory()` Eris cannot answer yet.
+- `getHolder()` of a trading window is `null`: Paper answers the villager or wandering trader.
 - A menu class a mod derives from a vanilla station keeps the type `CHEST`.
 - The player's own screen has Paper's view: the crafting inventory (result and 2x2 grid) on top, its slot numbers and slot types (ADR-070 P2). `setCurrentItem`, or a write through the view, on a slot a mod appended to that menu (raw slot 46 and above) throws `IndexOutOfBoundsException`; such a slot reads `null` and belongs to no inventory.
 - `openInventory` of the own crafting inventory or view opens nothing (Paper returns to the own menu). The crafting events are below.
@@ -108,8 +108,8 @@
 - `TradeSelectEvent` is asked for the vanilla merchant menu only; a mod's subclass of it is not. It is not fired for a window that is no longer valid, nor again for a selection made from inside it.
 - A handler that closes or reopens the window, removes the villager, kills or disconnects the player, refuses the selection: nothing moves and the window is resent.
 - `event.getMerchant()` and `MerchantInventory#getMerchant()` answer (ADR-071 W1). The recipes of a villager or trader can be read only while a player trades with it (otherwise there are none); they cannot be written, and the recipes handed out are copies.
-- A villager's `getInventory()` throws, and a spawn by class of an experience orb, villager, wandering trader or fish is refused. `isTrading()` and `getTrader()` throw off the server thread.
-- Writing a villager's profession or type, or a tropical fish's pattern or colours, is ignored with one warning; reading them, and a villager's level, throws.
+- A villager's `getInventory()` is the one it carries, and cannot be opened. A spawn by class of an experience orb, villager, wandering trader or fish is refused. `isTrading()` and `getTrader()` throw off the server thread.
+- Writing a villager's profession or type, or a tropical fish's pattern or colours, is ignored with one warning; reading them answers a neutral value (see the mob types below).
 
 **Destroying and mining (ADR-067, 2026-12-27).**
 

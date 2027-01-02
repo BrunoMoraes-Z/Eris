@@ -7,7 +7,8 @@ import dev.brms.eris.mc1211.paper.generated.UnsupportedVillager;
 
 /**
  * A villager: a {@code Merchant} through {@link ErisAbstractVillager} (ADR-071 W1). Profession,
- * level and the rest of its own members are not implemented.
+ * level and the rest of its own reads answer neutrally; their writes are not implemented or are
+ * ignored.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public class ErisVillager extends UnsupportedVillager {

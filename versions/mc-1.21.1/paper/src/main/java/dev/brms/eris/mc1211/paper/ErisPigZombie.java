@@ -49,10 +49,10 @@ public class ErisPigZombie extends UnsupportedPigZombie {
         return false;
     }
 
-    /** As Paper, which has no time for one that is not converting. */
+    /** As {@code CraftPigZombie}, which has no conversion at all. */
     @Override
     public int getConversionTime() {
-        throw new IllegalStateException("Entity not converting");
+        throw new UnsupportedOperationException("Not supported by this Entity.");
     }
 
     @Override
