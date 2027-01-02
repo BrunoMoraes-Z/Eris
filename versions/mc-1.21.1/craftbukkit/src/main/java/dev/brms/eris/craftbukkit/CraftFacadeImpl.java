@@ -241,8 +241,7 @@ public final class CraftFacadeImpl implements CraftFacade {
                                 "minecraft:armor_stand",
                                 net.minecraft.world.entity.decoration.ArmorStand.class),
                         java.util.Map.entry(
-                                "minecraft:pig",
-                                net.minecraft.world.entity.animal.Pig.class),
+                                "minecraft:pig", net.minecraft.world.entity.animal.Pig.class),
                         java.util.Map.entry(
                                 "minecraft:creeper",
                                 net.minecraft.world.entity.monster.Creeper.class),
@@ -265,11 +264,9 @@ public final class CraftFacadeImpl implements CraftFacade {
                                 "minecraft:wandering_trader",
                                 net.minecraft.world.entity.npc.WanderingTrader.class),
                         java.util.Map.entry(
-                                "minecraft:cod",
-                                net.minecraft.world.entity.animal.Cod.class),
+                                "minecraft:cod", net.minecraft.world.entity.animal.Cod.class),
                         java.util.Map.entry(
-                                "minecraft:salmon",
-                                net.minecraft.world.entity.animal.Salmon.class),
+                                "minecraft:salmon", net.minecraft.world.entity.animal.Salmon.class),
                         java.util.Map.entry(
                                 "minecraft:tropical_fish",
                                 net.minecraft.world.entity.animal.TropicalFish.class),
@@ -313,8 +310,7 @@ public final class CraftFacadeImpl implements CraftFacade {
                                 "minecraft:end_crystal",
                                 net.minecraft.world.entity.boss.enderdragon.EndCrystal.class),
                         java.util.Map.entry(
-                                "minecraft:tnt",
-                                net.minecraft.world.entity.item.PrimedTnt.class),
+                                "minecraft:tnt", net.minecraft.world.entity.item.PrimedTnt.class),
                         java.util.Map.entry(
                                 "minecraft:egg",
                                 net.minecraft.world.entity.projectile.ThrownEgg.class),

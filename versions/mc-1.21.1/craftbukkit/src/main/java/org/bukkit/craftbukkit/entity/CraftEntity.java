@@ -17,8 +17,8 @@ import org.bukkit.craftbukkit.CraftServer;
  * <p>The game replaces the object of a non-player entity when it changes dimension, so the handle
  * is read from the game on each call. Off the main thread, and after the entity is gone, the last
  * handle seen is returned. So it is when another entity has taken the UUID (or the wrapper was
- * copied to one by {@code Entity#restoreFrom}): as on Paper, a wrapper keeps to its own entity,
- * and {@code getHandle()} never answers an object of another type.
+ * copied to one by {@code Entity#restoreFrom}): as on Paper, a wrapper keeps to its own entity, and
+ * {@code getHandle()} never answers an object of another type.
  */
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
 public class CraftEntity extends ErisEntity implements RetainedWrapper {
