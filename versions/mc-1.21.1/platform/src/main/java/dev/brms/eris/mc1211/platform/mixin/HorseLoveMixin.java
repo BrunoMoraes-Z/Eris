@@ -3,8 +3,11 @@
 package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.sugar.Local;
 import dev.brms.eris.mc1211.platform.AnimalMixinSupport;
+import dev.brms.eris.mc1211.platform.BreedingAnimal;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.player.Player;
@@ -36,5 +39,21 @@ abstract class HorseLoveMixin {
             @Local(argsOnly = true) Player player,
             @Local(argsOnly = true) ItemStack food) {
         return inLove || !AnimalMixinSupport.feedIntoLove((Animal) (Object) this, player, food);
+    }
+
+    /**
+     * Target: the whole of {@code handleEating}. Reason: an answer the condition above got is not
+     * left on the animal when the love it was for does not follow.
+     */
+    @WrapMethod(
+            method =
+                    "handleEating(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;)Z",
+            require = 1)
+    private boolean eris$eat(Player player, ItemStack food, Operation<Boolean> original) {
+        try {
+            return original.call(player, food);
+        } finally {
+            ((BreedingAnimal) (Object) this).eris$answerLove(0);
+        }
     }
 }
