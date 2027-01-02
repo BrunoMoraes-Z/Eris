@@ -339,7 +339,9 @@ class FacadeShapeTest {
 
     /**
      * Paper's typed {@code getHandle()} of each class an exact type reaches ({@code javap} of the
-     * build 133 server jar, signatures only): a compiled call names that return type.
+     * build 133 server jar, signatures only): a compiled call names that return type. The type key
+     * alone does not make the cast hold; the factory also checks the game object's class ({@code
+     * NmsGameTests}).
      */
     private static final Map<String, String> TYPED_HANDLES =
             Map.ofEntries(

@@ -310,6 +310,117 @@ public final class NmsGameTests {
         helper.succeed();
     }
 
+    /**
+     * ADR-012: a held wrapper keeps to its own entity, as on Paper. Neither another type that took
+     * the UUID nor an entity of another type the wrapper was copied to becomes its handle.
+     */
+    @GameTest(template = "empty")
+    public static void aHeldWrapperNeverAnswersAnotherType(GameTestHelper helper) throws Throwable {
+        ClassLoader layer = PluginService.layerLoader();
+        Class<?> bukkit = Class.forName("org.bukkit.Bukkit", true, layer);
+        var at = new net.minecraft.core.BlockPos(1, 2, 1);
+        var pig = helper.spawn(net.minecraft.world.entity.EntityType.PIG, at);
+        var copied = helper.spawn(net.minecraft.world.entity.EntityType.PIG, at);
+        var chicken = net.minecraft.world.entity.EntityType.CHICKEN.create(helper.getLevel());
+        try {
+            Object world =
+                    bukkit.getMethod("getWorld", java.util.UUID.class)
+                            .invoke(null, pigWorldUuid(helper, layer));
+            var byUuid = world.getClass().getMethod("getEntity", java.util.UUID.class);
+            Object held = byUuid.invoke(world, pig.getUUID());
+            Object heldCopy = byUuid.invoke(world, copied.getUUID());
+            var handle = held.getClass().getMethod("getHandle");
+
+            pig.discard();
+            chicken.setUUID(pig.getUUID());
+            chicken.setPos(pig.position());
+            require(helper, helper.getLevel().addFreshEntity(chicken), "chicken added");
+            require(helper, handle.invoke(held) == pig, "another type under the UUID");
+
+            var cow = net.minecraft.world.entity.EntityType.COW.create(helper.getLevel());
+            cow.restoreFrom(copied);
+            Object offThread =
+                    java.util.concurrent.CompletableFuture.supplyAsync(
+                                    () -> {
+                                        try {
+                                            return handle.invoke(heldCopy);
+                                        } catch (ReflectiveOperationException e) {
+                                            return e.getCause();
+                                        }
+                                    })
+                            .join();
+            require(helper, offThread == copied, "copied to a cow, answered " + offThread);
+        } finally {
+            pig.discard();
+            copied.discard();
+            chicken.discard();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-012: a mod's mob built with a vanilla type is not that type's class, so it must not get
+     * the wrapper that types {@code getHandle()} with it.
+     */
+    @GameTest(template = "empty")
+    public static void aModsMobOfAVanillaTypeKeepsAnUntypedHandle(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ClassLoader layer = PluginService.layerLoader();
+        Class<?> bukkit = Class.forName("org.bukkit.Bukkit", true, layer);
+        var mob =
+                new net.minecraft.world.entity.PathfinderMob(
+                        net.minecraft.world.entity.EntityType.PIG, helper.getLevel()) {};
+        var at = helper.absolutePos(new net.minecraft.core.BlockPos(1, 2, 1));
+        mob.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        mob.setNoAi(true);
+        require(helper, helper.getLevel().addFreshEntity(mob), "mob added");
+        try {
+            Object world =
+                    bukkit.getMethod("getWorld", java.util.UUID.class)
+                            .invoke(null, pigWorldUuid(helper, layer));
+            Object wrapper =
+                    world.getClass()
+                            .getMethod("getEntity", java.util.UUID.class)
+                            .invoke(world, mob.getUUID());
+            untypedHandle(helper, wrapper, mob, net.minecraft.world.entity.LivingEntity.class);
+        } finally {
+            mob.discard();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * ADR-012: the fields the facade's server declares under Paper's names hold the very objects
+     * the server answers with.
+     */
+    @GameTest(template = "empty")
+    public static void craftServerFieldsHoldTheServersOwnObjects(GameTestHelper helper)
+            throws ReflectiveOperationException {
+        ClassLoader layer = PluginService.layerLoader();
+        Object server =
+                Class.forName("org.bukkit.Bukkit", true, layer).getMethod("getServer").invoke(null);
+        Class<?> api = Class.forName("org.bukkit.Server", true, layer);
+        var accessors =
+                java.util.Map.of(
+                        "commandMap", "getCommandMap",
+                        "bukkitVersion", "getBukkitVersion",
+                        "logger", "getLogger",
+                        "helpMap", "getHelpMap",
+                        "messenger", "getMessenger",
+                        "pluginManager", "getPluginManager",
+                        "scheduler", "getScheduler");
+        for (var entry : accessors.entrySet()) {
+            var field = server.getClass().getDeclaredField(entry.getKey());
+            field.setAccessible(true);
+            Object answered = api.getMethod(entry.getValue()).invoke(server);
+            require(
+                    helper,
+                    answered != null && field.get(server) == answered,
+                    entry.getKey() + " is " + field.get(server) + ", not " + answered);
+        }
+        helper.succeed();
+    }
+
     private static void untypedHandle(
             GameTestHelper helper, Object wrapper, Object entity, Class<?> declared)
             throws ReflectiveOperationException {
