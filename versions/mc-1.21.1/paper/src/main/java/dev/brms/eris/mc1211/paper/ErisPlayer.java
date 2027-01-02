@@ -722,17 +722,13 @@ public class ErisPlayer extends UnsupportedPlayer {
 
     /**
      * As Paper: a teleport a plugin makes closes the open window, after the event accepted it and
-     * before the move, unless the plugin asks to keep it. Looked at after the event, and only for a
-     * window: closing the own screen would raise a close of its own.
+     * before the move, unless the plugin asks to keep it. The platform closes only a window for
+     * this reason, never the own screen, and does not throw for a menu that fails.
      */
     @Override
     protected void beforeMove(java.util.Set<io.papermc.paper.entity.TeleportFlag> flags) {
-        if (flags.contains(
+        if (!flags.contains(
                 io.papermc.paper.entity.TeleportFlag.EntityState.RETAIN_OPEN_INVENTORY)) {
-            return;
-        }
-        var view = bridge.openView();
-        if (view.top().isPresent() || view.menuTypeKey() != null) {
             bridge.closeInventory(InventoryClose.Reason.TELEPORT);
         }
     }

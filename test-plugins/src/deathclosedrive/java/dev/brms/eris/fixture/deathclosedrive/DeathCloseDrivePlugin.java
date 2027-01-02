@@ -113,19 +113,26 @@ public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener 
                                     report(false, () -> {});
                                 }
                                 player().spigot().respawn();
-                                later(10, keep ? () -> report(true, then) : then);
+                                later(
+                                        10,
+                                        keep
+                                                ? () -> report(true, then)
+                                                : () -> {
+                                                    // Picked up or still lying there.
+                                                    say(
+                                                            "lost total="
+                                                                    + (count(
+                                                                                    player().getInventory())
+                                                                            + ground(player())));
+                                                    then.run();
+                                                });
                             });
                 });
     }
 
     private void report(boolean keep, Runnable then) {
         Player player = player();
-        int ground = 0;
-        for (Item item : player.getWorld().getEntitiesByClass(Item.class)) {
-            if (item.getItemStack().getType() == Material.DIAMOND) {
-                ground += item.getItemStack().getAmount();
-            }
-        }
+        int ground = ground(player);
         say(
                 "items keep="
                         + keep
@@ -137,6 +144,16 @@ public final class DeathCloseDrivePlugin extends JavaPlugin implements Listener 
                         + ground);
         loot = null;
         then.run();
+    }
+
+    private static int ground(Player player) {
+        int found = 0;
+        for (Item item : player.getWorld().getEntitiesByClass(Item.class)) {
+            if (item.getItemStack().getType() == Material.DIAMOND) {
+                found += item.getItemStack().getAmount();
+            }
+        }
+        return found;
     }
 
     private void kits() {

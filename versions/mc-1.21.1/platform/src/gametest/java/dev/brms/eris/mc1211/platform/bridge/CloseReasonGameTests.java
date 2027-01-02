@@ -4,7 +4,10 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.InventoryClose;
 import dev.brms.eris.bridge.InventoryClose.Reason;
+import dev.brms.eris.bridge.LocationRecord;
 import dev.brms.eris.bridge.Subscription;
+import dev.brms.eris.bridge.TeleportReason;
+import dev.brms.eris.bridge.TeleportRequest;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MixinAudit;
 import java.util.ArrayList;
@@ -15,6 +18,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleContainer;
@@ -25,11 +29,13 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AnvilMenu;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.phys.AABB;
@@ -275,6 +281,142 @@ public final class CloseReasonGameTests {
             clear(helper);
         }
         helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aTeleportInTheOpenEventClosesNothing(GameTestHelper helper) {
+        ServerPlayer player = InventoryViewGameTests.mockPlayer(helper);
+        List<Reason> seen = new ArrayList<>();
+        var open = InventoryViewGameTests.bridge(helper).inventoryHooks().open();
+        try (Subscription listening = listen(helper, player, e -> seen.add(e.reason()))) {
+            try (Subscription moving =
+                    open.subscribe(e -> teleport(helper, player, helper.getLevel()))) {
+                open(player);
+                require(helper, player.containerMenu != player.inventoryMenu, "window closed");
+                require(helper, seen.isEmpty(), "heard " + seen);
+            }
+            // Afterwards the same window does close at a teleport.
+            teleport(helper, player, helper.getLevel());
+            require(helper, seen.equals(List.of(Reason.TELEPORT)), "later " + seen);
+            seen.clear();
+
+            try (Subscription refusing =
+                    open.subscribe(e -> {
+                        teleport(helper, player, helper.getLevel());
+                        e.cancelled(true);
+                    })) {
+                open(player);
+            }
+            require(helper, player.containerMenu == player.inventoryMenu, "cancelled, left open");
+            require(helper, seen.equals(List.of(Reason.PLUGIN)), "cancelled " + seen);
+            seen.clear();
+
+            try (Subscription closing =
+                    open.subscribe(e -> {
+                        wrap(helper, player).closeInventory();
+                        e.cancelled(true);
+                    })) {
+                open(player);
+            }
+            require(helper, seen.equals(List.of(Reason.PLUGIN)), "closed and cancelled " + seen);
+        } finally {
+            InventoryViewGameTests.removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aFailingMenuDoesNotStopATeleport(GameTestHelper helper) {
+        ServerPlayer player = InventoryViewGameTests.mockPlayer(helper);
+        try {
+            for (boolean listened : new boolean[] {false, true}) {
+                try (Subscription listening = listened ? listen(helper, player, e -> {}) : null) {
+                    player.openMenu(failing());
+                    teleport(helper, player, helper.getLevel());
+                    require(
+                            helper,
+                            player.containerMenu == player.inventoryMenu,
+                            "left open, listened " + listened);
+                }
+            }
+        } finally {
+            player.containerMenu = player.inventoryMenu;
+            InventoryViewGameTests.removePlayer(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /** What {@code Player#teleport} asks of the platform, with items in a grid and an anvil. */
+    @GameTest(template = "empty", batch = BATCH + "_teleport")
+    public static void aTeleportKeepsWhatTheWindowHeld(GameTestHelper helper) {
+        ServerPlayer player = InventoryViewGameTests.mockPlayer(helper);
+        ServerLevel home = helper.getLevel();
+        ServerLevel nether = home.getServer().getLevel(Level.NETHER);
+        try (Subscription listening = listen(helper, player, e -> {})) {
+            for (boolean anvil : new boolean[] {false, true}) {
+                for (ServerLevel destination : List.of(home, nether)) {
+                    String what = (anvil ? "anvil to " : "grid to ") + destination.dimension();
+                    player.getInventory().clearContent();
+                    clear(helper);
+                    player.openMenu(anvil ? anvil(helper) : table(helper));
+                    player.containerMenu
+                            .getSlot(anvil ? 0 : 1)
+                            .set(new ItemStack(Items.DIAMOND, 5));
+                    player.containerMenu
+                            .getSlot(anvil ? 1 : 2)
+                            .set(new ItemStack(Items.IRON_INGOT, 2));
+                    player.containerMenu.setCarried(new ItemStack(Items.EMERALD, 3));
+
+                    teleport(helper, player, destination);
+
+                    require(helper, player.serverLevel() == destination, what + ": not moved");
+                    require(helper, player.containerMenu == player.inventoryMenu, what);
+                    int diamonds = count(helper, player, Items.DIAMOND);
+                    int iron = count(helper, player, Items.IRON_INGOT);
+                    int emeralds = count(helper, player, Items.EMERALD);
+                    require(
+                            helper,
+                            diamonds == 5 && iron == 2 && emeralds == 3,
+                            what + ": " + diamonds + " " + iron + " " + emeralds);
+                    teleport(helper, player, home);
+                }
+            }
+        } finally {
+            InventoryViewGameTests.removePlayer(helper, player);
+            clear(helper);
+        }
+        helper.succeed();
+    }
+
+    /** The binding's two calls for a plugin's {@code Player#teleport}. */
+    private static void teleport(GameTestHelper helper, ServerPlayer player, ServerLevel level) {
+        BlockPos at = helper.absolutePos(new BlockPos(1, 2, 1));
+        McPlayer wrapper = wrap(helper, player);
+        wrapper.closeInventory(Reason.TELEPORT);
+        LocationRecord to =
+                new LocationRecord(
+                        level.dimension().location().toString(),
+                        at.getX() + 0.5,
+                        at.getY(),
+                        at.getZ() + 0.5,
+                        0,
+                        0);
+        require(
+                helper,
+                wrapper.teleport(new TeleportRequest(to, TeleportReason.PLUGIN, false, false)),
+                "teleport refused");
+    }
+
+    private static MenuProvider anvil(GameTestHelper helper) {
+        helper.setBlock(CHEST, Blocks.ANVIL);
+        return new SimpleMenuProvider(
+                (id, inventory, p) ->
+                        new AnvilMenu(
+                                id,
+                                inventory,
+                                ContainerLevelAccess.create(
+                                        helper.getLevel(), helper.absolutePos(CHEST))),
+                Component.literal("anvil"));
     }
 
     @SuppressWarnings("unchecked")

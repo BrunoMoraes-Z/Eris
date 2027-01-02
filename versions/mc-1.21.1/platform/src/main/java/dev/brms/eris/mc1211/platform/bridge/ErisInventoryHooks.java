@@ -411,6 +411,28 @@ final class ErisInventoryHooks
         return server.isSameThread();
     }
 
+    // The menu whose open event is running, if any. Server thread only.
+    private AbstractContainerMenu opening;
+
+    /**
+     * Closes the window of a player a plugin is about to teleport, not the own screen. A window
+     * whose open event is running stays: Paper asks before the window is open, so a teleport in
+     * that handler closes nothing there. A menu that throws is left closed, and the teleport goes
+     * on.
+     */
+    void closeForTeleport(ServerPlayer player) {
+        if (!player.hasContainerOpen() || player.containerMenu == opening) {
+            return;
+        }
+        try {
+            InventoryMixinSupport.closeAs(
+                    player, InventoryClose.Reason.TELEPORT, player::closeContainer);
+        } catch (Throwable t) {
+            player.containerMenu = player.inventoryMenu;
+            failed("closeForTeleport", t);
+        }
+    }
+
     private void onOpen(PlayerContainerEvent.Open event) {
         try {
             onOpenImpl(event);
@@ -438,8 +460,15 @@ final class ErisInventoryHooks
                         ? known.openTitleFor(event.getContainer())
                         : "Container";
         InventoryOpen payload = new InventoryOpen(bridge.wrap(player), top, title);
-        PromotionGuard.fire(open, payload);
-        if (payload.cancelled()) {
+        AbstractContainerMenu outer = opening;
+        opening = event.getContainer();
+        try {
+            PromotionGuard.fire(open, payload);
+        } finally {
+            opening = outer;
+        }
+        // Not when the handler closed the window itself: that would close the own screen too.
+        if (payload.cancelled() && player.hasContainerOpen()) {
             InventoryMixinSupport.closeAs(
                     player, InventoryClose.Reason.PLUGIN, player::closeContainer);
         }

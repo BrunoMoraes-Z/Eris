@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 class DeathCloseDifferentialTest {
 
     private static final String LOST_CASE = "dc: items keep=false";
+    private static final String TOTAL_CASE = "dc: lost total=";
     private static final String GONE_CASE = "dc: reason gone ";
     private static final String QUIT_CASE = "dc: reason quit ";
 
@@ -44,6 +45,7 @@ class DeathCloseDifferentialTest {
                         .awaitConsole("items-keep", "dc: items keep=true .*")
                         .awaitConsole("events-lose", "dc: events keep=false .*")
                         .awaitConsole("items-lose", LOST_CASE + " .*")
+                        .awaitConsole("total-lose", TOTAL_CASE + ".*")
                         .awaitConsole("kit-keep", "dc: kit give keep=true .*")
                         .awaitConsole("kit-lose", "dc: kit give keep=false .*")
                         .awaitConsole("kit-restore", "dc: kit restore keep=false .*")
@@ -83,6 +85,8 @@ class DeathCloseDifferentialTest {
                 .anyMatch(line -> line.contains("reason death [DEATH CHEST"));
         assertThat(line(result.reference(), LOST_CASE)).contains("chest=0 held=0 ground=0");
         assertThat(line(result.eris(), LOST_CASE)).contains("chest=0 held=0 ground=5");
+        assertThat(line(result.reference(), TOTAL_CASE)).endsWith("total=0");
+        assertThat(line(result.eris(), TOTAL_CASE)).endsWith("total=5");
         assertThat(line(result.reference(), GONE_CASE)).contains("reason gone []");
         assertThat(line(result.eris(), GONE_CASE)).contains("reason gone [CANT_USE CHEST");
         assertThat(line(result.reference(), QUIT_CASE))
@@ -93,7 +97,7 @@ class DeathCloseDifferentialTest {
     private static List<String> comparable(Observed side) {
         return side.observations().stream()
                 .map(Observation::description)
-                .filter(line -> !line.contains(LOST_CASE))
+                .filter(line -> !line.contains(LOST_CASE) && !line.contains(TOTAL_CASE))
                 .filter(line -> !line.contains(GONE_CASE) && !line.contains(QUIT_CASE))
                 .toList();
     }

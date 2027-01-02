@@ -719,12 +719,18 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     public void closeInventory(InventoryClose.Reason reason) {
         bridge.requireMainThread("player close inventory");
         ServerPlayer player = current();
-        if (player != null) {
-            InventoryMixinSupport.closeAs(
-                    player,
-                    reason == null ? InventoryClose.Reason.PLUGIN : reason,
-                    player::closeContainer);
+        if (player == null) {
+            return;
         }
+        // The binding's close at a teleport: only a window, see the hooks.
+        if (reason == InventoryClose.Reason.TELEPORT) {
+            bridge.inventoryHooksImpl().closeForTeleport(player);
+            return;
+        }
+        InventoryMixinSupport.closeAs(
+                player,
+                reason == null ? InventoryClose.Reason.PLUGIN : reason,
+                player::closeContainer);
     }
 
     @Override
