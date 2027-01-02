@@ -535,6 +535,40 @@ public final class MobMovementGameTests {
         helper.succeed();
     }
 
+    /**
+     * The goal asks during its search of the players of the level, and the handler takes the only
+     * one out of it. Ticked as the level ticks an entity, which stops the server on an exception.
+     */
+    @GameTest(template = "empty", batch = "eris_mob_stare_world")
+    public static void aStareHandlerMayTakeThePlayerOutOfTheLevel(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var nether = level.getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        var enderman = spawn(helper, EntityType.ENDERMAN);
+        ServerPlayer player = join(helper);
+        int[] asked = {0};
+        try (Subscription stare =
+                hooks().stare().subscribe(event -> {
+                    if (is(event.enderman(), enderman)) {
+                        asked[0]++;
+                        player.teleportTo(nether, 0.5, 100, 0.5, 0, 0);
+                    }
+                })) {
+            lookAt(player, enderman);
+            for (int i = 0; i < 10 && asked[0] == 0; i++) {
+                enderman.tickCount++;
+                level.guardEntityTick(Entity::tick, enderman);
+            }
+            require(helper, asked[0] == 1, "asked " + asked[0]);
+            require(helper, player.level() == nether, "the player stayed");
+            require(helper, !enderman.isRemoved(), "the enderman was discarded");
+            require(helper, enderman.getTarget() == null, "targets a player who left");
+        } finally {
+            enderman.discard();
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void anEndermanThatMayNotEscapeStays(GameTestHelper helper) {
         var enderman = spawn(helper, EntityType.ENDERMAN);
@@ -577,7 +611,7 @@ public final class MobMovementGameTests {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "eris_mob_daylight")
     @SuppressWarnings("deprecation") // the light test of the game
     public static void aStaredAtOrSunlitEndermanAsksFirst(GameTestHelper helper) throws Exception {
         var enderman = spawn(helper, EntityType.ENDERMAN);
@@ -614,24 +648,35 @@ public final class MobMovementGameTests {
 
             asked.clear();
             enderman.setTarget(player);
-            Method step = EnderMan.class.getDeclaredMethod("customServerAiStep");
-            step.setAccessible(true);
-            enderman.tickCount = 1000;
-            for (int i = 0; i < 2000 && asked.isEmpty(); i++) {
-                step.invoke(enderman);
-            }
-            if (helper.getLevel().isDay()
-                    && enderman.getLightLevelDependentMagicValue() > 0.5F
-                    && helper.getLevel().canSeeSky(enderman.blockPosition())) {
+            var level = helper.getLevel();
+            long time = level.getDayTime();
+            level.setDayTime(6000);
+            level.setWeatherParameters(6000, 0, false, false);
+            level.setRainLevel(0);
+            level.setThunderLevel(0);
+            level.updateSkyBrightness();
+            try {
+                require(helper, level.isDay(), "not day");
+                require(helper, level.canSeeSky(enderman.blockPosition()), "no sky");
+                require(
+                        helper,
+                        enderman.getLightLevelDependentMagicValue() > 0.5F,
+                        "too dark: " + enderman.getLightLevelDependentMagicValue());
+                Method step = EnderMan.class.getDeclaredMethod("customServerAiStep");
+                step.setAccessible(true);
+                enderman.tickCount = 1000;
+                for (int i = 0; i < 2000 && asked.isEmpty(); i++) {
+                    step.invoke(enderman);
+                }
                 require(
                         helper,
                         asked.contains(EndermanEscape.Reason.RUNAWAY),
                         "not asked in daylight: " + asked);
                 require(helper, enderman.getTarget() == player, "forgot its target");
                 require(helper, enderman.position().equals(before), "ran away");
-            } else {
-                System.getLogger("eris-test")
-                        .log(System.Logger.Level.WARNING, "No daylight: runaway not observed");
+            } finally {
+                level.setDayTime(time);
+                level.updateSkyBrightness();
             }
         } finally {
             enderman.discard();

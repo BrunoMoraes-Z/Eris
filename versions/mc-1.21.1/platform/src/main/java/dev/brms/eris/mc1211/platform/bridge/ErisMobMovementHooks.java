@@ -204,6 +204,9 @@ final class ErisMobMovementHooks implements MobMovementMixinSupport.Handler {
     public boolean stare(EnderMan enderman, Player player, boolean looking) {
         if (!(player instanceof ServerPlayer real)
                 || player instanceof FakePlayer
+                || player.isRemoved()
+                // Left the level while the search of the goal was still walking its copy.
+                || player.level() != enderman.level()
                 || !askable(enderman)) {
             return looking;
         }

@@ -395,5 +395,8 @@ Paper removes a kicked player inside `Player#kick`. Eris, when the kick comes fr
 - `EndermanAttackPlayerEvent` is not raised for a player a mod or the enderman mask already excluded (a carved pumpkin: Paper raises it, cancelled), nor for machine players.
 - A mod that writes the gliding flag again after the game cleared it, every tick, makes the event repeat every tick while a plugin listens.
 - `Entity#getPose` is not implemented; the pose is read from the event.
+- A mod mob that lights its own fuse from its own `mobInteract` (Creeper Overhaul's creepers) does not light after a refusal, but its item is still worn or used up.
+- Supplementaries' cannon writes the pose of its rider again at the end of the player's pose update: a player riding it raises two `EntityPoseChangeEvent`s a tick while a plugin listens.
+- `PigZombieAngerEvent#setNewAnger` with a negative number gives 0.
 - A creeper, zombified piglin, enderman or horse of a mod raises these events only when Eris gives it the matching Bukkit type.
 - Details: ADR-071, "Track E2 as implemented".
