@@ -32,6 +32,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
@@ -52,14 +53,17 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
+import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -547,6 +551,225 @@ public final class HandItemGameTests {
         require(helper, count(player, Items.ALLIUM) == 2, "paid after the kick");
         require(helper, helper.getBlockState(AT).is(Blocks.FLOWER_POT), "planted");
         finish(helper, player);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPlayerKickedFromAPotPlacesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        helper.setBlock(AT, Blocks.POTTED_POPPY);
+        hands(player, new ItemStack(Items.DIAMOND_BLOCK, 4), ItemStack.EMPTY);
+        try (Subscription one = on(helper, hooks(helper).flowerPot(), e -> kick(player))) {
+            click(helper, player, InteractionHand.MAIN_HAND);
+        }
+        require(
+                helper,
+                count(player, Items.DIAMOND_BLOCK) == 4 && helper.getBlockState(AT.above()).isAir(),
+                "blocks "
+                        + count(player, Items.DIAMOND_BLOCK)
+                        + " and one above the pot: "
+                        + helper.getBlockState(AT.above()));
+        require(helper, helper.getBlockState(AT).is(Blocks.POTTED_POPPY), "emptied");
+        helper.setBlock(AT.above(), Blocks.AIR);
+        finish(helper, player);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickDuringAnyExchangeMovesNothingWithEitherHand(GameTestHelper helper) {
+        for (InteractionHand hand : InteractionHand.values()) {
+            String with = " with the " + hand;
+
+            helper.setBlock(AT, Blocks.FLOWER_POT);
+            kicked(
+                    helper,
+                    hand,
+                    Items.POPPY,
+                    hooks(helper).flowerPot(),
+                    p -> click(helper, p, hand));
+            require(helper, helper.getBlockState(AT).is(Blocks.FLOWER_POT), "planted" + with);
+
+            helper.setBlock(AT, Blocks.LECTERN.defaultBlockState());
+            kicked(
+                    helper,
+                    hand,
+                    Items.WRITABLE_BOOK,
+                    hooks(helper).lecternInsert(),
+                    p -> click(helper, p, hand));
+            require(
+                    helper,
+                    !helper.getBlockState(AT).getValue(LecternBlock.HAS_BOOK),
+                    "on the lectern" + with);
+            helper.setBlock(AT, Blocks.AIR);
+
+            ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, AT.south(2));
+            kicked(
+                    helper,
+                    hand,
+                    Items.CARVED_PUMPKIN,
+                    hooks(helper).armorStand(),
+                    p ->
+                            p.connection.handleInteract(
+                                    ServerboundInteractPacket.createInteractionPacket(
+                                            stand, false, hand, new Vec3(0, 1.8, 0))));
+            require(
+                    helper,
+                    stand.getItemBySlot(EquipmentSlot.HEAD).isEmpty(),
+                    "on the stand" + with);
+            stand.discard();
+
+            ItemFrame frame = frame(helper);
+            Consumer<ServerPlayer> use =
+                    p ->
+                            p.connection.handleInteract(
+                                    ServerboundInteractPacket.createInteractionPacket(
+                                            frame, false, hand));
+            kicked(helper, hand, Items.DIAMOND_BLOCK, hooks(helper).frame(), use);
+            require(helper, frame.getItem().isEmpty(), "framed" + with);
+            frame.setItem(new ItemStack(Items.APPLE));
+            kicked(helper, hand, Items.DIAMOND_BLOCK, hooks(helper).frame(), use);
+            require(helper, frame.getRotation() == 0, "turned" + with);
+            kicked(
+                    helper,
+                    hand,
+                    Items.DIAMOND_BLOCK,
+                    hooks(helper).frame(),
+                    p ->
+                            p.connection.handleInteract(
+                                    ServerboundInteractPacket.createAttackPacket(frame, false)));
+            require(helper, frame.getItem().is(Items.APPLE), "knocked out" + with);
+            require(helper, drops(helper).isEmpty(), "something lies there" + with);
+            frame.discard();
+        }
+        helper.setBlock(AT.north(), Blocks.AIR);
+        helper.succeed();
+    }
+
+    /**
+     * A new player with three of {@code item} does {@code action} and is kicked at the question.
+     */
+    private static <T> void kicked(
+            GameTestHelper helper,
+            InteractionHand hand,
+            Item item,
+            HookPoint<T> hook,
+            Consumer<ServerPlayer> action) {
+        ServerPlayer player = join(helper);
+        ItemStack held = new ItemStack(item, item == Items.WRITABLE_BOOK ? 1 : 3);
+        player.setItemInHand(hand, held);
+        int before = held.getCount();
+        int[] asked = {0};
+        try (Subscription one =
+                on(
+                        helper,
+                        hook,
+                        e -> {
+                            asked[0]++;
+                            kick(player);
+                        })) {
+            action.accept(player);
+        }
+        require(helper, asked[0] == 1, item + " with the " + hand + " asked " + asked[0]);
+        require(
+                helper,
+                count(player, item) == before,
+                item + " with the " + hand + " left " + count(player, item));
+        require(
+                helper,
+                helper.getBlockState(AT.above()).isAir(),
+                "placed above after the kick: " + helper.getBlockState(AT.above()));
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusalHoldsWhenTheResendFails(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        player.containerMenu =
+                new AbstractContainerMenu(null, 99) {
+                    @Override
+                    public ItemStack quickMoveStack(Player who, int index) {
+                        return ItemStack.EMPTY;
+                    }
+
+                    @Override
+                    public boolean stillValid(Player who) {
+                        return true;
+                    }
+
+                    @Override
+                    public void sendAllDataToRemote() {
+                        throw new IllegalStateException("a window that cannot be sent");
+                    }
+                };
+        ItemStack stone = new ItemStack(Items.STONE, 3);
+        hands(player, stone, ItemStack.EMPTY);
+        ItemFrame frame = frame(helper);
+        try (Subscription one = on(helper, hooks(helper).frame(), e -> e.cancelled(true))) {
+            frame.interact(player, InteractionHand.MAIN_HAND);
+        }
+        require(helper, frame.getItem().isEmpty() && stone.getCount() == 3, "framed");
+        frame.discard();
+        ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, AT);
+        try (Subscription one = on(helper, hooks(helper).armorStand(), e -> e.cancelled(true))) {
+            stand.interactAt(player, Vec3.ZERO, InteractionHand.MAIN_HAND);
+        }
+        require(helper, stone.getCount() == 3, "on the stand");
+        stand.discard();
+        helper.setBlock(AT, Blocks.FLOWER_POT);
+        hands(player, new ItemStack(Items.POPPY), ItemStack.EMPTY);
+        try (Subscription one = on(helper, hooks(helper).flowerPot(), e -> e.cancelled(true))) {
+            use(helper, player);
+        }
+        require(helper, helper.getBlockState(AT).is(Blocks.FLOWER_POT), "planted");
+        helper.setBlock(AT, Blocks.LECTERN.defaultBlockState());
+        hands(player, new ItemStack(Items.WRITABLE_BOOK), ItemStack.EMPTY);
+        try (Subscription one = on(helper, hooks(helper).lecternInsert(), e -> e.cancelled(true))) {
+            use(helper, player);
+        }
+        require(helper, !helper.getBlockState(AT).getValue(LecternBlock.HAS_BOOK), "placed");
+        player.containerMenu = player.inventoryMenu;
+        finish(helper, player);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anEditedMapLeavesNoMarkerInAFrame(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemFrame frame = frame(helper);
+        BlockPos at = helper.absolutePos(AT);
+        ItemStack map =
+                MapItem.create(helper.getLevel(), at.getX(), at.getZ(), (byte) 0, true, false);
+        MapItemSavedData data = MapItem.getSavedData(map, helper.getLevel());
+        for (int rotate = 0; rotate < 2; rotate++) {
+            frame.setItem(map.copy());
+            data.tickCarriedBy(player, frame.getItem());
+            require(helper, markers(helper, data) == 1, "no marker to begin with");
+            try (Subscription one =
+                    on(
+                            helper,
+                            hooks(helper).frame(),
+                            e -> e.item(ItemSnapshot.of("minecraft:apple", 1)))) {
+                if (rotate == 0) {
+                    frame.interact(player, InteractionHand.MAIN_HAND);
+                } else {
+                    frame.hurt(helper.getLevel().damageSources().playerAttack(player), 1);
+                }
+            }
+            require(
+                    helper,
+                    markers(helper, data) == 0,
+                    (rotate == 0 ? "rotate" : "remove") + " left the marker");
+        }
+        frame.discard();
+        finish(helper, player);
+    }
+
+    private static int markers(GameTestHelper helper, MapItemSavedData data) {
+        return data.save(new CompoundTag(), helper.getLevel().registryAccess())
+                .getList("frames", 10)
+                .size();
+    }
+
+    private static InteractionResult click(
+            GameTestHelper helper, ServerPlayer player, InteractionHand hand) {
+        return player.gameMode.useItemOn(
+                player, helper.getLevel(), player.getItemInHand(hand), hand, hit(helper));
     }
 
     @GameTest(template = "empty", batch = BATCH)

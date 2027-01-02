@@ -54,7 +54,8 @@ abstract class FlowerPotManipulateMixin {
 
     /**
      * Target: the {@code addItem} of {@code useWithoutItem}. Reason: the plant is not yet handed
-     * out; a refusal answers PASS, as Paper does.
+     * out; a refusal answers PASS, as Paper does. Not for a player who is gone: after PASS the game
+     * goes on to use the held item, which would place a block the saved player still has.
      */
     @Inject(
             method = "useWithoutItem",
@@ -79,7 +80,10 @@ abstract class FlowerPotManipulateMixin {
         }
         ItemStack plant = new ItemStack(((FlowerPotBlock) (Object) this).getPotted());
         if (handler.potRefused(asked, level, pos, state, plant, false)) {
-            callback.setReturnValue(InteractionResult.PASS);
+            callback.setReturnValue(
+                    HandItemMixinSupport.gone(asked)
+                            ? InteractionResult.CONSUME
+                            : InteractionResult.PASS);
         }
     }
 }

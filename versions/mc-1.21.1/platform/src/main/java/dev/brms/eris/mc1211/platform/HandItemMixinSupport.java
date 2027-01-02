@@ -198,6 +198,14 @@ public final class HandItemMixinSupport {
                 : null;
     }
 
+    /**
+     * Whether the player can no longer act: dead, removed or disconnected, as a handler that kicked
+     * or killed them leaves them. A disconnect saves the player at once, so nothing may move after.
+     */
+    public static boolean gone(ServerPlayer player) {
+        return !player.isAlive() || player.isRemoved() || player.hasDisconnected();
+    }
+
     /** {@link #asked(Player)} for a site that any living entity reaches. */
     public static ServerPlayer asked(LivingEntity entity) {
         return entity instanceof Player player ? asked(player) : null;

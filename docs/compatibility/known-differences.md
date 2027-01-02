@@ -297,6 +297,7 @@
 - A refused block pick resends the held slot (Paper sends nothing), and an impossible slot is left to the game.
 - Machine players of mods raise none of these events; a mod's own lectern menu without a lectern block entity raises no page event, and an armour stand of a mod with its own entity type raises no manipulate event.
 - A save or signature that a handler edited replaces the stack in the slot (Paper rewrites it in place).
+- Lootr's item frames (`LootrItemFrame`) override `interact`, `hurt` and `dropItem` without calling the game's methods, so they raise no `PlayerItemFrameChangeEvent`.
 
 ## Material enum extension (stage 2)
 

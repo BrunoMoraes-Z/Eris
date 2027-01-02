@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundContainerSetDataPacket;
 import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
@@ -39,10 +40,13 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.LecternMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.LecternBlock;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.saveddata.maps.MapId;
+import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -232,7 +236,7 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
                     SwapHands payload = new SwapHands(player(player), mainGiven, offGiven);
                     swapHook.fire(payload);
                     if (payload.cancelled()
-                            || gone(player)
+                            || HandItemMixinSupport.gone(player)
                             || !main.is(player.getMainHandItem())
                             || !off.is(player.getOffhandItem())) {
                         event.setCanceled(true);
@@ -267,7 +271,7 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
                     PickItem payload = new PickItem(player(player), target, source);
                     pickHook.fire(payload);
                     if (payload.cancelled()
-                            || gone(player)
+                            || HandItemMixinSupport.gone(player)
                             || inventory.selected != selected
                             || !from.is(items.get(source))
                             || !to.is(items.get(target))) {
@@ -307,7 +311,7 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
                     standHook.fire(payload);
                     boolean refused =
                             payload.cancelled()
-                                    || gone(player)
+                                    || HandItemMixinSupport.gone(player)
                                     || stand.isRemoved()
                                     || !own.is(player.getItemInHand(hand))
                                     || !other.is(stand.getItemBySlot(slot));
@@ -355,16 +359,40 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
                                     player(player), bridge.entity(frame), action, given);
                     frameHook.fire(payload);
                     if (payload.cancelled()
-                            || gone(player)
+                            || HandItemMixinSupport.gone(player)
                             || frame.isRemoved()
                             || !framed.is(frame.getItem())
                             || hand != null && !asked.is(player.getItemInHand(hand))) {
                         resend(player);
                         return null;
                     }
-                    return payload.item().equals(given) ? item : stack(payload.item(), item);
+                    if (payload.item().equals(given)) {
+                        return item;
+                    }
+                    ItemStack chosen = stack(payload.item(), item);
+                    if (action != ItemFrameChange.Action.PLACE) {
+                        forgetMap(frame, chosen);
+                    }
+                    return chosen;
                 },
                 item);
+    }
+
+    /**
+     * Takes the framed map's marker off its map before another item replaces it: the game does so
+     * only when a frame drops its item.
+     */
+    private void forgetMap(ItemFrame frame, ItemStack next) {
+        ItemStack framed = frame.getItem();
+        MapId map = framed.get(DataComponents.MAP_ID);
+        if (map == null || map.equals(next.get(DataComponents.MAP_ID))) {
+            return;
+        }
+        MapItemSavedData data = MapItem.getSavedData(framed, frame.level());
+        if (data != null) {
+            data.removedFromFrame(frame.getPos(), frame.getId());
+            data.setDirty();
+        }
     }
 
     // ---- pots, lecterns and books
@@ -389,7 +417,7 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
                     potHook.fire(payload);
                     boolean refused =
                             payload.cancelled()
-                                    || gone(player)
+                                    || HandItemMixinSupport.gone(player)
                                     || level.getBlockState(pos) != state
                                     || placing
                                             && (!main.is(player.getMainHandItem())
@@ -419,7 +447,7 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
                             new LecternInsert(player(player), ref(level, pos), given);
                     insertHook.fire(payload);
                     if (payload.cancelled()
-                            || gone(player)
+                            || HandItemMixinSupport.gone(player)
                             || level.getBlockState(pos) != state
                             || state.getOptionalValue(LecternBlock.HAS_BOOK).orElse(true)
                             || !held.is(book)
@@ -457,14 +485,17 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
                                     newPage);
                     pageHook.fire(payload);
                     if (payload.cancelled()
-                            || gone(player)
+                            || HandItemMixinSupport.gone(player)
                             || player.containerMenu != menu
                             || lectern.isRemoved()
                             || !held.is(lectern.getBook())) {
-                        if (player.connection != null && player.containerMenu == menu) {
-                            player.connection.send(
-                                    new ClientboundContainerSetDataPacket(
-                                            menu.containerId, 0, menu.getPage()));
+                        if (player.containerMenu == menu) {
+                            send(
+                                    player,
+                                    () ->
+                                            player.connection.send(
+                                                    new ClientboundContainerSetDataPacket(
+                                                            menu.containerId, 0, menu.getPage())));
                         }
                         return -1;
                     }
@@ -493,7 +524,9 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
                                     given,
                                     signing);
                     bookHook.fire(payload);
-                    if (payload.cancelled() || gone(player) || !held.is(inventory.getItem(slot))) {
+                    if (payload.cancelled()
+                            || HandItemMixinSupport.gone(player)
+                            || !held.is(inventory.getItem(slot))) {
                         resend(player);
                         return null;
                     }
@@ -561,21 +594,33 @@ class ErisHandItemHooks implements ItemUseHooks, HandItemMixinSupport.Handler {
         }
     }
 
-    private static boolean gone(ServerPlayer player) {
-        return !player.isAlive() || player.isRemoved() || player.hasDisconnected();
+    // A refusal stands whether or not the client can be told: each send is guarded on its own, so
+    // that a failure never reaches the catch of ask, which answers the game's own way.
+    private void resend(ServerPlayer player) {
+        send(
+                player,
+                () -> {
+                    player.containerMenu.sendAllDataToRemote();
+                    player.connection.send(
+                            new ClientboundSetCarriedItemPacket(player.getInventory().selected));
+                });
     }
 
-    private static void resend(ServerPlayer player) {
-        if (player.connection == null) {
-            return;
+    private void resendBlock(ServerPlayer player, Level level, BlockPos pos) {
+        if (level instanceof ServerLevel) {
+            send(
+                    player,
+                    () -> player.connection.send(new ClientboundBlockUpdatePacket(level, pos)));
         }
-        player.containerMenu.sendAllDataToRemote();
-        player.connection.send(new ClientboundSetCarriedItemPacket(player.getInventory().selected));
     }
 
-    private static void resendBlock(ServerPlayer player, Level level, BlockPos pos) {
-        if (player.connection != null && level instanceof ServerLevel) {
-            player.connection.send(new ClientboundBlockUpdatePacket(level, pos));
+    private void send(ServerPlayer player, Runnable packets) {
+        try {
+            if (player.connection != null) {
+                packets.run();
+            }
+        } catch (Throwable t) {
+            failed("resend", t);
         }
     }
 
