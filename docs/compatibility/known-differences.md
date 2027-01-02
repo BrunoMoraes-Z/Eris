@@ -377,3 +377,14 @@ Paper removes a kicked player inside `Player#kick`. Eris, when the kick comes fr
 - What the handler did not cancel still happens (a block is placed, an item picked up) and is in the saved data.
 - A lethal hit with a kick in its damage handler goes on: the player dies, the items drop and the save is of the dead player. Paper's `die` returns for a removed player, so there the player keeps them. What Paper does for a kick from `PlayerDeathEvent`, raised after that check, is not compared **[to verify]**.
 - `PlayerKickEvent` and its cancel behave as on Paper, and packets not yet dispatched are dropped (`shouldHandleMessage`). Chat or a command already queued on the server may still run [to verify]. A kick outside an event handler (a command, a scheduled task) is not affected.
+
+## Movement states of mobs (ADR-071, track E2)
+
+- A refused ignition by hand neither wears the flint and steel nor uses up the fire charge; Paper does both. A lit creeper loaded from disk raises no `CreeperIgniteEvent`.
+- `EntityToggleGlideEvent` is not raised for a client that tried to start gliding and could not while not gliding (Paper raises it with `false`).
+- `EntityPoseChangeEvent`, `EntityToggleSwimEvent`, `EntityToggleGlideEvent`, `HorseJumpEvent`, `CreeperIgniteEvent`, `PigZombieAngerEvent` and the enderman events are raised only for entities already in the world and never inside a chunk promotion.
+- `EndermanAttackPlayerEvent` is not raised for a player a mod or the enderman mask already excluded (a carved pumpkin: Paper raises it, cancelled), nor for machine players.
+- A mod that writes the gliding flag again after the game cleared it, every tick, makes the event repeat every tick while a plugin listens.
+- `Entity#getPose` is not implemented; the pose is read from the event.
+- A creeper, zombified piglin, enderman or horse of a mod raises these events only when Eris gives it the matching Bukkit type.
+- Details: ADR-071, "Track E2 as implemented".

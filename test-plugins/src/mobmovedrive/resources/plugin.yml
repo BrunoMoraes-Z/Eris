@@ -1,0 +1,5 @@
+name: MobMoveDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.mobmovedrive.MobMoveDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that drives the movement states of mobs and of the bot.

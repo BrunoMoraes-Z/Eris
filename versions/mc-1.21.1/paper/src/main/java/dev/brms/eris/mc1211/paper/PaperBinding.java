@@ -957,6 +957,33 @@ public final class PaperBinding implements AutoCloseable {
                                 .bodyArrows()
                                 .subscribe(shotEvents::onBodyArrows),
                 org.bukkit.event.entity.ArrowBodyCountChangeEvent.class);
+        // ADR-071 track E2: movement states of mobs.
+        var mobHooks = entityHooks.mobs();
+        var movement = new MobMovementEvents(server, manager);
+        lazy(
+                () -> mobHooks.glide().subscribe(movement::onGlide),
+                org.bukkit.event.entity.EntityToggleGlideEvent.class);
+        lazy(
+                () -> mobHooks.swim().subscribe(movement::onSwim),
+                org.bukkit.event.entity.EntityToggleSwimEvent.class);
+        lazy(
+                () -> mobHooks.pose().subscribe(movement::onPose),
+                org.bukkit.event.entity.EntityPoseChangeEvent.class);
+        lazy(
+                () -> mobHooks.horseJump().subscribe(movement::onHorseJump),
+                org.bukkit.event.entity.HorseJumpEvent.class);
+        lazy(
+                () -> mobHooks.ignite().subscribe(movement::onIgnite),
+                com.destroystokyo.paper.event.entity.CreeperIgniteEvent.class);
+        lazy(
+                () -> mobHooks.anger().subscribe(movement::onAnger),
+                org.bukkit.event.entity.PigZombieAngerEvent.class);
+        lazy(
+                () -> mobHooks.stare().subscribe(movement::onStare),
+                com.destroystokyo.paper.event.entity.EndermanAttackPlayerEvent.class);
+        lazy(
+                () -> mobHooks.escape().subscribe(movement::onEscape),
+                com.destroystokyo.paper.event.entity.EndermanEscapeEvent.class);
         // ADR-071 track B5: player state.
         var moments = new PlayerMomentEvents(server, manager);
         @SuppressWarnings({

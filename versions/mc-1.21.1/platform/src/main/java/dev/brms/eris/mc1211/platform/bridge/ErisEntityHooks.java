@@ -108,6 +108,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     private final ErisDeathHooks deaths;
     private final ErisPlayerDeathHook playerDeaths;
     private final ErisCombatHooks combat;
+    private final ErisMobHooks mobs;
     private final ErisEntityLifeHooks life;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
     private final Consumer<EntityTeleportEvent> teleportListener = this::onTeleport;
@@ -167,6 +168,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         this.items = new ErisItemHooks(bridge, logger, spawn);
         this.deaths = new ErisDeathHooks(bridge, logger);
         this.combat = new ErisCombatHooks(bridge, logger);
+        this.mobs = new ErisMobHooks(bridge, logger);
         this.life = new ErisEntityLifeHooks(bridge, logger);
         this.playerDeaths = new ErisPlayerDeathHook(bridge, logger, () -> drop("player death"));
         NeoForge.EVENT_BUS.addListener(
@@ -187,6 +189,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         items.close();
         deaths.close();
         combat.close();
+        mobs.close();
         life.close();
         playerDeaths.close();
         NeoForge.EVENT_BUS.unregister(joinListener);
@@ -211,6 +214,11 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     @Override
     public dev.brms.eris.bridge.CombatHooks combat() {
         return combat;
+    }
+
+    @Override
+    public dev.brms.eris.bridge.MobHooks mobs() {
+        return mobs;
     }
 
     /** The hooks of ADR-071 track A3; the player ones are answered by {@code ErisHooks}. */

@@ -415,7 +415,16 @@ public final class FiredEvents {
                     com.destroystokyo.paper.event.player.PlayerElytraBoostEvent.class,
                     com.destroystokyo.paper.event.player.PlayerReadyArrowEvent.class,
                     io.papermc.paper.event.entity.EntityLoadCrossbowEvent.class,
-                    org.bukkit.event.entity.ArrowBodyCountChangeEvent.class);
+                    org.bukkit.event.entity.ArrowBodyCountChangeEvent.class,
+                    // ADR-071 track E2: movement states of mobs
+                    org.bukkit.event.entity.EntityToggleGlideEvent.class,
+                    org.bukkit.event.entity.EntityToggleSwimEvent.class,
+                    org.bukkit.event.entity.EntityPoseChangeEvent.class,
+                    org.bukkit.event.entity.HorseJumpEvent.class,
+                    com.destroystokyo.paper.event.entity.CreeperIgniteEvent.class,
+                    org.bukkit.event.entity.PigZombieAngerEvent.class,
+                    com.destroystokyo.paper.event.entity.EndermanAttackPlayerEvent.class,
+                    com.destroystokyo.paper.event.entity.EndermanEscapeEvent.class);
 
     private FiredEvents() {}
 

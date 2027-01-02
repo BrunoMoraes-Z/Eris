@@ -291,6 +291,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.shotdrive");
     }
 
+    /** The {@code mobmovedrive} fixture plugin: drives the movement state events (ADR-071). */
+    public static Path mobMoveDrivePlugin() {
+        return required("eris.test.fixture.mobmovedrive");
+    }
+
     /** The {@code xpdrive} fixture plugin: drives the experience events (ADR-071). */
     public static Path xpDrivePlugin() {
         return required("eris.test.fixture.xpdrive");

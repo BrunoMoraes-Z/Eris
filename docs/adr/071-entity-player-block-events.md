@@ -1,6 +1,6 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and I1, see "Track I1 as implemented", and I2, see "Track I2 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I1, I2, I5, I7, X1 and B5 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and E2, see "Track E2 as implemented", and I1, see "Track I1 as implemented", and I2, see "Track I2 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I1, I2, I5, I7, X1 and B5 are fired. The table below is the design text, `bridge-api` is what compiles
 
 - Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and I6, see "Track I6 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5, I7, X1, B5 and I6 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
@@ -752,3 +752,32 @@ Where Eris differs from Paper:
 - A stonecutter recipe of a mod's own type is shown as a `StonecuttingRecipe` with its key, result and the input in the window.
 - The beacon's secondary effect is shown as the client sent it; Paper first drops an impossible one.
 - Anvils, stonecutters, looms, beacons and merchant menus of mods, subclasses of the vanilla ones included, are not asked.
+
+## Track E2 as implemented
+
+The eight events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `MobMovementDifferentialTest`, checks in `MobMovementGameTests`. The platform hooks are in `ErisMobMovementHooks`, behind the delegator `ErisMobHooks` that the other `MobHooks` tracks extend.
+
+| Event | Site in Eris |
+|---|---|
+| `EntityToggleGlideEvent` | The flag write of `LivingEntity#updateFallFlying` and `#travel` and of `Player#travel`; `Player#startFallFlying` and `#stopFallFlying` |
+| `EntityToggleSwimEvent` | The flag write of `Entity#setSwimming`, living entities only |
+| `EntityPoseChangeEvent` | The data write of `Entity#setPose`. A game pose without a Bukkit constant raises nothing |
+| `HorseJumpEvent` | `AbstractHorse#handleStartJump` (camels override it and raise none, as on Paper) |
+| `CreeperIgniteEvent` | The flag write of `Creeper#ignite` |
+| `PigZombieAngerEvent` | The anger time write of `ZombifiedPiglin#startPersistentAngerTimer` |
+| `EndermanAttackPlayerEvent` | The last return of `EnderMan#isLookingAtMe`, starting cancelled when the game would not take the look |
+| `EndermanEscapeEvent` | `EnderMan#customServerAiStep` (`RUNAWAY`), the teleport tries of `#hurt` (`INDIRECT`, one question), the tick of the look goal (`STARE`). Paper has no site for the other two reasons |
+
+- **Glide.** The question is about the value the game and the mods computed, so NeoForge's `canElytraFly` decides first and nobody is made to glide. A refused write is skipped: nothing is sent to the client. A refused start sets and clears the flag, as Paper, to correct the client. A refused stop is asked again each tick the game still wants it, as on Paper.
+- **Anger.** A refusal forgets the target and stops the retaliation goal, as Paper, so it is not asked every tick. `PigZombieAngerEvent` has no target setter: only the new anger is writable.
+- **Cost** without a listener: the three per tick sites read one volatile field and wrap only the write; with a listener and no change they compare a flag or the pose. Neither allocates (`NoPluginAllocationGameTests#movementStateHooksAllocateNothing`).
+- **Promotion.** Nothing is asked inside a chunk promotion, nor for an entity that is not in its level yet (`ChunkPromotionHookGameTests`).
+
+Where Eris differs from Paper:
+
+- A refused ignition by hand wears and consumes nothing (rule 1); Paper wears the flint and steel and uses up the fire charge. A lit creeper that is loaded is not asked about.
+- A client that could not start a glide and does not glide raises nothing (Paper raises `false`).
+- A mod that sets the gliding flag again every tick after the game cleared it makes the event repeat while a plugin listens.
+- Swim, pose and the other events are not raised for an entity outside its level (Paper raises the pose of a new entity that is not generated by worldgen).
+- `EndermanAttackPlayerEvent` is not asked after a mod's `EnderManAngerEvent` refusal or an ender mask (Paper raises it cancelled for a carved pumpkin), nor for machine players (ADR-016).
+- `Entity#getPose`, `Creeper#setIgnited` and `isIgnited` are not implemented.
