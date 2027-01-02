@@ -9,6 +9,7 @@ import dev.brms.eris.bridge.Subscription;
 import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.MobMovementMixinSupport;
 import dev.brms.eris.mc1211.platform.PluginService;
+import dev.brms.eris.mc1211.platform.TestModGlider;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -202,6 +203,43 @@ public final class MobMovementGameTests {
             require(helper, asked.equals(List.of(false)), "asked " + asked);
         } finally {
             zombie.discard();
+        }
+        helper.succeed();
+    }
+
+    /** A mod's elytra decides first, through NeoForge's item methods (TestModGlider). */
+    @GameTest(template = "empty")
+    public static void theElytraOfAModIsRespected(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemStack glider = new ItemStack(TestModGlider.GLIDER);
+        player.setItemSlot(EquipmentSlot.CHEST, glider);
+        List<Boolean> asked = new ArrayList<>();
+        boolean[] refuse = {true};
+        try (Subscription glide =
+                hooks().glide().subscribe(event -> {
+                    if (is(event.entity(), player)) {
+                        asked.add(event.on());
+                        event.cancelled(refuse[0]);
+                    }
+                })) {
+            player.setOnGround(false);
+            require(helper, player.tryToStartFallFlying(), "the mod's elytra cannot start");
+            require(helper, !player.isFallFlying(), "a refused glide started");
+            refuse[0] = false;
+            player.setOnGround(false);
+            player.tryToStartFallFlying();
+            require(helper, player.isFallFlying(), "an accepted glide did not start");
+            player.setOnGround(false);
+            player.aiStep();
+            require(helper, player.isFallFlying(), "the mod's elytra did not keep gliding");
+            require(helper, asked.equals(List.of(true, true)), "asked while gliding " + asked);
+            glider.setDamageValue(1);
+            player.setOnGround(false);
+            player.aiStep();
+            require(helper, !player.isFallFlying(), "the mod's stop was not respected");
+            require(helper, asked.equals(List.of(true, true, false)), "asked " + asked);
+        } finally {
+            leave(helper, player);
         }
         helper.succeed();
     }

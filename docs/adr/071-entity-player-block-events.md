@@ -755,7 +755,7 @@ Where Eris differs from Paper:
 
 ## Track E2 as implemented
 
-The eight events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `MobMovementDifferentialTest`, checks in `MobMovementGameTests`. The platform hooks are in `ErisMobMovementHooks`, behind the delegator `ErisMobHooks` that the other `MobHooks` tracks extend.
+The eight events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `MobMovementDifferentialTest`, checks in `MobMovementGameTests`. The pack has no elytra mod: `TestModGlider`, an item that glides through NeoForge's `canElytraFly` and `elytraFlightTick`, stands in for the accepted "Curios elytra". The platform hooks are in `ErisMobMovementHooks`, behind the delegator `ErisMobHooks` that the other `MobHooks` tracks extend.
 
 | Event | Site in Eris |
 |---|---|
