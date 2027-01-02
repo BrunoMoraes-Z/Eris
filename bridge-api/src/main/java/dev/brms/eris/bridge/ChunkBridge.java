@@ -78,8 +78,9 @@ public interface ChunkBridge {
 
     /**
      * The data plugins stored on the chunk, in the form of {@link EntityBridge#persistentData}. It
-     * is saved in the chunk as Paper does, under the key {@code ChunkBukkitValues}, also by a server
-     * that has no plugins at the time. Empty when the chunk is not loaded; the binding loads it.
+     * is saved in the chunk as Paper does, under the key {@code ChunkBukkitValues}, also by a
+     * server that has no plugins at the time. Empty when the chunk is not loaded; the binding loads
+     * it.
      */
     @MainThread
     default byte[] persistentData() {

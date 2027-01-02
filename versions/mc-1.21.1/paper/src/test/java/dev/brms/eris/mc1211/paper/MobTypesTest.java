@@ -290,17 +290,17 @@ class MobTypesTest {
     private List<String> missingSetters(Class<? extends Entity> type) {
         String key = "minecraft:" + keyOf(type);
         Class<?> wrapper =
-                wrap(
-                                org.bukkit.entity.LivingEntity.class.isAssignableFrom(type)
-                                        ? living(key)
-                                        : new FakeWorlds.FakeEntity(game, key, AT))
+                wrap(org.bukkit.entity.LivingEntity.class.isAssignableFrom(type)
+                                ? living(key)
+                                : new FakeWorlds.FakeEntity(game, key, AT))
                         .getClass();
         List<String> missing = new ArrayList<>();
         for (java.lang.reflect.Method method : type.getMethods()) {
             if (!method.getName().startsWith("set")
                     || ACCEPTED.contains(method.getName())
                     || FAMILIES.stream()
-                            .anyMatch(family -> method.getDeclaringClass().isAssignableFrom(family))) {
+                            .anyMatch(family ->
+                                    method.getDeclaringClass().isAssignableFrom(family))) {
                 continue;
             }
             try {

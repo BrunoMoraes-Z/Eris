@@ -13,8 +13,7 @@ import java.util.Objects;
  * @param temperatureHere the temperature with the height taken in, which decides over snow
  * @param humidity its downfall
  */
-public record BlockClimate(
-        String biome, float temperature, float temperatureHere, float humidity) {
+public record BlockClimate(String biome, float temperature, float temperatureHere, float humidity) {
     public BlockClimate {
         Objects.requireNonNull(biome, "biome");
     }

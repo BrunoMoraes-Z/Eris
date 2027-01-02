@@ -7,7 +7,7 @@
 
 ## Context
 
-Events are at 77 %, methods at 33 %, and a method without an answer throws `UnsupportedOperationException` inside the plugin. The missing members of `Entity`, `LivingEntity`, `Mob`, `HumanEntity`, `Player`, `OfflinePlayer`, `World`, `Chunk`, `Block` and `Server` were ranked by what plugins call.
+Events are at 77 %, methods at 36 % (1702 of 4696 on this branch), and a method without an answer throws `UnsupportedOperationException` inside the plugin. The missing members of `Entity`, `LivingEntity`, `Mob`, `HumanEntity`, `Player`, `OfflinePlayer`, `World`, `Chunk`, `Block` and `Server` were ranked by what plugins call.
 
 **Scan.** The constant pools of the 14 jars in `local/cache/service-plugins` (13 plugins, LuckPerms in two versions, nested jars included) were matched, by name, parameter types and owner, with `unsupported.txt`. A call on `Player` was dropped when only `OfflinePlayer` lacks the member. The result is short:
 
@@ -209,6 +209,6 @@ Every contract member gets one GameTest that the platform answers and one bindin
 
 ## Consequences
 
-- 348 members of the API and the 17 of `Pathfinder` get an answer when all pieces land, about 7 points of method coverage. Wave 1 alone is 106.
+- 348 members of the API and the 17 of `Pathfinder` get an answer when all pieces land, at most 7 points of method coverage (the report counts a member once where it is declared). Wave 1 alone is 106.
 - Nine groups of hooks. Without plugins each reads one field and changes nothing; chunk data and persistence read the object's own mark instead, which is null for everything no plugin touched. C4 and A1 run the allocation test and the idle MSPT budget.
 - Compared with the reference projects: Arclight, Mohist and Youer carry CraftBukkit's fields and tests inside the game's methods, which also overrides what a mod answers. Eris adopts Paper's names in the saved data, so worlds move, and avoids the override by rule 1 of section 2.

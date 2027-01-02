@@ -30,7 +30,6 @@ final class FakeDirectory implements OfflinePlayerDirectory {
         return statistics.getOrDefault(uuid + "|" + statTypeKey + "|" + valueKey, 0);
     }
 
-
     /** One known player. */
     static final class Entry implements OfflinePlayerBridge {
         private final FakeBridge game;

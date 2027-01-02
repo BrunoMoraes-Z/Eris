@@ -908,7 +908,9 @@ public interface WorldBridge {
         return 0;
     }
 
-    /** Sets {@link #clearWeatherTime()}; the weather is shared by the dimensions as the game does. */
+    /**
+     * Sets {@link #clearWeatherTime()}; the weather is shared by the dimensions as the game does.
+     */
     @MainThread
     default void setClearWeatherTime(int ticks) {}
 

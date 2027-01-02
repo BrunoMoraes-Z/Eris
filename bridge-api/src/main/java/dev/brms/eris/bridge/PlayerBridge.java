@@ -559,7 +559,9 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
         return false;
     }
 
-    /** Sets {@link #isSprinting()} without an event; the client overrules it with its next input. */
+    /**
+     * Sets {@link #isSprinting()} without an event; the client overrules it with its next input.
+     */
     @MainThread
     default void setSprinting(boolean sprinting) {}
 
@@ -792,8 +794,8 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
 
     /**
      * Shows the client its health and its maximum in proportion to this number of half hearts;
-     * empty shows the real ones. The real health and every mod's reading of it stay as they are.
-     * It lasts through a respawn until the player leaves.
+     * empty shows the real ones. The real health and every mod's reading of it stay as they are. It
+     * lasts through a respawn until the player leaves.
      */
     @MainThread
     default void setHealthScale(java.util.OptionalDouble scale) {}

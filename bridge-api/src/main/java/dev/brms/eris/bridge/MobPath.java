@@ -3,7 +3,6 @@
 package dev.brms.eris.bridge;
 
 import java.util.List;
-import java.util.Objects;
 
 /**
  * A way a mob found (ADR-072, Paper's {@code Pathfinder.PathResult}). A copy: the mob may have

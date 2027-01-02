@@ -153,10 +153,7 @@ class SilentDefaultsTest {
                     new Row(
                             dev.brms.eris.bridge.BlockBridge.class,
                             McBlocks.class,
-                            Set.of(
-                                    "gameEvents",
-                                    "isPreferredTool",
-                                    "stateInfo")),
+                            Set.of("gameEvents", "isPreferredTool", "stateInfo")),
                     new Row(
                             dev.brms.eris.bridge.ServerInfoBridge.class,
                             McServerInfo.class,
@@ -176,19 +173,15 @@ class SilentDefaultsTest {
                     new Row(
                             dev.brms.eris.bridge.OfflinePlayerDirectory.class,
                             McOfflinePlayers.class,
-                            Set.of(
-                                    "saved",
-                                    "statistic")),
+                            Set.of("saved", "statistic")),
                     new Row(
                             dev.brms.eris.bridge.ItemBridge.class,
                             McItems.class,
-                            Set.of(
-                                    "createItemEntity")),
+                            Set.of("createItemEntity")),
                     new Row(
                             dev.brms.eris.bridge.CommandBridge.class,
                             BrigadierCommands.class,
-                            Set.of(
-                                    "feedbackSender")));
+                            Set.of("feedbackSender")));
 
     @Test
     void everyMemberLeftToItsDefaultIsOnTheList() {
@@ -199,7 +192,9 @@ class SilentDefaultsTest {
                     open.add(member.getName());
                 }
             }
-            assertThat(open).as(row.platform().getSimpleName()).isEqualTo(new TreeSet<>(row.open()));
+            assertThat(open)
+                    .as(row.platform().getSimpleName())
+                    .isEqualTo(new TreeSet<>(row.open()));
         }
     }
 
@@ -207,8 +202,7 @@ class SilentDefaultsTest {
         for (Class<?> type = platform; type != Object.class; type = type.getSuperclass()) {
             for (Method method : type.getDeclaredMethods()) {
                 if (method.getName().equals(member.getName())
-                        && Arrays.equals(
-                                method.getParameterTypes(), member.getParameterTypes())) {
+                        && Arrays.equals(method.getParameterTypes(), member.getParameterTypes())) {
                     return true;
                 }
             }

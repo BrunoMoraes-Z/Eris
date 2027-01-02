@@ -151,7 +151,8 @@ final class FakeBridge implements GameBridge {
             return clientBrand;
         }
 
-        volatile Optional<dev.brms.eris.bridge.ResourcePackStatus.Status> packAnswer = Optional.empty();
+        volatile Optional<dev.brms.eris.bridge.ResourcePackStatus.Status> packAnswer =
+                Optional.empty();
 
         @Override
         public Optional<dev.brms.eris.bridge.ResourcePackStatus.Status> resourcePackStatus() {
