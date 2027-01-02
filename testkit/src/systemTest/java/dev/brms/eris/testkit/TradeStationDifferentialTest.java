@@ -62,7 +62,7 @@ class TradeStationDifferentialTest {
             }
         }
 
-        script.collectConsole("has the following block data|Found no elements matching");
+        script.collectConsole("i6 [a-z]+ effect [a-z]+");
 
         Result result = DifferentialRun.both(script.stop().build());
         System.out.println(result.markdown());
@@ -75,6 +75,7 @@ class TradeStationDifferentialTest {
                 .containsPattern("i6 cutter-watch event 1 \\[")
                 .containsPattern("i6 loom-watch event 1 \\[")
                 .containsPattern("i6 beacon-watch event 1 \\[")
-                .contains("minecraft:speed");
+                .contains("i6 watch effect speed")
+                .contains("i6 cancel effect none");
     }
 }

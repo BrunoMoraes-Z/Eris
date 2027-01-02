@@ -447,9 +447,27 @@ final class TradeStationCases implements Listener {
                                         "beacon-" + name,
                                         events.size() + " " + events,
                                         StationDrivePlugin.contents(top));
+                                // The effect the block holds, said without its position,
+                                // which differs from server to server.
+                                for (String effect : List.of("speed", "haste")) {
+                                    Bukkit.dispatchCommand(
+                                            Bukkit.getConsoleSender(),
+                                            "execute if data block "
+                                                    + at
+                                                    + " {primary_effect:\"minecraft:"
+                                                    + effect
+                                                    + "\"} run say i6 "
+                                                    + name
+                                                    + " effect "
+                                                    + effect);
+                                }
                                 Bukkit.dispatchCommand(
                                         Bukkit.getConsoleSender(),
-                                        "data get block " + at + " primary_effect");
+                                        "execute unless data block "
+                                                + at
+                                                + " primary_effect run say i6 "
+                                                + name
+                                                + " effect none");
                                 player.closeInventory();
                                 plugin.later(
                                         5,
