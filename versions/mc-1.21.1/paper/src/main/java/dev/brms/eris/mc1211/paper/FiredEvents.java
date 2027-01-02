@@ -132,6 +132,13 @@ public final class FiredEvents {
                     org.bukkit.event.enchantment.EnchantItemEvent.class,
                     // ADR-070: a trade selection
                     org.bukkit.event.inventory.TradeSelectEvent.class,
+                    // ADR-071 track I6: trades and stations
+                    io.papermc.paper.event.player.PlayerPurchaseEvent.class,
+                    io.papermc.paper.event.player.PlayerTradeEvent.class,
+                    com.destroystokyo.paper.event.block.AnvilDamagedEvent.class,
+                    io.papermc.paper.event.player.PlayerStonecutterRecipeSelectEvent.class,
+                    io.papermc.paper.event.player.PlayerLoomPatternSelectEvent.class,
+                    io.papermc.paper.event.player.PlayerChangeBeaconEffectEvent.class,
                     // ADR-070: furnaces and brewing stands
                     org.bukkit.event.inventory.FurnaceBurnEvent.class,
                     org.bukkit.event.inventory.FurnaceStartSmeltEvent.class,

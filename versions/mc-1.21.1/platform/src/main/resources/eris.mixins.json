@@ -455,7 +455,16 @@
     "SpectateMixin",
     "ConnectionClosedMixin",
     "LoginProfileAccess",
-    "RecipeDiscoverMixin"
+    "RecipeDiscoverMixin",
+    "MerchantResultSlotMixin",
+    "MerchantMenuTradeMixin",
+    "MerchantSwapMixin",
+    "MerchantOfferTradeMixin",
+    "AbstractVillagerTradeMixin",
+    "AnvilDamageMixin",
+    "StonecutterPickMixin",
+    "LoomPickMixin",
+    "BeaconMenuChoiceMixin"
   ],
   "injectors": {
     "defaultRequire": 1

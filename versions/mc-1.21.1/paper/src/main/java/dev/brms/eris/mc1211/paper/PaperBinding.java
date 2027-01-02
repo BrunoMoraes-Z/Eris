@@ -749,6 +749,7 @@ public final class PaperBinding implements AutoCloseable {
                 com.destroystokyo.paper.event.profile.FillProfileEvent.class);
         furnaceEvents = new FurnaceEvents(server, manager);
         menuEvents = new MenuEvents(server, manager);
+        stationEvents = new StationEvents(server, manager);
         // ADR-050: one hook for both weather events, the handler picks by kind.
         WeatherEvents weatherEvents = new WeatherEvents(server, manager);
         lazy(
@@ -1359,6 +1360,7 @@ public final class PaperBinding implements AutoCloseable {
     private LecternEvents lecternEvents;
     private FurnaceEvents furnaceEvents;
     private MenuEvents menuEvents;
+    private StationEvents stationEvents;
     private EntityWorldEvents entityWorldEvents;
     private EggEvents eggEvents;
     private ItemEvents itemEvents;
@@ -1665,6 +1667,21 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.inventory.TradeSelectEvent.class,
                 () -> hooks.menus().tradeSelect().subscribe(menuEvents::onTradeSelect));
+        // ADR-071 track I6: trades and stations. The two purchase events share a handler list.
+        follow(
+                io.papermc.paper.event.player.PlayerPurchaseEvent.class,
+                () -> hooks.menus().trade().subscribe(stationEvents::onTrade));
+        follow(
+                com.destroystokyo.paper.event.block.AnvilDamagedEvent.class,
+                () -> hooks.menus().anvilDamage().subscribe(stationEvents::onAnvilDamage));
+        followAny(
+                dev.brms.eris.bridge.RecipePick.class,
+                () -> hooks.menus().pickRecipe().subscribe(stationEvents::onPick),
+                io.papermc.paper.event.player.PlayerStonecutterRecipeSelectEvent.class,
+                io.papermc.paper.event.player.PlayerLoomPatternSelectEvent.class);
+        follow(
+                io.papermc.paper.event.player.PlayerChangeBeaconEffectEvent.class,
+                () -> hooks.menus().beaconChoice().subscribe(stationEvents::onBeacon));
         // ADR-070: furnaces and brewing stands. FurnaceExtractEvent has the handler list of
         // BlockExpEvent, which BlockBreakEvent listeners share.
         var furnaces = hooks.furnaces();

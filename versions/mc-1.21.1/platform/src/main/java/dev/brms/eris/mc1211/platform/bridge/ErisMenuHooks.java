@@ -2,6 +2,10 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import dev.brms.eris.bridge.AnvilDamage;
+import dev.brms.eris.bridge.BeaconChoice;
+import dev.brms.eris.bridge.MerchantPurchase;
+import dev.brms.eris.bridge.RecipePick;
 import dev.brms.eris.bridge.EnchantOffers;
 import dev.brms.eris.bridge.Enchanting;
 import dev.brms.eris.bridge.HookPoint;
@@ -45,6 +49,8 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
     private final java.util.Set<String> failures = ConcurrentHashMap.newKeySet();
     private final ErisEnchantHooks enchanting;
     private final ErisTradeHooks trading;
+    private final ErisPurchaseHooks purchases;
+    private final ErisStationHooks stations;
     private boolean closed; // guarded by this
 
     ErisMenuHooks(ErisGameBridge bridge, System.Logger logger) {
@@ -54,6 +60,8 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
         this.prepareHook = new ActivatingHookPoint<>(prepare, this::sync);
         this.enchanting = new ErisEnchantHooks(bridge, logger);
         this.trading = new ErisTradeHooks(bridge, logger);
+        this.purchases = new ErisPurchaseHooks(bridge, logger);
+        this.stations = new ErisStationHooks(bridge, logger);
     }
 
     private synchronized void sync() {
@@ -67,6 +75,8 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
         MenuMixinSupport.handler(null);
         enchanting.close();
         trading.close();
+        purchases.close();
+        stations.close();
     }
 
     @Override
@@ -82,6 +92,26 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
     @Override
     public HookPoint<TradeSelect> tradeSelect() {
         return trading.hook();
+    }
+
+    @Override
+    public HookPoint<MerchantPurchase> trade() {
+        return purchases.hook();
+    }
+
+    @Override
+    public HookPoint<AnvilDamage> anvilDamage() {
+        return stations.anvilHook();
+    }
+
+    @Override
+    public HookPoint<RecipePick> pickRecipe() {
+        return stations.pickHook();
+    }
+
+    @Override
+    public HookPoint<BeaconChoice> beaconChoice() {
+        return stations.beaconHook();
     }
 
     @Override
