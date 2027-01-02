@@ -420,6 +420,11 @@ final class ErisHooks implements PlayerHooks {
     }
 
     @Override
+    public dev.brms.eris.bridge.ItemUseHooks items() {
+        return bridge.handItems();
+    }
+
+    @Override
     public HookPoint<dev.brms.eris.bridge.EggThrow> eggThrow() {
         return bridge.eggs().eggThrow();
     }

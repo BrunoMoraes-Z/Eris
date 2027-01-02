@@ -566,6 +566,36 @@ public final class PaperBinding implements AutoCloseable {
         itemEvents = new ItemEvents(server, manager);
         deathEvents = new DeathEvents(server, manager, logger);
         lazy(() -> entityHooks.itemMerge().subscribe(itemEvents::onMerge), ItemMergeEvent.class);
+        // ADR-071 track I1: hands, armour, stands, frames, pots, lecterns and books.
+        var handEvents = new HandItemEvents(server, manager);
+        var handHooks = hooks.items();
+        lazy(
+                () -> handHooks.swapHands().subscribe(handEvents::onSwapHands),
+                org.bukkit.event.player.PlayerSwapHandItemsEvent.class);
+        lazy(
+                () -> handHooks.pickItem().subscribe(handEvents::onPickItem),
+                io.papermc.paper.event.player.PlayerPickItemEvent.class);
+        lazy(
+                () -> handHooks.armorChange().subscribe(handEvents::onArmorChange),
+                com.destroystokyo.paper.event.player.PlayerArmorChangeEvent.class);
+        lazy(
+                () -> handHooks.armorStand().subscribe(handEvents::onArmorStand),
+                org.bukkit.event.player.PlayerArmorStandManipulateEvent.class);
+        lazy(
+                () -> handHooks.frame().subscribe(handEvents::onFrame),
+                io.papermc.paper.event.player.PlayerItemFrameChangeEvent.class);
+        lazy(
+                () -> handHooks.flowerPot().subscribe(handEvents::onFlowerPot),
+                io.papermc.paper.event.player.PlayerFlowerPotManipulateEvent.class);
+        lazy(
+                () -> handHooks.lecternInsert().subscribe(handEvents::onLecternInsert),
+                io.papermc.paper.event.player.PlayerInsertLecternBookEvent.class);
+        lazy(
+                () -> handHooks.lecternPage().subscribe(handEvents::onLecternPage),
+                io.papermc.paper.event.player.PlayerLecternPageChangeEvent.class);
+        lazy(
+                () -> handHooks.editBook().subscribe(handEvents::onEditBook),
+                org.bukkit.event.player.PlayerEditBookEvent.class);
         // ADR-067: the three pickup events and the arrow's. PlayerPickupArrowEvent is registered in
         // PlayerPickupItemEvent's list, so one subscription serves both hooks.
         lazy(
