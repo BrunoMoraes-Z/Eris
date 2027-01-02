@@ -1,5 +1,7 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and I1, see "Track I1 as implemented", and I2, see "Track I2 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I1, I2, I5, I7, X1 and B5 are fired. The table below is the design text, `bridge-api` is what compiles
+
 - Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and I6, see "Track I6 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5, I7, X1, B5 and I6 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
@@ -612,6 +614,35 @@ Where Eris differs from Paper:
 - A connection inside the process has the loopback address. As on Paper, nothing is raised for a status ping or a login that closes before authentication.
 - For a target of several parts, `PrePlayerAttackEntityEvent` names the parent; Paper names the part that was hit.
 - `Player#setSpectatorTarget` is still not implemented.
+
+## Track I2 as implemented
+
+The seven events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `WearDifferentialTest`, counts and damage in `WearGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerItemDamageEvent`, `EntityDamageItemEvent` | The result of `processDurabilityChange` in `ItemStack#hurtAndBreak`: after `IItemExtension#damageItem`, the creative check and Unbreaking, as Paper's place after Unbreaking |
+| `PlayerItemBreakEvent` | Before the `shrink` of the same method |
+| `PlayerItemCooldownEvent` | `ItemCooldowns#addCooldown` of a player's cooldowns |
+| `PlayerShieldDisableEvent` | The `disableShield()` call of `Player#blockUsingShield`, where the attacker is known |
+| `PlayerRiptideEvent` | The `push` of `TridentItem#releaseUsing` |
+| `EntityResurrectEvent` | NeoForge's `onLivingUseTotem` for a totem; the end of `checkTotemDeathProtection` for a death without one |
+
+- **One totem.** The question comes before the totem is consumed. Paper asks once: after a refusal the other hand is not looked at, and NeoForge's `LivingUseTotemEvent` is not raised for it. A totem a mod refused is not asked about, and with every totem refused by mods no event is raised at all. A lifted death without a totem revives as a totem does, without statistic, criterion or game event.
+- **Items.** A refused damage never breaks the item; an edited one may. A handler that emptied or replaced the item leaves nothing to damage (Paper's `setType` would damage the new type).
+- **Client.** As on Paper the inventory is sent again after a refused or edited damage. A refused cooldown also sends the client the ticks left of the older one, or 0, because the client starts some cooldowns itself (Paper sends nothing).
+- **A player who leaves.** These hooks have no guard of their own for a player who is kicked or quitting: wear and resurrect events are raised during a quit, as on Paper, and damage or death from a quit handler takes its normal course. A kick from a handler removes the player after the action (ADR-009, amendment I); `WearKickGameTests` follows the items through the save, a new join and a respawn.
+- **Machine players** are not asked about (ADR-016); mobs are, through `EntityDamageItemEvent` and `EntityResurrectEvent`.
+- **Cost:** without a listener each Mixin reads one static field; `ItemStack#hurtAndBreak` allocates 536 B a call both with and without `ItemStackWearMixin`, and 856 B with an empty listener (`NoPluginAllocationGameTests#wearAllocatesNothingExtra`).
+
+Where Eris differs from Paper:
+
+- A mod item that takes its damage itself is asked only about what reaches the game's code, and `originalDamage` is that figure.
+- A trident or ender pearl that a handler broke, emptied or took out of the inventory is not thrown (an emptied one would fly with an empty stack, a moved one would stay beside the thrown one). A pearl is then not consumed either. A cooldown handler that puts the same item in the same number back into the hand, to edit it, does not stop the throw: the pearl is used up from that stack.
+- A thrown trident wears before it is launched here, so `PlayerItemDamageEvent` is raised for a throw that is then refused (the durability is restored). Paper raises it only after a successful throw.
+- `PlayerItemBreakEvent#getBrokenItem` is a copy (the contract carries a snapshot).
+- The cooldown of a disabled shield goes to the item in use, as NeoForge does for a mod's shield; Paper always gives it to `SHIELD`.
+- A mod that saves an entity by its own injection (the chorus totem of Artifacts 13.2.5, read) raises no `EntityResurrectEvent`.
 
 ## Track I4 as implemented
 

@@ -154,6 +154,14 @@ public final class FiredEvents {
                     io.papermc.paper.event.player.PlayerInsertLecternBookEvent.class,
                     io.papermc.paper.event.player.PlayerLecternPageChangeEvent.class,
                     org.bukkit.event.player.PlayerEditBookEvent.class,
+                    // ADR-071 track I2: wear and totems.
+                    org.bukkit.event.player.PlayerItemDamageEvent.class,
+                    io.papermc.paper.event.entity.EntityDamageItemEvent.class,
+                    org.bukkit.event.player.PlayerItemBreakEvent.class,
+                    io.papermc.paper.event.player.PlayerItemCooldownEvent.class,
+                    io.papermc.paper.event.player.PlayerShieldDisableEvent.class,
+                    org.bukkit.event.entity.EntityResurrectEvent.class,
+                    org.bukkit.event.player.PlayerRiptideEvent.class,
                     // ADR-071 track X1.
                     com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent.class,
                     org.bukkit.event.player.PlayerExpChangeEvent.class,
