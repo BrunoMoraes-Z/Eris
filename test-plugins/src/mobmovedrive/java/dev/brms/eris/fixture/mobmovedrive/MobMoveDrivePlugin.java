@@ -297,6 +297,10 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     mode,
                     () -> {
                         bot.getInventory().setChestplate(new ItemStack(Material.ELYTRA));
+                        // In the air, as a client that stands cannot start a glide; allowed to
+                        // fly so that it is not kicked for floating.
+                        bot.setAllowFlight(true);
+                        bot.teleport(home.clone().add(0, 20, 0));
                         subject = bot;
                     });
             then(
@@ -306,8 +310,7 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                         onGround(bot, false);
                         command(bot, FALL_FLYING, 0);
                     });
-            // The client sends a cued packet when it gets to it. The bot stays on the floor,
-            // so a refused start does not leave it floating.
+            // The client sends a cued packet when it gets to it.
             then(40, () -> say("start " + mode + ": gliding=" + bot.isGliding()));
             then(1, () -> onGround(bot, true));
             then(
@@ -321,6 +324,8 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     () -> {
                         seen.clear();
                         bot.setGliding(false);
+                        bot.setAllowFlight(false);
+                        bot.teleport(home);
                         subject = null;
                     });
         }
