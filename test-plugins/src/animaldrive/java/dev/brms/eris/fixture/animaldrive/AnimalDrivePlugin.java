@@ -109,7 +109,8 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onLove(EntityEnterLoveModeEvent event) {
-        seen(event.getEntity(),
+        seen(
+                event.getEntity(),
                 "love "
                         + name(event.getEntity())
                         + " by="
@@ -125,7 +126,8 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onBreed(EntityBreedEvent event) {
-        seen(event.getEntity(),
+        seen(
+                event.getEntity(),
                 "breed "
                         + name(event.getEntity())
                         + " mother="
@@ -147,13 +149,14 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onSpawn(CreatureSpawnEvent event) {
         if (event.getSpawnReason() == CreatureSpawnEvent.SpawnReason.BREEDING) {
-            seen(event.getEntity(),"spawn BREEDING " + name(event.getEntity()));
+            seen(event.getEntity(), "spawn BREEDING " + name(event.getEntity()));
         }
     }
 
     @EventHandler
     public void onFertilize(EntityFertilizeEggEvent event) {
-        seen(event.getMother(),
+        seen(
+                event.getMother(),
                 "fertilize "
                         + name(event.getMother())
                         + " "
@@ -169,7 +172,8 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onDye(EntityDyeEvent event) {
-        seen(event.getEntity(),
+        seen(
+                event.getEntity(),
                 (event instanceof SheepDyeWoolEvent ? "wool " : "dye ")
                         + name(event.getEntity())
                         + " "
@@ -185,7 +189,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onRegrow(SheepRegrowWoolEvent event) {
-        seen(event.getEntity(),"regrow " + name(event.getEntity()));
+        seen(event.getEntity(), "regrow " + name(event.getEntity()));
         if (answer.equals("cancel")) {
             event.setCancelled(true);
         }
@@ -193,7 +197,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onSit(EntityToggleSitEvent event) {
-        seen(event.getEntity(),"sit " + name(event.getEntity()) + " " + event.getSittingState());
+        seen(event.getEntity(), "sit " + name(event.getEntity()) + " " + event.getSittingState());
         if (answer.equals("cancel")) {
             event.setCancelled(true);
         }
@@ -201,7 +205,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onPetDeath(TameableDeathMessageEvent event) {
-        seen(event.getEntity(),"petdeath " + name(event.getEntity()));
+        seen(event.getEntity(), "petdeath " + name(event.getEntity()));
         if (answer.equals("cancel")) {
             event.setCancelled(true);
         } else if (answer.equals("edit")) {
@@ -211,7 +215,9 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onEnterBlock(EntityEnterBlockEvent event) {
-        seen(event.getBlock().getLocation(),"enter " + name(event.getEntity()) + " " + event.getBlock().getType());
+        seen(
+                event.getBlock().getLocation(),
+                "enter " + name(event.getEntity()) + " " + event.getBlock().getType());
         if (answer.equals("cancel")) {
             event.setCancelled(true);
         }
@@ -246,7 +252,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
         run();
     }
 
-    /** A grass floor with walls: nothing walks away and nothing is out of reach. */
+    /** A grass floor with walls and a roof: nothing walks or flies away. */
     private void pen() {
         int x = centre.getBlockX();
         int z = centre.getBlockZ();
@@ -254,6 +260,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
             for (int dz = -3; dz <= 3; dz++) {
                 world.getBlockAt(x + dx, 149, z + dz).setType(Material.GRASS_BLOCK, false);
                 boolean wall = Math.abs(dx) == 3 || Math.abs(dz) == 3;
+                world.getBlockAt(x + dx, 153, z + dz).setType(Material.GLASS, false);
                 for (int dy = 0; dy < 3; dy++) {
                     world.getBlockAt(x + dx, 150 + dy, z + dz)
                             .setType(wall ? Material.GLASS : Material.AIR, false);
@@ -454,7 +461,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                                     + (int) least
                                     + "]}");
                 });
-        then(20, () -> interact(wolf(), new ItemStack(Material.RED_DYE, 1)));
+        then(20, () -> interact(wolf(), new ItemStack(Material.BLUE_DYE, 1)));
         then(
                 10,
                 () -> {

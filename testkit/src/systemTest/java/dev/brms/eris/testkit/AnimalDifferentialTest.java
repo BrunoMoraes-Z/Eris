@@ -57,8 +57,13 @@ class AnimalDifferentialTest {
         for (String label : LABELS) {
             script.awaitConsole(label, "animal: " + label + ": events=.*");
         }
-        for (String count : new String[] {"breed accept: cows", "breed cancel: cows",
-                "bee cancel: bees", "bee accept: bees"}) {
+        for (String count :
+                new String[] {
+                    "breed accept: cows",
+                    "breed cancel: cows",
+                    "bee cancel: bees",
+                    "bee accept: bees"
+                }) {
             script.awaitConsole(count, "animal: " + count + "=.*");
         }
         for (String amount : new String[] {"love cancel", "wool cancel"}) {
@@ -95,7 +100,7 @@ class AnimalDifferentialTest {
                     "fertilize TURTLE TURTLE breeder=ErisBot with=SEAGRASS",
                     "wool SHEEP BLUE by=ErisBot",
                     "regrow SHEEP",
-                    "dye WOLF RED by=ErisBot",
+                    "dye WOLF BLUE by=ErisBot",
                     "sit WOLF true",
                     "petdeath WOLF",
                     "enter BEE BEEHIVE",
