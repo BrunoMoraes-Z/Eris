@@ -17,9 +17,9 @@ import net.minecraft.world.item.ItemStack;
  * What plugins do to a player's inventory while the player respawns. Paper keeps the player object,
  * so it stays; the game builds a new one, and after a death does not copy the inventory. The
  * handlers see the old player. What they changed is taken out of it again before the new player is
- * built, so that {@code restoreFrom} and the mods find it as without plugins, and is made on the new
- * player after the mods restored theirs. Only changes move: what the death dropped stays dropped.
- * Server thread only; both maps are empty unless a plugin handles a respawn.
+ * built, so that {@code restoreFrom} and the mods find it as without plugins, and is made on the
+ * new player after the mods restored theirs. Only changes move: what the death dropped stays
+ * dropped. Server thread only; both maps are empty unless a plugin handles a respawn.
  */
 public final class RespawnChanges {
 
@@ -27,8 +27,11 @@ public final class RespawnChanges {
 
     private record Change(int slot, ItemStack before, ItemStack after) {}
 
-    /** {@code selected} is -1 when the held slot is the game's to choose. */
-    private record Pending(List<Change> changes, int selected) {}
+    /**
+     * {@code selected} is the held slot after the handlers; {@code chosen} says a handler moved it
+     * or changed what it holds.
+     */
+    private record Pending(List<Change> changes, int selected, boolean chosen) {}
 
     private static final Map<ServerPlayer, Snapshot> WATCHED = new IdentityHashMap<>();
     private static final Map<UUID, Pending> PENDING = new HashMap<>();
@@ -59,23 +62,19 @@ public final class RespawnChanges {
         }
         Inventory inventory = old.getInventory();
         List<Change> changes = new ArrayList<>();
-        int selected = inventory.selected != before.selected() ? inventory.selected : -1;
+        int selected = inventory.selected;
+        boolean chosen = selected != before.selected();
         for (int slot = 0; slot < before.items().size(); slot++) {
             ItemStack was = before.items().get(slot);
             ItemStack is = inventory.getItem(slot);
             if (!ItemStack.matches(was, is)) {
                 changes.add(new Change(slot, was.copy(), is.copy()));
                 inventory.setItem(slot, was);
-                // What was put in the hand stays in the hand.
-                if (slot == before.selected() && selected < 0) {
-                    selected = slot;
-                }
+                chosen |= slot == before.selected();
             }
         }
         inventory.selected = before.selected();
-        if (!changes.isEmpty() || selected >= 0) {
-            PENDING.put(old.getUUID(), new Pending(changes, selected));
-        }
+        PENDING.put(old.getUUID(), new Pending(changes, selected, chosen));
     }
 
     /** Makes the noted changes on the new player. */
@@ -105,7 +104,8 @@ public final class RespawnChanges {
                 fresh.drop(stack, false);
             }
         }
-        if (pending.selected() >= 0) {
+        // Paper keeps the held slot through a death. A slot a mod chose meanwhile is left.
+        if (pending.chosen() || (inventory.selected == 0 && pending.selected() != 0)) {
             inventory.selected = pending.selected();
             fresh.connection.send(new ClientboundSetCarriedItemPacket(pending.selected()));
         }

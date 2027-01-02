@@ -295,7 +295,7 @@
 
 As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRespawnEvent` and `PlayerPostRespawnEvent` stays, and after a death experience, health, food and effects set in `PlayerRespawnEvent` are reset (experience stays with `keepInventory`).
 
-- The held slot is kept when a handler changed it or what it holds; otherwise it is the game's (Paper keeps it through every death).
+- The held slot is kept through a death, as on Paper, only while a plugin handles `PlayerRespawnEvent` (or the event of a lost respawn point); otherwise it is the game's.
 - A stack a handler put in a slot where a mod restored one of its own goes to a free slot.
 - Attribute modifiers added by a handler after a death are lost, as attribute base values are not.
 

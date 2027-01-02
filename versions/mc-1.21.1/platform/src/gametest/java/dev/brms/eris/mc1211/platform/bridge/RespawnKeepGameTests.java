@@ -150,12 +150,14 @@ public final class RespawnKeepGameTests {
                 equal(helper, sweep(helper, Items.DIRT), keep ? 0 : 10, "dropped " + keep);
                 // A handler that only reads changes nothing.
                 player.getInventory().setItem(5, new ItemStack(Items.DIRT, 10));
+                player.getInventory().selected = 6;
                 player.kill();
                 try (Subscription s =
                         hooks.respawn().subscribe(e -> e.player().inventory().get(5))) {
                     player = respawn(helper, player);
                 }
                 equal(helper, held(player, Items.DIRT), keep ? 10 : 0, "read only " + keep);
+                equal(helper, player.getInventory().selected, 6, "held slot " + keep);
                 sweep(helper, Items.DIRT);
                 leave(helper, player);
             } finally {
