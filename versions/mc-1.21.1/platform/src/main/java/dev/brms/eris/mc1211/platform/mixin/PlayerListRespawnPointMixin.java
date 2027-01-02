@@ -52,6 +52,7 @@ abstract class PlayerListRespawnPointMixin {
     private PlayerRespawnPositionEvent eris$askLostPoint(
             PlayerRespawnPositionEvent event,
             @Local(argsOnly = true) ServerPlayer old,
+            @Local(argsOnly = true) boolean keepEverything,
             @Share("eris$lostPoint") LocalRef<PlayerMomentMixinSupport.Spawn> answer) {
         PlayerMomentMixinSupport.Handler hook = PlayerMomentMixinSupport.handler();
         if (hook == null
@@ -59,7 +60,7 @@ abstract class PlayerListRespawnPointMixin {
                 || old.getRespawnPosition() == null
                 || !event.getOriginalDimensionTransition().missingRespawnBlock()
                 || !PlayerMomentMixinSupport.real(old)) {
-            RespawnChanges.settle(old);
+            RespawnChanges.settle(old, event.getDimensionTransition().newLevel(), keepEverything);
             return event;
         }
         PlayerMomentMixinSupport.Spawn change =
@@ -67,7 +68,7 @@ abstract class PlayerListRespawnPointMixin {
                         old.getRespawnDimension(), null, 0.0F, false, false);
         change.refused = !hook.spawnPoint(old, SpawnPointSet.Cause.PLAYER_RESPAWN, change);
         answer.set(change);
-        RespawnChanges.settle(old);
+        RespawnChanges.settle(old, event.getDimensionTransition().newLevel(), keepEverything);
         return event;
     }
 

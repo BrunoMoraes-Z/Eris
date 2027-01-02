@@ -15,6 +15,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -23,6 +24,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -208,6 +210,226 @@ public final class RespawnKeepGameTests {
         equal(helper, held(player, Items.EMERALD), 2, "clone restore");
         equal(helper, held(player, Items.GOLD_INGOT), 3, "respawn restore");
         equal(helper, held(player, Items.DIAMOND), 7, "the kit");
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    private enum Mode {
+        DROP,
+        KEEP,
+        END
+    }
+
+    private static ServerPlayer respawn(
+            GameTestHelper helper, ServerPlayer player, Mode mode) {
+        ServerPlayer next =
+                helper.getLevel()
+                        .getServer()
+                        .getPlayerList()
+                        .respawn(
+                                player,
+                                mode == Mode.END,
+                                mode == Mode.END
+                                        ? Entity.RemovalReason.CHANGED_DIMENSION
+                                        : Entity.RemovalReason.KILLED);
+        next.connection.player = next;
+        return next;
+    }
+
+    private static void move(Inventory inventory, int from, int to) {
+        if (!inventory.getItem(from).isEmpty()) {
+            inventory.setItem(to, inventory.removeItemNoUpdate(from));
+        }
+    }
+
+    /**
+     * The handler takes, moves or clears what is there, and a mod then moves, adds to or damages it:
+     * nothing is doubled in any way of respawning. Where the inventory is copied, the handler's edit
+     * is copied with it; after a death that leaves it behind, what a mod kept stays the mod's.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aModTouchingWhatAHandlerEditedDoublesNothing(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var rule = server.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY);
+        boolean before = rule.get();
+        try {
+            for (Mode mode : Mode.values()) {
+                rule.set(mode == Mode.KEEP, server);
+                for (String edit : new String[] {"take", "move", "clear"}) {
+                    for (String mod : new String[] {"move", "add", "damage"}) {
+                        editAndTouch(helper, mode, edit, mod);
+                    }
+                }
+            }
+        } finally {
+            rule.set(before, server);
+        }
+        helper.succeed();
+    }
+
+    private static void editAndTouch(
+            GameTestHelper helper, Mode mode, String edit, String mod) {
+        String what = mode + " " + edit + " " + mod;
+        ServerPlayer player = player(helper);
+        UUID id = player.getUUID();
+        ServerPlayer old = player;
+        if (mode == Mode.DROP) {
+            player.kill();
+        }
+        // After a death without keepInventory these are what a mod kept in the dead inventory.
+        player.getInventory().setItem(10, new ItemStack(Items.DIAMOND, 7));
+        player.getInventory().setItem(11, new ItemStack(Items.IRON_SWORD));
+        Consumer<PlayerEvent.Clone> clone =
+                e -> {
+                    if (mode == Mode.DROP && e.getEntity().getUUID().equals(id)) {
+                        for (int slot = 10; slot < 12; slot++) {
+                            e.getEntity()
+                                    .getInventory()
+                                    .setItem(
+                                            slot,
+                                            e.getOriginal().getInventory().getItem(slot).copy());
+                        }
+                    }
+                };
+        Consumer<PlayerEvent.PlayerRespawnEvent> touch =
+                e -> {
+                    if (!e.getEntity().getUUID().equals(id)) {
+                        return;
+                    }
+                    Inventory inventory = e.getEntity().getInventory();
+                    switch (mod) {
+                        case "move" -> {
+                            move(inventory, 10, 30);
+                            move(inventory, 11, 31);
+                        }
+                        case "add" -> {
+                            if (!inventory.getItem(10).isEmpty()) {
+                                inventory.getItem(10).grow(3);
+                            }
+                        }
+                        default -> {
+                            if (!inventory.getItem(11).isEmpty()) {
+                                inventory.getItem(11).setDamageValue(5);
+                            }
+                        }
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.Clone.class, clone);
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, touch);
+        try (Subscription s =
+                bridge().hooks()
+                        .respawn()
+                        .subscribe(
+                                e -> {
+                                    Inventory inventory = old.getInventory();
+                                    switch (edit) {
+                                        case "take" -> {
+                                            inventory.removeItem(10, 3);
+                                            inventory.removeItemNoUpdate(11);
+                                        }
+                                        case "move" -> {
+                                            move(inventory, 10, 20);
+                                            move(inventory, 11, 21);
+                                        }
+                                        default -> inventory.clearContent();
+                                    }
+                                })) {
+            player = respawn(helper, player, mode);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(clone);
+            NeoForge.EVENT_BUS.unregister(touch);
+        }
+        int diamonds = 7;
+        int swords = 1;
+        if (mode != Mode.DROP) {
+            diamonds = edit.equals("take") ? 4 : edit.equals("move") ? 7 : 0;
+            swords = edit.equals("move") ? 1 : 0;
+        }
+        // The mod adds to what it finds in the slot it knows.
+        if (mod.equals("add") && (mode == Mode.DROP || edit.equals("take"))) {
+            diamonds += 3;
+        }
+        equal(helper, held(player, Items.DIAMOND), diamonds, what + " diamonds");
+        equal(helper, held(player, Items.IRON_SWORD), swords, what + " swords");
+        sweep(helper, Items.DIAMOND);
+        sweep(helper, Items.IRON_SWORD);
+        leave(helper, player);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aGiftMovedByASecondHandlerArrivesOnce(GameTestHelper helper) {
+        PlayerHooks hooks = bridge().hooks();
+        ServerPlayer player = player(helper);
+        ServerPlayer old = player;
+        player.kill();
+        try (Subscription s =
+                        hooks.respawn().subscribe(e -> give(e.player(), 1, Items.EMERALD, 2));
+                Subscription t =
+                        hooks.respawn().subscribe(e -> move(old.getInventory(), 1, 12))) {
+            player = respawn(helper, player);
+        }
+        equal(helper, held(player, Items.EMERALD), 2, "the gift");
+        equal(helper, player.getInventory().getItem(12).getCount(), 2, "where it was moved");
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** A gift neither a mod's toss veto, a full creative inventory nor a mod's kill destroys. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aGiftWithNoPlaceToGoLiesOnTheGround(GameTestHelper helper) {
+        PlayerHooks hooks = bridge().hooks();
+        for (String why : new String[] {"full", "killed"}) {
+            ServerPlayer player = player(helper);
+            player.setGameMode(GameType.CREATIVE);
+            UUID id = player.getUUID();
+            sweep(helper, Items.EMERALD);
+            player.kill();
+            Consumer<PlayerEvent.PlayerRespawnEvent> mod =
+                    e -> {
+                        if (!e.getEntity().getUUID().equals(id)) {
+                            return;
+                        }
+                        if (why.equals("killed")) {
+                            e.getEntity().setHealth(0);
+                        } else {
+                            Inventory inventory = e.getEntity().getInventory();
+                            for (int slot = 0; slot < 36; slot++) {
+                                inventory.setItem(slot, new ItemStack(Items.STONE, 64));
+                            }
+                        }
+                    };
+            Consumer<ItemTossEvent> veto = e -> e.setCanceled(true);
+            NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerRespawnEvent.class, mod);
+            NeoForge.EVENT_BUS.addListener(ItemTossEvent.class, veto);
+            try (Subscription s =
+                    hooks.respawn().subscribe(e -> give(e.player(), 0, Items.EMERALD, 5))) {
+                player = respawn(helper, player);
+            } finally {
+                NeoForge.EVENT_BUS.unregister(mod);
+                NeoForge.EVENT_BUS.unregister(veto);
+            }
+            equal(helper, sweep(helper, Items.EMERALD), 5, why + ": on the ground");
+            equal(helper, held(player, Items.EMERALD), 0, why + ": held");
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aGiftOnTheCursorGoesToTheInventory(GameTestHelper helper) {
+        PlayerHooks hooks = bridge().hooks();
+        ServerPlayer player = player(helper);
+        ServerPlayer old = player;
+        player.kill();
+        try (Subscription s =
+                hooks.respawn()
+                        .subscribe(
+                                e ->
+                                        old.containerMenu.setCarried(
+                                                new ItemStack(Items.EMERALD, 4)))) {
+            player = respawn(helper, player);
+        }
+        equal(helper, held(player, Items.EMERALD), 4, "the cursor's");
         leave(helper, player);
         helper.succeed();
     }

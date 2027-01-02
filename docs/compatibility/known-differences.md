@@ -295,9 +295,14 @@
 
 As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRespawnEvent` and `PlayerPostRespawnEvent` stays, and after a death experience, health, food and effects set in `PlayerRespawnEvent` are reset (experience stays with `keepInventory`).
 
+- After a death without `keepInventory`, only what a handler gained reaches the new player: what it removed or moved of the items a mod had left in the dead inventory stays with the mod, and an edit of such an item (a rename, a repair) is not made.
+- With `keepInventory` and on the End return the handlers' edits are copied with the inventory, before the mods restore theirs.
 - The held slot is kept through a death, as on Paper, only while a plugin handles `PlayerRespawnEvent` (or the event of a lost respawn point); otherwise it is the game's.
-- A stack a handler put in a slot where a mod restored one of its own goes to a free slot.
+- A stack a handler put in a slot where a mod restored one of its own goes to another slot, or drops.
+- An item a handler puts on the cursor goes to the inventory.
+- `PlayerList#respawn` called for the same player inside a respawn handler loses the gift and lists the player twice; `Player#respawn` does nothing there.
 - Attribute modifiers added by a handler after a death are lost, as attribute base values are not.
+
 **Hands, stands, frames, pots, lecterns and books (ADR-071 track I1).**
 
 - A handler that changes the hands, the slot, the stand, the frame, the pot or the lectern it is being asked about, or that kicks the player, counts as a refusal (Paper goes on in part).
