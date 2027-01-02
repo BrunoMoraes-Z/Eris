@@ -59,10 +59,37 @@ final class Traders {
         return Collections.unmodifiableList(recipes);
     }
 
+    /**
+     * A copy of one of the merchant's recipes. On Paper it is the offer's own object, so a handler
+     * that gives it to {@code setTrade} unchanged replaces nothing (ADR-071 G5); the type alone
+     * tells that from a recipe the plugin built.
+     */
+    static final class OwnRecipe extends MerchantRecipe {
+        private OwnRecipe(
+                org.bukkit.inventory.ItemStack result,
+                int uses,
+                int maxUses,
+                boolean experienceReward,
+                int villagerExperience,
+                float priceMultiplier,
+                int demand,
+                int specialPrice) {
+            super(
+                    result,
+                    uses,
+                    maxUses,
+                    experienceReward,
+                    villagerExperience,
+                    priceMultiplier,
+                    demand,
+                    specialPrice);
+        }
+    }
+
     static MerchantRecipe recipe(ErisServer server, MerchantTrade trade) {
         ErisItems items = server.items();
         MerchantRecipe recipe =
-                new MerchantRecipe(
+                new OwnRecipe(
                         items.stack(trade.result()),
                         trade.uses(),
                         trade.maxUses(),

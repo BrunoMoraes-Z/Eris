@@ -652,10 +652,7 @@ Where Eris differs from Paper:
 - Mods' repair ratio (`getXpRepairRatio`) applies, as on NeoForge.
 - `PlayerExpChangeEvent` comes before the mods' `XpChange`, which can still change or refuse the gain.
 
-**Gaps for `eris-architect`:**
-
-- `ExperienceOrb#getExperience`, `setExperience`, `getCount` and `setCount` stay unsupported: nothing on `EntityBridge` carries an orb's value. A handler of the pickup or merge events that reads it throws.
-- `Player#getExpCooldown` and `setExpCooldown` stay unsupported (no bridge accessor), so `PlayerExpCooldownChangeEvent` never has reason `PLUGIN`.
+The two gaps this track left (the orb's value and count, and the player's cooldown) are closed by piece G3 below.
 
 
 ## Track I1 as implemented
@@ -831,7 +828,6 @@ Where Eris differs from Paper:
 
 - A replaced trade the payments do not pay is a refusal (Paper hands out the result for free).
 - A handler that closes the window refuses the trade; Paper gives the result free, with the payment back.
-- A recipe changed in place counts as a replaced one. On Paper it is the merchant's own offer, which keeps the edit and counts the use; in Eris the edit is for this trade only and the use is not counted. The payload cannot tell an edit from `setTrade`: a contract gap.
 - `PlayerPurchaseEvent` is raised for every merchant that is no `AbstractVillager` and uses the vanilla menu (a mod's); Paper raises it only for a plugin's own merchant. Its `setRewardExp` cannot take away a mod merchant's own reward.
 - A take that no player click makes (a mod calling `onTake` directly) is not asked; machine players are not asked.
 - A handler that closes the window, removes the villager, kills the player, moves something onto the cursor or the target slot, uses up the stock, or changes the payments so that another offer is active, refuses the trade. Any `setItem` on a payment slot refuses it, also a refill with the same item: the game computes the result anew.
@@ -907,3 +903,25 @@ The nine events fire; no change to `bridge-api`. Sites read with `javap` in the 
 - **Spawn reason.** A bred child now says `BREEDING`.
 - **Mods.** NeoForge's event is posted first and a mod's cancel asks nothing. The child is the one the mod left.
 - **Cost** without a listener: each site reads one volatile field.
+
+## Piece G3 as implemented
+
+`ExperienceOrb#getExperience`, `setExperience`, `getCount`, `setCount` and `Player#getExpCooldown`, `setExpCooldown` answer; compared by `ExperienceDifferentialTest`.
+
+- The orb view reads a removed orb and writes only a live one. A value below 0 is taken as 0 and a count below 1 as 1: the game removes an orb at exactly 0.
+- **A large value over a save.** The game writes `Value` as a short. Only an orb a plugin wrote also writes `ErisValue`, and only above 32767, with `Value` then 32767; on load it counts only while `Value` still is 32767, so `/data merge` wins. A merge carries the mark over. An orb no plugin wrote saves exactly as on NeoForge, and a value a mod or a command set is cut as before. A Paper world's integer `Value` is read as NeoForge reads it.
+- **Cooldown.** The platform asks `PlayerExpCooldownChangeEvent` with reason `PLUGIN` once and writes the answer, never below 0; without a listener it writes the ticks given.
+- **Merge.** An orb pair with different values, one of them written by a plugin (a handler of the merge event included), is not merged: the count of one would be paid with the value of the other. Paper merges it. Pairs a mod merges unequal are left alone.
+
+## Piece G5 as implemented
+
+A recipe of `PlayerPurchaseEvent` or `PlayerTradeEvent` changed in place changes the merchant's own offer, as on Paper, and `setTrade` with another object replaces the trade of that purchase, also with equal values; a handler may do both. Compared by the `edit-` cases of `TradeStationDifferentialTest`.
+
+- The offer stays the same object (`MerchantOfferAccess`, accessors only), and only the fields the handler changed are written, so a use counted meanwhile is not undone.
+- Uses, limits, experience, prices and demand are written right after the event, also when the purchase is cancelled or refused. The ingredients are written only where the purchase takes the merchant's own offer, and put back when the payments do not pay them; an unchanged ingredient keeps its cost object, a mod's test included. The result cannot be written.
+- After a refusal with an edit the window's result is computed again, so that no result stays that the payments no longer cover.
+
+Where Eris differs from Paper:
+
+- An edit that leaves the offer out of stock (`setUses` up to the limit) refuses this purchase, as a handler using up the stock already did. Paper makes the trade.
+- An edited price the payments do not pay is a refusal with the ingredients unchanged.
