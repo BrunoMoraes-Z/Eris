@@ -1160,6 +1160,67 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /** ADR-071 track B5: the sleep counter's hook, on a tick, and the four of an attack. */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void momentHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        if (dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport.handler() != null) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+        ServerPlayer player = player(helper);
+        try {
+            var deepSleep =
+                    merged(net.minecraft.world.entity.player.Player.class, "eris$deepSleep");
+            net.minecraft.world.entity.player.Player sleeper = player;
+            var type = net.minecraft.world.entity.player.Player.class;
+            var notAttackable = merged(type, "eris$notAttackable");
+            var attack = merged(type, "eris$askAttack");
+            var hit = merged(type, "eris$landedHit");
+            var cooldown = merged(type, "eris$askCooldown");
+            net.minecraft.world.entity.Entity target = player;
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put("deepSleep", () -> intSink = (int) deepSleep.invokeExact(sleeper, 100));
+            calls.put(
+                    "notAttackable",
+                    () ->
+                            intSink =
+                                    (boolean) notAttackable.invokeExact(sleeper, true, target)
+                                            ? 1
+                                            : 0);
+            calls.put(
+                    "attack",
+                    () -> intSink = (boolean) attack.invokeExact(sleeper, false, target) ? 1 : 0);
+            calls.put("hit", () -> intSink = (boolean) hit.invokeExact(sleeper, true) ? 1 : 0);
+            calls.put(
+                    "cooldown",
+                    () ->
+                            intSink =
+                                    (boolean) cooldown.invokeExact(sleeper, sleeper, target)
+                                            ? 1
+                                            : 0);
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC moment "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     /**
      * ADR-071 track X1: the orb's value hooks, on every pickup and on every pair the merge scan
      * finds. The level and furnace hooks run only on a change or a broken furnace.

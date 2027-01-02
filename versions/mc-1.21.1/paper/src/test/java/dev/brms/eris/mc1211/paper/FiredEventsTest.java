@@ -260,6 +260,42 @@ class FiredEventsTest {
                             machine, bread, campfireRecipe, campfireRecipe.result()));
             machines.machinesCrafter.fire(
                     new dev.brms.eris.bridge.CrafterCraft(machine, "minecraft:bread", bread));
+            // ADR-071 track I1: hands, armour, stands, frames, pots, lecterns and books.
+            var hands = bridge.blocks.adr071;
+            var stone = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:stone", 1);
+            var writable = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:writable_book", 1);
+            var where = new LocationRecord(overworld.key(), 1, 65, 1, 0, 0);
+            overworld.setBlockState(10, 64, 9, "minecraft:lectern", false);
+            var handLectern =
+                    new dev.brms.eris.bridge.BlockRef(
+                            overworld.key(), new dev.brms.eris.bridge.BlockCoord(10, 64, 9));
+            hands.itemsSwapHands.fire(new dev.brms.eris.bridge.SwapHands(player, stone, stone));
+            hands.itemsPickItem.fire(new dev.brms.eris.bridge.PickItem(player, 0, 20));
+            hands.itemsArmorChange.fire(
+                    new dev.brms.eris.bridge.ArmorChange(
+                            player, dev.brms.eris.bridge.EquipmentSlotKind.HEAD, stone, stone));
+            hands.itemsArmorStand.fire(
+                    new dev.brms.eris.bridge.ArmorStandManipulate(
+                            player,
+                            new FakeWorlds.FakeLiving(bridge, "minecraft:armor_stand", where),
+                            stone,
+                            stone,
+                            dev.brms.eris.bridge.EquipmentSlotKind.HEAD,
+                            false));
+            hands.itemsFrame.fire(
+                    new dev.brms.eris.bridge.ItemFrameChange(
+                            player,
+                            new FakeWorlds.FakeEntity(bridge, "minecraft:item_frame", where),
+                            dev.brms.eris.bridge.ItemFrameChange.Action.PLACE,
+                            stone));
+            hands.itemsFlowerPot.fire(
+                    new dev.brms.eris.bridge.FlowerPot(player, handLectern, stone, true));
+            hands.itemsLecternInsert.fire(
+                    new dev.brms.eris.bridge.LecternInsert(player, handLectern, writable));
+            hands.itemsLecternPage.fire(
+                    new dev.brms.eris.bridge.LecternPage(player, handLectern, writable, 0, 1));
+            hands.itemsEditBook.fire(
+                    new dev.brms.eris.bridge.BookEdit(player, 0, writable, writable, false));
             // ADR-071 track X1: experience.
             var experience = bridge.blocks.adr071;
             var orb =
@@ -376,6 +412,46 @@ class FiredEventsTest {
                                                 new dev.brms.eris.bridge.BlockCoord(1, 64, 1))));
                 bridge.entitySpawn.fire(new EntitySpawn(shown, false, false, false, origin));
             }
+            // ADR-071 track B5: player state.
+            var moments = bridge.blocks.adr071;
+            var home = new LocationRecord(overworld.key(), 1, 65, 1, 0, 0);
+            var watched = new FakeWorlds.FakeEntity(bridge, "minecraft:pig", home);
+            moments.playerSpawnPoint.fire(
+                    new dev.brms.eris.bridge.SpawnPointSet(
+                            player,
+                            dev.brms.eris.bridge.SpawnPointSet.Cause.PLAYER_RESPAWN,
+                            Optional.of(home),
+                            false,
+                            false,
+                            Optional.empty()));
+            moments.playerAttack.fire(new dev.brms.eris.bridge.PlayerAttack(player, watched, true));
+            moments.playerStopUsing.fire(
+                    new dev.brms.eris.bridge.StopUsing(
+                            player, dev.brms.eris.bridge.ItemSnapshot.of("minecraft:bow", 1), 5));
+            moments.playerBedFail.fire(
+                    new dev.brms.eris.bridge.BedFail(
+                            player,
+                            dev.brms.eris.bridge.BedFail.Reason.NOT_SAFE,
+                            new dev.brms.eris.bridge.BlockRef(
+                                    overworld.key(), new dev.brms.eris.bridge.BlockCoord(1, 64, 1)),
+                            false,
+                            Optional.empty()));
+            moments.playerDeepSleep.fire(new dev.brms.eris.bridge.DeepSleep(player));
+            moments.playerSpectate.fire(
+                    new dev.brms.eris.bridge.Spectate(
+                            player, Optional.empty(), Optional.of(watched)));
+            moments.playerSpectate.fire(
+                    new dev.brms.eris.bridge.Spectate(
+                            player, Optional.of(watched), Optional.empty()));
+            moments.playerAttackCooldown.fire(
+                    new dev.brms.eris.bridge.AttackCooldownReset(player, watched, 1f));
+            moments.playerDisconnected.fire(
+                    new dev.brms.eris.bridge.ConnectionClosed(
+                            java.util.UUID.randomUUID(),
+                            "gone",
+                            java.net.InetAddress.getLoopbackAddress()));
+            moments.playerRecipeDiscover.fire(
+                    new dev.brms.eris.bridge.RecipeDiscover(player, "minecraft:bread"));
             // ADR-070: raids.
             var raid = new FakeEventContracts.FakeRaid();
             bridge.raidsHooks.trigger.fire(new dev.brms.eris.bridge.RaidTrigger(raid, player));

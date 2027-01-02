@@ -66,6 +66,7 @@ public final class MinimalClient implements AutoCloseable {
     // The 51st entry of the 1.21.1 serverbound play table (GameProtocols).
     private static final int PLAY_SET_CREATIVE_MODE_SLOT = 0x32;
     private static final int CLOSE_WINDOW = -1;
+    private static final int RAW_PACKET = -1000;
     private static final int CREATIVE_CLEAR = -2;
 
     private static final int PLAY_CONTAINER_CLOSE = 0x0F;
@@ -666,6 +667,32 @@ public final class MinimalClient implements AutoCloseable {
                     new SignLines(new int[] {x, y, z}, java.util.List.of(lines)));
         }
 
+        /**
+         * A client that sends one play packet as given: its id and its body. Kept in the {@code
+         * click} field with a mode no click has.
+         */
+        public static Walk packet(int id, byte[] body) {
+            int[] raw = new int[body.length + 3];
+            raw[0] = id;
+            raw[2] = RAW_PACKET;
+            for (int i = 0; i < body.length; i++) {
+                raw[i + 3] = body[i];
+            }
+            return new Walk(
+                    Double.NaN,
+                    Double.NaN,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    false,
+                    raw,
+                    null);
+        }
+
         /** A client that shift clicks one slot of its own inventory menu. */
         public static Walk shiftClick(int slot) {
             return new Walk(
@@ -1029,7 +1056,13 @@ public final class MinimalClient implements AutoCloseable {
         }
         if (walk.click() != null) {
             int[] click = walk.click();
-            if (click[2] == CLOSE_WINDOW) {
+            if (click[2] == RAW_PACKET) {
+                byte[] body = new byte[click.length - 3];
+                for (int i = 0; i < body.length; i++) {
+                    body[i] = (byte) click[i + 3];
+                }
+                play(click[0], body, chat);
+            } else if (click[2] == CLOSE_WINDOW) {
                 play(PLAY_CONTAINER_CLOSE, new byte[] {(byte) click[0]}, chat);
             } else if (click[2] == CREATIVE_CLEAR) {
                 // set_creative_mode_slot: the slot and an empty item stack (a count of 0).

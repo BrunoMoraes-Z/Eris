@@ -28,7 +28,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RepairItemRecipe;
-import net.neoforged.neoforge.common.util.FakePlayer;
 
 /**
  * The result hooks of the stations (ADR-070, track A); those of the enchanting table are in {@link
@@ -115,10 +114,7 @@ final class ErisMenuHooks implements MenuHooks, MenuMixinSupport.Handler {
         Player viewer = McStations.viewer(menu);
         boolean own = menu.getClass() == InventoryMenu.class;
         // The own grid is asked about also while another window is open, as on Paper.
-        if (!(viewer instanceof ServerPlayer player)
-                || viewer instanceof FakePlayer
-                || player.hasDisconnected()
-                || !own && player.containerMenu != menu) {
+        if (!MenuMixinSupport.askable(menu) || !(viewer instanceof ServerPlayer player)) {
             return;
         }
         if (menu instanceof MenuMixinSupport.MenuVeto veto && veto.eris$vetoed()) {
