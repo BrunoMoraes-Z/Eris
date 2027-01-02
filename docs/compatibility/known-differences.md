@@ -364,7 +364,8 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - [ ] `TameableDeathMessageEvent` comes after the pet's `EntityDeathEvent`, where Paper asks before; a death that a mod cancels asks nothing.
 - [ ] A handler that removes the bee or breaks the hive refuses the bee's entry; Paper stores it anyway.
 - [ ] A handler that removes the animal, empties the hand or swaps the stack refuses the love or the dye.
-- [ ] Machine players (ADR-016) are asked about neither love nor dye, and are nobody's breeder.
+- [ ] A handler that removes the child of a birth refuses the birth; Paper resets the parents and drops the experience.
+- [ ] Machine players (ADR-040) are asked about neither love nor dye, and are nobody's breeder.
 - [ ] A mod animal that overrides `spawnChildFromBreeding`, `mobInteract` or `setInSittingPose` without reaching the game's method is not asked; a mod that calls `finalizeSpawnChildFromBreeding` directly is not asked.
 - [ ] A child of a bred animal now says `BREEDING` in `CreatureSpawnEvent` (it said `DEFAULT`).
 - [ ] `Sheep#getColor` and `isSheared` still throw in handlers of these events until the mob data contract lands.

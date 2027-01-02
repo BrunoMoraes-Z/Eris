@@ -235,7 +235,9 @@ final class ErisAnimalHooks implements AnimalHooks, AnimalMixinSupport.Handler {
                             food(mother),
                             experience);
             breed.fire(payload);
-            return payload.cancelled() ? AnimalMixinSupport.REFUSED : payload.experience();
+            return payload.cancelled() || child.isRemoved()
+                    ? AnimalMixinSupport.REFUSED
+                    : payload.experience();
         } catch (Throwable t) {
             failed("breed", t);
             return experience;
@@ -257,7 +259,8 @@ final class ErisAnimalHooks implements AnimalHooks, AnimalMixinSupport.Handler {
                             Optional.empty(),
                             0);
             breed.fire(payload);
-            return !payload.cancelled();
+            // A handler that removed the child refused it.
+            return !payload.cancelled() && !child.isRemoved();
         } catch (Throwable t) {
             failed("breed", t);
             return true;

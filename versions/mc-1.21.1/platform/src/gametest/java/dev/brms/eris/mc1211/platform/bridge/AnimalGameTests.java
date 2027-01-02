@@ -374,20 +374,29 @@ public final class AnimalGameTests {
         boolean loot = level.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT);
         level.getGameRules().getRule(GameRules.RULE_DOMOBLOOT).set(true, level.getServer());
         try {
-            for (String how : new String[] {"accept", "cancel", "none", "three", "parent", "mod"}) {
+            for (String how :
+                    new String[] {
+                        "accept", "cancel", "child", "none", "three", "parent", "mod", "modchild"
+                    }) {
                 clear(helper);
                 Cow mother = spawn(helper, EntityType.COW);
                 Cow father = spawn(helper, EntityType.COW);
                 mother.setInLove(null);
                 father.setInLove(null);
                 List<dev.brms.eris.bridge.EntityBreed> seen = new ArrayList<>();
+                Cow own = EntityType.COW.create(level);
                 Consumer<BabyEntitySpawnEvent> mod =
                         event -> {
-                            if (event.getParentA() == mother) {
+                            if (event.getParentA() != mother) {
+                                return;
+                            }
+                            if (how.equals("mod")) {
                                 event.setCanceled(true);
+                            } else {
+                                event.setChild(own);
                             }
                         };
-                if (how.equals("mod")) {
+                if (how.startsWith("mod")) {
                     NeoForge.EVENT_BUS.addListener(BabyEntitySpawnEvent.class, mod);
                 }
                 try (Subscription plugin =
@@ -402,6 +411,7 @@ public final class AnimalGameTests {
                                         case "none" -> p.experience(0);
                                         case "three" -> p.experience(3);
                                         case "parent" -> father.discard();
+                                        case "child" -> p.child().remove();
                                         default -> {}
                                     }
                                 })) {
@@ -410,20 +420,26 @@ public final class AnimalGameTests {
                     NeoForge.EVENT_BUS.unregister(mod);
                 }
                 List<Cow> young = around(helper, Cow.class).stream().filter(Cow::isBaby).toList();
-                boolean born = !how.equals("cancel") && !how.equals("mod");
+                boolean born = !List.of("cancel", "child", "mod").contains(how);
                 require(helper, seen.size() == (how.equals("mod") ? 0 : 1), how + ": events");
+                if (how.equals("modchild")) {
+                    require(
+                            helper,
+                            seen.get(0).child().uuid().equals(own.getUUID()) && young.get(0) == own,
+                            "the mod's child was not kept");
+                }
                 require(helper, young.size() == (born ? 1 : 0), how + ": young " + young.size());
                 int orbs = orbValue(helper);
                 if (how.equals("three")) {
                     require(helper, orbs == 3, how + ": experience " + orbs);
-                } else if (how.equals("accept") || how.equals("parent")) {
+                } else if (List.of("accept", "parent", "modchild").contains(how)) {
                     require(helper, orbs >= 1 && orbs <= 7, how + ": experience " + orbs);
                 } else {
                     require(helper, orbs == 0, how + ": experience " + orbs);
                 }
                 require(
                         helper,
-                        mother.isInLove() == how.equals("cancel"),
+                        mother.isInLove() == (how.equals("cancel") || how.equals("child")),
                         how + ": love " + mother.isInLove());
                 if (how.equals("accept")) {
                     require(
@@ -467,7 +483,8 @@ public final class AnimalGameTests {
         boolean loot = level.getGameRules().getBoolean(GameRules.RULE_DOMOBLOOT);
         level.getGameRules().getRule(GameRules.RULE_DOMOBLOOT).set(true, level.getServer());
         try {
-            for (boolean cancel : new boolean[] {false, true}) {
+            for (String how : new String[] {"accept", "cancel", "child"}) {
+                boolean cancel = !how.equals("accept");
                 clear(helper);
                 Fox mother = spawn(helper, EntityType.FOX);
                 Fox father = spawn(helper, EntityType.FOX);
@@ -481,7 +498,11 @@ public final class AnimalGameTests {
                                     if (p.mother().uuid().equals(mother.getUUID())) {
                                         seen.add(p);
                                         p.experience(5);
-                                        p.cancelled(cancel);
+                                        if (how.equals("child")) {
+                                            p.child().remove();
+                                        } else {
+                                            p.cancelled(cancel);
+                                        }
                                     }
                                 })) {
                     breedByGoal(mother);
@@ -587,7 +608,8 @@ public final class AnimalGameTests {
                     VillagerMakeLove.class.getDeclaredMethod(
                             "breed", ServerLevel.class, Villager.class, Villager.class);
             breed.setAccessible(true);
-            for (boolean cancel : new boolean[] {false, true}) {
+            for (String how : new String[] {"accept", "cancel", "child"}) {
+                boolean cancel = !how.equals("accept");
                 clear(helper);
                 Villager mother = spawn(helper, EntityType.VILLAGER);
                 Villager father = spawn(helper, EntityType.VILLAGER);
@@ -598,7 +620,13 @@ public final class AnimalGameTests {
                                 p -> p.mother().uuid(),
                                 mother,
                                 seen,
-                                p -> p.cancelled(cancel))) {
+                                p -> {
+                                    if (how.equals("child")) {
+                                        p.child().remove();
+                                    } else {
+                                        p.cancelled(cancel);
+                                    }
+                                })) {
                     breed.invoke(new VillagerMakeLove(), level, mother, father);
                 }
                 require(helper, seen.size() == 1, "villager events " + seen.size());
@@ -858,6 +886,136 @@ public final class AnimalGameTests {
             helper.setBlock(AT.above(2), Blocks.AIR);
             clear(helper);
         }
+        helper.succeed();
+    }
+
+    private static int dropped(GameTestHelper helper, net.minecraft.world.item.Item item) {
+        return helper
+                .getLevel()
+                .getEntitiesOfClass(
+                        ItemEntity.class,
+                        new AABB(helper.absolutePos(AT)).inflate(16),
+                        entity -> entity.getItem().is(item))
+                .stream()
+                .mapToInt(entity -> entity.getItem().getCount())
+                .sum();
+    }
+
+    /**
+     * A handler kicks the player while a cow is fed or a sheep dyed. A kick is no cancel: the use
+     * goes on, and what was saved holds exactly one item less.
+     */
+    private static void kickAt(GameTestHelper helper, boolean dyeing) {
+        var players = helper.getLevel().getServer().getPlayerList();
+        ServerPlayer player = WearGameTests.mock(helper).player();
+        Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(AT));
+        player.moveTo(at.x, at.y, at.z, 0.0F, 0.0F);
+        player.getInventory().selected = 0;
+        net.minecraft.world.item.Item item = dyeing ? Items.BLUE_DYE : Items.WHEAT;
+        ItemStack stack = new ItemStack(item, 3);
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        Animal animal =
+                dyeing ? spawn(helper, EntityType.SHEEP) : spawn(helper, EntityType.COW);
+        Runnable kick =
+                () ->
+                        player.connection.disconnect(
+                                net.minecraft.network.chat.Component.literal("by a handler"));
+        try (Subscription love =
+                        hooks(helper)
+                                .love()
+                                .subscribe(p -> {
+                                    if (p.animal().uuid().equals(animal.getUUID())) {
+                                        kick.run();
+                                    }
+                                });
+                Subscription dye =
+                        hooks(helper)
+                                .dye()
+                                .subscribe(p -> {
+                                    if (p.entity().uuid().equals(animal.getUUID())) {
+                                        kick.run();
+                                    }
+                                })) {
+            if (dyeing) {
+                stack.interactLivingEntity(player, animal, InteractionHand.MAIN_HAND);
+            } else {
+                animal.mobInteract(player, InteractionHand.MAIN_HAND);
+            }
+        }
+        if (dyeing) {
+            require(helper, ((Sheep) animal).getColor() == DyeColor.BLUE, "the sheep kept white");
+        } else {
+            require(helper, animal.isInLove(), "the cow is not in love");
+        }
+        helper.runAfterDelay(
+                10,
+                () -> {
+                    require(helper, players.getPlayer(player.getUUID()) == null, "still listed");
+                    ServerPlayer back =
+                            WearGameTests.join(helper, player.getGameProfile()).player();
+                    try {
+                        int kept = back.getInventory().countItem(item) + dropped(helper, item);
+                        require(helper, kept == 2, "saved and dropped " + kept);
+                    } finally {
+                        players.remove(back);
+                        animal.discard();
+                    }
+                    helper.succeed();
+                });
+    }
+
+    @GameTest(template = "empty", batch = "eris_animals_kick_love")
+    public static void aKickAtAFeedingUsesOneFood(GameTestHelper helper) {
+        kickAt(helper, false);
+    }
+
+    @GameTest(template = "empty", batch = "eris_animals_kick_dye")
+    public static void aKickAtADyeUsesOneDye(GameTestHelper helper) {
+        kickAt(helper, true);
+    }
+
+    @GameTest(template = "empty", batch = "eris_animals_kill")
+    public static void aKillAtAFeedingOrADyeRefusesIt(GameTestHelper helper) {
+        for (boolean dyeing : new boolean[] {false, true}) {
+            clear(helper);
+            ServerPlayer player = player(helper);
+            net.minecraft.world.item.Item item = dyeing ? Items.BLUE_DYE : Items.WHEAT;
+            int before = dropped(helper, item);
+            ItemStack stack = hold(player, new ItemStack(item, 3));
+            Animal animal =
+                dyeing ? spawn(helper, EntityType.SHEEP) : spawn(helper, EntityType.COW);
+            try (Subscription love =
+                            hooks(helper)
+                                    .love()
+                                    .subscribe(p -> {
+                                        if (p.animal().uuid().equals(animal.getUUID())) {
+                                            player.kill();
+                                        }
+                                    });
+                    Subscription dye =
+                            hooks(helper)
+                                    .dye()
+                                    .subscribe(p -> {
+                                        if (p.entity().uuid().equals(animal.getUUID())) {
+                                            player.kill();
+                                        }
+                                    })) {
+                if (dyeing) {
+                    stack.interactLivingEntity(player, animal, InteractionHand.MAIN_HAND);
+                } else {
+                    animal.mobInteract(player, InteractionHand.MAIN_HAND);
+                }
+            }
+            require(helper, player.isDeadOrDying(), "not killed");
+            require(
+                    helper,
+                    dyeing ? ((Sheep) animal).getColor() == DyeColor.WHITE : !animal.isInLove(),
+                    "a dead player's use went on " + dyeing);
+            int all = player.getInventory().countItem(item) + dropped(helper, item) - before;
+            require(helper, all == 3, "items after the death " + all);
+            leave(player);
+        }
+        clear(helper);
         helper.succeed();
     }
 
