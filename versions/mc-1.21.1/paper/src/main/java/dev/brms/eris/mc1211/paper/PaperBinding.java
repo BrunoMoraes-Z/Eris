@@ -749,6 +749,7 @@ public final class PaperBinding implements AutoCloseable {
                 com.destroystokyo.paper.event.profile.FillProfileEvent.class);
         furnaceEvents = new FurnaceEvents(server, manager);
         menuEvents = new MenuEvents(server, manager);
+        stationEvents = new StationEvents(server, manager);
         // ADR-050: one hook for both weather events, the handler picks by kind.
         WeatherEvents weatherEvents = new WeatherEvents(server, manager);
         lazy(
@@ -992,6 +993,28 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> hooks.recipeDiscover().subscribe(moments::onRecipeDiscover),
                 org.bukkit.event.player.PlayerRecipeDiscoverEvent.class);
+        // ADR-071 track I2: wear and totems.
+        var wear = new WearEvents(server, manager);
+        var wearHooks = hooks.items();
+        lazy(
+                () -> wearHooks.itemDamage().subscribe(wear::onDamage),
+                org.bukkit.event.player.PlayerItemDamageEvent.class,
+                io.papermc.paper.event.entity.EntityDamageItemEvent.class);
+        lazy(
+                () -> wearHooks.itemBreak().subscribe(wear::onBreak),
+                org.bukkit.event.player.PlayerItemBreakEvent.class);
+        lazy(
+                () -> wearHooks.cooldown().subscribe(wear::onCooldown),
+                io.papermc.paper.event.player.PlayerItemCooldownEvent.class);
+        lazy(
+                () -> wearHooks.shieldDisable().subscribe(wear::onShieldDisable),
+                io.papermc.paper.event.player.PlayerShieldDisableEvent.class);
+        lazy(
+                () -> wearHooks.riptide().subscribe(wear::onRiptide),
+                org.bukkit.event.player.PlayerRiptideEvent.class);
+        lazy(
+                () -> combatHooks.resurrect().subscribe(wear::onResurrect),
+                org.bukkit.event.entity.EntityResurrectEvent.class);
         // ADR-071 track X1: experience.
         var experience = hooks.experience();
         var experienceEvents = new ExperienceEvents(server, manager);
@@ -1401,6 +1424,7 @@ public final class PaperBinding implements AutoCloseable {
     private LecternEvents lecternEvents;
     private FurnaceEvents furnaceEvents;
     private MenuEvents menuEvents;
+    private StationEvents stationEvents;
     private EntityWorldEvents entityWorldEvents;
     private EggEvents eggEvents;
     private ItemEvents itemEvents;
@@ -1707,6 +1731,21 @@ public final class PaperBinding implements AutoCloseable {
         follow(
                 org.bukkit.event.inventory.TradeSelectEvent.class,
                 () -> hooks.menus().tradeSelect().subscribe(menuEvents::onTradeSelect));
+        // ADR-071 track I6: trades and stations. The two purchase events share a handler list.
+        follow(
+                io.papermc.paper.event.player.PlayerPurchaseEvent.class,
+                () -> hooks.menus().trade().subscribe(stationEvents::onTrade));
+        follow(
+                com.destroystokyo.paper.event.block.AnvilDamagedEvent.class,
+                () -> hooks.menus().anvilDamage().subscribe(stationEvents::onAnvilDamage));
+        followAny(
+                dev.brms.eris.bridge.RecipePick.class,
+                () -> hooks.menus().pickRecipe().subscribe(stationEvents::onPick),
+                io.papermc.paper.event.player.PlayerStonecutterRecipeSelectEvent.class,
+                io.papermc.paper.event.player.PlayerLoomPatternSelectEvent.class);
+        follow(
+                io.papermc.paper.event.player.PlayerChangeBeaconEffectEvent.class,
+                () -> hooks.menus().beaconChoice().subscribe(stationEvents::onBeacon));
         // ADR-070: furnaces and brewing stands. FurnaceExtractEvent has the handler list of
         // BlockExpEvent, which BlockBreakEvent listeners share.
         var furnaces = hooks.furnaces();
@@ -1832,6 +1871,12 @@ public final class PaperBinding implements AutoCloseable {
                     org.bukkit.event.inventory.PrepareItemCraftEvent.class,
                     org.bukkit.event.enchantment.PrepareItemEnchantEvent.class,
                     org.bukkit.event.enchantment.EnchantItemEvent.class,
+                    // ADR-071 track I6; PlayerTradeEvent shares the purchase event's list.
+                    io.papermc.paper.event.player.PlayerPurchaseEvent.class,
+                    com.destroystokyo.paper.event.block.AnvilDamagedEvent.class,
+                    io.papermc.paper.event.player.PlayerStonecutterRecipeSelectEvent.class,
+                    io.papermc.paper.event.player.PlayerLoomPatternSelectEvent.class,
+                    io.papermc.paper.event.player.PlayerChangeBeaconEffectEvent.class,
                     org.bukkit.event.player.PlayerDropItemEvent.class,
                     org.bukkit.event.player.PlayerItemHeldEvent.class,
                     org.bukkit.event.inventory.InventoryMoveItemEvent.class,
