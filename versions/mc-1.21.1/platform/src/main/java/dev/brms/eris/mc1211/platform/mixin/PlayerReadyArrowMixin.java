@@ -12,6 +12,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 /**
  * Target: {@code Player#getProjectile}. Reason: {@code PlayerReadyArrowEvent} (ADR-071 track I3),
@@ -20,6 +21,18 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(value = Player.class, priority = ProtectionMixinPriority.VALUE)
 abstract class PlayerReadyArrowMixin {
+
+    /**
+     * Target: the argument, at the head. Reason: the record of an earlier lookup must be gone
+     * before the first read of the item. A variable modifier allocates nothing.
+     */
+    @ModifyVariable(method = "getProjectile", at = @At("HEAD"), argsOnly = true, require = 1)
+    private ItemStack eris$starting(ItemStack weapon) {
+        if (ShotMixinSupport.ready() != null) {
+            ShotMixinSupport.starting();
+        }
+        return weapon;
+    }
 
     /**
      * Target: every read of the weapon's item. Reason: after a handler emptied the stack (dropped

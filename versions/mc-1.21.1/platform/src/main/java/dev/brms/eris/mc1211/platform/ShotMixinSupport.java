@@ -135,6 +135,18 @@ public final class ShotMixinSupport {
     }
 
     /**
+     * A lookup starts: what one that ended in an exception left behind is forgotten. One made from
+     * inside a plugin's handler leaves the record of the lookup it is asked from.
+     */
+    public static void starting() {
+        if (!asking) {
+            asked = false;
+            lookupWeapon = null;
+            accepted = null;
+        }
+    }
+
+    /**
      * The item of {@code weapon} for the lookup under way. A handler that drops the weapon empties
      * the very stack the game goes on to read its item from, and casts.
      */

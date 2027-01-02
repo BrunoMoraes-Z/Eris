@@ -76,10 +76,11 @@ abstract class TridentItemRefusalMixin {
             @Cancellable CallbackInfo ci) {
         ShotMixinSupport.Handler shots = ShotMixinSupport.launch();
         ShotMixinSupport.Launch verdict = ShotMixinSupport.Launch.GO;
+        // What the throw's own wear left: only that is taken back, never a handler's value.
+        int used = trident.getDamageValue();
         if (shots != null && thrower instanceof Player player) {
             // Asked with the durability the throw has not taken yet, as on Paper: a handler
             // that kicks saves the player with this stack.
-            int used = trident.getDamageValue();
             int unused = before.get() - 1;
             if (unused >= 0) {
                 trident.setDamageValue(unused);
@@ -103,10 +104,8 @@ abstract class TridentItemRefusalMixin {
                 && thrower instanceof Player player
                 && !player.hasInfiniteMaterials()) {
             keep.set(true);
-            // The throw costs neither the trident nor durability, and gives no second one.
-            if (before.get() > 0) {
-                trident.setDamageValue(before.get() - 1);
-            }
+            // The throw costs neither the trident nor durability (given back before the
+            // question), and gives no second one.
             if (entity instanceof ThrownTrident thrown) {
                 KeptTrident.mark(thrown);
             }
@@ -119,7 +118,10 @@ abstract class TridentItemRefusalMixin {
             ((ShotArrowAccess) thrown).eris$pickupStack(trident.copy());
         }
         if (!added && PluginSpawnRefusal.refused(entity)) {
-            if (before.get() > 0) {
+            // A refusal of the launch hook found the durability given back already.
+            if (before.get() > 0
+                    && verdict == ShotMixinSupport.Launch.GO
+                    && trident.getDamageValue() == used) {
                 trident.setDamageValue(before.get() - 1);
             }
             if (thrower instanceof Player player) {
