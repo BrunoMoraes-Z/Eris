@@ -34,6 +34,9 @@ public final class PlayerMomentMixinSupport {
         /** Whether the game sends its own message. */
         public boolean notify;
 
+        /** A plugin refused: only a lost point keeps this answer for later. */
+        public boolean refused;
+
         public Spawn(
                 ResourceKey<Level> dimension,
                 BlockPos position,
@@ -116,6 +119,22 @@ public final class PlayerMomentMixinSupport {
         if (handler != null && player.server.isSameThread()) {
             causePlayer = player;
             cause = why;
+        }
+    }
+
+    /**
+     * Runs {@code change} with its cause noted and then puts back the note there was: a plugin's
+     * change inside a sleep attempt leaves the attempt's note alone.
+     */
+    public static void withCause(ServerPlayer player, SpawnPointSet.Cause why, Runnable change) {
+        ServerPlayer outerPlayer = causePlayer;
+        SpawnPointSet.Cause outer = cause;
+        note(player, why);
+        try {
+            change.run();
+        } finally {
+            causePlayer = outerPlayer;
+            cause = outer;
         }
     }
 

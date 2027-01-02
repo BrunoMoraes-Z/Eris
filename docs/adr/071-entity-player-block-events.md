@@ -564,7 +564,7 @@ The eleven events fire; no change to `bridge-api`. Sites read with `javap` in th
 
 | Event | Site in Eris |
 |---|---|
-| `PlayerSetSpawnEvent`, `PlayerSpawnChangeEvent` | NeoForge's `onPlayerSpawnSet` in `ServerPlayer#setRespawnPosition`, after the mods; `PlayerList#respawn` for a point whose bed or anchor is gone. Causes are notes of `startSleepInBed`, the anchor, `/spawnpoint` and the plugin call |
+| `PlayerSetSpawnEvent`, `PlayerSpawnChangeEvent` | NeoForge's `onPlayerSpawnSet` in `ServerPlayer#setRespawnPosition`, after the mods; for a point whose bed or anchor is gone, `PlayerList#respawn` right after `PlayerRespawnPositionEvent`. Causes are notes of `startSleepInBed`, the anchor, `/spawnpoint` and the plugin call |
 | `PrePlayerAttackEntityEvent` | The `isAttackable` and `skipAttackInteraction` calls of `Player#attack`, each evaluated once |
 | `PlayerAttackEntityCooldownResetEvent` | The `resetAttackStrengthTicker` at the end of `Player#attack`, where NeoForge moved it, for a direct hit that landed on a living entity |
 | `PlayerStopUsingItemEvent` | NeoForge `LivingEntityUseItemEvent.Stop`, at `LOWEST`, also when a mod cancelled it |
@@ -577,7 +577,9 @@ The eleven events fire; no change to `bridge-api`. Sites read with `javap` in th
 - **The appendix is wrong about three sites.** NeoForge has no reset in `LivingEntity#actuallyHurt` (Paper's own change), explodes a bed before any sleep is tried, and drops a lost respawn point without calling `setRespawnPosition`.
 - **The respawn copy is not a change.** NeoForge builds a new player object and copies the point to it; `copyRespawnPosition` asks nobody.
 - **Order with mods.** A mod that cancels NeoForge's `PlayerSetSpawnEvent` or `AttackEntityEvent`, or takes the click with `onLeftClickEntity`, wins: the plugins are not asked.
-- **Test pack, read only:** neither the Waystones nor the Tombstone jar of the pack sets a respawn point or listens to `PlayerSetSpawnEvent` (Tombstone reads the point). Nothing was run with them.
+- **Test pack, jars scanned only:** Sophisticated Backpacks listens to NeoForge's `PlayerSetSpawnEvent` and can cancel it (sleeping bag); Twilight Forest, and the Infiniverse library inside Ars Nouveau, call `setRespawnPosition` (cause `UNKNOWN`). Tombstone only reads the point; Waystones does neither. Nothing was run with them.
+- **A lost point is asked before the new player is built,** so what a handler does to the player is carried over by `restoreFrom`. A respawn point set inside that handler is kept only when the event is cancelled: otherwise the event's own location is written over it, as on Paper.
+- A handler of `PlayerStopUsingItemEvent` that kicks the player stops the release: nothing is used up after the player was saved.
 
 Where Eris differs from Paper:
 

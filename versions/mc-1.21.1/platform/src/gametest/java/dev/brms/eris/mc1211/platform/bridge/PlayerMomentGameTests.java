@@ -44,6 +44,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
@@ -56,6 +57,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.CanContinueSleepingEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerSetSpawnEvent;
@@ -288,6 +290,116 @@ public final class PlayerMomentGameTests {
         }
         require(helper, player.getRespawnPosition() == null, "the point survived");
         equal(helper, seen, List.of("PLAYER_RESPAWN false", "PLAYER_RESPAWN"), "asked");
+        helper.succeed();
+    }
+
+    /** The handler sees the player of before the respawn: what it does there must carry over. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aLostPointHandlerKeepsWhatItChangesOnThePlayer(GameTestHelper helper) {
+        ErisGameBridge bridge = PluginService.bridge();
+        PlayerHooks hooks = hooks(helper);
+        var server = helper.getLevel().getServer();
+        var keep = server.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY);
+        boolean before = keep.get();
+        BlockPos gone = helper.absolutePos(new BlockPos(1, 2, 1));
+        try {
+            for (boolean end : new boolean[] {true, false}) {
+                // The End's return carries everything by itself; a death only with the rule.
+                keep.set(!end, server);
+                ServerPlayer player = player(helper);
+                player.setRespawnPosition(Level.OVERWORLD, gone, 0, false, false);
+                player.getInventory().setItem(5, new ItemStack(Items.DIRT, 10));
+                if (!end) {
+                    player.setHealth(0);
+                }
+                ServerPlayer old = player;
+                try (Subscription s =
+                        hooks.spawnPoint()
+                                .subscribe(
+                                        e -> {
+                                            e.player()
+                                                    .inventory()
+                                                    .set(
+                                                            3,
+                                                            bridge.itemCodec()
+                                                                    .snapshot(
+                                                                            new ItemStack(
+                                                                                    Items.DIAMOND,
+                                                                                    7)));
+                                            e.player()
+                                                    .inventory()
+                                                    .set(
+                                                            5,
+                                                            bridge.itemCodec()
+                                                                    .snapshot(ItemStack.EMPTY));
+                                            old.giveExperienceLevels(5);
+                                        })) {
+                    player =
+                            server.getPlayerList()
+                                    .respawn(
+                                            player,
+                                            end,
+                                            end
+                                                    ? Entity.RemovalReason.CHANGED_DIMENSION
+                                                    : Entity.RemovalReason.KILLED);
+                }
+                player.connection.player = player;
+                String mode = end ? "end" : "keepInventory";
+                equal(helper, player.getInventory().countItem(Items.DIAMOND), 7, mode + " given");
+                equal(helper, player.getInventory().countItem(Items.DIRT), 0, mode + " taken");
+                equal(helper, player.experienceLevel, 5, mode + " levels");
+                require(helper, player.getRespawnPosition() == null, mode + " kept the point");
+                leave(helper, player);
+            }
+        } finally {
+            keep.set(before, server);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatKicksAtTheReleaseOfABowKeepsTheArrows(GameTestHelper helper) {
+        ErisGameBridge bridge = PluginService.bridge();
+        PlayerHooks hooks = hooks(helper);
+        ServerPlayer player = player(helper);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+        player.getInventory().setItem(9, new ItemStack(Items.ARROW, 4));
+        player.startUsingItem(InteractionHand.MAIN_HAND);
+        // Long enough for a shot, without ticking.
+        set(player, field(LivingEntity.class, "useItemRemaining"), 72000 - 40);
+        try (Subscription s = hooks.stopUsing().subscribe(e -> e.player().kick("bye"))) {
+            player.releaseUsingItem();
+        }
+        require(helper, player.isRemoved(), "the handler did not kick");
+        equal(helper, player.getInventory().countItem(Items.ARROW), 4, "arrows after the kick");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anAttackInsideAnAttackKeepsBothCooldownQuestions(GameTestHelper helper) {
+        PlayerHooks hooks = hooks(helper);
+        ServerPlayer player = player(helper);
+        Cow cow = helper.spawnWithNoFreeWill(EntityType.COW, AT.east());
+        Cow other = helper.spawnWithNoFreeWill(EntityType.COW, AT.south());
+        AtomicInteger asked = new AtomicInteger();
+        Consumer<LivingIncomingDamageEvent> again =
+                e -> {
+                    if (e.getEntity() == cow) {
+                        // Inside the outer hit: lands on one cow, then misses this one.
+                        player.attack(other);
+                        player.attack(other);
+                    }
+                };
+        NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, again);
+        try (Subscription s = hooks.attackCooldown().subscribe(e -> asked.incrementAndGet())) {
+            player.attack(cow);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(again);
+            cow.discard();
+            other.discard();
+            leave(helper, player);
+        }
+        equal(helper, asked.get(), 2, "asked once per landed hit");
         helper.succeed();
     }
 

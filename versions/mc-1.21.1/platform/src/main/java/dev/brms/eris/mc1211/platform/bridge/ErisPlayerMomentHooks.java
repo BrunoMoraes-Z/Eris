@@ -25,6 +25,7 @@ import java.net.InetSocketAddress;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -32,6 +33,8 @@ import net.minecraft.network.Connection;
 import net.minecraft.network.PacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerCommonPacketListenerImpl;
@@ -79,11 +82,14 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
     // At LOWEST and also when a mod cancelled: the player stops using the item either way.
     private final Consumer<LivingEntityUseItemEvent.Stop> stopListener = this::onStopUsing;
     private final Set<String> failures = ConcurrentHashMap.newKeySet();
-    // Server thread: the hooks whose handlers are running.
-    private final Set<SimpleHookPoint<?>> asking = new java.util.HashSet<>();
+    // Server thread: the hooks whose handlers are running, and for whom.
+    private final Set<Asking> asking = new java.util.HashSet<>();
     // Guarded by this.
     private boolean stopListening;
     private boolean closed;
+
+    // By id: a respawned player is the same one, and equal to it by entity id only.
+    private record Asking(SimpleHookPoint<?> hook, UUID player) {}
 
     ErisPlayerMomentHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
@@ -180,17 +186,20 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
         listenToStop(false);
     }
 
-    /** Whether {@code hook} may be fired now. */
-    private boolean open(SimpleHookPoint<?> hook) {
-        return hook.hasSubscribers() && !PromotionGuard.active() && !asking.contains(hook);
+    /** Whether {@code hook} may be fired now for {@code player}. */
+    private boolean open(SimpleHookPoint<?> hook, ServerPlayer player) {
+        return hook.hasSubscribers()
+                && !PromotionGuard.active()
+                && !asking.contains(new Asking(hook, player.getUUID()));
     }
 
-    private <E> void fire(SimpleHookPoint<E> hook, E payload) {
-        asking.add(hook);
+    private <E> void fire(SimpleHookPoint<E> hook, ServerPlayer player, E payload) {
+        Asking entry = new Asking(hook, player.getUUID());
+        asking.add(entry);
         try {
             hook.fire(payload);
         } finally {
-            asking.remove(hook);
+            asking.remove(entry);
         }
     }
 
@@ -198,15 +207,19 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
         try {
             if (!(event.getEntity() instanceof ServerPlayer player)
                     || !PlayerMomentMixinSupport.real(player)
-                    || !open(stopUsing)) {
+                    || !open(stopUsing, player)) {
                 return;
             }
             fire(
-                    stopUsing,
+                    stopUsing, player,
                     new StopUsing(
                             bridge.wrap(player),
                             bridge.itemCodec().snapshot(event.getItem().copy()),
                             Math.max(0, player.getTicksUsingItem())));
+            // A handler that kicked has had the player saved: nothing may be used up after that.
+            if (player.isRemoved()) {
+                event.setCanceled(true);
+            }
         } catch (Throwable t) {
             failed("stop using item", t);
         }
@@ -216,7 +229,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
     public boolean spawnPoint(
             ServerPlayer player, SpawnPointSet.Cause cause, PlayerMomentMixinSupport.Spawn change) {
         try {
-            if (!open(spawnPoint)) {
+            if (!open(spawnPoint, player)) {
                 return true;
             }
             BlockPos at = change.position;
@@ -248,7 +261,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
             SpawnPointSet payload =
                     new SpawnPointSet(
                             bridge.wrap(player), cause, location, change.forced, told, message);
-            fire(spawnPoint, payload);
+            fire(spawnPoint, player, payload);
             if (payload.cancelled()) {
                 return false;
             }
@@ -291,11 +304,11 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
     @Override
     public boolean refuseAttack(ServerPlayer player, Entity target, boolean willAttack) {
         try {
-            if (!open(attack)) {
+            if (!open(attack, player)) {
                 return false;
             }
             PlayerAttack payload = new PlayerAttack(bridge.wrap(player), whole(target), willAttack);
-            fire(attack, payload);
+            fire(attack, player, payload);
             return willAttack && payload.cancelled();
         } catch (Throwable t) {
             failed("attack", t);
@@ -310,7 +323,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
             while (hit instanceof PartEntity<?> part) {
                 hit = part.getParent();
             }
-            if (!(hit instanceof net.minecraft.world.entity.LivingEntity) || !open(cooldown)) {
+            if (!(hit instanceof net.minecraft.world.entity.LivingEntity) || !open(cooldown, player)) {
                 return false;
             }
             AttackCooldownReset payload =
@@ -318,7 +331,7 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
                             bridge.wrap(player),
                             bridge.entity(hit),
                             player.getAttackStrengthScale(0.0F));
-            fire(cooldown, payload);
+            fire(cooldown, player, payload);
             return payload.cancelled();
         } catch (Throwable t) {
             failed("attack cooldown", t);
@@ -337,27 +350,30 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
     @Override
     public boolean bedFailed(ServerPlayer player, BlockPos bed, Player.BedSleepingProblem problem) {
         try {
-            if (!open(bedFail)) {
+            if (!open(bedFail, player)) {
                 return false;
             }
             var registries = player.server.registryAccess();
             Component own = problem.getMessage();
             Optional<String> message =
                     Optional.ofNullable(own).map(text -> Texts.toJson(text, registries));
-            boolean explode = !BedBlock.canSetSpawn(player.level());
+            // From before the handlers, which may move the player.
+            ServerLevel level = player.serverLevel();
+            BlockRef at = ref(player, bed);
+            boolean explode = !BedBlock.canSetSpawn(level);
             BedFail payload =
                     new BedFail(
                             bridge.wrap(player),
                             reason(problem),
-                            ref(player, bed),
+                            at,
                             explode,
                             message);
-            fire(bedFail, payload);
+            fire(bedFail, player, payload);
             if (payload.cancelled()) {
                 return true;
             }
             if (payload.explode()) {
-                explode(player.serverLevel(), bed);
+                explode(level, bed);
                 return true;
             }
             // As Paper: a message is shown only where the game had one.
@@ -379,9 +395,10 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
     @Override
     public boolean keepBed(ServerPlayer player, BlockPos bed) {
         try {
-            if (!open(bedFail)) {
+            if (!open(bedFail, player)) {
                 return false;
             }
+            ServerLevel level = player.serverLevel();
             BedFail payload =
                     new BedFail(
                             bridge.wrap(player),
@@ -389,11 +406,11 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
                             ref(player, bed),
                             true,
                             Optional.empty());
-            fire(bedFail, payload);
+            fire(bedFail, player, payload);
             // A handler may have taken the bed away.
             return payload.cancelled()
                     || !payload.explode()
-                    || !(player.level().getBlockState(bed).getBlock() instanceof BedBlock);
+                    || !(level.getBlockState(bed).getBlock() instanceof BedBlock);
         } catch (Throwable t) {
             failed("bed fail", t);
             return false;
@@ -444,11 +461,11 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
     @Override
     public boolean refuseDeepSleep(ServerPlayer player) {
         try {
-            if (!open(deepSleep)) {
+            if (!open(deepSleep, player)) {
                 return false;
             }
             DeepSleep payload = new DeepSleep(bridge.wrap(player));
-            fire(deepSleep, payload);
+            fire(deepSleep, player, payload);
             return payload.cancelled();
         } catch (Throwable t) {
             failed("deep sleep", t);
@@ -459,13 +476,13 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
     @Override
     public boolean refuseSpectate(ServerPlayer player, Entity previous, Entity next) {
         try {
-            if (!open(spectate)) {
+            if (!open(spectate, player)) {
                 return false;
             }
             Spectate payload =
                     new Spectate(
                             bridge.wrap(player), watched(player, previous), watched(player, next));
-            fire(spectate, payload);
+            fire(spectate, player, payload);
             return payload.cancelled();
         } catch (Throwable t) {
             failed("spectate", t);
@@ -499,7 +516,10 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
                 disconnected.fire(payload);
             } else {
                 // Never dropped: plugins free what they held for the login.
-                bridge.server().execute(() -> disconnected.fire(payload));
+                // tell, not execute: execute would run it at once on this thread.
+                MinecraftServer server = bridge.server();
+                server.tell(
+                        new TickTask(server.getTickCount(), () -> disconnected.fire(payload)));
             }
         } catch (Throwable t) {
             failed("connection close", t);
@@ -517,11 +537,11 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
     @Override
     public boolean refuseRecipe(ServerPlayer player, ResourceLocation key) {
         try {
-            if (!open(recipe)) {
+            if (!open(recipe, player)) {
                 return false;
             }
             RecipeDiscover payload = new RecipeDiscover(bridge.wrap(player), key.toString());
-            fire(recipe, payload);
+            fire(recipe, player, payload);
             return payload.cancelled();
         } catch (Throwable t) {
             failed("recipe discover", t);

@@ -21,8 +21,10 @@ import org.spongepowered.asm.mixin.injection.At;
 @Mixin(value = Player.class, priority = ProtectionMixinPriority.VALUE)
 abstract class PlayerAttackAskMixin {
 
-    // Whether the direct hit of the running attack landed; written only while a plugin listens.
-    @Unique private boolean eris$landed;
+    // One bit per running attack, the innermost lowest: whether its direct hit landed. A stack, so
+    // that an attack made inside another one leaves the outer's. Written only while a plugin
+    // listens; bits an attack leaves behind (a deflected projectile) lie below and are not read.
+    @Unique private long eris$hits;
 
     /**
      * Target: the {@code isAttackable} test of {@code Player#attack}. Reason: the event of an
@@ -62,8 +64,12 @@ abstract class PlayerAttackAskMixin {
         if (hook == null || !PlayerMomentMixinSupport.real((Player) (Object) this)) {
             return skip;
         }
-        eris$landed = false;
-        return hook.refuseAttack((ServerPlayer) (Object) this, target, !skip) || skip;
+        boolean refused =
+                hook.refuseAttack((ServerPlayer) (Object) this, target, !skip) || skip;
+        if (!refused) {
+            eris$hits <<= 1;
+        }
+        return refused;
     }
 
     /**
@@ -81,7 +87,7 @@ abstract class PlayerAttackAskMixin {
             require = 1)
     private boolean eris$landedHit(boolean hurt) {
         if (hurt && PlayerMomentMixinSupport.handler() != null) {
-            eris$landed = true;
+            eris$hits |= 1L;
         }
         return hurt;
     }
@@ -101,10 +107,11 @@ abstract class PlayerAttackAskMixin {
             require = 1)
     private boolean eris$askCooldown(Player player, @Local(argsOnly = true) Entity target) {
         PlayerMomentMixinSupport.Handler hook = PlayerMomentMixinSupport.handler();
-        if (hook == null || !eris$landed) {
+        boolean landed = (eris$hits & 1L) != 0;
+        eris$hits >>>= 1;
+        if (hook == null || !landed) {
             return true;
         }
-        eris$landed = false;
         return !PlayerMomentMixinSupport.real(player)
                 || !hook.refuseCooldownReset((ServerPlayer) player, target);
     }

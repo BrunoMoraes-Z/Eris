@@ -1270,19 +1270,24 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
             return;
         }
         if (at == null) {
-            PlayerMomentMixinSupport.note(player, SpawnPointSet.Cause.PLUGIN);
-            player.setRespawnPosition(null, null, 0f, false, false);
+            PlayerMomentMixinSupport.withCause(
+                    player,
+                    SpawnPointSet.Cause.PLUGIN,
+                    () -> player.setRespawnPosition(null, null, 0f, false, false));
             return;
         }
         Optional<ServerLevel> level = bridge.levelOf(at.worldKey());
         if (level.isPresent()) {
-            PlayerMomentMixinSupport.note(player, SpawnPointSet.Cause.PLUGIN);
-            player.setRespawnPosition(
-                    level.get().dimension(),
-                    BlockPos.containing(at.x(), at.y(), at.z()),
-                    at.yaw(),
-                    force,
-                    false);
+            PlayerMomentMixinSupport.withCause(
+                    player,
+                    SpawnPointSet.Cause.PLUGIN,
+                    () ->
+                            player.setRespawnPosition(
+                                    level.get().dimension(),
+                                    BlockPos.containing(at.x(), at.y(), at.z()),
+                                    at.yaw(),
+                                    force,
+                                    false));
         }
     }
 
