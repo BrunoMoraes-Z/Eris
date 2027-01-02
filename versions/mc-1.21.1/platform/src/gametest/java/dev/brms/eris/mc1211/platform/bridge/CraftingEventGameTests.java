@@ -26,14 +26,22 @@ import net.minecraft.network.protocol.game.ServerboundPlaceRecipePacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -692,6 +700,141 @@ public final class CraftingEventGameTests {
             leaveAll(helper);
         }
         helper.succeed();
+    }
+
+    /**
+     * A menu no plugin would be asked about, not open or a fake player's, is not held: a mod takes
+     * from it at once, listener or not.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aMenuThatIsNotOpenIsNotHeld(GameTestHelper helper) {
+        try {
+            ServerPlayer player = join(helper);
+            int[] asked = {0};
+            try (Subscription listening = listen(helper, player, r -> asked[0]++)) {
+                CraftingMenu menu = detached(helper, player);
+                menu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 2));
+                ItemStack taken = menu.getSlot(0).safeTake(4, 4, player);
+                require(helper, taken.is(Items.OAK_PLANKS) && taken.getCount() == 4, "" + taken);
+                require(helper, menu.getSlot(1).getItem().getCount() == 1, "logs");
+                MenuMixinSupport.settle();
+                require(helper, asked[0] == 0, "asked " + asked[0]);
+            }
+            reset(helper, player);
+        } finally {
+            leaveAll(helper);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aFakePlayersMenuIsNotHeld(GameTestHelper helper) {
+        var fake = FakePlayerFactory.getMinecraft(helper.getLevel());
+        var before = fake.containerMenu;
+        try (Subscription listening = listen(helper, fake, r -> helper.fail("asked"))) {
+            CraftingMenu open = detached(helper, fake);
+            fake.containerMenu = open;
+            for (var menu : List.of(open, fake.inventoryMenu)) {
+                menu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 2));
+                ItemStack taken = menu.getSlot(0).safeTake(4, 4, fake);
+                require(helper, taken.is(Items.OAK_PLANKS) && taken.getCount() == 4, "" + taken);
+                require(helper, menu.getSlot(1).getItem().getCount() == 1, "logs");
+                menu.getSlot(1).set(ItemStack.EMPTY);
+            }
+            MenuMixinSupport.settle();
+        } finally {
+            fake.containerMenu = before;
+            fake.getInventory().clearContent();
+        }
+        helper.succeed();
+    }
+
+    /** A grid filled before its window is opened is still asked, and held until then. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aGridFilledBeforeOpeningIsAskedAbout(GameTestHelper helper) {
+        try {
+            ServerPlayer player = join(helper);
+            int[] asked = {0};
+            try (Subscription listening =
+                    listen(
+                            helper,
+                            player,
+                            r -> {
+                                asked[0]++;
+                                r.station().set(0, NONE);
+                            })) {
+                player.openMenu(
+                        new SimpleMenuProvider(
+                                (id, inventory, who) -> {
+                                    CraftingMenu menu =
+                                            new CraftingMenu(id, inventory, access(helper));
+                                    menu.getSlot(1).set(new ItemStack(Items.OAK_LOG, 2));
+                                    return menu;
+                                },
+                                Component.literal("Filled")));
+                var menu = player.containerMenu;
+                require(helper, menu.getSlot(0).hasItem(), "no result");
+                require(helper, !menu.getSlot(0).mayPickup(player), "not held");
+                MenuMixinSupport.settle();
+                require(helper, asked[0] == 1, "asked " + asked[0]);
+                require(helper, !menu.getSlot(0).hasItem(), "refusal lost");
+            }
+            reset(helper, player);
+        } finally {
+            leaveAll(helper);
+        }
+        helper.succeed();
+    }
+
+    /** A mod's window that forwards its clicks to a vanilla table it never opens. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aForwardingWindowShiftClicksTheWholeGrid(GameTestHelper helper) {
+        try {
+            ServerPlayer player = join(helper);
+            try (Subscription listening = listen(helper, player, r -> {})) {
+                CraftingMenu inner = detached(helper, player);
+                player.openMenu(
+                        new SimpleMenuProvider(
+                                (id, inventory, who) ->
+                                        new ChestMenu(
+                                                MenuType.GENERIC_9x1,
+                                                id,
+                                                inventory,
+                                                new SimpleContainer(9),
+                                                1) {
+                                            @Override
+                                            public void clicked(
+                                                    int slot,
+                                                    int button,
+                                                    ClickType type,
+                                                    Player by) {
+                                                inner.clicked(slot, button, type, by);
+                                            }
+                                        },
+                                Component.literal("Mod")));
+                inner.getSlot(1).set(new ItemStack(Items.OAK_LOG, 5));
+                click(player, 0, 0, ClickType.QUICK_MOVE);
+                int planks = player.getInventory().countItem(Items.OAK_PLANKS);
+                int logs =
+                        inner.getSlot(1).getItem().getCount()
+                                + player.getInventory().countItem(Items.OAK_LOG);
+                require(helper, planks == 20 && logs == 0, planks + " planks, " + logs + " logs");
+            }
+            reset(helper, player);
+        } finally {
+            leaveAll(helper);
+        }
+        helper.succeed();
+    }
+
+    private static ContainerLevelAccess access(GameTestHelper helper) {
+        return ContainerLevelAccess.create(
+                helper.getLevel(), helper.absolutePos(new net.minecraft.core.BlockPos(1, 2, 1)));
+    }
+
+    /** A crafting table nobody opened. */
+    private static CraftingMenu detached(GameTestHelper helper, ServerPlayer player) {
+        return new CraftingMenu(99, player.getInventory(), access(helper));
     }
 
     // --- helpers -----------------------------------------------------------------------------
