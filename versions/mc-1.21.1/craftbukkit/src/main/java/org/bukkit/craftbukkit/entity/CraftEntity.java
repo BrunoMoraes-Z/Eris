@@ -6,6 +6,7 @@ import dev.brms.eris.bridge.EntityBridge;
 import dev.brms.eris.bridge.RetainedWrapper;
 import dev.brms.eris.mc1211.paper.ErisEntity;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import org.bukkit.craftbukkit.CraftServer;
 
 /**
@@ -15,13 +16,28 @@ import org.bukkit.craftbukkit.CraftServer;
  *
  * <p>The game replaces the object of a non-player entity when it changes dimension, so the handle
  * is read from the game on each call. Off the main thread, and after the entity is gone, the last
- * handle seen is returned.
+ * handle seen is returned. So it is when another entity has taken the UUID (or the wrapper was
+ * copied to one by {@code Entity#restoreFrom}): as on Paper, a wrapper keeps to its own entity,
+ * and {@code getHandle()} never answers an object of another type.
  */
 @SuppressWarnings({"unchecked", "deprecation"}) // erased stubs inherited from the binding
 public class CraftEntity extends ErisEntity implements RetainedWrapper {
 
     /** As in CraftBukkit: the server that created this entity. */
     protected final CraftServer server;
+
+    // The declared type of the class's getHandle(), which an answer must be an instance of.
+    private static final ClassValue<Class<?>> HANDLE_TYPE =
+            new ClassValue<>() {
+                @Override
+                protected Class<?> computeValue(Class<?> wrapper) {
+                    try {
+                        return wrapper.getMethod("getHandle").getReturnType();
+                    } catch (NoSuchMethodException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            };
 
     private volatile Entity lastHandle;
 
@@ -46,7 +62,7 @@ public class CraftEntity extends ErisEntity implements RetainedWrapper {
             }
         }
         Entity current = (Entity) entityBridge().nativeHandle();
-        if (current != null) {
+        if (current != null && (current == lastHandle || isOwn(current))) {
             lastHandle = current;
             return current;
         }
@@ -60,7 +76,18 @@ public class CraftEntity extends ErisEntity implements RetainedWrapper {
     /** As Paper's {@code setHandle}: the old object of a dimension change is let go. */
     @Override
     public void heldBy(Object gameEntity) {
-        lastHandle = (Entity) gameEntity;
+        Entity held = (Entity) gameEntity;
+        if (held != lastHandle && isOwn(held)) {
+            lastHandle = held;
+        }
+    }
+
+    /** Whether the object is of the entity type this wrapper was made for, and of its class. */
+    private boolean isOwn(Entity candidate) {
+        return HANDLE_TYPE.get(getClass()).isInstance(candidate)
+                && EntityType.getKey(candidate.getType())
+                        .toString()
+                        .equals(entityBridge().typeKey());
     }
 
     /** As Paper: the handle without any validity check. */

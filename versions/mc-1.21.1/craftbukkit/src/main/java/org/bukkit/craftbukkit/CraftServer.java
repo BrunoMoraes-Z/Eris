@@ -37,11 +37,13 @@ public final class CraftServer extends ErisServer {
      * Paper's field of this name, for plugins that read it off {@code getServer().getClass()} to
      * register commands (ADR-012). It holds the server's one live command map. Paper declares it as
      * {@code CraftCommandMap}, a class Eris does not have, so it is typed as the API superclass.
+     * Like the fields below it is for reading: a plugin's write to it is ignored.
      */
     private final SimpleCommandMap commandMap;
 
     // The other fields of the plain server that carry Paper's names, so that turning the facade on
-    // takes no reflective lookup away. The last two are set once they exist.
+    // takes no reflective lookup away. The last two are set once they exist. A plugin's write to
+    // one is ignored.
     private final String bukkitVersion;
     private final java.util.logging.Logger logger;
     private final org.bukkit.help.HelpMap helpMap;
