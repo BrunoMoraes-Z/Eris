@@ -284,6 +284,89 @@ Track C is approved with these changes, which are in `bridge-api`:
 
 **Later amendment, which opens wave 4:** `PlayerChat`'s renderer and its console viewer, and advancement progress.
 
+## Mob data and the gaps of waves 1 and 2 (contract amendment, 2027-01-02)
+
+**Context.** Since track W2 plugins recognise a slime, a sheep or a shulker by its interface, and a member without a contract throws. An exception in a protection listener lifts the protection: WorldGuard asks `Strider#hasSaddle`, GriefPrevention asks `Slime#getSize` on every damage event. Tracks X1, I2, I3 and I6 left further gaps. Evidence: `javap` on the Paper 1.21.1 build 133 server and API jars and the NeoForge 21.1.268 sources; nothing was run.
+
+**Options for the shape.** (a) Methods on `EntityBridge`: every entity would carry every mob. (b) One `part(Class)` lookup: a missing or mistyped part is invisible, and it is a second pattern beside `raider()`. (c) **One small view per mob, reached like `raider()`: chosen.** The platform decides by game class (`EntityTraits`, a `ClassValue`), no entity gets a field, and a view is made only when asked for.
+
+| Gap | Answer |
+|---|---|
+| Slime size and wander | **Contract** `LivingEntityBridge#slime()`: `SlimeBridge` |
+| Sheep colour and fleece | **Contract** `#sheep()`: `SheepBridge` |
+| Shulker colour, shell, side | **Contract** `#shulker()`: `ShulkerBridge` |
+| Piglin immunity, conversion, hunting, crossbow, dance | **Contract** `#piglin()`: `PiglinBridge`, the brute included |
+| Piglin inventory | **Contract** `#carriedInventory()`, for every `InventoryCarrier`. It also closes the villager inventory of W1 |
+| Piglin baby | None needed: `age()` and `setAge()` |
+| Piglin barter and interest lists | **Refused.** The sets exist only in Paper and need hooks in the piglin's AI. The binding answers empty sets, which is true here, and ignores the writes with a warning |
+| Zombie conversion | **Refused** until a `Zombie` type exists. A zombified piglin never converts: the binding answers `false` without a contract |
+| Dragon phase, death ticks, boss bar | **Contract** `#enderDragon()`: `EnderDragonBridge` |
+| Dragon parts, podium, `DragonBattle` | **Refused.** Parts are hidden from the bridge (they have no identity of their own): `getParts` answers an empty set. The podium is Paper's own field and stays unsupported. `getDragonBattle` answers null, as for a dragon without a fight, until a contract covers the battle with `World#getEnderDragonBattle` |
+| Dragon fireball direction | None needed: Paper's direction, acceleration and power are all the velocity (`getAcceleration` reads the delta movement, `setAcceleration` writes it). `velocity()` and `setVelocity()` |
+| Dragon fireball yield, incendiary | None needed: Paper never reads them for it. The wrapper keeps them, starting at 1 and true |
+| Strider saddle | None needed: the Javadoc of `isSaddled` and `setSaddled` now names it |
+| Beacon tier, effects, name, lock | None needed beyond five keys of `WorldBridge#blockEntityData` (ADR-063 Amendment B) |
+| Beacon entities in range | None needed: they are players on Paper, from the tier and `entitiesIntersecting`. The range setter is refused: a Paper field with a hook of its own |
+| Orb value and count | **Contract** `EntityBridge#experienceOrb()`: `ExperienceOrbBridge` |
+| `Player#getExpCooldown`, `setExpCooldown` | **Contract** `PlayerBridge#experienceCooldown()` and setter |
+| Close reason | **Contract** `InventoryClose#reason()`, `PlayerBridge#closeInventory(Reason)` |
+| Arrows in body | **Contract** `LivingEntityBridge#arrowsInBody()` and setter |
+| A recipe edited in place | **Contract** `MerchantPurchase#editOffer`, `#editedOffer`, `#tradeReplaced` |
+| `PlayerItemBreakEvent` | **Stays a copy**, see below |
+| `CrossbowMeta` | None needed: the item codec (ADR-048 Amendment B) |
+| `getHandle()` off the server thread | `nativeHandle` stays `@MainThread`; the new player object is pushed to the wrapper (ADR-009 Amendment J) |
+
+### Rules
+
+1. **Silent defaults, and a neutral answer in the binding.** Every new member has a default that does nothing, so nothing else must change to compile. That hides a missing implementation, so the platform track proves each view present on a real entity in a GameTest. For an empty view the binding answers a neutral value (size 1, white, not sheared, no dye, phase `HOVERING`, 0, `false`) and never throws. Writes off the server thread follow class 3 of ADR-009.
+2. **Reads answer for a dead or removed entity** while its game object exists, as `primedBy()`: a death, split or merge listener reads the one that is going. The platform reads through `handle()`, not `live()`, which is null for a removed entity. Writes go to `writable()` only.
+3. **Values are names.** Colours are serialized `DyeColor` names and phases those of `DragonPhase`, as the rulings above. An unknown name is ignored.
+
+### Semantics that are easy to get wrong
+
+- **Slime.** `setSize` is the game's `setSize(size, isAlive)`. Wander is a field of Paper (`Paper.canWander`), read by its jump, turn, float and attack goals. The platform keeps it as an `@Unique` field, saves it under Paper's key only when false, and lets it act only while plugins run, like the maximum domestication of ADR-057. The goals must test it **before** the early exit of the slime hooks: it holds without a listener.
+- **Hunting.** Paper's `isAbleToHunt` answers the field `cannotHunt` and `setIsAbleToHunt` writes it, so on Paper both mean the opposite of their names. `canHunt` is the truth, and the binding follows the names, not the bug: a known difference.
+- **Piglin conversion.** `conversionTicks` counts up. The binding keeps Paper's `IllegalStateException` for `getConversionTime` of one that is not converting, and its rule for a negative value (-1, and no immunity).
+- **Carried inventory.** `SimpleContainer#stillValid` is always true, so a window over a villager or a piglin would stay open when the mob unloads or changes dimension, and its items could be taken from the old container while the mob saved them too. Paper closes such windows at the unload (`UNLOADED`); NeoForge has no such site. So `PlayerBridge#open` refuses this view, as a horse's: a difference from Paper, where `openInventory(villager.getInventory())` works.
+- **Orb.** A count of 0 or less would pay for ever (the game removes the orb at exactly 0), so the platform raises the count to 1 and the value to 0. Paper accepts both. The game saves the value as a short: the platform must keep a larger one over a save without changing what a server without plugins writes.
+- **Cooldown.** `setExperienceCooldown` asks the existing `cooldown` hook once with `PLUGIN` and writes the answer. The platform raises it, not the binding.
+- **Arrows.** `setArrowsInBody(int)` of Bukkit passes `false` for the event, so most plugin calls ask nobody. The platform then writes the synced value past `setArrowCount`, whose argument hook would ask.
+- **Trade edited in place.** On Paper the recipe of the event *is* the merchant's offer. The binding keeps the recipe it gave: `setTrade` with another object is `trade(...)`, a change of the values of the one it gave is `editOffer(...)`, and both may happen. Uses, limits, experience, prices and demand reach the offer also when the event is cancelled, as on Paper, where each setter writes at once; the ingredients only with a purchase that takes the merchant's own offer; the result never, since Bukkit has no setter for it. A mod's offer object stays the same object: its fields are written, it is not replaced.
+- **Item break.** Paper hands out the live stack just before the game takes one off it. Giving that away lets a handler raise the count and keep a broken tool, or move the stack so that the one taken off is not the one that broke. A plugin that wants to save the tool has `PlayerItemDamageEvent`, which has the live stack. The copy stays, as `docs/compatibility/known-differences.md` says.
+
+### Close reasons
+
+Told by a note the caller sets and the close takes (rule 4), only while the hook has a subscriber. The first close takes the note away, so a close made by a handler of that close does not inherit it. A deferred close keeps the reason it had.
+
+| Reason | Site in Eris |
+|---|---|
+| `PLAYER` | `handleContainerClose` |
+| `CANT_USE` | The `stillValid` tests of `ServerPlayer#tick` and `Player#tick` |
+| `OPEN_NEW` | `ServerPlayer#openMenu`, both branches, and `#openHorseInventory` |
+| `DEATH`, `DISCONNECT` | Eris's own closes at the end of `die` and before the logout's save |
+| `PLUGIN` | `McPlayer#closeInventory()`, and the close after a cancelled open |
+| `TELEPORT` | The binding: as Paper, `Player#teleport` closes an open window after the event is accepted and before the move, unless `RETAIN_OPEN_INVENTORY` is given. Today it does not close at all |
+| `UNLOADED` | Never given: NeoForge closes no window when the chunk or entity of its container unloads. Where the container checks its block or entity, the player's next tick closes it as `CANT_USE` |
+| `UNKNOWN` | Everything else: a mod's `closeContainer`, and the close inside `Player#remove` on a change of dimension or a respawn |
+
+### Who implements what
+
+| Piece | Owner | Needs |
+|---|---|---|
+| **G1** Mob views, carried inventory, strider saddle, arrows | `neoforge-platform-engineer` | |
+| **G2** The wrappers over them | `paper-plugin-engineer` | the contracts; G1 for the differential |
+| **G3** Orb, experience cooldown | platform, then binding | |
+| **G4** Close reasons, window at a teleport | platform, then binding | |
+| **G5** Offer edited in place | platform, then binding | track I6 |
+| **G6** Beacon keys and state | platform, then binding | after track E6, same files |
+| **G7** `CrossbowMeta` | binding | |
+| **G8** Player handle after a respawn | platform, binding, facade | |
+| **G9** Slime wander | platform | with track E3, same goals |
+
+G1 with G2 comes first: it stops the exceptions in protection listeners. Until G1 lands G2 already answers the neutral values. Accepted when: each view is present on its entity and on a subclass; a GameTest shows that the carried inventory cannot be opened and that an item put into or taken from it is there once after the mob unloads, loads and dies; every member of the types named above answers in a listener for damage, death and removal; and the differentials of mobs, trades and closes agree with Paper, apart from the differences named here.
+
+**Seen, not part of this round:** the members of `LargeFireball`, `SmallFireball`, `TNTPrimed` and `PigZombie` (yield, fuse, anger) and the other members of the W1 and W2 types still throw. The same argument applies to those a listener may read.
+
 ## Track A0 as implemented
 
 Binding only: no Mixin, listener, hook or contract was added, so a server without plugins runs the same code as before.

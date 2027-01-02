@@ -352,18 +352,97 @@ public interface LivingEntityBridge extends EntityBridge {
         throw new UnsupportedOperationException("LivingEntityBridge#isRiptiding");
     }
 
-    /** Whether a pig wears a saddle; {@code false} for any other entity. */
+    /**
+     * Whether a pig or a strider wears a saddle; {@code false} for any other entity, a horse
+     * included ({@link HorseBridge#inventory()}).
+     */
     @AnyThread
     default boolean isSaddled() {
         throw new UnsupportedOperationException("LivingEntityBridge#isSaddled");
     }
 
     /**
-     * Puts a saddle on a pig or takes it off; no item is made or used, and nothing happens to any
-     * other entity.
+     * Puts a saddle on a pig or a strider or takes it off; no item is made or used, and nothing
+     * happens to any other entity.
      */
     @MainThread
     default void setSaddled(boolean saddled) {
         throw new UnsupportedOperationException("LivingEntityBridge#setSaddled");
     }
+
+    // --- ADR-071 "Mob data": silent defaults, so that a wrapper never fails for a missing part ---
+
+    /**
+     * What a slime has beyond a mob; present exactly when the entity's game class is the game's
+     * {@code Slime} or a subclass. Like {@link #raider()} it is fixed per game class, so it is
+     * present for a slime that is gone too, and may be kept. The same holds for the four below.
+     */
+    @AnyThread
+    default java.util.Optional<SlimeBridge> slime() {
+        return java.util.Optional.empty();
+    }
+
+    /** What a sheep has; present exactly for the game's {@code Sheep}, see {@link #slime()}. */
+    @AnyThread
+    default java.util.Optional<SheepBridge> sheep() {
+        return java.util.Optional.empty();
+    }
+
+    /** What a shulker has; present exactly for the game's {@code Shulker}, see {@link #slime()}. */
+    @AnyThread
+    default java.util.Optional<ShulkerBridge> shulker() {
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * What a piglin has; present exactly for the game's {@code AbstractPiglin}, so for a brute too,
+     * see {@link #slime()}.
+     */
+    @AnyThread
+    default java.util.Optional<PiglinBridge> piglin() {
+        return java.util.Optional.empty();
+    }
+
+    /** What the dragon has; present exactly for the game's {@code EnderDragon}. */
+    @AnyThread
+    default java.util.Optional<EnderDragonBridge> enderDragon() {
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * The items a mob carries beside its equipment ({@code InventoryCarrier}: a piglin, a pillager,
+     * a villager or trader, an allay, a mod's mob); empty for every other entity. Fixed per game
+     * class and may be kept.
+     *
+     * <p>The view stands for the mob, as that of {@link HorseBridge#inventory()}: every operation
+     * asks the live mob for its container, two views are equal exactly when they are of the same
+     * mob, and {@link InventoryBridge#holderEntity} is the mob. When it is gone the size is 0,
+     * reads are empty and {@link InventoryBridge#clear} does nothing, but {@link
+     * InventoryBridge#set} throws {@link IllegalStateException}. While it is dead but still there
+     * {@code set} throws for a stack that is not empty: what is added then would be lost.
+     *
+     * <p>It cannot be shown: {@link PlayerBridge#open} answers {@code false} for it, as for a
+     * horse's. The game's container is valid for ever, so a window over it would outlive the mob
+     * and give out items that are saved with the mob too.
+     */
+    @AnyThread
+    default java.util.Optional<InventoryBridge> carriedInventory() {
+        return java.util.Optional.empty();
+    }
+
+    /** How many arrows stick in the body (racy snapshot). */
+    @AnyThread
+    default int arrowsInBody() {
+        return 0;
+    }
+
+    /**
+     * Sets {@link #arrowsInBody()}; less than 0 is taken as 0. The binding throws first, as Paper.
+     *
+     * @param ask whether {@link CombatHooks#bodyArrows()} is asked, once, and may refuse or change
+     *     it. With {@code false}, which is what Bukkit's method without the flag means, the count
+     *     is written and nobody is asked
+     */
+    @MainThread
+    default void setArrowsInBody(int count, boolean ask) {}
 }

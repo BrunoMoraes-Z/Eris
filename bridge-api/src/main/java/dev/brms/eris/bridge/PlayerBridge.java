@@ -122,6 +122,15 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     @MainThread
     void closeInventory();
 
+    /**
+     * Closes as {@link #closeInventory()}, and {@link InventoryHooks#close()} gets {@code reason}.
+     * Without a reason it is {@link InventoryClose.Reason#PLUGIN}.
+     */
+    @MainThread
+    default void closeInventory(InventoryClose.Reason reason) {
+        closeInventory();
+    }
+
     /** Resends the whole open container and the player inventory to the client. */
     @MainThread
     void updateInventory();
@@ -518,4 +527,21 @@ public interface PlayerBridge extends CommandSenderBridge, LivingEntityBridge {
     default Optional<InventoryBridge> craftingGrid() {
         return Optional.empty();
     }
+
+    /**
+     * The ticks until the player may pick up the next experience orb (racy snapshot; Bukkit {@code
+     * getExpCooldown}). Default: none.
+     */
+    @AnyThread
+    default int experienceCooldown() {
+        return 0;
+    }
+
+    /**
+     * Sets {@link #experienceCooldown()}; less than 0 is taken as 0. The platform asks {@link
+     * ExperienceHooks#cooldown()} once, with {@link ExperienceCooldown.Reason#PLUGIN}, and writes
+     * its answer: the binding fires nothing itself.
+     */
+    @MainThread
+    default void setExperienceCooldown(int ticks) {}
 }
