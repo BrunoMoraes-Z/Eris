@@ -6,6 +6,8 @@ import com.mojang.authlib.GameProfile;
 import dev.brms.eris.bridge.BodyArrows;
 import dev.brms.eris.bridge.CrossbowLoad;
 import dev.brms.eris.bridge.EntitySpawn;
+import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.ItemUseHooks;
 import dev.brms.eris.bridge.ProjectileLaunch;
 import dev.brms.eris.bridge.ReadyArrow;
 import dev.brms.eris.bridge.Subscription;
@@ -684,6 +686,9 @@ public final class ShotGameTests {
                                             player.getInventory().setItem(0, ItemStack.EMPTY);
                                         } else {
                                             player.drop(true);
+                                            // A handler may look again; the lookup it is asked
+                                            // from keeps its record.
+                                            player.getProjectile(bow);
                                         }
                                     })) {
                         if (how.equals("packet")) {
@@ -902,6 +907,102 @@ public final class ShotGameTests {
             require(helper, seen.isEmpty(), "asked " + seen.size() + " times");
         } finally {
             helper.setBlock(FLOOR.above(2), Blocks.AIR);
+            leave(player);
+        }
+        helper.succeed();
+    }
+
+    /** A hook the delegator leaves out would answer the silent point and never fire. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void everyItemHookOfTheTracksIsDelegated(GameTestHelper helper) {
+        var items = bridge(helper).hooks().items();
+        var silent = new java.util.TreeSet<String>();
+        for (var method : ItemUseHooks.class.getMethods()) {
+            if (method.getReturnType() != HookPoint.class) {
+                continue;
+            }
+            try {
+                if (method.invoke(items) == HookPoint.none()) {
+                    silent.add(method.getName());
+                }
+            } catch (ReflectiveOperationException e) {
+                helper.fail(method.getName() + ": " + e);
+            }
+        }
+        // Track I2 is not here yet.
+        var notYet =
+                java.util.Set.of(
+                        "itemDamage", "itemBreak", "cooldown", "shieldDisable", "riptide");
+        require(helper, silent.equals(notYet), "silent: " + silent);
+        helper.succeed();
+    }
+
+    /**
+     * A mod that throws out of a lookup leaves its record behind; the next lookup starts clean, and
+     * a weapon emptied since is no weapon.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aLookupAModThrewOutOfLeavesNothingBehind(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        Consumer<LivingGetProjectileEvent> mod =
+                event -> {
+                    if (event.getEntity() == player) {
+                        throw new IllegalStateException("a mod's own failure");
+                    }
+                };
+        try {
+            ItemStack bow = new ItemStack(Items.BOW);
+            quiver(player, bow);
+            List<ReadyArrow> seen = new ArrayList<>();
+            try (Subscription plugin = onArrow(helper, player, seen::add)) {
+                NeoForge.EVENT_BUS.addListener(LivingGetProjectileEvent.class, mod);
+                try {
+                    player.getProjectile(bow);
+                    helper.fail("the mod did not throw");
+                } catch (IllegalStateException expected) {
+                    // The mod's own.
+                } finally {
+                    NeoForge.EVENT_BUS.unregister(mod);
+                }
+                require(helper, seen.size() == 1, "asked " + seen.size());
+                bow.setCount(0);
+                ItemStack found = player.getProjectile(bow);
+                require(helper, found.isEmpty(), "an emptied bow found " + found);
+                require(helper, seen.size() == 1, "asked about an emptied bow");
+            }
+        } finally {
+            leave(player);
+        }
+        helper.succeed();
+    }
+
+    /** Durability a handler writes is its own, kept or refused. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlersDurabilityOnTheTridentStays(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        try {
+            for (Answer answer : Answer.values()) {
+                clear(helper);
+                player.getInventory().clearContent();
+                ItemStack trident = new ItemStack(Items.TRIDENT);
+                try (Subscription plugin =
+                        onLaunch(
+                                helper,
+                                player,
+                                launch -> {
+                                    trident.setDamageValue(50);
+                                    launch.cancelled(answer == Answer.CANCEL);
+                                    launch.consume(answer != Answer.KEEP);
+                                })) {
+                    throwTrident(helper, player, trident);
+                }
+                require(
+                        helper,
+                        trident.getDamageValue() == 50,
+                        answer + ": damage " + trident.getDamageValue());
+            }
+        } finally {
+            clear(helper);
             leave(player);
         }
         helper.succeed();

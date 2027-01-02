@@ -235,6 +235,14 @@ public final class FiredEvents {
                     com.destroystokyo.paper.event.profile.LookupProfileEvent.class,
                     com.destroystokyo.paper.event.profile.PreFillProfileEvent.class,
                     com.destroystokyo.paper.event.profile.FillProfileEvent.class,
+                    // ADR-071 track I4: entities and blocks turned into items.
+                    org.bukkit.event.player.PlayerBucketEntityEvent.class,
+                    org.bukkit.event.player.PlayerBucketFishEvent.class,
+                    org.bukkit.event.player.PlayerHarvestBlockEvent.class,
+                    io.papermc.paper.event.block.PlayerShearBlockEvent.class,
+                    io.papermc.paper.event.player.PlayerNameEntityEvent.class,
+                    org.bukkit.event.entity.EntityPlaceEvent.class,
+                    org.bukkit.event.entity.EntityDropItemEvent.class,
                     // ADR-071 track B1: signs and leashes.
                     io.papermc.paper.event.player.PlayerOpenSignEvent.class,
                     org.bukkit.event.player.PlayerSignOpenEvent.class,

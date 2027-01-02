@@ -559,39 +559,6 @@ Where Eris differs from Paper:
 - `Player#getExpCooldown` and `setExpCooldown` stay unsupported (no bridge accessor), so `PlayerExpCooldownChangeEvent` never has reason `PLUGIN`.
 
 
-<<<<<<< HEAD
-## Track I3 as implemented
-
-The five events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `ShotDifferentialTest`, ammunition counts in `ShotGameTests`.
-
-| Event | Site in Eris |
-|---|---|
-| `PlayerLaunchProjectileEvent` | Inside the ADR-065 refusal wraps of `addFreshEntity`: the thrown items' `use` (not the eye of ender, as on Paper), `FireworkRocketItem#useOn`, `TridentItem#releaseUsing`. Before `ProjectileLaunchEvent`; a refusal takes the existing refusal branch, so there is one refusal and one correction of the client |
-| `PlayerElytraBoostEvent` | The same wrap in `FireworkRocketItem#use`; the boost raises no launch event |
-| `PlayerReadyArrowEvent` | `Player#getProjectile`: both of its predicates, and the stack NeoForge's `LivingGetProjectileEvent` answers when it is another one. Not the creative fallback arrow |
-| `EntityLoadCrossbowEvent` | The `tryLoadProjectiles` call of `CrossbowItem#releaseUsing`, players and mobs, before any arrow is looked up. "Do not consume" makes `ProjectileWeaponItem#draw` take an intangible copy |
-| `ArrowBodyCountChangeEvent` | The argument of `LivingEntity#setArrowCount`; with `reset`, NeoForge's `PlayerEvent.Clone` after a death, which applies the answer to the new body |
-
-- **Ammunition.** A cancel and "do not consume" each leave the stack as it was and send a real player the inventory again; an accepted launch uses what the game uses, nothing in creative. The lookup of an arrow only reads: mods may call it as often as they like, and a lookup made from inside the handler is not asked about.
-- **A handler that takes away what was asked about refuses it:** the projectile removed; the thrower killed, removed or kicked (the click is then consumed, nothing is spawned or used, no further question is asked, and a trident is asked about before its durability is taken); the item to be used up no longer in that hand; the crossbow gone or already charged; the weapon emptied or out of the hand it was in when the lookup of an arrow began; the chosen arrow moved. `hasDisconnected` only ever refuses a launch or a shot: it is also true while a quit is being handled.
-- **Cooldowns.** A refused pearl or wind charge loses the game's cooldown, not one a handler set. A thrown trident carries the stack as the handler left it.
-- **Kept trident.** The throw takes neither durability nor the trident, and the thrown one cannot be picked up; a saved mark keeps Loyalty from giving it back as a second one.
-- **Machine players** are asked about none of it (ADR-016). Nothing is asked inside a chunk promotion.
-- **Cost** without a listener: each site reads one volatile field; the arrow lookup and the arrow count allocate nothing (`NoPluginAllocationGameTests#shotHooksAllocateNothingWithoutPlugins`).
-
-Where Eris differs from Paper:
-
-- A kept trident (`setShouldConsume(false)`) can be picked up on Paper, which then leaves the thrower with two.
-- A handler that moves the thrown stack refuses the launch; Paper throws anyway.
-- A refused throw is still heard: the game plays the sound before it adds the projectile.
-- A cooldown a handler sets during an accepted pearl throw stays; Paper writes the pearl's own 20 ticks over it.
-- The fishing rod and a riptide throw raise no launch event, on Paper too: Paper has no such site in `FishingRodItem`, and a riptide throws no projectile.
-- A trident loses durability before the event and gets it back on a refusal or a keep; Paper takes it afterwards, so `PlayerItemDamageEvent` comes in the other order.
-- `PlayerReadyArrowEvent` comes once per lookup and per stack tested; how often the game and mods look differs. A weapon of a mod that searches the inventory itself asks nobody.
-- Only what uses the game's methods above is asked: a mod's throwable, crossbow or quiver with its own code is not.
-
-**Gaps for `eris-architect`:** `LivingEntity#getArrowsInBody` and `setArrowsInBody` stay unsupported (nothing on `LivingEntityBridge` carries the count), so a handler reads it only from the event. `getItemMeta()` of a crossbow is not a `CrossbowMeta` (seen in the differential), so a handler of the load event cannot read the charged projectiles; the differential counts them by shooting.
-=======
 ## Track I1 as implemented
 
 The nine events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `HandItemDifferentialTest`, item counts in `HandItemGameTests`.
@@ -645,4 +612,68 @@ Where Eris differs from Paper:
 - A connection inside the process has the loopback address. As on Paper, nothing is raised for a status ping or a login that closes before authentication.
 - For a target of several parts, `PrePlayerAttackEntityEvent` names the parent; Paper names the part that was hit.
 - `Player#setSpectatorTarget` is still not implemented.
->>>>>>> origin/main
+
+## Track I4 as implemented
+
+The seven events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources (a scan of the jar finds no site outside the appendix), compared by `ItemUseDifferentialTest`, item counts in `ItemUseGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerBucketEntityEvent`, `PlayerBucketFishEvent` | The `saveToBucketTag` of `Bucketable#bucketMobPickup`, before `createFilledResult`; the pickup sound waits for the answer |
+| `PlayerHarvestBlockEvent` | The `popResource` of `CaveVines#use` and of `SweetBerryBushBlock#useWithoutItem` |
+| `PlayerShearBlockEvent` | The shears test of `PumpkinBlock#useItemOn` and `BeehiveBlock#useItemOn` |
+| `PlayerNameEntityEvent` | The `isAlive` test of `NameTagItem#interactLivingEntity` |
+| `EntityPlaceEvent` | Before the entity joins in `ArmorStandItem`, `BoatItem`, `EndCrystalItem` and `MinecartItem` |
+| `EntityDropItemEvent` | The `addFreshEntity` of `Entity#spawnAtLocation`, `BehaviorUtils#throwItem`, `Cat$CatRelaxOnOwnerGoal#giveMorningGift`, `Sniffer#dropSeed`, `LivingEntity#createWitherRose` and `ItemUtils#onContainerDestroyed` |
+
+- **Death drops** are collected by `captureDrops` before `spawnAtLocation` adds anything, so they are not asked about.
+- **A refusal keeps one side.** A bucket keeps the water bucket and the entity; a placement and a name tag keep the item; a refused harvest or shear leaves the block, the tool and its durability.
+- **A handler that changes what was asked about refuses it:** the entity removed, the block changed, the stack in the hand replaced or its count changed, the player gone.
+- **A refused name tag is offered twice** by the game (`Mob#interact`, then `Player#interactOn`), so a handler can be asked twice, as on Paper. A tag a handler took out of the hand is refused the second time without asking. In creative the second offer is a copy, so there the handler is asked again; nothing is consumed.
+- **A handler that kicks** (or kills) the player refuses the action, and the use answers `CONSUME` instead of Paper's `FAIL`, `PASS` or `SKIP_DEFAULT_BLOCK_INTERACTION`: `ServerPlayerGameMode` would go on to use the held stack after the inventory was saved. A refused harvest already answers `SUCCESS`.
+- **Eris's own give-back** of a player's stack (`ItemUseMixinSupport#dropUnasked`) asks nobody: a refusal would lose it.
+- **Promotion.** Nothing is asked inside a chunk promotion (`ChunkPromotionHookGameTests`). That includes the older `PlayerInteractEntityEvent` hook (`ErisGameplayHooks#fireEntityInteract`), which hung the server when a mod had a player use an entity there.
+- **Performance:** without a listener each site reads one volatile field. The drop condition, the only site not tied to a player's use, allocates 0 B (`NoPluginAllocationGameTests#entityDropHookAllocatesNothingWithoutPlugins`).
+
+Where Eris differs from Paper:
+
+- A refused drop still answers the item entity to the caller of `spawnAtLocation`, outside the world; Paper answers null. The dropper's stack is gone in both.
+- A mod that calls `spawnAtLocation` is asked about too, and one that captures an entity's drops for itself is not.
+- A bucket edited to nothing refuses the catch.
+- A drop made while 8 drop events are already on the stack is not asked about.
+- A machine player raises none of these (ADR-016), except `EntityDropItemEvent` for an item it drops itself as an entity. Item frames and paintings override the drop and raise no `EntityDropItemEvent`, as on Paper.
+- **Not covered:** `EntityChangeBlockEvent` when a player picks glow berries from cave vines; Paper asks it before `PlayerHarvestBlockEvent`.
+- **Not compared with Paper:** the drops of villagers, cats, sniffers, wither roses and destroyed containers.
+- **Not covered:** a mod's own bucket, shears site, placement or drop that does not go through the methods above.
+
+## Track I3 as implemented
+
+The five events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `ShotDifferentialTest`, ammunition counts in `ShotGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerLaunchProjectileEvent` | Inside the ADR-065 refusal wraps of `addFreshEntity`: the thrown items' `use` (not the eye of ender, as on Paper), `FireworkRocketItem#useOn`, `TridentItem#releaseUsing`. Before `ProjectileLaunchEvent`; a refusal takes the existing refusal branch, so there is one refusal and one correction of the client |
+| `PlayerElytraBoostEvent` | The same wrap in `FireworkRocketItem#use`; the boost raises no launch event |
+| `PlayerReadyArrowEvent` | `Player#getProjectile`: both of its predicates, and the stack NeoForge's `LivingGetProjectileEvent` answers when it is another one. Not the creative fallback arrow |
+| `EntityLoadCrossbowEvent` | The `tryLoadProjectiles` call of `CrossbowItem#releaseUsing`, players and mobs, before any arrow is looked up. "Do not consume" makes `ProjectileWeaponItem#draw` take an intangible copy |
+| `ArrowBodyCountChangeEvent` | The argument of `LivingEntity#setArrowCount`; with `reset`, NeoForge's `PlayerEvent.Clone` after a death, which applies the answer to the new body |
+
+- **Ammunition.** A cancel and "do not consume" each leave the stack as it was and send a real player the inventory again; an accepted launch uses what the game uses, nothing in creative. The lookup of an arrow only reads: mods may call it as often as they like, and a lookup made from inside the handler is not asked about.
+- **A handler that takes away what was asked about refuses it:** the projectile removed; the thrower killed, removed or kicked (the click is then consumed, nothing is spawned or used, no further question is asked, and a trident is asked about before its durability is taken); the item to be used up no longer in that hand; the crossbow gone or already charged; the weapon emptied or out of the hand it was in when the lookup of an arrow began; the chosen arrow moved. `hasDisconnected` only ever refuses a launch or a shot: it is also true while a quit is being handled.
+- **Cooldowns.** A refused pearl or wind charge loses the game's cooldown, not one a handler set. A thrown trident carries the stack as the handler left it.
+- **Kept trident.** The throw takes neither durability nor the trident, and the thrown one cannot be picked up; a saved mark keeps Loyalty from giving it back as a second one.
+- **Machine players** are asked about none of it (ADR-016). Nothing is asked inside a chunk promotion.
+- **Cost** without a listener: each site reads one volatile field; the arrow lookup and the arrow count allocate nothing (`NoPluginAllocationGameTests#shotHooksAllocateNothingWithoutPlugins`).
+
+Where Eris differs from Paper:
+
+- A kept trident (`setShouldConsume(false)`) can be picked up on Paper, which then leaves the thrower with two.
+- A handler that moves the thrown stack refuses the launch; Paper throws anyway.
+- A refused throw is still heard: the game plays the sound before it adds the projectile.
+- A cooldown a handler sets during an accepted pearl throw stays; Paper writes the pearl's own 20 ticks over it.
+- The fishing rod and a riptide throw raise no launch event, on Paper too: Paper has no such site in `FishingRodItem`, and a riptide throws no projectile.
+- A trident loses durability before the event and gets it back on a refusal or a keep; Paper takes it afterwards, so `PlayerItemDamageEvent` comes in the other order.
+- `PlayerReadyArrowEvent` comes once per lookup and per stack tested; how often the game and mods look differs. A weapon of a mod that searches the inventory itself asks nobody.
+- Only what uses the game's methods above is asked: a mod's throwable, crossbow or quiver with its own code is not.
+
+**Gaps for `eris-architect`:** `LivingEntity#getArrowsInBody` and `setArrowsInBody` stay unsupported (nothing on `LivingEntityBridge` carries the count), so a handler reads it only from the event. `getItemMeta()` of a crossbow is not a `CrossbowMeta` (seen in the differential), so a handler of the load event cannot read the charged projectiles; the differential counts them by shooting.

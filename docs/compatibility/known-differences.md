@@ -318,6 +318,11 @@
 - `LivingEntity#getArrowsInBody` and `setArrowsInBody` are not implemented.
 - The item meta of a crossbow is not a `CrossbowMeta`, so a plugin cannot read or write what a crossbow is loaded with (Paper can).
 
+**Entities and blocks turned into items (ADR-071 track I4).**
+
+- A refused `EntityDropItemEvent` loses the item as on Paper, but the code that dropped it still gets the item entity (Paper gets null), so a mod never receives a null it does not expect.
+- A handler of a bucket, harvest, shear, name or placement event that changes the hand's stack or the block refuses the action; a bucket edited to nothing does too.
+
 ## Material enum extension (stage 2)
 
 - [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.

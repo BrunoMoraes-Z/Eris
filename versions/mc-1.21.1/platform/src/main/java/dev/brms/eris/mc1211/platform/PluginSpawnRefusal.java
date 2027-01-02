@@ -80,11 +80,10 @@ public final class PluginSpawnRefusal {
                 && real.connection != null) {
             try {
                 real.containerMenu.sendAllDataToRemote();
-            } catch (Throwable t) {
+            } catch (RuntimeException e) {
+                // The refusal stands even if the client cannot be told (a mod's menu).
                 System.getLogger("eris")
-                        .log(
-                                System.Logger.Level.WARNING,
-                                "Eris could not resend an inventory: " + t);
+                        .log(System.Logger.Level.WARNING, "Could not resend an inventory: " + e);
             }
         }
     }
