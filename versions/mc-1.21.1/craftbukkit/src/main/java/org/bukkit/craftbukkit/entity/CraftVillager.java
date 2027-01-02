@@ -19,4 +19,10 @@ public class CraftVillager extends CraftVillagerBase {
     protected final Villager villagerDelegate() {
         return (Villager) livingDelegate();
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.npc.Villager getHandle() {
+        return (net.minecraft.world.entity.npc.Villager) super.getHandle();
+    }
 }

@@ -26,4 +26,10 @@ public class CraftEgg extends CraftEggBase {
     protected final Egg eggDelegate() {
         return typed;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.ThrownEgg getHandle() {
+        return (net.minecraft.world.entity.projectile.ThrownEgg) super.getHandle();
+    }
 }

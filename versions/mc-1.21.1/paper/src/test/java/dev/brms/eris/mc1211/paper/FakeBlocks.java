@@ -93,6 +93,16 @@ final class FakeBlocks implements BlockBridge {
         add("stone", Map.of(), false, true, true, false, "minecraft:stone");
         add("dirt", Map.of(), false, true, true, false, "minecraft:dirt");
         add("water", Map.of("level", range(0, 15)), false, false, false, false, null);
+        for (String anvil : List.of("anvil", "chipped_anvil", "damaged_anvil")) {
+            add(
+                    anvil,
+                    Map.of("facing", List.of("north", "south", "west", "east")),
+                    false,
+                    true,
+                    false,
+                    false,
+                    "minecraft:" + anvil);
+        }
         add("fire", Map.of("age", range(0, 15)), false, false, false, false, null);
         add(
                 "tnt",

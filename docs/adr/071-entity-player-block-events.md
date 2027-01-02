@@ -1,6 +1,8 @@
 # ADR-071: Entity, player and block events: the remaining 211
 
-- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5, I7, X1 and B5 are fired. The table below is the design text, `bridge-api` is what compiles
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and I1, see "Track I1 as implemented", and I2, see "Track I2 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I1, I2, I5, I7, X1 and B5 are fired. The table below is the design text, `bridge-api` is what compiles
+
+- Status: Proposed by `eris-architect`. Track C (the contracts) is implemented, see "Contracts as landed", as is track A0, see "Track A0 as implemented", W1, see "Track W1 as implemented", and B4, see "Track B4 as implemented", and B1, see "Track B1 as implemented", and A2, see "Track A2 as implemented", and B2 and R1, see "Tracks B2 and R1 as implemented", and B3, see "Track B3 as implemented", and B6, see "Track B6 as implemented", and A1, see "Track A1 as implemented", and A3, see "Track A3 as implemented", and I5, see "Track I5 as implemented", and I7, see "Track I7 as implemented", and X1, see "Track X1 as implemented", and B5, see "Track B5 as implemented", and I6, see "Track I6 as implemented"; of the hooks of track C those of B1, A2, B2, R1, B3, B4, B6, A1, A3, I5, I7, X1, B5 and I6 are fired. The table below is the design text, `bridge-api` is what compiles
 - Date: 2026-12-29
 - Relates to: ADR-009 (threads), ADR-016 and ADR-040 (fake players), ADR-030 (movement), ADR-031 (final cancel), ADR-043 (its table of events left out), ADR-044 (drops), ADR-057 (types of mods), ADR-064, ADR-065, ADR-067, ADR-069 (command list, recipe click, advancements, game events), ADR-070 (other families; its rules 1 to 7 hold here)
 - Evidence: **[read]** method bodies in the Paper 1.21.1 build 133 jar (`javap`), its API jar, or the NeoForge 21.1.268 sources. **[scan]** a search of class files: every Paper class that constructs one of these events; the listeners of the 12 pinned plugin jars; Mixins of the 76-mod test pack (heuristic, can miss some). **[to verify]** for the implementer. Nothing was run
@@ -398,7 +400,7 @@ Binding and facade only; no change to `bridge-api` or the platform. Parents of e
 - **`AbstractHorse` (ADR-057 track 5 step 4):** the new `EntityShape.ABSTRACT_HORSE`, from the API class for a vanilla key and from `entityKind()` for a mod's, before the category. Members over `HorseBridge`, with Paper's argument checks. The inventory is a `HorseInventory`, `LlamaInventory` or `SaddledHorseInventory` by breed over the bridge's view, which asks the live horse on every call; its holder is the horse. Compared with Paper by `HorseDifferentialTest`, which also takes each type of this track from a spawn, the entity list and the spawn event, with the facade off and on.
 - **Witch, evoker, illusioner** keep the raid members (they extend the raider wrapper).
 - **Members:** those the bridge cannot answer throw. Writes that plugins make on a mob they have just spawned (slime size, sheep colour and fleece, shulker colour) are ignored with one warning. Spawn by class of the new types is refused.
-- **Open, needs other modules:** the size of a slime, the colour and fleece of a sheep, the colour of a shulker (`bridge-api`); a piglin's inventory (platform); the dragon's boss bar and parts and the beacon state's other members (`bridge-api`). After review: `isSaddled` covers every `Saddleable` (and `setSaddled` the strider), a beacon's custom name is typed block entity data, and baby piglins and a dragon fireball's direction, yield and incendiary are answered. The `Horse`, `Donkey`, `Mule`, `Llama`, `Camel` and `ZombieHorse` interfaces are not given.
+- **Open, needs other modules:** the size of a slime, the colour and fleece of a sheep, the colour of a shulker (`bridge-api`); a piglin's inventory (platform); the dragon's boss bar and parts and the beacon state's other members (`bridge-api`). After review: `isSaddled` and `setSaddled` cover the strider, a beacon's custom name is typed block entity data, and baby piglins and a dragon fireball's direction, yield and incendiary are answered. The `Horse`, `Donkey`, `Mule`, `Llama`, `Camel` and `ZombieHorse` interfaces are not given.
 
 ## Track B4 as implemented
 
@@ -695,7 +697,7 @@ The eleven events fire; no change to `bridge-api`. Sites read with `javap` in th
 - **The respawn copy is not a change.** NeoForge builds a new player object and copies the point to it; `copyRespawnPosition` asks nobody.
 - **Order with mods.** A mod that cancels NeoForge's `PlayerSetSpawnEvent` or `AttackEntityEvent`, or takes the click with `onLeftClickEntity`, wins: the plugins are not asked.
 - **Test pack, jars scanned only:** Sophisticated Backpacks listens to NeoForge's `PlayerSetSpawnEvent` and can cancel it (sleeping bag); Twilight Forest, and the Infiniverse library inside Ars Nouveau, call `setRespawnPosition` (cause `UNKNOWN`). Tombstone only reads the point; Waystones does neither. Nothing was run with them.
-- **A lost point is asked before the new player is built,** so what a handler does to the player is carried over by `restoreFrom`. A respawn point set inside that handler is kept only when the event is cancelled: otherwise the event's own location is written over it, as on Paper.
+- **What a handler does to the player at a respawn stays,** in `PlayerRespawnEvent` and in the event of a lost point, which is asked before the new player is built. The handlers see the old player. Where the game copies the inventory (End return, `keepInventory`, spectator) their edits stay in it. Where it does not, they are taken out again before `restoreFrom`, so the game and the mods find what they would find without plugins, and only what the handlers gained, counted by item, is given to the new player after NeoForge's `PlayerRespawnEvent` (`RespawnChanges`). Replaying an edit over what a mod had meanwhile moved or changed duplicated it. Experience, health, food and effects follow `restoreFrom`, which matches what Paper's `reset` leaves. A respawn point set inside that handler is kept only when the event is cancelled: otherwise the event's own location is written over it, as on Paper.
 - A handler of `PlayerStopUsingItemEvent` that kicks the player does not stop the release: see ADR-009 amendment I.
 
 Where Eris differs from Paper:
@@ -707,6 +709,35 @@ Where Eris differs from Paper:
 - A connection inside the process has the loopback address. As on Paper, nothing is raised for a status ping or a login that closes before authentication.
 - For a target of several parts, `PrePlayerAttackEntityEvent` names the parent; Paper names the part that was hit.
 - `Player#setSpectatorTarget` is still not implemented.
+
+## Track I2 as implemented
+
+The seven events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources, compared by `WearDifferentialTest`, counts and damage in `WearGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerItemDamageEvent`, `EntityDamageItemEvent` | The result of `processDurabilityChange` in `ItemStack#hurtAndBreak`: after `IItemExtension#damageItem`, the creative check and Unbreaking, as Paper's place after Unbreaking |
+| `PlayerItemBreakEvent` | Before the `shrink` of the same method |
+| `PlayerItemCooldownEvent` | `ItemCooldowns#addCooldown` of a player's cooldowns |
+| `PlayerShieldDisableEvent` | The `disableShield()` call of `Player#blockUsingShield`, where the attacker is known |
+| `PlayerRiptideEvent` | The `push` of `TridentItem#releaseUsing` |
+| `EntityResurrectEvent` | NeoForge's `onLivingUseTotem` for a totem; the end of `checkTotemDeathProtection` for a death without one |
+
+- **One totem.** The question comes before the totem is consumed. Paper asks once: after a refusal the other hand is not looked at, and NeoForge's `LivingUseTotemEvent` is not raised for it. A totem a mod refused is not asked about, and with every totem refused by mods no event is raised at all. A lifted death without a totem revives as a totem does, without statistic, criterion or game event.
+- **Items.** A refused damage never breaks the item; an edited one may. A handler that emptied or replaced the item leaves nothing to damage (Paper's `setType` would damage the new type).
+- **Client.** As on Paper the inventory is sent again after a refused or edited damage. A refused cooldown also sends the client the ticks left of the older one, or 0, because the client starts some cooldowns itself (Paper sends nothing).
+- **A player who leaves.** These hooks have no guard of their own for a player who is kicked or quitting: wear and resurrect events are raised during a quit, as on Paper, and damage or death from a quit handler takes its normal course. A kick from a handler removes the player after the action (ADR-009, amendment I); `WearKickGameTests` follows the items through the save, a new join and a respawn.
+- **Machine players** are not asked about (ADR-016); mobs are, through `EntityDamageItemEvent` and `EntityResurrectEvent`.
+- **Cost:** without a listener each Mixin reads one static field; `ItemStack#hurtAndBreak` allocates 536 B a call both with and without `ItemStackWearMixin`, and 856 B with an empty listener (`NoPluginAllocationGameTests#wearAllocatesNothingExtra`).
+
+Where Eris differs from Paper:
+
+- A mod item that takes its damage itself is asked only about what reaches the game's code, and `originalDamage` is that figure.
+- A trident or ender pearl that a handler broke, emptied or took out of the inventory is not thrown (an emptied one would fly with an empty stack, a moved one would stay beside the thrown one). A pearl is then not consumed either. A cooldown handler that puts the same item in the same number back into the hand, to edit it, does not stop the throw: the pearl is used up from that stack.
+- A thrown trident wears before it is launched here, so `PlayerItemDamageEvent` is raised for a throw that is then refused (the durability is restored). Paper raises it only after a successful throw.
+- `PlayerItemBreakEvent#getBrokenItem` is a copy (the contract carries a snapshot).
+- The cooldown of a disabled shield goes to the item in use, as NeoForge does for a mod's shield; Paper always gives it to `SHIELD`.
+- A mod that saves an entity by its own injection (the chorus totem of Artifacts 13.2.5, read) raises no `EntityResurrectEvent`.
 
 ## Track I4 as implemented
 
@@ -774,6 +805,39 @@ Where Eris differs from Paper:
 
 **Gaps for `eris-architect`:** `LivingEntity#getArrowsInBody` and `setArrowsInBody` stay unsupported (nothing on `LivingEntityBridge` carries the count), so a handler reads it only from the event. `getItemMeta()` of a crossbow is not a `CrossbowMeta` (seen in the differential), so a handler of the load event cannot read the charged projectiles; the differential counts them by shooting.
 
+## Track I6 as implemented
+
+The six events fire; no change to `bridge-api`. Sites read with `javap` in the Paper 1.21.1 build 133 jar and in the NeoForge 21.1.268 sources; compared by `TradeStationDifferentialTest`, item, use and level counts in `PurchaseGameTests` and `StationChoiceGameTests`.
+
+| Event | Site in Eris |
+|---|---|
+| `PlayerTradeEvent`, `PlayerPurchaseEvent` | `MerchantResultSlot#remove` (click, drop, bundle), the `mayPickup` call of `doClick` for a number or offhand key into an empty slot, and the `moveItemStackTo` of `MerchantMenu#quickMoveStack` when the result has room; `onTake` pays what was answered |
+| `AnvilDamagedEvent` | `AnvilBlock#damage` in the block lambda of `AnvilMenu#onTake`, after the game's own roll |
+| `PlayerStonecutterRecipeSelectEvent`, `PlayerLoomPatternSelectEvent` | `clickMenuButton`, before the index is set |
+| `PlayerChangeBeaconEffectEvent` | `BeaconMenu#updateEffects`, before the payment is taken |
+
+- **One question per trade.** A shift-click asks again for each trade, as Paper does (its `onTake` inside the `while` of `doClick`). `Slot#mayPickup` never asks.
+- **Payment and result.** The question comes before the slot gives anything. Afterwards the menu, the player, the villager, the result, the cursor, the target slot and the offer are looked at again, and the payments must pay the offer; else nothing moves and the window is resent.
+- **Counting.** `setIncreaseTradeUses(false)` skips `MerchantOffer#increaseUses` of the offer being taken, on any merchant; `setRewardExp(false)` skips `rewardTradeXp` of a villager or wandering trader, so no experience and no villager experience, as Paper. `TradeWithVillagerEvent` and the advancement trigger run either way.
+- **Replaced trade.** An untouched trade is the merchant's own offer. A replaced one is a new offer: it is paid and counted, the result handed out is still the one shown, and the merchant's uses do not move (as Paper).
+- **Anvil result into a bundle.** The event is raised while the bundle takes the result; where a handler closes or replaces the window there, the result goes to the player's inventory. Paper loses it.
+- **Anvil.** Levels and inputs are taken first. A cancel leaves the block and plays no sound. A block the handler changed, and a player the handler killed, leave the anvil alone. A kick is not a cancel (ADR-009): the use goes on.
+- **Cost:** without a listener each Mixin reads one static field; no payload is built.
+- **Test pack (by reading the jars, not run).** No mod has a Mixin or subclass on `MerchantMenu` or `MerchantResultSlot`. Easy Villagers: its trader block opens the vanilla menu for a villager that is in no level, so it is asked; its auto trader takes offers itself, opens no menu and is not asked. Anvil menus of Mekanism, FTB Essentials, Occultism and Sophisticated Backpacks are subclasses and are not asked. AE2 (`AnvilMenu#createResult`), Deeper and Darker (`stillValid`) and Moonlight (`LoomMenu#quickMoveStack`) mix into other methods than these hooks. Supplementaries' red merchant is a mod's `AbstractVillager`; Tombstone has a `MerchantOffer` subclass, which stays the offer unless a plugin replaces it.
+
+Where Eris differs from Paper:
+
+- A replaced trade the payments do not pay is a refusal (Paper hands out the result for free).
+- A handler that closes the window refuses the trade; Paper gives the result free, with the payment back.
+- A recipe changed in place counts as a replaced one. On Paper it is the merchant's own offer, which keeps the edit and counts the use; in Eris the edit is for this trade only and the use is not counted. The payload cannot tell an edit from `setTrade`: a contract gap.
+- `PlayerPurchaseEvent` is raised for every merchant that is no `AbstractVillager` and uses the vanilla menu (a mod's); Paper raises it only for a plugin's own merchant. Its `setRewardExp` cannot take away a mod merchant's own reward.
+- A take that no player click makes (a mod calling `onTake` directly) is not asked; machine players are not asked.
+- A handler that closes the window, removes the villager, kills the player, moves something onto the cursor or the target slot, uses up the stock, or changes the payments so that another offer is active, refuses the trade. Any `setItem` on a payment slot refuses it, also a refill with the same item: the game computes the result anew.
+- A stonecutter or loom key the menu does not offer leaves the player's pick (Paper's loom applies it anyway); the window is resent. A cancelled stonecutter pick leaves the old index (Paper sets the new one).
+- A stonecutter recipe of a mod's own type is shown as a `StonecuttingRecipe` with its key, result and the input in the window.
+- The beacon's secondary effect is shown as the client sent it; Paper first drops an impossible one.
+- Anvils, stonecutters, looms, beacons and merchant menus of mods, subclasses of the vanilla ones included, are not asked.
+
 ## Track G1 as implemented
 
 The platform side of the mob views: `slime()`, `sheep()`, `shulker()`, `piglin()`, `enderDragon()`, `carriedInventory()`, `arrowsInBody()` and `setArrowsInBody`.
@@ -783,6 +847,6 @@ The platform side of the mob views: `slime()`, `sheep()`, `shulker()`, `piglin()
 - `carriedInventory()` is the raw `SimpleContainer` of the live mob, keyed by the mob's UUID. `set`, and a live stack that changes its item, throw for a dead mob. `PlayerBridge#open` refuses it.
 - `setArrowsInBody(n, false)` writes the synced value past `setArrowCount`.
 - Accessors only, nothing injected: `LivingEntityAccess` (arrow count), `AbstractPiglinAccess`, `PiglinAccess`, `ShulkerAccess`, `EndDragonFightAccess`. No cost without plugins.
-- The dragon's phase is the Bukkit name at the game's phase id; the hover phase is `HOVER` (the rule above says `HOVERING`, which is no constant of `EnderDragon.Phase`).
+- The dragon's phase is the Bukkit name at the game's phase id; the hover phase is `HOVER` (which the neutral value of the binding uses too).
 - `isSaddled` answers for a pig and a strider only, also once removed. It is not the game's `Saddleable`, which a horse is too.
 - Not here: slime wander (piece G9).

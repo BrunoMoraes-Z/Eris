@@ -27,4 +27,10 @@ public class CraftSpectralArrow extends CraftSpectralArrowBase {
     protected final SpectralArrow typedDelegate() {
         return typed;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.SpectralArrow getHandle() {
+        return (net.minecraft.world.entity.projectile.SpectralArrow) super.getHandle();
+    }
 }

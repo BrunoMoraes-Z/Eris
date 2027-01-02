@@ -19,4 +19,10 @@ public class CraftTropicalFish extends CraftTropicalFishBase {
     protected final TropicalFish tropicalFishDelegate() {
         return (TropicalFish) livingDelegate();
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.animal.TropicalFish getHandle() {
+        return (net.minecraft.world.entity.animal.TropicalFish) super.getHandle();
+    }
 }

@@ -1,0 +1,5 @@
+name: CmdMapDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.cmdmapdrive.CmdMapDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-012) that registers a command through the server's commandMap field.
