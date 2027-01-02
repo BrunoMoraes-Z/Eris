@@ -25,27 +25,28 @@ public class ErisAbstractVillager extends UnsupportedAbstractVillager {
         return Traders.window(erisServer(), entityBridge().uuid());
     }
 
-    private Traders.Window open(String member) {
-        Traders.Window window = window();
-        if (window == null) {
-            throw Unsupported.method("Merchant#" + member + " while nobody is trading");
-        }
-        return window;
-    }
-
+    /**
+     * The recipes are read from the window a player has open with the villager. While nobody trades
+     * there are none to read: an empty list, never an exception (ADR-071, Mob data).
+     */
     @Override
     public List<MerchantRecipe> getRecipes() {
-        return Traders.recipes(erisServer(), open("getRecipes").merchant());
+        Traders.Window window = window();
+        return window == null ? List.of() : Traders.recipes(erisServer(), window.merchant());
     }
 
     @Override
     public MerchantRecipe getRecipe(int index) {
-        return Traders.recipe(erisServer(), open("getRecipe").merchant().trades().get(index));
+        Traders.Window window = window();
+        List<dev.brms.eris.bridge.MerchantTrade> trades =
+                window == null ? List.of() : window.merchant().trades();
+        return Traders.recipe(erisServer(), trades.get(index));
     }
 
     @Override
     public int getRecipeCount() {
-        return open("getRecipeCount").merchant().trades().size();
+        Traders.Window window = window();
+        return window == null ? 0 : window.merchant().trades().size();
     }
 
     @Override
@@ -62,10 +63,6 @@ public class ErisAbstractVillager extends UnsupportedAbstractVillager {
     /** Only a platform that exposes the trader's own container answers. */
     @Override
     public Inventory getInventory() {
-        var inventory =
-                entityBridge()
-                        .containerInventory()
-                        .orElseThrow(() -> Unsupported.method("AbstractVillager#getInventory"));
-        return erisServer().objects().inventory(inventory, this);
+        return CarriedInventories.of(erisServer(), entityBridge(), self());
     }
 }

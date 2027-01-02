@@ -608,4 +608,64 @@ class ThreadContractTest {
             assertThat(method.isAnnotationPresent(AnyThread.class)).as(method.getName()).isTrue();
         }
     }
+
+    /** ADR-071 "Mob data": plain state is racy to read, as on Paper, and written by the tick. */
+    @Test
+    void mobDataIsReadOnAnyThreadAndWrittenOnTheMainThread() throws Exception {
+        List<Class<?>> views =
+                List.of(
+                        SlimeBridge.class,
+                        SheepBridge.class,
+                        ShulkerBridge.class,
+                        PiglinBridge.class,
+                        EnderDragonBridge.class,
+                        ExperienceOrbBridge.class);
+        assertThat(TYPES).containsAll(views);
+        for (Class<?> type : views) {
+            for (Method method : type.getDeclaredMethods()) {
+                assertThat(method.isAnnotationPresent(MainThread.class))
+                        .as(type.getSimpleName() + "." + method.getName())
+                        .isEqualTo(method.getName().startsWith("set"));
+            }
+        }
+        for (Method method :
+                List.of(
+                        LivingEntityBridge.class.getMethod("slime"),
+                        LivingEntityBridge.class.getMethod("sheep"),
+                        LivingEntityBridge.class.getMethod("shulker"),
+                        LivingEntityBridge.class.getMethod("piglin"),
+                        LivingEntityBridge.class.getMethod("enderDragon"),
+                        LivingEntityBridge.class.getMethod("carriedInventory"),
+                        LivingEntityBridge.class.getMethod("arrowsInBody"),
+                        EntityBridge.class.getMethod("experienceOrb"),
+                        PlayerBridge.class.getMethod("experienceCooldown"))) {
+            assertThat(method.isDefault()).as(method.getName()).isTrue();
+            assertThat(method.isAnnotationPresent(AnyThread.class)).as(method.getName()).isTrue();
+        }
+        for (Method method :
+                List.of(
+                        LivingEntityBridge.class.getMethod(
+                                "setArrowsInBody", int.class, boolean.class),
+                        PlayerBridge.class.getMethod("setExperienceCooldown", int.class),
+                        PlayerBridge.class.getMethod(
+                                "closeInventory", InventoryClose.Reason.class))) {
+            assertThat(method.isDefault()).as(method.getName()).isTrue();
+            assertThat(method.isAnnotationPresent(MainThread.class)).as(method.getName()).isTrue();
+        }
+    }
+
+    /** ADR-009 Amendment J: the new handle is pushed to the wrapper, never fetched off-thread. */
+    @Test
+    void theHandleIsFetchedOnTheMainThreadAndPushedForEveryOther() throws Exception {
+        assertThat(
+                        EntityBridge.class
+                                .getMethod("nativeHandle")
+                                .isAnnotationPresent(MainThread.class))
+                .isTrue();
+        assertThat(
+                        RetainedWrapper.class
+                                .getMethod("heldBy", Object.class)
+                                .isAnnotationPresent(AnyThread.class))
+                .isTrue();
+    }
 }

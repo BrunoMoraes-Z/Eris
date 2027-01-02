@@ -1,6 +1,6 @@
 # ADR-063: Container and tile block states
 
-- Status: accepted for the binding (no `bridge-api` change); Amendment A accepted by `eris-architect` with changes
+- Status: accepted for the binding (no `bridge-api` change); Amendment A accepted by `eris-architect` with changes; Amendment B (beacons) decided, not implemented
 - Date: 2026-12-26
 - Relates to: ADR-022 (block states, Amendment E), ADR-019 Amendment A (block entity data), ADR-039 (holders of transfers)
 
@@ -58,4 +58,14 @@ Read with `javap` on Paper 1.21.1 build 133 and the pinned NeoForge: `CraftCreat
 - The allowed editor of a sign is absent and `setAllowedEditorUniqueId` throws; `getTargetSide` and `getInteractableSideFor` answer the front (as before).
 - Sign line JSON is written by Adventure's serializer; the game saves it again in its own form on a placed sign, but an item keeps the text as written.
 - `BlockStateMeta` of the other block items (chest, furnace and the rest) still throws.
-- Command blocks, beacons, lecterns, jukeboxes, custom names of containers, locks and timers are still not carried.
+- Command blocks, lecterns, jukeboxes, custom names of containers, locks and timers are still not carried. Beacons: Amendment B.
+
+## Amendment B: beacons (2027-01-02, ruling of `eris-architect`, not implemented)
+
+The pair of Amendment A also carries the vanilla `minecraft:beacon`. No new method.
+
+- **Keys:** `Levels` (the tier, read only: the game does not load it and counts the base itself every 80 ticks), `primary_effect`, `secondary_effect`, `CustomName` (JSON), `Lock`.
+- **Taking away.** A write keeps every key that is absent, and the game's own load keeps the name when `CustomName` is absent. So an empty string takes away the effect, the name or the lock. The platform clears the name with `setCustomName(null)`; the game reads an empty effect or lock as none.
+- A state is a snapshot, as on Paper: `update` writes the four keys. Writing raises no beacon event.
+- **Computed by the binding,** as Paper's `BeaconBlockEntity`: the primary effect lasts `(9 + tier * 2) * 20` ticks, ambient, with particles, amplifier 1 from tier 4 when both effects are the same; the secondary one is null below tier 4 and when it equals the primary. `getEntitiesInRange` is the players, without spectators, in the block's box grown by `tier * 10 + 10` and raised by the height of the world; `getEffectRange` is that number. It reads the tier of the live block.
+- **Differences from Paper:** `setEffectRange` is ignored with one warning. An effect that no beacon offers is dropped when it is written; Paper keeps it until the next load.

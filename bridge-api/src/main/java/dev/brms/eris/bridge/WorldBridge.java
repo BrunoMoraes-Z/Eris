@@ -754,9 +754,10 @@ public interface WorldBridge {
 
     /**
      * The data of the block entity at the position that the Paper API exposes as typed state, for
-     * the vanilla spawner, skull, banner, sign and hanging sign only: the keys below, as the game
-     * saves them, in the form of {@link #blockPersistentData}. A key the game does not save is
-     * absent. Nothing else of the block entity is read, neither mod attachments nor plugin data.
+     * the vanilla spawner, skull, banner, sign, hanging sign and beacon only: the keys below, as
+     * the game saves them, in the form of {@link #blockPersistentData}. A key the game does not
+     * save is absent. Nothing else of the block entity is read, neither mod attachments nor plugin
+     * data.
      *
      * <ul>
      *   <li>{@code minecraft:mob_spawner}: {@code Delay}, {@code MinSpawnDelay}, {@code
@@ -766,6 +767,8 @@ public interface WorldBridge {
      *   <li>{@code minecraft:banner}: {@code patterns}, {@code CustomName}
      *   <li>{@code minecraft:sign}, {@code minecraft:hanging_sign}: {@code front_text}, {@code
      *       back_text}, {@code is_waxed}
+     *   <li>{@code minecraft:beacon}: {@code Levels}, {@code primary_effect}, {@code
+     *       secondary_effect}, {@code CustomName}, {@code Lock}
      * </ul>
      *
      * <p>Empty for any other block entity (a mod's included), for no block entity and for an
@@ -781,8 +784,11 @@ public interface WorldBridge {
      * its value, and so does everything else the block entity holds: mod attachments, {@code
      * NeoForgeData} and plugin data. Keys outside the list of the type are ignored. An empty {@code
      * patterns} list takes the patterns off a banner. A skull's {@code profile} given as an empty
-     * string takes the owner off the head; no other key has such a form. The block entity is marked
-     * changed and the clients are sent its new data. Loads the chunk.
+     * string takes the owner off the head, and each of a beacon's {@code primary_effect}, {@code
+     * secondary_effect}, {@code CustomName} and {@code Lock} given as an empty string takes that
+     * one away; no other key has such a form. A beacon's {@code Levels} is read only, because the
+     * game counts the base itself, and an effect no beacon can have is dropped by the game. The
+     * block entity is marked changed and the clients are sent its new data. Loads the chunk.
      *
      * @return {@code false} when nothing was written: unloaded world, no block entity, another
      *     type, a mod's block or an empty compound
