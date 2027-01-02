@@ -54,4 +54,42 @@ public final class ErisBeacon extends UnsupportedBeacon {
         customName(
                 name == null ? null : LegacyComponentSerializer.legacySection().deserialize(name));
     }
+
+    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
+
+    @Override
+    public int getTier() {
+        return 0;
+    }
+
+    @Override
+    public org.bukkit.potion.PotionEffect getPrimaryEffect() {
+        return null;
+    }
+
+    @Override
+    public org.bukkit.potion.PotionEffect getSecondaryEffect() {
+        return null;
+    }
+
+    /** Paper's formula at tier 0. */
+    @Override
+    public double getEffectRange() {
+        return 10;
+    }
+
+    @Override
+    public java.util.Collection<org.bukkit.entity.LivingEntity> getEntitiesInRange() {
+        return java.util.List.of();
+    }
+
+    @Override
+    public boolean isLocked() {
+        return false;
+    }
+
+    @Override
+    public String getLock() {
+        return "";
+    }
 }

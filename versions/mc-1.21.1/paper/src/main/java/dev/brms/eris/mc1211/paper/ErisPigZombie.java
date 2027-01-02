@@ -30,4 +30,63 @@ public class ErisPigZombie extends UnsupportedPigZombie {
             setAdult();
         }
     }
+
+    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
+
+    @Override
+    public int getAnger() {
+        return 0;
+    }
+
+    @Override
+    public boolean isAngry() {
+        return false;
+    }
+
+    /** A zombified piglin never converts. */
+    @Override
+    public boolean isConverting() {
+        return false;
+    }
+
+    /** As {@code CraftPigZombie}, which has no conversion at all. */
+    @Override
+    public int getConversionTime() {
+        throw new UnsupportedOperationException("Not supported by this Entity.");
+    }
+
+    @Override
+    public boolean canBreakDoors() {
+        return false;
+    }
+
+    @Override
+    public boolean isArmsRaised() {
+        return false;
+    }
+
+    @Override
+    public boolean isDrowning() {
+        return false;
+    }
+
+    @Override
+    public boolean isVillager() {
+        return false;
+    }
+
+    @Override
+    public boolean shouldBurnInDay() {
+        return false;
+    }
+
+    @Override
+    public boolean supportsBreakingDoors() {
+        return true;
+    }
+
+    @Override
+    public org.bukkit.entity.Villager.Profession getVillagerProfession() {
+        return null;
+    }
 }

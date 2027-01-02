@@ -31,4 +31,26 @@ public class ErisStrider extends UnsupportedStrider {
     public void setSaddle(boolean saddled) {
         AsyncGuard.run(server, "Strider#setSaddle", () -> bridge.setSaddled(saddled));
     }
+
+    // What the bridge does not carry answers a neutral value: a read in a listener never throws.
+
+    @Override
+    public int getBoostTicks() {
+        return 0;
+    }
+
+    @Override
+    public int getCurrentBoostTicks() {
+        return 0;
+    }
+
+    @Override
+    public boolean isShivering() {
+        return false;
+    }
+
+    @Override
+    public org.bukkit.Material getSteerMaterial() {
+        return org.bukkit.Material.WARPED_FUNGUS_ON_A_STICK;
+    }
 }

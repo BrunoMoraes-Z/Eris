@@ -3,13 +3,11 @@
 package dev.brms.eris.mc1211.paper;
 
 import dev.brms.eris.bridge.EntityBridge;
-import dev.brms.eris.bridge.ExperienceOrbBridge;
 import dev.brms.eris.mc1211.paper.generated.UnsupportedExperienceOrb;
-import java.util.Optional;
 
 /**
- * An experience orb (ADR-071 W1), its value and count over {@code ExperienceOrbBridge} (G3). For an
- * orb whose game object is gone both read 0 and writes do nothing.
+ * An experience orb, which the experience events demand by type (ADR-071 W1). Its value and count
+ * come from its bridge view; for an orb that is gone writes do nothing.
  */
 @SuppressWarnings({"rawtypes", "unchecked", "deprecation", "removal", "cast"})
 public class ErisExperienceOrb extends UnsupportedExperienceOrb {
@@ -21,33 +19,54 @@ public class ErisExperienceOrb extends UnsupportedExperienceOrb {
         this.server = server;
     }
 
-    private Optional<ExperienceOrbBridge> orb() {
-        return entityBridge().experienceOrb();
+    private dev.brms.eris.bridge.ExperienceOrbBridge view() {
+        return entityBridge().experienceOrb().orElse(null);
+    }
+
+    private void write(
+            String member,
+            java.util.function.Consumer<dev.brms.eris.bridge.ExperienceOrbBridge> change) {
+        dev.brms.eris.bridge.ExperienceOrbBridge view = view();
+        if (view == null) {
+            server.objects().ignoreWrite("ExperienceOrb#" + member);
+            return;
+        }
+        AsyncGuard.run(server, "ExperienceOrb#" + member, () -> change.accept(view));
     }
 
     @Override
     public int getExperience() {
-        return orb().map(ExperienceOrbBridge::value).orElse(0);
+        return view() == null ? 0 : view().value();
     }
 
     @Override
     public void setExperience(int value) {
-        AsyncGuard.run(
-                server,
-                "ExperienceOrb#setExperience",
-                () -> orb().ifPresent(orb -> orb.setValue(value)));
+        write("setExperience", view -> view.setValue(value));
     }
 
     @Override
     public int getCount() {
-        return orb().map(ExperienceOrbBridge::count).orElse(0);
+        return view() == null ? 1 : view().count();
     }
 
     @Override
     public void setCount(int count) {
-        AsyncGuard.run(
-                server,
-                "ExperienceOrb#setCount",
-                () -> orb().ifPresent(orb -> orb.setCount(count)));
+        write("setCount", view -> view.setCount(count));
+    }
+
+    /** Where an orb came from is kept by Paper alone. */
+    @Override
+    public org.bukkit.entity.ExperienceOrb.SpawnReason getSpawnReason() {
+        return org.bukkit.entity.ExperienceOrb.SpawnReason.UNKNOWN;
+    }
+
+    @Override
+    public java.util.UUID getTriggerEntityId() {
+        return null;
+    }
+
+    @Override
+    public java.util.UUID getSourceEntityId() {
+        return null;
     }
 }

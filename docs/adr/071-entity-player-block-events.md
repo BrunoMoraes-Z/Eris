@@ -320,7 +320,7 @@ Track C is approved with these changes, which are in `bridge-api`:
 
 ### Rules
 
-1. **Silent defaults, and a neutral answer in the binding.** Every new member has a default that does nothing, so nothing else must change to compile. That hides a missing implementation, so the platform track proves each view present on a real entity in a GameTest. For an empty view the binding answers a neutral value (size 1, white, not sheared, no dye, phase `HOVERING`, 0, `false`) and never throws. Writes off the server thread follow class 3 of ADR-009.
+1. **Silent defaults, and a neutral answer in the binding.** Every new member has a default that does nothing, so nothing else must change to compile. That hides a missing implementation, so the platform track proves each view present on a real entity in a GameTest. For an empty view the binding answers a neutral value (size 1, white, not sheared, no dye, phase `HOVER`, 0, `false`) and never throws. Writes off the server thread follow class 3 of ADR-009.
 2. **Reads answer for a dead or removed entity** while its game object exists, as `primedBy()`: a death, split or merge listener reads the one that is going. The platform reads through `handle()`, not `live()`, which is null for a removed entity. Writes go to `writable()` only.
 3. **Values are names.** Colours are serialized `DyeColor` names and phases those of `DragonPhase`, as the rulings above. An unknown name is ignored.
 
@@ -367,6 +367,8 @@ Told by a note the caller sets and the close takes (rule 4), only while the hook
 
 G1 with G2 comes first: it stops the exceptions in protection listeners. Until G1 lands G2 already answers the neutral values. Accepted when: each view is present on its entity and on a subclass; a GameTest shows that the carried inventory cannot be opened and that an item put into or taken from it is there once after the mob unloads, loads and dies; every member of the types named above answers in a listener for damage, death and removal; and the differentials of mobs, trades and closes agree with Paper, apart from the differences named here.
 
+**Track G2 as implemented.** Wrappers over the views with the neutral values above when a view is empty. Every read member of the W1 and W2 types, the three fireballs, primed TNT, the zombified piglin, the beacon, end gateway and trial spawner states answers (`MobTypesTest` calls them all, `BlockEntityDataTest` those of the three states; the exceptions are a trial spawner's two configurations, the dragon's podium and the zombified piglin's conversion time, which Paper throws too); the neutral values are listed in `known-differences.md`. A carried inventory without a view has no slot. The dragon fireball keeps its yield and incendiary flag. Not done: writes no contract covers still throw, except those already ignored.
+
 **Seen, not part of this round:** the members of `LargeFireball`, `SmallFireball`, `TNTPrimed` and `PigZombie` (yield, fuse, anger) and the other members of the W1 and W2 types still throw. The same argument applies to those a listener may read.
 
 ## Track A0 as implemented
@@ -383,12 +385,12 @@ Binding only: no Mixin, listener, hook or contract was added, so a server withou
 
 Binding and facade only; no change to `bridge-api` or the platform. Types checked with `javap` against the API jar and the Paper 1.21.1 build 133 server jar.
 
-- **Types:** `ExperienceOrb`; `Cod`, `Salmon`, `TropicalFish`, `Tadpole` and `PufferFish` (all `Fish`; `PufferFish` is listed under W2 but `PlayerBucketFishEvent` needs it here); `Villager` and `WanderingTrader`; the states `EndGateway` and `TrialSpawner`. Vanilla keys only; `typedEntity` also builds them for a mod's subclass an event demands. Their own members throw, except the writes of a villager's profession and type and of a tropical fish's pattern and colours, which are ignored with one warning.
-- **Merchant.** A villager or trader answers `getRecipes`, `getRecipe`, `getRecipeCount`, `isTrading` and `getTrader` from the window an online player has open with it; off the server thread they throw. While nobody trades, the recipe reads throw (Paper answers); writes always throw. The recipes are copies: a setter on one does not reach the game (Paper's does).
+- **Types:** `ExperienceOrb`; `Cod`, `Salmon`, `TropicalFish`, `Tadpole` and `PufferFish` (all `Fish`; `PufferFish` is listed under W2 but `PlayerBucketFishEvent` needs it here); `Villager` and `WanderingTrader`; the states `EndGateway` and `TrialSpawner`. Vanilla keys only; `typedEntity` also builds them for a mod's subclass an event demands. Their own members threw at first (track G2 made the reads answer), except the writes of a villager's profession and type and of a tropical fish's pattern and colours, which are ignored with one warning.
+- **Merchant.** A villager or trader answers `getRecipes`, `getRecipe`, `getRecipeCount`, `isTrading` and `getTrader` from the window an online player has open with it; off the server thread they throw. While nobody trades there are no recipes to read (Paper answers them); writes always throw. The recipes are copies: a setter on one does not reach the game (Paper's does).
 - **`MerchantInventory#getMerchant()`** never throws: the trader's wrapper, else (a mod's trader, no entity) a read-only merchant over the window.
 - **Spawn by class** of the new entity types is still refused, so that `spawn(...).setExperience(...)` leaves no stray orb.
-- **Seen by plugins now:** villagers are `InventoryHolder`, `NPC` and `Merchant`; fish are `Fish` (GriefPrevention's bucket rule). `getInventory()` of a villager throws.
-- **Open, needs other modules:** a trade accessor on the entity (`bridge-api`), the value of an orb (`bridge-api`), the inventory of a villager (platform: `containerInventory` answers only for container entities). `MerchantInventory#getHolder()` stays null (Paper: the trader): a holder would offer a `getInventory()` that throws until then.
+- **Seen by plugins now:** villagers are `InventoryHolder`, `NPC` and `Merchant`; fish are `Fish` (GriefPrevention's bucket rule). `getInventory()` of a villager answers since G2.
+- **Open, needs other modules:** a trade accessor on the entity (`bridge-api`), the value of an orb (the contract now exists, ADR-071 G3). `MerchantInventory#getHolder()` stays null (Paper: the trader).
 
 ## Track W2 as implemented
 
@@ -397,8 +399,8 @@ Binding and facade only; no change to `bridge-api` or the platform. Parents of e
 - **Types:** `Slime`, `MagmaCube`, `Turtle`, `Witch`, `Warden`, `Piglin`, `EnderDragon`, `DragonFireball`, `Sheep`, `Strider`, `Shulker`, `ElderGuardian`, `Bat`, `Evoker`, `Illusioner`, `SkeletonHorse`; the state `Beacon` (`PufferFish` came with W1). Vanilla keys only; `typedEntity` also builds the living ones for a mod's subclass an event demands. There is no such path yet for a mod's dragon fireball.
 - **`AbstractHorse` (ADR-057 track 5 step 4):** the new `EntityShape.ABSTRACT_HORSE`, from the API class for a vanilla key and from `entityKind()` for a mod's, before the category. Members over `HorseBridge`, with Paper's argument checks. The inventory is a `HorseInventory`, `LlamaInventory` or `SaddledHorseInventory` by breed over the bridge's view, which asks the live horse on every call; its holder is the horse. Compared with Paper by `HorseDifferentialTest`, which also takes each type of this track from a spawn, the entity list and the spawn event, with the facade off and on.
 - **Witch, evoker, illusioner** keep the raid members (they extend the raider wrapper).
-- **Members:** those the bridge cannot answer throw. Writes that plugins make on a mob they have just spawned (slime size, sheep colour and fleece, shulker colour) are ignored with one warning. Spawn by class of the new types is refused.
-- **Open, needs other modules:** the size of a slime, the colour and fleece of a sheep, the colour of a shulker (`bridge-api`); a piglin's inventory (platform); the dragon's boss bar and parts and the beacon state's other members (`bridge-api`). After review: `isSaddled` covers every `Saddleable` (and `setSaddled` the strider), a beacon's custom name is typed block entity data, and baby piglins and a dragon fireball's direction, yield and incendiary are answered. The `Horse`, `Donkey`, `Mule`, `Llama`, `Camel` and `ZombieHorse` interfaces are not given.
+- **Members:** at first those the bridge could not answer threw and some writes were ignored; tracks G1 and G2 (below) give the views and make every read answer. Spawn by class of the new types is refused.
+- **Added after review:** `isSaddled` and `setSaddled` cover the strider, a beacon's custom name is typed block entity data, and baby piglins and a dragon fireball's direction, yield and incendiary are answered. The `Horse`, `Donkey`, `Mule`, `Llama`, `Camel` and `ZombieHorse` interfaces are not given.
 
 ## Track B4 as implemented
 
@@ -841,7 +843,7 @@ The platform side of the mob views: `slime()`, `sheep()`, `shulker()`, `piglin()
 - `carriedInventory()` is the raw `SimpleContainer` of the live mob, keyed by the mob's UUID. `set`, and a live stack that changes its item, throw for a dead mob. `PlayerBridge#open` refuses it.
 - `setArrowsInBody(n, false)` writes the synced value past `setArrowCount`.
 - Accessors only, nothing injected: `LivingEntityAccess` (arrow count), `AbstractPiglinAccess`, `PiglinAccess`, `ShulkerAccess`, `EndDragonFightAccess`. No cost without plugins.
-- The dragon's phase is the Bukkit name at the game's phase id; the hover phase is `HOVER` (the rule above says `HOVERING`, which is no constant of `EnderDragon.Phase`).
+- The dragon's phase is the Bukkit name at the game's phase id; the hover phase is `HOVER` (which the neutral value of the binding uses too).
 - `isSaddled` answers for a pig and a strider only, also once removed. It is not the game's `Saddleable`, which a horse is too.
 - Not here: slime wander (piece G9).
 
