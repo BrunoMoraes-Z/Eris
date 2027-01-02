@@ -32,7 +32,14 @@ class EntityApiBatchTest {
                             "spawnSource",
                             "spawnCategory",
                             "pose",
-                            "hasVisualFire"),
+                            "hasVisualFire",
+                            "arrow",
+                            "trident",
+                            "fallingBlock",
+                            "droppedItem",
+                            "firework",
+                            "primedTnt",
+                            "paintingVariant"),
                     LivingEntityBridge.class,
                     Set.of(
                             "mob",
@@ -41,7 +48,14 @@ class EntityApiBatchTest {
                             "bodyYaw",
                             "isJumping",
                             "isCollidable",
-                            "collisionExemptions"),
+                            "collisionExemptions",
+                            "armorStand",
+                            "enderman",
+                            "creeper",
+                            "neutralMob",
+                            "warden",
+                            "wither",
+                            "zombie"),
                     PlayerBridge.class,
                     Set.of(
                             "client",
@@ -87,7 +101,8 @@ class EntityApiBatchTest {
                             "setVisualFire",
                             "collidesIn",
                             "trackedBy",
-                            "broadcastEvent"),
+                            "broadcastEvent",
+                            "changePaintingVariant"),
                     LivingEntityBridge.class,
                     Set.of(
                             "startUsingItem",
@@ -255,6 +270,56 @@ class EntityApiBatchTest {
             assertThat(method.isAnnotationPresent(AnyThread.class))
                     .as(method.getName())
                     .isEqualTo(racy.contains(method.getName()));
+        }
+    }
+
+    /** Amendment A: what a view has to ask a mod, a block or the item codec for. */
+    private static final Set<String> ASKS =
+            Set.of(
+                    "item",
+                    "weapon",
+                    "shotFromCrossbow",
+                    "attachedTo",
+                    "igniter",
+                    "highestAnger",
+                    "anger",
+                    "headTarget",
+                    "canBreakDoors",
+                    "burnsInDay",
+                    "teleportRandomly",
+                    "teleportTowards");
+
+    private static final List<Class<?>> VIEWS =
+            List.of(
+                    ArrowBridge.class,
+                    TridentBridge.class,
+                    FallingBlockBridge.class,
+                    ArmorStandBridge.class,
+                    EndermanBridge.class,
+                    CreeperBridge.class,
+                    DroppedItemBridge.class,
+                    FireworkBridge.class,
+                    PrimedTntBridge.class,
+                    NeutralMobBridge.class,
+                    WitherBridge.class,
+                    ZombieBridge.class);
+
+    @Test
+    void theViewsReadFieldsAnywhereAndWriteOnTheMainThread() {
+        for (Class<?> view : VIEWS) {
+            for (Method method : view.getDeclaredMethods()) {
+                boolean main =
+                        method.getReturnType() == void.class || ASKS.contains(method.getName());
+                assertThat(method.isAnnotationPresent(MainThread.class))
+                        .as(view.getSimpleName() + "." + method.getName())
+                        .isEqualTo(main);
+                // No default: a platform that gives the view answers every member of it.
+                assertThat(method.isDefault()).as(method.toString()).isFalse();
+            }
+        }
+        // WardenBridge: the game keeps the anger in plain maps.
+        for (Method method : WardenBridge.class.getDeclaredMethods()) {
+            assertThat(method.isAnnotationPresent(MainThread.class)).as(method.getName()).isTrue();
         }
     }
 

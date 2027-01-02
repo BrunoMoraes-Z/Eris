@@ -351,7 +351,8 @@ class ThreadContractTest {
         for (Class<?> type : List.of(MinecartBridge.class, HorseBridge.class)) {
             for (Method method : type.getDeclaredMethods()) {
                 boolean mainThread =
-                        method.getName().startsWith("set") || method.getName().equals("inventory");
+                        method.getReturnType() == void.class
+                                || method.getName().equals("inventory");
                 assertThat(method.isAnnotationPresent(MainThread.class))
                         .as(type.getSimpleName() + "." + method.getName())
                         .isEqualTo(mainThread);

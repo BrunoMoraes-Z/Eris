@@ -571,4 +571,49 @@ public interface LivingEntityBridge extends EntityBridge {
     default java.util.Optional<EntityBridge> createProjectile(String typeKey) {
         return java.util.Optional.empty();
     }
+
+    // --- ADR-072 Amendment A: one view per kind, present exactly for the game's class and its
+    // subclasses, a mod's included. Fixed per game class and may be kept, like raider(). ---------
+
+    /** For the game's {@code ArmorStand}. */
+    @AnyThread
+    default java.util.Optional<ArmorStandBridge> armorStand() {
+        return java.util.Optional.empty();
+    }
+
+    /** For the game's {@code EnderMan}. */
+    @AnyThread
+    default java.util.Optional<EndermanBridge> enderman() {
+        return java.util.Optional.empty();
+    }
+
+    /** For the game's {@code Creeper}. */
+    @AnyThread
+    default java.util.Optional<CreeperBridge> creeper() {
+        return java.util.Optional.empty();
+    }
+
+    /** For the game's {@code NeutralMob}. */
+    @AnyThread
+    default java.util.Optional<NeutralMobBridge> neutralMob() {
+        return java.util.Optional.empty();
+    }
+
+    /** For the game's {@code Warden}. */
+    @AnyThread
+    default java.util.Optional<WardenBridge> warden() {
+        return java.util.Optional.empty();
+    }
+
+    /** For the game's {@code WitherBoss}. */
+    @AnyThread
+    default java.util.Optional<WitherBridge> wither() {
+        return java.util.Optional.empty();
+    }
+
+    /** For the game's {@code Zombie}; this is what makes an entity a zombie for the binding. */
+    @AnyThread
+    default java.util.Optional<ZombieBridge> zombie() {
+        return java.util.Optional.empty();
+    }
 }

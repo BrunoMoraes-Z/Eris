@@ -1380,6 +1380,46 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     static class FakeEntity implements EntityBridge {
+        /** The views a test gave it (ADR-072 Amendment A). */
+        final FakeViews views = new FakeViews();
+
+        volatile Optional<String> paintingVariant = Optional.empty();
+
+        @Override
+        public Optional<String> paintingVariant() {
+            return paintingVariant;
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.ArrowBridge> arrow() {
+            return views.view(dev.brms.eris.bridge.ArrowBridge.class);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.TridentBridge> trident() {
+            return views.view(dev.brms.eris.bridge.TridentBridge.class);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.FallingBlockBridge> fallingBlock() {
+            return views.view(dev.brms.eris.bridge.FallingBlockBridge.class);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.DroppedItemBridge> droppedItem() {
+            return views.view(dev.brms.eris.bridge.DroppedItemBridge.class);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.FireworkBridge> firework() {
+            return views.view(dev.brms.eris.bridge.FireworkBridge.class);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.PrimedTntBridge> primedTnt() {
+            return views.view(dev.brms.eris.bridge.PrimedTntBridge.class);
+        }
+
         // ADR-072: kept as the platform keeps them.
         volatile boolean invisible = false;
 
@@ -2615,6 +2655,41 @@ final class FakeWorlds implements WorldDirectory {
     }
 
     static class FakeLiving extends FakeEntity implements LivingEntityBridge {
+        @Override
+        public Optional<dev.brms.eris.bridge.ArmorStandBridge> armorStand() {
+            return views.view(dev.brms.eris.bridge.ArmorStandBridge.class);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.EndermanBridge> enderman() {
+            return views.view(dev.brms.eris.bridge.EndermanBridge.class);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.CreeperBridge> creeper() {
+            return views.view(dev.brms.eris.bridge.CreeperBridge.class);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.NeutralMobBridge> neutralMob() {
+            return views.view(dev.brms.eris.bridge.NeutralMobBridge.class);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.WardenBridge> warden() {
+            return views.view(dev.brms.eris.bridge.WardenBridge.class);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.WitherBridge> wither() {
+            return views.view(dev.brms.eris.bridge.WitherBridge.class);
+        }
+
+        @Override
+        public Optional<dev.brms.eris.bridge.ZombieBridge> zombie() {
+            return views.view(dev.brms.eris.bridge.ZombieBridge.class);
+        }
+
         // ADR-072: kept as the platform keeps them.
         /** Non-null for a mob of the game's kind. */
         volatile FakeMob mob;

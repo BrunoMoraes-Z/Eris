@@ -798,4 +798,64 @@ public interface EntityBridge {
     /** Sends an entity event to every player who sees it, and to itself when it is a player. */
     @MainThread
     default void broadcastEvent(int event) {}
+
+    // --- ADR-072 Amendment A: one view per kind, present exactly for the game's class and its
+    // subclasses, a mod's included. Fixed per game class and may be kept, like raider(). ---------
+
+    /** For the game's {@code AbstractArrow}: arrows, spectral arrows, tridents, a mod's. */
+    @AnyThread
+    default Optional<ArrowBridge> arrow() {
+        return Optional.empty();
+    }
+
+    /** For the game's {@code ThrownTrident}; {@link #arrow()} is there too. */
+    @AnyThread
+    default Optional<TridentBridge> trident() {
+        return Optional.empty();
+    }
+
+    /** For the game's {@code FallingBlockEntity}. */
+    @AnyThread
+    default Optional<FallingBlockBridge> fallingBlock() {
+        return Optional.empty();
+    }
+
+    /** For the game's {@code ItemEntity}. */
+    @AnyThread
+    default Optional<DroppedItemBridge> droppedItem() {
+        return Optional.empty();
+    }
+
+    /** For the game's {@code FireworkRocketEntity}. */
+    @AnyThread
+    default Optional<FireworkBridge> firework() {
+        return Optional.empty();
+    }
+
+    /** For the game's {@code PrimedTnt}. */
+    @AnyThread
+    default Optional<PrimedTntBridge> primedTnt() {
+        return Optional.empty();
+    }
+
+    /**
+     * The key of a painting's picture; empty for any other entity and for a picture without a key.
+     * A mod's or data pack's picture is no Bukkit constant.
+     */
+    @AnyThread
+    default Optional<String> paintingVariant() {
+        return Optional.empty();
+    }
+
+    /**
+     * Changes a painting's picture.
+     *
+     * @param force whether it is kept where it does not fit; otherwise it is then changed back
+     * @return whether the picture is the wanted one now; {@code false} for an unknown key and for
+     *     any other entity
+     */
+    @MainThread
+    default boolean changePaintingVariant(String key, boolean force) {
+        return false;
+    }
 }

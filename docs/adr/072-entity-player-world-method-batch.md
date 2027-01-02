@@ -212,3 +212,46 @@ Every contract member gets one GameTest that the platform answers and one bindin
 - 348 members of the API and the 17 of `Pathfinder` get an answer when all pieces land, at most 7 points of method coverage (the report counts a member once where it is declared). Wave 1 alone is 106.
 - Nine groups of hooks. Without plugins each reads one field and changes nothing; chunk data and persistence read the object's own mark instead, which is null for everything no plugin touched. C4 and A1 run the allocation test and the idle MSPT budget.
 - Compared with the reference projects: Arclight, Mohist and Youer carry CraftBukkit's fields and tests inside the game's methods, which also overrides what a mod answers. Eris adopts Paper's names in the saved data, so worlds move, and avoids the override by rule 1 of section 2.
+
+## Amendment A: entity data that must be true (2027-01-02)
+
+Status: accepted; contracts implemented, pieces D1 to D3 open. Evidence as above: `javap` on build 133 and the 21.1.268 sources, nothing run.
+
+**Context.** After the follow-up of ADR-071 a read of an entity type answers a neutral value instead of throwing, so that a protection listener keeps working. For some reads that is worse than an exception: plugins read and then remove. A trident saver that is told "a plain trident" gives that back and deletes the enchanted one; an anti-lag cleaner that is told "not from a player" clears a player's drop.
+
+**Rule.** For data a plugin may act on by removing the entity, the answer is the game's or there is none. So:
+
+1. Each kind has a view, present exactly for the game's class and its subclasses, a mod's included. The members of a view have no defaults: whoever gives the view answers all of it, from `handle()` and, for an entity that is gone, from the last object (`lastSeen()`). The wrapper's entry in `NeutralReads` goes with the piece.
+2. The binding half is merged with its platform half or after it, never before. There is then no entity of these kinds without its view, and the binding may treat an empty one as a bug.
+3. The fakes fail a test that reads what it did not give (`FakeViews`).
+
+| Kind | View | Semantics that are easy to get wrong |
+|---|---|---|
+| Arrow, trident, a mod's arrow | `arrow()`, `trident()` | `item()` is the whole stack, `pickupItemStack`. An infinity bow's arrow and a mob's carry an item too, so a plugin must also see the true `pickup()`. `setItem` of a trident does not change its loyalty: the game takes that at the throw. Attached block: the one at its position while `inBlock`. The block that shot it is `shooterBlock()` already. Knockback strength and `setShotFromCrossbow` do nothing on Paper either |
+| Falling block | `fallingBlock()` | `getBlockData` and `getMaterial` no longer wait for an event. A block entity's data is not handed out with `getBlockState`. Paper's two damage setters also switch `hurtsEntities` on above 0, which is the binding's part. The game always ends one after 600 ticks: `doesAutoExpire` is true, its setter is refused |
+| Armour stand | `armorStand()` | Bukkit turns in radians, `getBodyRotations` and the contract in degrees. A hand slot counts as disabled when the stand has no arms. `Bukkit#setDisabledSlots` writes the three bits of each slot. `canMove` and `canTick` are fields of Paper: the answers are true here, the setters are ignored with one warning |
+| Enderman | `enderman()` | |
+| Creeper | `creeper()` | `setPowered` asks `CreeperPowerEvent` in the binding, as Paper does in its wrapper; the contract asks nobody, or it would come twice. Fuse checks are the binding's. The igniter is noted at the click while plugins run |
+| Dropped item | `droppedItem()` | `canPlayerPickup` is a pickup delay other than 32767, `willAge` and `isUnlimitedLifetime` are the age -32768. NeoForge keeps a mod's life span in `lifespan`, which stays as it is. `mobsMayTake` is a second condition beside `hasPickUpDelay` in the loop of `Mob#aiStep`; a mob that finds items in another way is asked through the events |
+| Firework | `firework()` | `setFireworkMeta` writes the item and then a new lifetime from the power, two calls |
+| Painting | `paintingVariant()` | `Art` is an enum: for a mod's or a data pack's picture `getArt` answers null, because any constant would be false and a saver would hang another picture. Known difference; Paper throws for one without a key |
+| Primed TNT | `primedTnt()` | Power and fire are marks for the explosion site, where `ExplosionPrime` starts from them (`PrimedTntBlastMixin` exists) |
+| Zombified piglin | `neutralMob()` | The game's interface, so wolves, bees and a mod's mobs can use it later. `setAngry(true)` is 400 ticks |
+| Warden | `warden()` | 40 and 80 are the game's steps; the level is the binding's. `setAnger` is forget, then add, as on Paper |
+| Wither | `wither()` | `canTravelThroughPortals` is a field of Paper: false is the game's answer, the setter stays refused |
+| Hopper and TNT minecart | `minecart()` | The pickup cooldown of a hopper minecart throws on Paper too |
+| Zombie | `zombie()` | See below |
+
+**Zombie as a type.** An entity with `zombie()` is a `Zombie` for plugins, so `(Zombie) entity` holds as EssentialsX does it. The binding gives `Zombie` to zombies, to zombie villagers and to a mod's subclass, `Husk` and `Drowned` to those two, and `PigZombie` stays. New shape `ZOMBIE`, decided by the view after the vanilla key, before the category; the facade gets it from the same place. A zombie villager is not a `ZombieVillager` yet: its profession and cure need a contract, and a cast fails as it does today. `setVillager` and `setVillagerProfession` throw as on Paper. `burnsInDay` is the one mark: a second condition at `Zombie#isSunSensitive`'s result, saved as `Paper.ShouldBurnInDay`. Paper lets `true` burn a husk; Eris does not (rule 1 of section 2).
+
+**A mod's arrow** is an `AbstractArrow`, `Trident` when it extends the game's trident: a new shape, by the view, with the mod's own `EntityType`. Today it is a `Projectile` only, so a collector of arrows does not see it.
+
+| Piece | Kinds | Members | Platform files | Binding files |
+|---|---|---|---|---|
+| **D1** | arrow, trident, falling block, dropped item | 70 | new `McArrow`, `McTrident`, `McFallingBlock`, `McDroppedItem` and accessors, the pickup condition; `EntityTraits`, `McEntity` | `ErisArrow`, `ErisSpectralArrow`, `ErisTrident`, new `ErisAbstractArrow`, `ErisFallingBlock`, `ErisItemEntity`; `EntityShape`, `ErisObjects` |
+| **D2** | zombie, armour stand, enderman, creeper | 100 | new `McZombie`, `McArmorStand`, `McEnderman`, `McCreeper`; `EntityTraits`, `McLivingEntity` | new `ErisZombie`, `ErisHusk`, `ErisDrowned`; `ErisPigZombie`, `ErisArmorStand`, `ErisEnderman`, `ErisCreeper`; `EntityShape`, `ErisObjects` |
+| **D3** | firework, painting, TNT, anger, warden, wither, carts | 65 | new `McFirework`, `McPrimedTnt`, `McNeutralMob`, `McWarden`, `McWither`; `McMinecart` | the wrapper of each |
+
+The counts are rounded; most members are one line over the view. D1 first, as it is what loses items. D1 and D2 share `EntityShape` and `ErisObjects`, and all three share `McEntity` or `McLivingEntity` with A1 and A2: run them in lane A, in front of A2.
+
+**Tests.** D1: an enchanted, named and damaged trident is the same stack in `getItemStack`, read in the hit event, from the entity list and after its chunk was unloaded and loaded; take and remove leaves exactly one; a mod's arrow with a mod's item; a falling chest of a mod keeps its data and a changed state drops it; a mob leaves a forbidden item, and takes it when allowed again. D2: EssentialsX `/spawnmob zombie:baby`; a baby husk; each lock of a stand against a click. D3: a picture of a mod answers null and hangs unchanged; TNT with power 0 and with fire. One differential for each piece over every read of its kinds from a spawn, the entity list and an event.

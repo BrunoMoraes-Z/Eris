@@ -102,4 +102,38 @@ public interface MinecartBridge {
      */
     @AnyThread
     String itemKey();
+
+    // --- ADR-072 Amendment A -------------------------------------------------------------------
+
+    /** Whether a hopper minecart takes items in; {@code false} for any other cart. */
+    @AnyThread
+    default boolean hopperEnabled() {
+        return false;
+    }
+
+    /** Sets {@link #hopperEnabled()}; an activator rail sets it again. */
+    @MainThread
+    default void setHopperEnabled(boolean enabled) {}
+
+    /** The ticks until a TNT minecart explodes; -1 when it is not lit and for any other cart. */
+    @AnyThread
+    default int fuse() {
+        return -1;
+    }
+
+    /** Sets {@link #fuse()}; -1 puts it out. */
+    @MainThread
+    default void setFuse(int ticks) {}
+
+    /** Lights a TNT minecart as an activator rail does, with the sound of it. */
+    @MainThread
+    default void ignite() {}
+
+    /**
+     * Lets a TNT minecart explode now, through the game.
+     *
+     * @param speedSquared what the game takes the power from; less than 0 for the speed it has
+     */
+    @MainThread
+    default void explode(double speedSquared) {}
 }
