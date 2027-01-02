@@ -3,12 +3,11 @@
 package dev.brms.eris.bridge;
 
 /**
- * What a zombie has beyond a monster (Bukkit {@code Zombie},
- * ADR-072 Amendment A), a mod's subclass included. Like {@link RaiderBridge} it stands for the
- * entity. A read answers from the game object, also when the entity is dead or removed, and never
- * with a made-up value; a write to one that is gone does nothing.
- * It covers husks, drowned, zombie villagers and zombified piglins. Baby and adult are {@link
- * LivingEntityBridge#age()}, raised arms are {@link MobBridge#isAggressive()}.
+ * What a zombie has beyond a monster (Bukkit {@code Zombie}, ADR-072 Amendment A), a mod's subclass
+ * included. Like {@link RaiderBridge} it stands for the entity. A read answers from the game
+ * object, also when the entity is dead or removed, and never with a made-up value; a write to one
+ * that is gone does nothing. It covers husks, drowned, zombie villagers and zombified piglins. Baby
+ * and adult are {@link LivingEntityBridge#age()}, raised arms are {@link MobBridge#isAggressive()}.
  */
 public interface ZombieBridge {
 

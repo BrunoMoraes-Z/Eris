@@ -3,11 +3,10 @@
 package dev.brms.eris.bridge;
 
 /**
- * What an armour stand has beyond a living entity (Bukkit {@code ArmorStand},
- * ADR-072 Amendment A), a mod's subclass included. Like {@link RaiderBridge} it stands for the
- * entity. A read answers from the game object, also when the entity is dead or removed, and never
- * with a made-up value; a write to one that is gone does nothing.
- * Its items are {@link LivingEntityBridge#equipment}.
+ * What an armour stand has beyond a living entity (Bukkit {@code ArmorStand}, ADR-072 Amendment A),
+ * a mod's subclass included. Like {@link RaiderBridge} it stands for the entity. A read answers
+ * from the game object, also when the entity is dead or removed, and never with a made-up value; a
+ * write to one that is gone does nothing. Its items are {@link LivingEntityBridge#equipment}.
  */
 public interface ArmorStandBridge {
 

@@ -75,7 +75,8 @@ final class FakeViews {
         }
         Object value = value(type, count == 1 ? name + " " + args[0] : name);
         if (value == null) {
-            throw new AssertionError("The test gave no value for " + type.getSimpleName() + "#" + name);
+            throw new AssertionError(
+                    "The test gave no value for " + type.getSimpleName() + "#" + name);
         }
         return value;
     }

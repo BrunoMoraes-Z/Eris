@@ -26,11 +26,25 @@ class SilentDefaultsTest {
                     new Row(
                             dev.brms.eris.bridge.MinecartBridge.class,
                             McMinecart.class,
-                            Set.of("hopperEnabled", "setHopperEnabled", "fuse", "setFuse", "ignite", "explode")),
+                            Set.of(
+                                    "hopperEnabled",
+                                    "setHopperEnabled",
+                                    "fuse",
+                                    "setFuse",
+                                    "ignite",
+                                    "explode")),
                     new Row(
                             dev.brms.eris.bridge.EntityBridge.class,
                             McEntity.class,
-                            Set.of("arrow", "trident", "fallingBlock", "droppedItem", "firework", "primedTnt", "paintingVariant", "changePaintingVariant", 
+                            Set.of(
+                                    "arrow",
+                                    "trident",
+                                    "fallingBlock",
+                                    "droppedItem",
+                                    "firework",
+                                    "primedTnt",
+                                    "paintingVariant",
+                                    "changePaintingVariant",
                                     "broadcastEvent",
                                     "collidesIn",
                                     "experienceOrb",
@@ -51,7 +65,14 @@ class SilentDefaultsTest {
                     new Row(
                             dev.brms.eris.bridge.LivingEntityBridge.class,
                             McLivingEntity.class,
-                            Set.of("armorStand", "enderman", "creeper", "neutralMob", "warden", "wither", "zombie", 
+                            Set.of(
+                                    "armorStand",
+                                    "enderman",
+                                    "creeper",
+                                    "neutralMob",
+                                    "warden",
+                                    "wither",
+                                    "zombie",
                                     "bodyYaw",
                                     "breathesUnderWater",
                                     "collisionExemptions",

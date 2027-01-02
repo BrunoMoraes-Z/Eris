@@ -6,12 +6,11 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * What a dropped item has beyond an entity (Bukkit {@code Item},
- * ADR-072 Amendment A), a mod's subclass included. Like {@link RaiderBridge} it stands for the
- * entity. A read answers from the game object, also when the entity is dead or removed, and never
- * with a made-up value; a write to one that is gone does nothing.
- * The stack and the pickup delay are in {@link ItemBridge}; a delay of 32767 never ends, which is
- * Bukkit's {@code canPlayerPickup() == false}.
+ * What a dropped item has beyond an entity (Bukkit {@code Item}, ADR-072 Amendment A), a mod's
+ * subclass included. Like {@link RaiderBridge} it stands for the entity. A read answers from the
+ * game object, also when the entity is dead or removed, and never with a made-up value; a write to
+ * one that is gone does nothing. The stack and the pickup delay are in {@link ItemBridge}; a delay
+ * of 32767 never ends, which is Bukkit's {@code canPlayerPickup() == false}.
  */
 public interface DroppedItemBridge {
 
