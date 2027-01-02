@@ -914,8 +914,7 @@ public final class AnimalGameTests {
         net.minecraft.world.item.Item item = dyeing ? Items.BLUE_DYE : Items.WHEAT;
         ItemStack stack = new ItemStack(item, 3);
         player.setItemInHand(InteractionHand.MAIN_HAND, stack);
-        Animal animal =
-                dyeing ? spawn(helper, EntityType.SHEEP) : spawn(helper, EntityType.COW);
+        Animal animal = dyeing ? spawn(helper, EntityType.SHEEP) : spawn(helper, EntityType.COW);
         Runnable kick =
                 () ->
                         player.connection.disconnect(
@@ -983,7 +982,7 @@ public final class AnimalGameTests {
             int before = dropped(helper, item);
             ItemStack stack = hold(player, new ItemStack(item, 3));
             Animal animal =
-                dyeing ? spawn(helper, EntityType.SHEEP) : spawn(helper, EntityType.COW);
+                    dyeing ? spawn(helper, EntityType.SHEEP) : spawn(helper, EntityType.COW);
             try (Subscription love =
                             hooks(helper)
                                     .love()

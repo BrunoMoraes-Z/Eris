@@ -408,7 +408,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                 10,
                 () -> {
                     begin(how);
-                    sheep[0] = still(1, 1, EntityType.SHEEP);
+                    sheep[0] = whiteSheep();
                 });
         then(5, () -> interact(sheep[0], new ItemStack(dye, 3)));
         then(
@@ -422,6 +422,21 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                 });
         then(1, () -> interact(sheep[0], new ItemStack(after, 3)));
         then(15, () -> report(label + " again"));
+    }
+
+    /** A sheep of a known colour: a spawned one takes a random one. */
+    private Entity whiteSheep() {
+        Location at = centre.clone().add(1, 0, 1);
+        dispatch(
+                "summon minecraft:sheep "
+                        + at.getX()
+                        + " 150 "
+                        + at.getZ()
+                        + " {Color:0b,NoAI:1b}");
+        return world.getNearbyEntities(centre, 8, 8, 8).stream()
+                .filter(entity -> entity.getType() == EntityType.SHEEP && !entity.isDead())
+                .findFirst()
+                .orElseThrow();
     }
 
     private void regrow(String label, String how) {
