@@ -470,6 +470,66 @@ public final class EnchantGameTests {
         helper.succeed();
     }
 
+    /**
+     * A mod writes item and lapis and presses a button before the server task: the refusal of the
+     * offers, still owed, holds.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aRefusalHoldsForAPressBeforeTheServerTask(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        int[] asked = {0};
+        try (Levels levels = new Levels(helper);
+                Subscription listening =
+                        offers(
+                                helper,
+                                player,
+                                o -> {
+                                    asked[0]++;
+                                    o.cancelled(true);
+                                })) {
+            EnchantmentMenu menu = writeUnasked(helper, player);
+            boolean pressed = menu.clickMenuButton(player, 0);
+            require(helper, enchantedSwords(player) == 0, "enchanted although refused");
+            require(helper, !pressed, "pressed");
+            require(helper, player.experienceLevel == LEVELS, levels(player));
+            counts(helper, player, 1, LAPIS, "refused press");
+            require(helper, asked[0] == 1, "asked " + asked[0]);
+            MenuMixinSupport.settle();
+            require(helper, asked[0] == 1, "asked again " + asked[0]);
+        }
+        player.closeContainer();
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** The same press when the handler closes the window: nothing is enchanted or taken. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aCloseOnTheOwedOffersStopsThePress(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        try (Levels levels = new Levels(helper);
+                Subscription listening = offers(helper, player, o -> player.closeContainer())) {
+            EnchantmentMenu menu = writeUnasked(helper, player);
+            boolean pressed = menu.clickMenuButton(player, 0);
+            require(helper, player.containerMenu == player.inventoryMenu, "still open");
+            require(helper, enchantedSwords(player) == 0, "enchanted in a closed window");
+            require(helper, !pressed, "pressed");
+            require(helper, player.experienceLevel == LEVELS, levels(player));
+            counts(helper, player, 1, LAPIS, "closed press");
+        }
+        leave(helper, player);
+        helper.succeed();
+    }
+
+    /** Item and lapis written as a mod does it, with the offers still owed to the plugins. */
+    private static EnchantmentMenu writeUnasked(GameTestHelper helper, ServerPlayer player) {
+        EnchantmentMenu menu = open(helper, player);
+        player.experienceLevel = LEVELS;
+        menu.getSlot(1).set(new ItemStack(Items.LAPIS_LAZULI, LAPIS));
+        menu.getSlot(0).set(new ItemStack(Items.DIAMOND_SWORD));
+        require(helper, menu.costs[0] > 0, "no offers of the game");
+        return menu;
+    }
+
     /** A mod that fixes the levels offered at this test's table. */
     private static final class Levels implements AutoCloseable {
         private final Consumer<EnchantmentLevelSetEvent> listener;

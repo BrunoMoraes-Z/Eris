@@ -13,6 +13,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.EnchantmentMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentInstance;
@@ -92,6 +93,13 @@ abstract class EnchantmentMenuMixin implements MenuMixinSupport.Bookshelves {
         EnchantmentMenu self = (EnchantmentMenu) (Object) this;
         MenuMixinSupport.Scope outer = MenuMixinSupport.enter(self);
         try {
+            // Offers a mod changed are still owed: a refusal holds before the press takes.
+            AbstractContainerMenu open = player.containerMenu;
+            if (MenuMixinSupport.flush(self)
+                    && (player.containerMenu != open || !player.isAlive())) {
+                player.containerMenu.sendAllDataToRemote();
+                return false;
+            }
             boolean pressed = original.call(player, button);
             MenuMixinSupport.flush(self);
             return pressed;
