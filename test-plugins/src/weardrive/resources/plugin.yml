@@ -1,0 +1,8 @@
+name: WearDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.weardrive.WearDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that wears items, disables a shield and kills totem holders.
+commands:
+  wearwalked:
+    description: What the walking client runs where it arrives.

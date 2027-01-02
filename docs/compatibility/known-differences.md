@@ -305,7 +305,7 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 
 **Hands, stands, frames, pots, lecterns and books (ADR-071 track I1).**
 
-- A handler that changes the hands, the slot, the stand, the frame, the pot or the lectern it is being asked about, or that kicks the player, counts as a refusal (Paper goes on in part).
+- A handler that changes the hands, the slot, the stand, the frame, the pot or the lectern it is being asked about, or that kills the player, counts as a refusal (Paper goes on in part).
 - A refused block pick resends the held slot (Paper sends nothing), and an impossible slot is left to the game.
 - Machine players of mods raise none of these events; a mod's own lectern menu without a lectern block entity raises no page event, and an armour stand of a mod with its own entity type raises no manipulate event.
 - A save or signature that a handler edited replaces the stack in the slot (Paper rewrites it in place).
@@ -319,6 +319,14 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - A mod that cancels an attack, or handles the left click itself, keeps `PrePlayerAttackEntityEvent` from firing.
 - `PlayerAttackEntityCooldownResetEvent` is raised for the direct target of a melee hit only, not for sweep victims or projectiles. The client's swing resets the cooldown all the same, as on Paper.
 - A mod's bed that has its own use code instead of `BedBlock`'s raises no `PlayerBedFailEnterEvent`, and an exploding bed raises no `PlayerBedEnterEvent`.
+
+**Wear and totems (ADR-071 track I2).**
+
+- Items of mods that take damage through their own `IItemExtension#damageItem` or their own code raise no `PlayerItemDamageEvent` for what they absorb.
+- A trident or ender pearl that a handler breaks, empties or moves at the throw is not thrown.
+- `PlayerItemBreakEvent#getBrokenItem` is a copy: changing it has no effect.
+- A mod that saves an entity from death by its own means (the chorus totem of Artifacts) raises no `EntityResurrectEvent`.
+- Details: ADR-071, "Track I2 as implemented".
 
 ## Shot events (ADR-071, track I3)
 

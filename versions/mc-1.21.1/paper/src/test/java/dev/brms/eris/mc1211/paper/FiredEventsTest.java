@@ -326,6 +326,32 @@ class FiredEventsTest {
                             1));
             experience.experienceOrbMerge.fire(new dev.brms.eris.bridge.OrbMerge(orb, orb));
             experience.blockExperience.fire(new dev.brms.eris.bridge.BlockExperience(machine, 4));
+            // ADR-071 track I2: wear and totems.
+            var worn =
+                    new FakeWorlds.FakeLiving(
+                            bridge,
+                            "minecraft:zombie",
+                            new LocationRecord(overworld.key(), 1, 65, 1, 0, 0));
+            var tool =
+                    new FakeLiveStack(
+                            bridge,
+                            null,
+                            0,
+                            new FakeStack(
+                                    dev.brms.eris.bridge.ItemSnapshot.of("minecraft:shears", 1)));
+            var shears = dev.brms.eris.bridge.ItemSnapshot.of("minecraft:shears", 1);
+            var wear = bridge.blocks.adr071;
+            wear.itemsItemDamage.fire(new dev.brms.eris.bridge.ItemDamage(player, tool, 1, 1));
+            wear.itemsItemDamage.fire(new dev.brms.eris.bridge.ItemDamage(worn, tool, 1, 1));
+            wear.itemsItemBreak.fire(new dev.brms.eris.bridge.ItemBreak(player, shears));
+            wear.itemsCooldown.fire(
+                    new dev.brms.eris.bridge.ItemCooldown(player, "minecraft:shield", 100));
+            wear.itemsShieldDisable.fire(new dev.brms.eris.bridge.ShieldDisable(player, worn, 100));
+            wear.itemsRiptide.fire(
+                    new dev.brms.eris.bridge.Riptide(
+                            player, shears, dev.brms.eris.bridge.Vec3d.ZERO));
+            wear.combatResurrect.fire(
+                    new dev.brms.eris.bridge.Resurrect(worn, java.util.Optional.empty(), true));
             // ADR-071 track I4: entities and blocks to items.
             var itemUse = bridge.blocks.adr071;
             var cod =
