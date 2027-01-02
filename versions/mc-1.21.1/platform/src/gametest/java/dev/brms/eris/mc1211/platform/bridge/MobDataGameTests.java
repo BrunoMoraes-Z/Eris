@@ -86,7 +86,8 @@ public final class MobDataGameTests {
                     "AbstractPiglinAccess",
                     "PiglinAccess",
                     "ShulkerAccess",
-                    "EndDragonFightAccess"
+                    "EndDragonFightAccess",
+                    "StriderAccess"
                 }) {
             require(helper, MixinAudit.isApplied(mixin), mixin + " is not applied");
         }
@@ -137,6 +138,61 @@ public final class MobDataGameTests {
                     views.equals(expected[i]),
                     mobs[i].getClass().getName() + ": " + views + " not " + expected[i]);
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void theViewsAreRightOnAModsSubclass(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        Slime slime = new Slime(EntityType.SLIME, level) {};
+        SlimeBridge size = living(helper, slime).slime().orElseThrow();
+        size.setSize(3);
+        require(helper, slime.getSize() == 3 && size.size() == 3, "slime " + size.size());
+
+        Sheep sheep = new Sheep(EntityType.SHEEP, level) {};
+        SheepBridge wool = living(helper, sheep).sheep().orElseThrow();
+        wool.setColor("blue");
+        wool.setSheared(true);
+        require(helper, sheep.getColor() == DyeColor.BLUE && sheep.isSheared(), "sheep");
+        require(helper, wool.color().orElseThrow().equals("blue") && wool.sheared(), "read");
+
+        Shulker shulker = new Shulker(EntityType.SHULKER, level) {};
+        ShulkerBridge shell = living(helper, shulker).shulker().orElseThrow();
+        shell.setColor("pink");
+        shell.setPeek(25);
+        shell.setAttachedFace(BlockSide.NORTH);
+        require(helper, shulker.getColor() == DyeColor.PINK && shell.peek() == 25, "shulker");
+        require(helper, shell.attachedFace() == BlockSide.NORTH, "" + shell.attachedFace());
+
+        Piglin piglin = new Piglin(EntityType.PIGLIN, level) {};
+        PiglinBridge view = living(helper, piglin).piglin().orElseThrow();
+        view.setCanHunt(false);
+        view.setImmuneToZombification(true);
+        require(helper, !view.canHunt() && view.immuneToZombification(), "piglin");
+
+        EnderDragon dragon = new EnderDragon(EntityType.ENDER_DRAGON, level) {};
+        EnderDragonBridge phases = living(helper, dragon).enderDragon().orElseThrow();
+        phases.setPhase("LAND_ON_PORTAL");
+        require(helper, phases.phase().orElseThrow().equals("LAND_ON_PORTAL"), "dragon");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void onlyAPigAndAStriderAreSaddled(GameTestHelper helper) {
+        var strider = spawn(helper, EntityType.STRIDER);
+        LivingEntityBridge ridden = living(helper, strider);
+        ridden.setSaddled(true);
+        require(helper, strider.isSaddled() && ridden.isSaddled(), "a saddled strider");
+        strider.discard();
+        require(helper, ridden.isSaddled(), "read after removal");
+        ridden.setSaddled(false);
+        require(helper, ridden.isSaddled(), "a write after removal");
+
+        var horse = spawn(helper, EntityType.HORSE);
+        horse.equipSaddle(new ItemStack(Items.SADDLE), null);
+        require(helper, horse.isSaddled(), "the horse has no saddle");
+        require(helper, !living(helper, horse).isSaddled(), "a horse");
+        horse.discard();
         helper.succeed();
     }
 

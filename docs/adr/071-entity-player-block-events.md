@@ -782,4 +782,5 @@ The platform side of the mob views: `slime()`, `sheep()`, `shulker()`, `piglin()
 - `setArrowsInBody(n, false)` writes the synced value past `setArrowCount`.
 - Accessors only, nothing injected: `LivingEntityAccess` (arrow count), `AbstractPiglinAccess`, `PiglinAccess`, `ShulkerAccess`, `EndDragonFightAccess`. No cost without plugins.
 - The dragon's phase is the Bukkit name at the game's phase id; the hover phase is `HOVER` (the rule above says `HOVERING`, which is no constant of `EnderDragon.Phase`).
-- Not here: slime wander (piece G9), and the strider saddle, which track W2 carries.
+- `isSaddled` answers for a pig and a strider only, also once removed. It is not the game's `Saddleable`, which a horse is too.
+- Not here: slime wander (piece G9).

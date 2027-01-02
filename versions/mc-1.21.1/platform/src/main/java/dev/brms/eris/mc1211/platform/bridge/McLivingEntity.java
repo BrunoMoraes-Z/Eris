@@ -44,7 +44,6 @@ import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.Saddleable;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Strider;
 import net.minecraft.world.entity.monster.Zoglin;
@@ -60,15 +59,19 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public boolean isSaddled() {
-        return live() instanceof Saddleable saddleable && saddleable.isSaddled();
+        // handle(), not live(): a damage or death listener asks the one that is going. Not
+        // Saddleable, which a horse is too: its saddle is an item of HorseBridge#inventory().
+        Entity entity = handle();
+        return entity instanceof Pig pig && pig.isSaddled()
+                || entity instanceof Strider strider && strider.isSaddled();
     }
 
     @Override
     public void setSaddled(boolean saddled) {
         bridge.requireMainThread("entity state change");
-        if (live() instanceof Pig pig) {
+        if (writable() instanceof Pig pig) {
             ((PigAccess) pig).eris$steering().setSaddle(saddled);
-        } else if (live() instanceof Strider strider) {
+        } else if (writable() instanceof Strider strider) {
             ((StriderAccess) strider).eris$steering().setSaddle(saddled);
         }
     }
