@@ -330,7 +330,9 @@ public final class ErisGameBridge implements GameBridge {
             return; // its UUID may be the one of a player
         }
         McPlayer existing = players.get(player.getUUID());
-        if (existing != null) {
+        // Only the object that is in the player list: a respawn made inside a respawn replaces the
+        // outer one's player before the outer one is done.
+        if (existing != null && server.getPlayerList().getPlayer(player.getUUID()) == player) {
             existing.refresh(player);
         }
     }
@@ -506,11 +508,15 @@ public final class ErisGameBridge implements GameBridge {
         McPlayer left = players.remove(player.getUUID());
         if (left != null) {
             left.latency(); // the last value stays after the player left
+            left.letGoOfWrapper();
         }
     }
 
     void forget(UUID uuid) {
-        players.remove(uuid);
+        McPlayer left = players.remove(uuid);
+        if (left != null) {
+            left.letGoOfWrapper();
+        }
     }
 
     /**

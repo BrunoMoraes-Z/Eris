@@ -360,7 +360,7 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - A refused throw is still heard, and a trident's `PlayerItemDamageEvent` comes before the launch event.
 - `PlayerReadyArrowEvent` is asked only by the game's arrow lookup; a mod weapon with its own search asks nobody.
 - `LivingEntity#getArrowsInBody` and `setArrowsInBody` are not implemented.
-- The item meta of a crossbow is not a `CrossbowMeta`, so a plugin cannot read or write what a crossbow is loaded with (Paper can).
+- `CrossbowMeta`: a projectile with a count above 99 is stored with 99, the most the game's stack codec holds (Eris keeps the meta in that form; Paper keeps the stack until the item is written). Paper keeps the stack object given to `addChargedProjectile`, so changing it afterwards changes the meta; Eris takes a copy.
 
 **Entities and blocks turned into items (ADR-071 track I4).**
 

@@ -12,7 +12,8 @@ import org.bukkit.entity.Player;
  * Player} to this class and call {@link #getHandle()}, which returns the live {@code ServerPlayer}
  * (Paper 1.21.1: {@code public ServerPlayer getHandle()}). The class is not final, as in Paper.
  *
- * <p>Off the main thread {@code getHandle()} returns the last handle seen on the main thread.
+ * <p>Off the main thread {@code getHandle()} returns the last handle seen on the main thread, and
+ * after a respawn the new player object the platform handed over (ADR-009 Amendment J).
  *
  * <p>The object is the one the Paper binding created for the player, so identity holds: one wrapper
  * per live player.
