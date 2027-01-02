@@ -4,24 +4,27 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.ArmorChange;
 import dev.brms.eris.bridge.ArmorStandManipulate;
-import dev.brms.eris.bridge.BookEdit;
-import dev.brms.eris.bridge.FlowerPot;
-import dev.brms.eris.bridge.BucketEntity;
 import dev.brms.eris.bridge.BlockHarvest;
 import dev.brms.eris.bridge.BlockShear;
+import dev.brms.eris.bridge.BookEdit;
+import dev.brms.eris.bridge.BucketEntity;
+import dev.brms.eris.bridge.CrossbowLoad;
 import dev.brms.eris.bridge.EntityNaming;
 import dev.brms.eris.bridge.EntityPlacement;
-import dev.brms.eris.bridge.HookPoint;
+import dev.brms.eris.bridge.FlowerPot;
+import dev.brms.eris.bridge.ItemDamage;
 import dev.brms.eris.bridge.ItemBreak;
 import dev.brms.eris.bridge.ItemCooldown;
-import dev.brms.eris.bridge.ItemDamage;
+import dev.brms.eris.bridge.ShieldDisable;
+import dev.brms.eris.bridge.Riptide;
+import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.ItemFrameChange;
 import dev.brms.eris.bridge.ItemUseHooks;
 import dev.brms.eris.bridge.LecternInsert;
 import dev.brms.eris.bridge.LecternPage;
 import dev.brms.eris.bridge.PickItem;
-import dev.brms.eris.bridge.Riptide;
-import dev.brms.eris.bridge.ShieldDisable;
+import dev.brms.eris.bridge.ProjectileLaunch;
+import dev.brms.eris.bridge.ReadyArrow;
 import dev.brms.eris.bridge.SwapHands;
 
 /**
@@ -107,6 +110,23 @@ final class ErisPlayerItemHooks implements ItemUseHooks {
     @Override
     public HookPoint<EntityPlacement> placeEntity() {
         return bridge.itemUse().placeEntity();
+    }
+
+    // ADR-071 track I3: shots.
+
+    @Override
+    public HookPoint<ProjectileLaunch> launch() {
+        return bridge.shots().launch();
+    }
+
+    @Override
+    public HookPoint<ReadyArrow> readyArrow() {
+        return bridge.shots().readyArrow();
+    }
+
+    @Override
+    public HookPoint<CrossbowLoad> loadCrossbow() {
+        return bridge.shots().loadCrossbow();
     }
 
     // ADR-071 track I2: wear.

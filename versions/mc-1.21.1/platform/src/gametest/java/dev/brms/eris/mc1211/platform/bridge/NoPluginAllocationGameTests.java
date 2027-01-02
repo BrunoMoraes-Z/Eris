@@ -1328,6 +1328,82 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /** ADR-071 track I3: the arrow lookup and the arrow count are passed through untouched. */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void shotHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        if (dev.brms.eris.mc1211.platform.ShotMixinSupport.ready() != null
+                || dev.brms.eris.mc1211.platform.ShotMixinSupport.arrows() != null) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+        ServerPlayer player = player(helper);
+        try {
+            var count = merged(net.minecraft.world.entity.LivingEntity.class, "eris$count");
+            var held = merged(net.minecraft.world.entity.player.Player.class, "eris$held");
+            var answer = merged(net.minecraft.world.entity.player.Player.class, "eris$answer");
+            net.minecraft.world.entity.LivingEntity living = player;
+            net.minecraft.world.entity.player.Player looking = player;
+            var bow = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.BOW);
+            java.util.function.Predicate<net.minecraft.world.item.ItemStack> any = stack -> true;
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put("arrowCount", () -> intSink = (int) count.invokeExact(living, 3));
+            calls.put(
+                    "heldArrow",
+                    () -> {
+                        java.util.function.Predicate<net.minecraft.world.item.ItemStack> same =
+                                (java.util.function.Predicate<net.minecraft.world.item.ItemStack>)
+                                        held.invoke(looking, any, bow);
+                        intSink = same == any ? 1 : 0;
+                    });
+            var starting = merged(net.minecraft.world.entity.player.Player.class, "eris$starting");
+            calls.put(
+                    "lookupStart",
+                    () -> {
+                        var same =
+                                (net.minecraft.world.item.ItemStack) starting.invoke(looking, bow);
+                        intSink = same == bow ? 1 : 0;
+                    });
+            var item = merged(net.minecraft.world.entity.player.Player.class, "eris$item");
+            calls.put(
+                    "weaponItem",
+                    () -> {
+                        var same =
+                                (net.minecraft.world.item.Item)
+                                        item.invoke(
+                                                looking, net.minecraft.world.item.Items.BOW, bow);
+                        intSink = same == net.minecraft.world.item.Items.BOW ? 1 : 0;
+                    });
+            calls.put(
+                    "arrowAnswer",
+                    () -> {
+                        net.minecraft.world.item.ItemStack same =
+                                (net.minecraft.world.item.ItemStack)
+                                        answer.invoke(looking, bow, bow);
+                        intSink = same == bow ? 1 : 0;
+                    });
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC shots "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     /**
      * ADR-071 track I4: the drop condition runs for every item an entity drops outside its death.
      * The other hooks of the track run only on a player's use.
