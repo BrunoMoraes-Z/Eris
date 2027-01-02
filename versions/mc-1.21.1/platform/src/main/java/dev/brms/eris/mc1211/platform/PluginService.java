@@ -3,6 +3,7 @@
 package dev.brms.eris.mc1211.platform;
 
 import dev.brms.eris.mc1211.platform.bridge.ErisGameBridge;
+import dev.brms.eris.mc1211.platform.bridge.KickDelivery;
 import dev.brms.eris.mc1211.platform.bridge.VetoSettings;
 import dev.brms.eris.mc1211.platform.bridge.WorldSettings;
 import dev.brms.eris.meta.config.ErisConfigFile;
@@ -114,6 +115,7 @@ public final class PluginService {
         PlatformHooks.STOP_LOOP.setActive(false);
         PlatformHooks.DOMESTICATION.setActive(false);
         PlatformHooks.CRAFT_REMAINDER.setActive(false);
+        KickDelivery.starting();
         ran = false; // per server instance: a flag left by an earlier server never leaks into
         // this one
         NegotiationGuard.disarm(); // nor the armed flag (ADR-018 E.3)
@@ -215,6 +217,7 @@ public final class PluginService {
         NegotiationGuard.disarm();
         PluginService service = running;
         if (service != null) {
+            KickDelivery.stopping(event.getServer());
             running = null;
             service.stop();
         }

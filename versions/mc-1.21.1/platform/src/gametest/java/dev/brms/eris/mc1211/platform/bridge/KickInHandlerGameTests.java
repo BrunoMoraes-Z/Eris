@@ -9,6 +9,7 @@ import dev.brms.eris.mc1211.platform.ErisPlatform;
 import dev.brms.eris.mc1211.platform.PluginService;
 import io.netty.channel.embedded.EmbeddedChannel;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import java.lang.reflect.Field;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -23,6 +24,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundSwingPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.InteractionHand;
@@ -630,6 +632,123 @@ public final class KickInHandlerGameTests {
         made.removeAll(before);
         made.forEach(Projectile::discard);
         return made.size();
+    }
+
+    /** A stop may leave no tick to finish a removal: plugins being stopped finishes it. */
+    @GameTest(template = "empty", batch = "eris_kick_at_stop")
+    public static void aKickStillWaitingIsFinishedWhenPluginsStop(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemEntity item = lying(helper, new ItemStack(Items.DIAMOND, 5));
+        int[] calls = new int[1];
+        int[] quits = new int[1];
+        Subscription quitting = countQuits(helper, player, quits);
+        try (Subscription s =
+                bridge(helper)
+                        .inventoryHooks()
+                        .pickup()
+                        .subscribe(e -> stopAndKick(helper, player, calls))) {
+            restoringTheLoop(helper, () -> item.playerTouch(player));
+        }
+        try {
+            require(helper, listed(helper, player), "removed inside the action");
+            KickDelivery.stopping(helper.getLevel().getServer());
+            require(helper, !listed(helper, player), "still listed");
+            require(helper, quits[0] == 1, "quits " + quits[0]);
+            int saved = saved(helper, player, Items.DIAMOND);
+            require(helper, saved == 5, "saved " + saved);
+        } finally {
+            KickDelivery.starting();
+            quitting.close();
+        }
+        helper.succeed();
+    }
+
+    // ADR-072: a handler that stops the server clears the running flag; the tick goes on.
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aStopAndKickFromAPickupLosesAndCopiesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemEntity item = lying(helper, new ItemStack(Items.DIAMOND, 5));
+        int[] calls = new int[1];
+        try (Subscription s =
+                bridge(helper)
+                        .inventoryHooks()
+                        .pickup()
+                        .subscribe(e -> stopAndKick(helper, player, calls))) {
+            restoringTheLoop(helper, () -> item.playerTouch(player));
+        }
+        settle(helper, player, Items.DIAMOND, ground(helper, Items.DIAMOND), 5, calls);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aStopAndKickFromAPlaceEventLosesAndCopiesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        hold(player, Items.STONE, 5);
+        int[] calls = new int[1];
+        try (Subscription s =
+                bridge(helper)
+                        .blocks()
+                        .hooks()
+                        .placeBlock()
+                        .subscribe((BlockPlace e) -> stopAndKick(helper, player, calls))) {
+            restoringTheLoop(helper, () -> useOnFloor(helper, player));
+        }
+        int placed = helper.getBlockState(ABOVE).is(Blocks.STONE) ? 1 : 0;
+        settle(helper, player, Items.STONE, placed, 5, calls);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aStopAndKickFromATridentLaunchLosesAndCopiesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemStack trident = new ItemStack(Items.TRIDENT);
+        player.getInventory().selected = 0;
+        player.getInventory().setItem(0, trident);
+        int[] calls = new int[1];
+        var before = present(helper, ThrownTrident.class);
+        try (Subscription s =
+                bridge(helper)
+                        .entityHooks()
+                        .spawn()
+                        .subscribe(e -> {
+                            if (e.entity() instanceof McEntity made
+                                    && made.handle() instanceof Projectile projectile
+                                    && projectile.getOwner() == player) {
+                                stopAndKick(helper, player, calls);
+                            }
+                        })) {
+            restoringTheLoop(
+                    helper,
+                    () -> {
+                        player.startUsingItem(InteractionHand.MAIN_HAND);
+                        trident.releaseUsing(
+                                helper.getLevel(), player, trident.getUseDuration(player) - 20);
+                    });
+        }
+        int thrown = taken(helper, ThrownTrident.class, before);
+        settle(helper, player, Items.TRIDENT, thrown, 1, calls);
+    }
+
+    private static void stopAndKick(GameTestHelper helper, ServerPlayer player, int[] calls) {
+        if (calls[0] == 0) {
+            bridge(helper).serverInfo().stop();
+        }
+        kickOnce(helper, player, calls);
+    }
+
+    /** Runs {@code action} and sets the running flag again before the loop reads it. */
+    private static void restoringTheLoop(GameTestHelper helper, Runnable action) {
+        MinecraftServer server = helper.getLevel().getServer();
+        try {
+            Field running = MinecraftServer.class.getDeclaredField("running");
+            running.setAccessible(true);
+            try {
+                action.run();
+            } finally {
+                running.setBoolean(server, true);
+            }
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     private static void kickOnce(GameTestHelper helper, ServerPlayer player, int[] calls) {

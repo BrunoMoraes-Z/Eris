@@ -12,7 +12,6 @@ What was unfinished when work stopped, the errors found and the next step of eac
 
 ## Work in progress
 
-- **`feature/api-c2-server`** (37 server methods, piece C2). All written, nothing verified. The last run stopped in `paper:compileJava` on `-Werror` (raw types in `ErisServer`, removal warnings on `DataPackManager`); the suppressions were added afterwards and not run. Next: platform, paper and craftbukkit tests, `ServerApiGameTests`, `ServerHookGameTests`, `ServerEventDifferentialTest`, `MixinAuditTest`; then review.
 - **`fix/dispenser-rocket`** (a question, not a known fault). In a WorldGuard fixture a dispenser with a rocket fired on Paper and not on Eris within 8 ticks. Not reproduced: in a GameTest it fires. The differential probe is not valid yet, because Paper does not fire in it either. Next: copy the first fixture exactly (stone platform, dispenser at y=209) until Paper fires, record ticks and chunk state for 40 ticks, then add WorldGuard.
 
 ## Designed, not implemented
@@ -33,6 +32,7 @@ E3 (slime, turtle, witch), E4 (dragon, piglin, villager), E5 (other mob states),
 
 ## Also open
 
+- A plugin command typed at the console that dispatches a vanilla or mod command (`Bukkit#dispatchCommand`) gets its result only after it returns; Paper answers inside the call (`BrigadierCommands`, ADR-034). Commands typed by players are not compared.
 - Entity reads that throw until a contract carries the true value (ADR-072 Amendment A, pieces D1 to D3), and with them a villager's profession, type, level and experience and a tropical fish's colours and pattern, which that amendment does not name yet.
 - `TradeStationDifferentialTest` failed once on 2027-01-02 and passed when repeated on the same commit. On Eris the client's click did not open the anvil in two cases (`anvil-watch`, `anvil-cancel`) and the stonecutter in one (`cutter-watch`), and the anvil block was gone (`AIR`) at the end of the two; the cases after them worked, with no error in the log. Why the block was gone is not explained: look there first if it fails again (does the anvil fall, is the chunk or the player's position late?).
 - The full regression has not run since before 2026-12-31.

@@ -4,8 +4,11 @@ package dev.brms.eris.mc1211.platform.bridge;
 
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.PlatformHooks;
+import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
 import net.minecraft.server.network.ServerCommonPacketListenerImpl;
@@ -26,7 +29,54 @@ public final class KickDelivery {
     private static final String FIRE_CLASS = SimpleHookPoint.class.getName();
     private static final String TICK_CLASS = ErisServerHooks.class.getName();
 
+    private static final System.Logger LOGGER = System.getLogger("eris");
+
+    // The removals left for later that may still be pending; server thread only. Pruned at each
+    // addition and emptied when plugins stop.
+    private static final List<ServerGamePacketListenerImpl> WAITING = new ArrayList<>();
+    // Set once plugins are being stopped: no tick need come, so nothing waits any more.
+    private static boolean stopping;
+
     private KickDelivery() {}
+
+    /** A server is about to start. */
+    public static void starting() {
+        stopping = false;
+        WAITING.clear();
+    }
+
+    /**
+     * Plugins are about to be stopped (ADR-009 amendment I). A handler that stopped the server may
+     * have left removals that no tick will finish: they are made now, so that the quit events still
+     * reach the plugins. From here on a kick removes the player inline.
+     */
+    public static void stopping(MinecraftServer server) {
+        stopping = true;
+        List<ServerGamePacketListenerImpl> waiting = List.copyOf(WAITING);
+        WAITING.clear();
+        for (ServerGamePacketListenerImpl game : waiting) {
+            if (!listed(server, game)) {
+                continue;
+            }
+            try {
+                // The connection may not have closed yet; only a closed one is removed.
+                if (game.getConnection().isConnected()) {
+                    game.getConnection()
+                            .disconnect(
+                                    Component.translatable(
+                                            "multiplayer.disconnect.server_shutdown"));
+                }
+                finish(game);
+            } catch (RuntimeException failed) {
+                // The stop still saves and removes whoever is left.
+                LOGGER.log(System.Logger.Level.ERROR, "Eris could not finish a kick", failed);
+            }
+        }
+    }
+
+    private static boolean listed(MinecraftServer server, ServerGamePacketListenerImpl game) {
+        return server.getPlayerList().getPlayers().contains(game.player);
+    }
 
     /**
      * Called where {@code disconnect} would remove the player inline. Returns whether the removal
@@ -38,9 +88,13 @@ public final class KickDelivery {
             return false;
         }
         MinecraftServer server = game.player.server;
-        if (!server.isSameThread() || !server.isRunning() || !inHandler()) {
+        // Not isRunning: a handler that stops the server clears it in the middle of a tick,
+        // with the action still to finish. isStopped is set once the tick loop has ended.
+        if (!server.isSameThread() || stopping || server.isStopped() || !inHandler()) {
             return false;
         }
+        WAITING.removeIf(other -> !listed(server, other));
+        WAITING.add(game);
         Connection connection = game.getConnection();
         // The game's connection tick removes a closed connection it knows. One it does not tick
         // (a player a mod created) is finished by a task of the server queue.

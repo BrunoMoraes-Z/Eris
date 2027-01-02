@@ -219,5 +219,7 @@ Every contract member gets one GameTest that the platform answers and one bindin
 - The whitelist switches, checked in build 133: `setWhitelist` writes `white-list` and kicks nobody; `setWhitelistEnforced` and `reloadWhitelist` write nothing and kick nobody. Only the command kicks (`MinecraftServer#kickUnlistedPlayers`).
 - `setMaxPlayers`, `setMotd` and `setDefaultGameMode` write no settings file (the mode is level data).
 - Off the server thread the switches wait for the next tick, `savePlayers` is waited for as on Paper, and `shutdown` only clears the running flag.
+- A removal writes the quit save before it dismounts the player, who is still listed: `PlayerList#saveAll` skips players whose quit save is done (`PlayerListLoginMixin`, only while plugins run), or `savePlayers` and `/save-all` from that moment would save them without their vehicle.
+- `shutdown` does not end the tick, so a kick made after it in the same handler still waits for the action (ADR-009 amendment I).
 - `setMaxPlayers` needs `PlayerListLimitAccessorMixin`, an accessor without an injection; the other writes use the game's public methods.
 - Open for a contract: a data pack's formats, source and features, and reading the pack repository again.

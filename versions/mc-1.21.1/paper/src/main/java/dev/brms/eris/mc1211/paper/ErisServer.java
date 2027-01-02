@@ -1796,12 +1796,20 @@ public class ErisServer extends UnsupportedServer {
      */
     @Override
     public void savePlayers() {
-        writeOnMainThread(
-                "player save",
-                () -> {
-                    bridge.serverInfo().savePlayers();
-                    return null;
-                });
+        try {
+            writeOnMainThread(
+                    "player save",
+                    () -> {
+                        bridge.serverInfo().savePlayers();
+                        return null;
+                    });
+        } catch (IllegalStateException unanswered) {
+            // Paper waits as long as the tick takes; Eris gives up waiting, not saving.
+            if (!(unanswered.getCause() instanceof java.util.concurrent.TimeoutException)) {
+                throw unanswered;
+            }
+            logger.warning("[Eris] " + unanswered.getMessage());
+        }
     }
 
     @Override

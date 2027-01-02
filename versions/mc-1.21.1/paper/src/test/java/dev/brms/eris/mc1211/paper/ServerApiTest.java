@@ -169,6 +169,15 @@ class ServerApiTest {
         assertThat(bridge.serverInfo.writes).containsExactly("limit 4", "save players");
     }
 
+    /** Ten seconds without a tick: the call returns and the save is still made. */
+    @Test
+    void anUnansweredSaveReturnsAndIsStillMade() {
+        java.util.concurrent.CompletableFuture.runAsync(server::savePlayers).join();
+        assertThat(bridge.serverInfo.writes).isEmpty();
+        server.mainQueue().drain();
+        assertThat(bridge.serverInfo.writes).containsExactly("save players");
+    }
+
     @Test
     void theTwoMessagesAreComponents() {
         assertThat(PlainTextComponentSerializer.plainText().serialize(server.permissionMessage()))

@@ -388,7 +388,8 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - `getEnabledDataPacks` and `getDisabledDataPacks` answer the server's packs for every world.
 - `motd(Component)` keeps the 16 colours and the formats: the game stores a string, so hex colours, hover and click are lost.
 - `getViewDistance` and `getSimulationDistance` answer the distance in use, Paper the one of `server.properties`; they differ only when a mod changes it.
-- The switches (`setWhitelist`, `setMaxPlayers`, `setMotd` and the others) called off the server thread are applied on the next tick, with one warning. `savePlayers` is waited for, and `shutdown` takes effect at once.
+- The switches (`setWhitelist`, `setMaxPlayers`, `setMotd` and the others) called off the server thread are applied on the next tick, with one warning. `savePlayers` is waited for, up to 10 seconds, after which the call returns with a warning and the save is made at the next tick; `shutdown` takes effect at once.
+- `savePlayers` and `/save-all` from inside a logout skip a player whose quit save is already written.
 
 ## Animal events (ADR-071, track E1)
 

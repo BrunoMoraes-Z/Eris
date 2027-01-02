@@ -310,7 +310,7 @@ Until the removal the player is online: `isOnline` answers true, the action the 
 
 Not covered: an event the binding raises inside a plugin's API call made outside any handler. The removal is then inline, as on Paper, and the binding method must check the player again after the event. The same call made inside a handler is covered by the outer hook.
 
-Without plugins the guard is off. While the server is stopping the removal stays inline.
+Without plugins the guard is off. The removal stays inline only once the tick loop has ended (`isStopped`) or plugins are being stopped, not when `isRunning` is false: a handler that calls `Server#shutdown` clears that flag with the action still to finish (ADR-072). Removals still waiting when plugins are stopped are made first, so their quit events are heard.
 
 ## Amendment J: a player's handle off the server thread after a respawn (2027-01-02, ruling of `eris-architect`, not implemented)
 

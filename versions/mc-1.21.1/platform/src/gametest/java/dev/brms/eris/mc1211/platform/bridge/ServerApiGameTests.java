@@ -22,12 +22,17 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.server.players.PlayerList;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.vehicle.ChestBoat;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -237,6 +242,48 @@ public final class ServerApiGameTests {
             Files.deleteIfExists(file);
         }
         helper.succeed();
+    }
+
+    /**
+     * The quit save holds the vehicle; {@code stopRiding} raises the dismount hook while the player
+     * is still listed, and a save of everyone from there must not write the file again without it.
+     */
+    @GameTest(template = "empty", batch = "eris_server_quit_save")
+    public static void savingEveryoneDuringALogoutKeepsTheQuitSave(GameTestHelper helper) {
+        vehicleKept(helper, "QuitSaveApi", () -> info().savePlayers());
+        // What /save-all reaches.
+        vehicleKept(helper, "QuitSaveCmd", () -> server(helper).getPlayerList().saveAll());
+        helper.succeed();
+    }
+
+    @SuppressWarnings("try") // the subscription only has to be open
+    private static void vehicleKept(GameTestHelper helper, String name, Runnable save) {
+        MinecraftServer server = server(helper);
+        ServerPlayer player = join(server, name);
+        ChestBoat boat = EntityType.CHEST_BOAT.create(server.overworld());
+        boat.moveTo(player.position());
+        boat.setItem(0, new ItemStack(Items.DIAMOND, 64));
+        server.overworld().addFreshEntity(boat);
+        require(helper, player.startRiding(boat, true), "not riding");
+        int[] calls = new int[1];
+        try (Subscription s =
+                PluginService.bridge()
+                        .entityHooks()
+                        .vehicles()
+                        .dismount()
+                        .subscribe(e -> {
+                            calls[0]++;
+                            save.run();
+                        })) {
+            server.getPlayerList().remove(player);
+        }
+        require(helper, calls[0] > 0, "the dismount was not asked");
+        require(helper, boat.isRemoved(), "the boat stayed in the world");
+        CompoundTag data = server.getPlayerList().load(player).orElseThrow();
+        require(
+                helper,
+                data.getCompound("RootVehicle").toString().contains("minecraft:diamond"),
+                "the vehicle is not in the saved file");
     }
 
     @GameTest(template = "empty", batch = "eris_server_save")

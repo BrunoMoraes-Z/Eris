@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.mixin;
 
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -22,6 +23,25 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** ADR-067: the place of a login, and the note that a player is leaving. */
 @Mixin(value = PlayerList.class, priority = ProtectionMixinPriority.VALUE)
 abstract class PlayerListLoginMixin {
+
+    /**
+     * Target: {@code saveAll}. Reason (ADR-072): a removal writes the quit save and then dismounts
+     * the player while it is still listed, so a handler or a mod listener that saves everyone there
+     * ({@code Server#savePlayers}, {@code /save-all}) would write the file again without the
+     * vehicle, which leaves the world with the player. Only while plugins run.
+     */
+    @WrapWithCondition(
+            method = "saveAll()V",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/server/players/PlayerList;save("
+                                            + "Lnet/minecraft/server/level/ServerPlayer;)V"),
+            require = 1)
+    private boolean eris$keepTheQuitSave(PlayerList list, ServerPlayer player) {
+        return !PlatformHooks.KICK.active() || !((LifeNotes) player).eris$quitSaved();
+    }
 
     /**
      * Target: the start of {@code placeNewPlayer}. Reason (ADR-072): a player object that a mod
