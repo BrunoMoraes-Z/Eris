@@ -301,3 +301,12 @@
   - Track 5 (states on demand) done for WorldEdit 7.3.9: a block's states are built when the block is first used and a `##tag` pattern above 50,000 states is refused; unit tests on the pinned jar and `WorldEditDifferentialTest` (7 scenarios, explicit grant).
   - On the 76-mod pack, console-driven, Mekanism, Sophisticated Storage and Farmer's Delight containers kept their contents through the edit commands and `//undo` (ADR-059, "Mod blocks with states on demand").
   - WorldEdit is granted by default; tracks 3, 4 and 6 open (no real client, and not the full track 6 run).
+
+## Kick from an event handler (ADR-009 amendment I, 2027-01-01)
+
+Paper removes a kicked player inside `Player#kick`. Eris, when the kick comes from an event handler, removes and saves the player after the action that raised the event:
+
+- Until then `isOnline()` answers true, and `PlayerQuitEvent` is called after the handler returns, not inside `kick`.
+- What the handler did not cancel still happens (a block is placed, an item picked up) and is in the saved data.
+- A lethal hit or a death with a kick in its handler goes on: the items drop and the player is saved dead. Paper's `die` returns for a removed player, so there the player keeps them.
+- `PlayerKickEvent` and its cancel behave as on Paper, and nothing more the player sends is handled. A kick outside an event handler (a command, a scheduled task) is not affected.
