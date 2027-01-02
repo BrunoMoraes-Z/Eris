@@ -88,6 +88,11 @@ final class ErisCombatHooks implements CombatHooks, EffectMixinSupport.Handler {
     }
 
     @Override
+    public HookPoint<dev.brms.eris.bridge.Resurrect> resurrect() {
+        return bridge.wear().resurrect();
+    }
+
+    @Override
     public HookPoint<dev.brms.eris.bridge.BodyArrows> bodyArrows() {
         return bridge.shots().bodyArrows();
     }

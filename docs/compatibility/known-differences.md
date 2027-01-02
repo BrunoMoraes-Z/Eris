@@ -96,6 +96,13 @@
 - `EnchantItemEvent`: `setItem` and a change of the item's type are ignored. A handler that closes the window, or moves the item or the lapis out of their slots, refuses the enchant and nothing is taken; Paper still takes the levels. Lapis is taken from what the slot holds after the event, a refill included.
 - Tables of mods, subclasses of the vanilla one included, are not asked.
 
+**Trades and stations (ADR-071 track I6, 2027-01-01).**
+
+- A trade a plugin replaces with one the payment does not cover is refused; Paper hands out the result for free.
+- `PlayerPurchaseEvent` is raised for a mod's merchant too; Paper raises it for a plugin's own merchant only.
+- A stonecutter or loom key the window does not offer leaves the player's pick.
+- Only vanilla anvil, stonecutter, loom, beacon and merchant menus, and only real players' clicks, are asked.
+
 **Trading (ADR-070 track T, 2026-12-29).**
 
 - `TradeSelectEvent` is asked for the vanilla merchant menu only; a mod's subclass of it is not. It is not fired for a window that is no longer valid, nor again for a selection made from inside it.
@@ -291,9 +298,21 @@
 - A mod's dispense behaviour that dresses an entity through the game's helper raises `BlockDispenseEvent` and then `BlockDispenseArmorEvent`.
 - `BlockBreakBlockEvent` is asked after the mods' drop events, and not at all when a mod cancelled them.
 
+**Changes to a player at a respawn.**
+
+As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRespawnEvent` and `PlayerPostRespawnEvent` stays, and after a death experience, health, food and effects set in `PlayerRespawnEvent` are reset (experience stays with `keepInventory`).
+
+- After a death without `keepInventory`, only what a handler gained reaches the new player: what it removed or moved of the items a mod had left in the dead inventory stays with the mod, and an edit of such an item (a rename, a repair) is not made. If the handler puts such an item elsewhere, for example into the ender chest, it exists twice: once there and once where the mod carries it over (measured with a simulated mod; no mod of the test pack is known to leave items there).
+- With `keepInventory` and on the End return the handlers' edits are copied with the inventory, before the mods restore theirs.
+- The held slot is kept through a death, as on Paper, only while a plugin handles `PlayerRespawnEvent` (or the event of a lost respawn point); otherwise it is the game's.
+- A stack a handler put in a slot where a mod restored one of its own goes to another slot, or drops.
+- An item a handler puts on the cursor goes to the inventory.
+- `PlayerList#respawn` called for the same player inside a respawn handler loses the gift and lists the player twice; `Player#respawn` does nothing there.
+- Attribute modifiers added by a handler after a death are lost, as attribute base values are not.
+
 **Hands, stands, frames, pots, lecterns and books (ADR-071 track I1).**
 
-- A handler that changes the hands, the slot, the stand, the frame, the pot or the lectern it is being asked about, or that kicks the player, counts as a refusal (Paper goes on in part).
+- A handler that changes the hands, the slot, the stand, the frame, the pot or the lectern it is being asked about, or that kills the player, counts as a refusal (Paper goes on in part).
 - A refused block pick resends the held slot (Paper sends nothing), and an impossible slot is left to the game.
 - Machine players of mods raise none of these events; a mod's own lectern menu without a lectern block entity raises no page event, and an armour stand of a mod with its own entity type raises no manipulate event.
 - A save or signature that a handler edited replaces the stack in the slot (Paper rewrites it in place).
@@ -307,6 +326,14 @@
 - A mod that cancels an attack, or handles the left click itself, keeps `PrePlayerAttackEntityEvent` from firing.
 - `PlayerAttackEntityCooldownResetEvent` is raised for the direct target of a melee hit only, not for sweep victims or projectiles. The client's swing resets the cooldown all the same, as on Paper.
 - A mod's bed that has its own use code instead of `BedBlock`'s raises no `PlayerBedFailEnterEvent`, and an exploding bed raises no `PlayerBedEnterEvent`.
+
+**Wear and totems (ADR-071 track I2).**
+
+- Items of mods that take damage through their own `IItemExtension#damageItem` or their own code raise no `PlayerItemDamageEvent` for what they absorb.
+- A trident or ender pearl that a handler breaks, empties or moves at the throw is not thrown.
+- `PlayerItemBreakEvent#getBrokenItem` is a copy: changing it has no effect.
+- A mod that saves an entity from death by its own means (the chorus totem of Artifacts) raises no `EntityResurrectEvent`.
+- Details: ADR-071, "Track I2 as implemented".
 
 ## Shot events (ADR-071, track I3)
 

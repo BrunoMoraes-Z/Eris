@@ -19,6 +19,7 @@ import dev.brms.eris.bridge.SpawnPointSet;
 import dev.brms.eris.bridge.Spectate;
 import dev.brms.eris.bridge.StopUsing;
 import dev.brms.eris.mc1211.platform.PlayerMomentMixinSupport;
+import dev.brms.eris.mc1211.platform.RespawnChanges;
 import dev.brms.eris.mc1211.platform.mixin.LoginProfileAccess;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -264,6 +265,9 @@ final class ErisPlayerMomentHooks implements PlayerMomentMixinSupport.Handler {
             SpawnPointSet payload =
                     new SpawnPointSet(
                             bridge.wrap(player), cause, location, change.forced, told, message);
+            if (cause == SpawnPointSet.Cause.PLAYER_RESPAWN) {
+                RespawnChanges.watch(player);
+            }
             fire(spawnPoint, player, payload);
             if (payload.cancelled()) {
                 return false;

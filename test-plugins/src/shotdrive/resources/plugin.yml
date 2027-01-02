@@ -6,3 +6,5 @@ description: Eris fixture (ADR-071) that has the bot throw, place, load and shoo
 commands:
   xpwalked:
     description: What the walking client runs where it arrives.
+  shotdone:
+    description: Typed on the console when the client has done what the case asked for.

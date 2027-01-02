@@ -162,7 +162,7 @@ final class McStations {
                 });
     }
 
-    private static MerchantTrade trade(ErisGameBridge bridge, MerchantOffer offer) {
+    static MerchantTrade trade(ErisGameBridge bridge, MerchantOffer offer) {
         List<ItemSnapshot> ingredients = new ArrayList<>();
         ingredients.add(snapshot(bridge, offer.getBaseCostA()));
         ItemStack second = offer.getCostB();
