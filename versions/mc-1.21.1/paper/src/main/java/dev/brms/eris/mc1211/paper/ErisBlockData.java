@@ -109,7 +109,7 @@ public class ErisBlockData extends UnsupportedBlockData
 
     @Override
     public Material getMaterial() {
-        return Blocks.materialOf(blockKey());
+        return server.blocks().material(state);
     }
 
     @Override

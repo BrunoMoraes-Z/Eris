@@ -111,7 +111,7 @@ public class ErisBlock extends UnsupportedBlock {
 
     @Override
     public Material getType() {
-        Material there = Blocks.materialOfState(stateString());
+        Material there = server.blocks().material(stateString());
         // Only while it is what was reported on: a handler that changed it reads its own change.
         return reportedType != null && there == Material.POWDER_SNOW_CAULDRON
                 ? reportedType

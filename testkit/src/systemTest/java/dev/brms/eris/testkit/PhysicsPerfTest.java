@@ -36,19 +36,57 @@ class PhysicsPerfTest {
         return script.stop().build();
     }
 
+    /**
+     * {@code -Deris.physics.modes}, {@code .targets} and {@code .runs} narrow and repeat the
+     * measurement; the target {@code BEFORE} is Eris from the jar {@code -Deris.physics.before}, to
+     * compare two builds in one run; {@code -Deris.physics.jfr=<directory>} records each server with JFR while its
+     * windows are measured.
+     */
     @Test
     void redstoneAndWater() throws Exception {
+        String modes = System.getProperty("eris.physics.modes", "none,empty,worldguard");
+        String targets = System.getProperty("eris.physics.targets", "PAPER,ERIS");
+        String jfr = System.getProperty("eris.physics.jfr");
+        int runs = Integer.getInteger("eris.physics.runs", 1);
         List<String> report = new ArrayList<>();
-        for (String mode : new String[] {"none", "empty", "worldguard"}) {
-            for (DifferentialRun.Target target : DifferentialRun.Target.values()) {
-                DifferentialRun.Observed side = DifferentialRun.run(script(mode), target);
-                List<String> results =
-                        side.observations().stream()
-                                .map(DifferentialRun.Observation::text)
-                                .filter(text -> text.contains("load: window"))
-                                .toList();
-                assertThat(results).as("%s on %s: %s", mode, target, side).isNotEmpty();
-                results.forEach(line -> report.add(target + " " + line));
+        for (int run = 1; run <= runs; run++) {
+            for (String mode : modes.split(",")) {
+                for (String name : targets.split(",")) {
+                    boolean before = name.equals("BEFORE");
+                    DifferentialRun.Target target =
+                            DifferentialRun.Target.valueOf(before ? "ERIS" : name);
+                    String current = System.getProperty("eris.test.jar");
+                    if (before) {
+                        System.setProperty(
+                                "eris.test.jar", System.getProperty("eris.physics.before"));
+                    }
+                    List<String> jvm =
+                            jfr == null
+                                    ? List.of()
+                                    : List.of(
+                                            "-XX:StartFlightRecording=delay=80s,duration=45s,"
+                                                    + "settings=profile,filename="
+                                                    + jfr
+                                                    + "/"
+                                                    + mode
+                                                    + "-"
+                                                    + name
+                                                    + ".jfr");
+                    DifferentialRun.Observed side;
+                    try {
+                        side = DifferentialRun.run(script(mode), target, jvm);
+                    } finally {
+                        System.setProperty("eris.test.jar", current);
+                    }
+                    List<String> results =
+                            side.observations().stream()
+                                    .map(DifferentialRun.Observation::text)
+                                    .filter(text -> text.contains("load: window"))
+                                    .toList();
+                    assertThat(results).as("%s on %s: %s", mode, target, side).isNotEmpty();
+                    String prefix = name + " run=" + run + " ";
+                    results.forEach(line -> report.add(prefix + line));
+                }
             }
         }
         report.forEach(line -> System.out.println("ERIS-LOAD " + line));

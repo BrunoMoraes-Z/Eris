@@ -55,7 +55,9 @@ final class MaterialMapping {
      */
     static Material materialOf(String key) {
         String normalized = key.indexOf(':') < 0 ? VANILLA + key : key;
-        return BY_KEY.get(normalized.toLowerCase(Locale.ROOT));
+        // The game's keys are lower case already, and this runs for every block type read.
+        Material material = BY_KEY.get(normalized);
+        return material != null ? material : BY_KEY.get(normalized.toLowerCase(Locale.ROOT));
     }
 
     static Material materialOf(NamespacedKey key) {

@@ -8,11 +8,15 @@ import dev.brms.eris.bridge.BlockRef;
 import dev.brms.eris.bridge.HookPoint;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.mc1211.platform.PhysicsMixinSupport;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 
 /**
  * The physics hook (ADR-071 H1), asked by the Mixins at every neighbour update while a plugin
@@ -27,6 +31,9 @@ final class ErisPhysicsHooks implements PhysicsMixinSupport.Handler {
     // Server thread only. Making the key text allocates, and almost every update is in one world.
     private ResourceKey<Level> lastDimension;
     private String lastKey;
+    // Server thread only. One supplier per state, so a question allocates none; bounded by the
+    // block states of the game.
+    private final Map<BlockState, Supplier<String>> texts = new IdentityHashMap<>();
     private boolean failed;
     // Guarded by this.
     private boolean closed;
@@ -69,14 +76,16 @@ final class ErisPhysicsHooks implements PhysicsMixinSupport.Handler {
                     || PromotionGuard.active()) {
                 return false;
             }
-            BlockState current = guardChange || changed == null ? server.getBlockState(pos) : null;
+            // One chunk lookup for the read before and the read after.
+            LevelChunk chunk = guardChange || changed == null ? server.getChunkAt(pos) : null;
+            BlockState current = chunk == null ? null : chunk.getBlockState(pos);
             BlockState reported = changed == null ? current : changed;
             String key = key(server);
             BlockRef block = ref(key, pos);
             BlockPhysics payload =
                     new BlockPhysics(
                             block,
-                            () -> McBlocks.format(reported),
+                            text(reported),
                             source.equals(pos) ? block : ref(key, source));
             // A handler's own writes are not part of a capture of a mod or the game around this.
             boolean capturing = server.captureBlockSnapshots;
@@ -88,7 +97,7 @@ final class ErisPhysicsHooks implements PhysicsMixinSupport.Handler {
             }
             // Handing a replaced block its old state's reaction could remove or drop what the
             // handler put there.
-            return payload.cancelled() || guardChange && server.getBlockState(pos) != current;
+            return payload.cancelled() || guardChange && chunk.getBlockState(pos) != current;
         } catch (Throwable t) {
             if (!failed) {
                 failed = true;
@@ -99,6 +108,16 @@ final class ErisPhysicsHooks implements PhysicsMixinSupport.Handler {
             }
             return false;
         }
+    }
+
+    private Supplier<String> text(BlockState state) {
+        Supplier<String> text = texts.get(state);
+        if (text == null) {
+            String formatted = McBlocks.format(state);
+            text = () -> formatted;
+            texts.put(state, text);
+        }
+        return text;
     }
 
     private String key(ServerLevel level) {

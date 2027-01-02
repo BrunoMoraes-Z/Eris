@@ -321,7 +321,7 @@ tasks.named('test') {
         systemProperty 'eris.test.fixture.nmsUngranted', nmsUngrantedJar.get().asFile.absolutePath
         systemProperty 'eris.test.work', workRoot.asFile.absolutePath
         systemProperty 'eris.test.reports', reportsDir.get().asFile.absolutePath
-        ['eris.perf.runs', 'eris.test.heap', 'eris.test.pack', 'eris.test.java', 'eris.pack.soakMinutes', 'eris.pack.sampleSeconds'].each { name ->
+        ['eris.perf.runs', 'eris.test.heap', 'eris.test.pack', 'eris.test.java', 'eris.pack.soakMinutes', 'eris.pack.sampleSeconds', 'eris.physics.modes', 'eris.physics.targets', 'eris.physics.runs', 'eris.physics.jfr', 'eris.physics.before'].each { name ->
             providers.systemProperty(name).orNull?.with { value -> systemProperty name, value }
         }
         useJUnitPlatform {

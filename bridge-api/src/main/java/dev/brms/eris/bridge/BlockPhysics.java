@@ -32,7 +32,10 @@ public final class BlockPhysics {
         return block;
     }
 
-    /** The state that changed. */
+    /**
+     * The state the event reports: that of {@link #block()} itself, as the update finds it; after a
+     * block change, its new state.
+     */
     public String changed() {
         if (changed == null) {
             changed = states.get();

@@ -61,7 +61,9 @@ final class McBlocks implements BlockBridge {
 
     /** The canonical text of a state. */
     static String format(BlockState state) {
-        return FORMATTED.computeIfAbsent(state, BlockStateParser::serialize);
+        // The plain read first: computeIfAbsent may lock, and this runs for every state read.
+        String text = FORMATTED.get(state);
+        return text != null ? text : FORMATTED.computeIfAbsent(state, BlockStateParser::serialize);
     }
 
     @Override

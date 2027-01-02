@@ -59,6 +59,8 @@ final class ErisObjects {
     // CraftBukkit facade's CraftPlayer owns its ErisPlayer, so a plugin hands one to an API call).
     private final ConcurrentHashMap<UUID, PlayerBridge> bridges = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, ErisWorld> worlds = new ConcurrentHashMap<>();
+    // The world the last lookup by key answered; cleared with its entry above.
+    private volatile ErisWorld lastByKey;
     private final ConcurrentHashMap<UUID, EntityRef> entities = new ConcurrentHashMap<>();
     // Machine wrappers by the identity of their bridge object, never by UUID (ADR-040). The value
     // holds its key, so both are weak.
@@ -296,12 +298,21 @@ final class ErisObjects {
     /** Drops the wrapper of an unloaded world; a later load creates a fresh one. */
     void forgetWorld(String key) {
         worlds.remove(key);
+        lastByKey = null;
         refusedBolt = null;
     }
 
     /** The wrapper of the loaded world with this dimension key, or null when it is not loaded. */
     ErisWorld worldByKey(String key) {
-        return bridge.worlds().byKey(key).map(this::world).orElse(null);
+        // Events ask for one world over and over; the last answer spares two map lookups. An
+        // unload clears it ({@link #forgetWorld}), and a world not loaded never answers from it.
+        ErisWorld last = lastByKey;
+        if (last != null && last.bridge().isLoaded() && last.bridge().key().equals(key)) {
+            return last;
+        }
+        ErisWorld found = bridge.worlds().byKey(key).map(this::world).orElse(null);
+        lastByKey = found;
+        return found;
     }
 
     /** The bridge world with this key while it is loaded. */

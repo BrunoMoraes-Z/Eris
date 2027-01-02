@@ -121,6 +121,34 @@ class EventBusTest {
     }
 
     @Test
+    void aListenerWhoseLoaderDoesNotSeeErisIsStillCalledDirectly() throws Throwable {
+        String name = "dev.brms.eris.plugin.IsolatedHandler";
+        byte[] bytes;
+        try (var in = IsolatedHandler.class.getResourceAsStream("IsolatedHandler.class")) {
+            bytes = in.readAllBytes();
+        }
+        ClassLoader plugin =
+                new ClassLoader(ClassLoader.getPlatformClassLoader()) {
+                    @Override
+                    protected Class<?> findClass(String wanted) throws ClassNotFoundException {
+                        if (!wanted.equals(name)) {
+                            throw new ClassNotFoundException(wanted);
+                        }
+                        return defineClass(wanted, bytes, 0, bytes.length);
+                    }
+                };
+        Class<?> type = plugin.loadClass(name);
+        Object listener = type.getConstructor().newInstance();
+        EventInvoker invoker =
+                ListenerInvokers.create(listener, type.getMethod("on", StringBuilder.class));
+        StringBuilder frames = new StringBuilder();
+
+        invoker.invoke(frames);
+
+        assertThat(frames.toString()).startsWith("on\n").doesNotContain("viaMethodHandle");
+    }
+
+    @Test
     void aStaticHandlerMethodIsBoundWithoutAReceiver() throws Throwable {
         Method handler = Listener.class.getMethod("onStatic", String.class);
         EventInvoker invoker = ListenerInvokers.create(new Listener(), handler);

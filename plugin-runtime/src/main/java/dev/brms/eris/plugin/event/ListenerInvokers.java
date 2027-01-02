@@ -9,6 +9,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
+import java.util.function.Consumer;
 
 /** Builds {@link EventInvoker}s for listener methods. */
 public final class ListenerInvokers {
@@ -31,18 +32,27 @@ public final class ListenerInvokers {
         // receiver (some plugins register static handlers).
         boolean isStatic = java.lang.reflect.Modifier.isStatic(method.getModifiers());
         try {
+            // A java.util.function.Consumer, not an EventInvoker: the generated class is defined
+            // beside the listener, whose loader sees the JDK and the event types but not Eris's
+            // own classes. With an EventInvoker every plugin listener fell back to a method
+            // handle the compiler cannot inline.
             CallSite site =
                     LambdaMetafactory.metafactory(
                             lookup,
-                            "invoke",
+                            "accept",
                             isStatic
-                                    ? MethodType.methodType(EventInvoker.class)
-                                    : MethodType.methodType(EventInvoker.class, owner),
+                                    ? MethodType.methodType(Consumer.class)
+                                    : MethodType.methodType(Consumer.class, owner),
                             MethodType.methodType(void.class, Object.class),
                             implementation,
                             MethodType.methodType(void.class, eventType));
-            return (EventInvoker)
-                    (isStatic ? site.getTarget().invoke() : site.getTarget().invoke(listener));
+            @SuppressWarnings("unchecked")
+            Consumer<Object> call =
+                    (Consumer<Object>)
+                            (isStatic
+                                    ? site.getTarget().invoke()
+                                    : site.getTarget().invoke(listener));
+            return call::accept;
         } catch (LambdaConversionException | LinkageError e) {
             return viaMethodHandle(isStatic ? null : listener, implementation);
         } catch (Throwable t) {
