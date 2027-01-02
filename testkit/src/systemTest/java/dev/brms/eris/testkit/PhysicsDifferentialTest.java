@@ -5,6 +5,7 @@ package dev.brms.eris.testkit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.brms.eris.testkit.DifferentialRun.Result;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -20,15 +21,33 @@ class PhysicsDifferentialTest {
         "sand", "torch", "dust", "plant", "portal", "water", "rail", "observer"
     };
 
+    /** The scenes of the drive, in its order. */
+    private static List<String> labels() {
+        List<String> labels = new ArrayList<>();
+        for (String mode : new String[] {"accept", "cancel"}) {
+            for (String scene : SCENES) {
+                labels.add(scene + " " + mode);
+            }
+        }
+        for (String scene : new String[] {"bush", "door", "doorhalf", "bed"}) {
+            labels.add(scene + " accept");
+        }
+        for (String mode : new String[] {"neighbour", "self"}) {
+            for (String scene :
+                    new String[] {"bush", "door", "doorhalf", "bed", "plant", "portal", "rail"}) {
+                labels.add(scene + " " + mode);
+            }
+        }
+        return labels;
+    }
+
     private static FixtureScript updates() {
         FixtureScript.Builder script =
                 FixtureScript.named("block-physics")
                         .plugin(TestEnvironment.physicsDrivePlugin())
                         .awaitConsole("drive enabled", "phys: enabled");
-        for (String mode : new String[] {"accept", "cancel"}) {
-            for (String scene : SCENES) {
-                script.awaitConsole(scene + " " + mode, "phys: " + scene + " " + mode + ": .*");
-            }
+        for (String label : labels()) {
+            script.awaitConsole(label, "phys: " + label + ": .*");
         }
         return script.awaitConsole("done", "phys: done").stop().build();
     }
@@ -48,7 +67,7 @@ class PhysicsDifferentialTest {
         // Equal rows alone would also pass if no event fired on either side.
         assertThat(rows(result.eris()))
                 .filteredOn(row -> row.startsWith("console: phys: ") && row.contains(" events="))
-                .hasSize(SCENES.length * 2)
+                .hasSize(labels().size())
                 .noneMatch(row -> row.contains(" events=0 "));
     }
 }

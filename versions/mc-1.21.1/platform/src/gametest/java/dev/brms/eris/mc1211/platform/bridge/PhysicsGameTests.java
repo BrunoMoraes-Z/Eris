@@ -159,9 +159,13 @@ public final class PhysicsGameTests {
                         centre.south());
         require(helper, single.equals(expected), "order without a listener " + single);
         List<BlockPos> chain = order(helper, centre, true);
-        require(helper, chain.size() > 10, "the chain did not run " + chain);
-        // A chain is run depth first: what the first neighbour causes comes before the second.
-        require(helper, chain.indexOf(centre.west(2)) < chain.indexOf(centre.east()), "" + chain);
+        // A chain is run depth first: what a neighbour causes comes before its next sibling.
+        List<BlockPos> deep = new ArrayList<>();
+        for (BlockPos neighbour : expected) {
+            deep.add(neighbour);
+            deep.add(neighbour.offset(neighbour.subtract(centre)));
+        }
+        require(helper, chain.equals(deep), "chain without a listener " + chain);
 
         List<BlockPos> asked = new ArrayList<>();
         try (Subscription one = listen(helper, physics -> asked.add(pos(physics.block().pos())))) {

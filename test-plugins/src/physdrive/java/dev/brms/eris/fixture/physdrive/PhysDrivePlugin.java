@@ -33,7 +33,7 @@ public final class PhysDrivePlugin extends JavaPlugin implements Listener {
     private final List<String> seen = new ArrayList<>();
     private World world;
     private boolean recording;
-    private boolean cancel;
+    private String mode = "accept";
     private int scene;
     private int ox;
     private int oz;
@@ -74,7 +74,7 @@ public final class PhysDrivePlugin extends JavaPlugin implements Listener {
         console("gamerule randomTickSpeed 0");
         console("gamerule doMobSpawning false");
         console("weather clear");
-        console("forceload add 0 0 95 95");
+        console("forceload add 0 0 127 127");
         for (String mode : new String[] {"accept", "cancel"}) {
             sand(mode);
             torch(mode);
@@ -84,6 +84,20 @@ public final class PhysDrivePlugin extends JavaPlugin implements Listener {
             water(mode);
             rail(mode);
             observer(mode);
+        }
+        bush("accept");
+        door("accept");
+        doorHalf("accept");
+        bed("accept");
+        // Only the neighbour updates refused, then only the sites where a block is its own cause.
+        for (String mode : new String[] {"neighbour", "self"}) {
+            bush(mode);
+            door(mode);
+            doorHalf(mode);
+            bed(mode);
+            plant(mode);
+            portal(mode);
+            rail(mode);
         }
         then(1, () -> say("done"));
         next();
@@ -125,7 +139,7 @@ public final class PhysDrivePlugin extends JavaPlugin implements Listener {
                 5,
                 () -> {
                     seen.clear();
-                    cancel = mode.equals("cancel");
+                    this.mode = mode;
                     recording = true;
                     act.run();
                 });
@@ -207,7 +221,10 @@ public final class PhysDrivePlugin extends JavaPlugin implements Listener {
         if (seen.isEmpty() || !seen.get(seen.size() - 1).equals(row)) {
             seen.add(row);
         }
-        if (cancel) {
+        boolean self = event.getSourceBlock().equals(block);
+        if (mode.equals("cancel")
+                || mode.equals("self") && self
+                || mode.equals("neighbour") && !self) {
             event.setCancelled(true);
         }
     }
@@ -339,5 +356,46 @@ public final class PhysDrivePlugin extends JavaPlugin implements Listener {
                 () -> change(0, 1, 0, "stone"),
                 "1,1,0",
                 "2,1,0");
+    }
+
+    private void bush(String mode) {
+        scene(
+                mode,
+                "bush",
+                () -> {
+                    put(0, 0, 0, "grass_block");
+                    put(0, 1, 0, "poppy");
+                },
+                () -> change(0, 0, 0, "air"),
+                "0,1,0");
+    }
+
+    private void door(String mode) {
+        scene(mode, "door", this::standingDoor, () -> change(0, 0, 0, "air"), "0,1,0", "0,2,0");
+    }
+
+    private void doorHalf(String mode) {
+        scene(mode, "doorhalf", this::standingDoor, () -> change(0, 2, 0, "air"), "0,1,0", "0,2,0");
+    }
+
+    private void standingDoor() {
+        put(0, 0, 0, "stone");
+        put(0, 1, 0, "oak_door[half=lower]");
+        put(0, 2, 0, "oak_door[half=upper]");
+    }
+
+    private void bed(String mode) {
+        scene(
+                mode,
+                "bed",
+                () -> {
+                    put(0, 0, 0, "stone");
+                    put(1, 0, 0, "stone");
+                    put(0, 1, 0, "red_bed[part=foot,facing=east]");
+                    put(1, 1, 0, "red_bed[part=head,facing=east]");
+                },
+                () -> change(0, 1, 0, "air"),
+                "0,1,0",
+                "1,1,0");
     }
 }
