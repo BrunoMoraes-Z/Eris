@@ -122,6 +122,10 @@ final class McLiveStack implements LiveStack {
             held.setCount(wanted);
             return;
         }
+        // As set: what is added to a dead mob's stack was dropped or discarded with it already.
+        if (wanted > held.getCount()) {
+            home.refuseIfCarrierDead();
+        }
         if (mode == Mode.ADAPTER) {
             Container container = homeMatching(held);
             ItemStack next = copyOf(held, Math.min(wanted, limit(container, held.getCount())));
@@ -168,6 +172,9 @@ final class McLiveStack implements LiveStack {
         if (mode != Mode.DETACHED) {
             container = mode == Mode.ADAPTER ? homeMatching(held) : homeHolding(held);
             next.setCount(Math.min(next.getCount(), limit(container, held.getCount())));
+            if (next.getCount() > held.getCount()) {
+                home.refuseIfCarrierDead();
+            }
         }
         if (mode == Mode.ADAPTER) {
             if (container != null) {

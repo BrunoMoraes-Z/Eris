@@ -987,7 +987,9 @@ public final class CoverageReport {
 
     private String unsupported() {
         StringBuilder sb =
-                new StringBuilder("Methods that still throw UnsupportedOperationException\n");
+                new StringBuilder(
+                        "Methods left to the generated stubs: they throw UnsupportedOperationException, but"
+                                + " for the reads NeutralReads answers\n");
         remainingByStub.forEach((stub, remaining) -> {
             sb.append("\n== ")
                     .append(stub)

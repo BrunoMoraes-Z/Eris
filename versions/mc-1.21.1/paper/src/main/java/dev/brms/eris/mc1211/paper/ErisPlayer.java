@@ -2580,4 +2580,16 @@ public class ErisPlayer extends UnsupportedPlayer {
     public Player.Spigot spigot() {
         return spigot;
     }
+
+    /** A player is on a scoreboard by name, not by UUID as other entities. */
+    @Override
+    public String getScoreboardEntryName() {
+        return getName();
+    }
+
+    /** The game's own figure for a player. */
+    @Override
+    public int getMaxFireTicks() {
+        return 20;
+    }
 }

@@ -116,6 +116,8 @@ class WorldGuardDifferentialTest {
         {"sheep shears inside", "sheep shears inside cancelled="},
         {"horse saddle inside", "horse saddle inside cancelled="},
         {"strider hit inside", "strider hit inside cancelled="},
+        {"firework hit inside", "firework hit inside cancelled="},
+        {"firework hit outside", "firework hit outside cancelled="},
         {"spawn inside", "spawn inside "},
         {"spawn outside", "spawn outside "},
         {"natural spawn inside", "natural spawn inside cancelled="},

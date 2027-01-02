@@ -322,7 +322,7 @@ Track C is approved with these changes, which are in `bridge-api`:
 
 ### Rules
 
-1. **Silent defaults, and a neutral answer in the binding.** Every new member has a default that does nothing, so nothing else must change to compile. That hides a missing implementation, so the platform track proves each view present on a real entity in a GameTest. For an empty view the binding answers a neutral value (size 1, white, not sheared, no dye, phase `HOVER`, 0, `false`) and never throws. Writes off the server thread follow class 3 of ADR-009.
+1. **Silent defaults, and a neutral answer in the binding.** Every new member has a default that does nothing, so nothing else must change to compile. That hides a missing implementation, so the platform track proves each view present on a real entity in a GameTest. For an empty view the binding answers a neutral value (size 1, white, not sheared, no dye, phase `HOVER`, 0, `false`) and does not throw; the limit on neutral reads below applies to what has no view at all. Writes off the server thread follow class 3 of ADR-009.
 2. **Reads answer for a dead or removed entity** while its game object exists, as `primedBy()`: a death, split or merge listener reads the one that is going. The platform reads through `handle()`, not `live()`, which is null for a removed entity. Writes go to `writable()` only.
 3. **Values are names.** Colours are serialized `DyeColor` names and phases those of `DragonPhase`, as the rulings above. An unknown name is ignored.
 
@@ -369,9 +369,13 @@ Told by a note the caller sets and the close takes (rule 4), only while the hook
 
 G1 with G2 comes first: it stops the exceptions in protection listeners. Until G1 lands G2 already answers the neutral values. Accepted when: each view is present on its entity and on a subclass; a GameTest shows that the carried inventory cannot be opened and that an item put into or taken from it is there once after the mob unloads, loads and dies; every member of the types named above answers in a listener for damage, death and removal; and the differentials of mobs, trades and closes agree with Paper, apart from the differences named here.
 
-**Track G2 as implemented.** Wrappers over the views with the neutral values above when a view is empty. Every read member of the W1 and W2 types, the three fireballs, primed TNT, the zombified piglin, the beacon, end gateway and trial spawner states answers (`MobTypesTest` calls them all, `BlockEntityDataTest` those of the three states; the exceptions are a trial spawner's two configurations, the dragon's podium and the zombified piglin's conversion time, which Paper throws too); the neutral values are listed in `known-differences.md`. A carried inventory without a view has no slot. The dragon fireball keeps its yield and incendiary flag. Not done: writes no contract covers still throw, except those already ignored.
+**Track G2 as implemented.** Wrappers over the views with the neutral values above when a view is empty. Every read member of the W1 and W2 types, the three fireballs, primed TNT, the zombified piglin, the beacon, end gateway and trial spawner states answers (`MobTypesTest` calls them all, `BlockEntityDataTest` those of the three states; the exceptions are a trial spawner's two configurations, the dragon's podium and the zombified piglin's conversion time, which Paper throws too, and, since the limit on neutral reads below, a villager's profession, type, level and experience and a tropical fish's pattern and colours); the neutral values are listed in `known-differences.md`. A carried inventory without a view has no slot. The dragon fireball keeps its yield and incendiary flag. Not done: writes no contract covers still throw, except those already ignored.
 
-**Seen, not part of this round:** the members of `LargeFireball`, `SmallFireball`, `TNTPrimed` and `PigZombie` (yield, fuse, anger) and the other members of the W1 and W2 types still throw. The same argument applies to those a listener may read.
+**Reads of entities (follow-up).** Reads that are safe to answer do not throw: the stub generator writes the answers of `NeutralReads` for every entity type that declares the member, so a new type gets them, and `EntityReadsTest` calls every read of every `EntityType` and pins the members that still throw: shared and type-specific ones that wait for their contracts (among them a creeper's charge and igniter, a villager's profession, type, level and experience and a tropical fish's pattern and colours), and the podium.
+
+**Seen at the time of the amendment:** the members of `LargeFireball`, `SmallFireball`, `TNTPrimed` and `PigZombie` and the other members of the W1 and W2 types threw; track G2 and the follow-up above answer their reads, within the limit below.
+
+**The limit on neutral reads.** An invented answer is worse than an exception where a plugin reads and then acts: a member answers neutrally only if a wrong value cannot make a plugin destroy, hand out or unprotect something. Contracts that answer the rest truly are still to be written.
 
 ## Track A0 as implemented
 
@@ -387,7 +391,7 @@ Binding only: no Mixin, listener, hook or contract was added, so a server withou
 
 Binding and facade only; no change to `bridge-api` or the platform. Types checked with `javap` against the API jar and the Paper 1.21.1 build 133 server jar.
 
-- **Types:** `ExperienceOrb`; `Cod`, `Salmon`, `TropicalFish`, `Tadpole` and `PufferFish` (all `Fish`; `PufferFish` is listed under W2 but `PlayerBucketFishEvent` needs it here); `Villager` and `WanderingTrader`; the states `EndGateway` and `TrialSpawner`. Vanilla keys only; `typedEntity` also builds them for a mod's subclass an event demands. Their own members threw at first (track G2 made the reads answer), except the writes of a villager's profession and type and of a tropical fish's pattern and colours, which are ignored with one warning.
+- **Types:** `ExperienceOrb`; `Cod`, `Salmon`, `TropicalFish`, `Tadpole` and `PufferFish` (all `Fish`; `PufferFish` is listed under W2 but `PlayerBucketFishEvent` needs it here); `Villager` and `WanderingTrader`; the states `EndGateway` and `TrialSpawner`. Vanilla keys only; `typedEntity` also builds them for a mod's subclass an event demands. Their own members threw at first (track G2 made the reads answer, and the limit on neutral reads made some throw again), except the writes of a villager's profession and type and of a tropical fish's pattern and colours, which are ignored with one warning.
 - **Merchant.** A villager or trader answers `getRecipes`, `getRecipe`, `getRecipeCount`, `isTrading` and `getTrader` from the window an online player has open with it; off the server thread they throw. While nobody trades there are no recipes to read (Paper answers them); writes always throw. The recipes are copies: a setter on one does not reach the game (Paper's does).
 - **`MerchantInventory#getMerchant()`** never throws: the trader's wrapper, else (a mod's trader, no entity) a read-only merchant over the window.
 - **Spawn by class** of the new entity types is still refused, so that `spawn(...).setExperience(...)` leaves no stray orb.
@@ -877,7 +881,7 @@ Where Eris differs from Paper:
 - A mod that sets the gliding flag again every tick after the game cleared it makes the event repeat while a plugin listens.
 - Swim, pose and the other events are not raised for an entity outside its level (Paper raises the pose of a new entity that is not generated by worldgen).
 - `EndermanAttackPlayerEvent` is not asked after a mod's `EnderManAngerEvent` refusal or an ender mask (Paper raises it cancelled for a carved pumpkin), nor for machine players (ADR-016).
-- `Entity#getPose`, `Creeper#setIgnited` and `isIgnited` are not implemented.
+- `Entity#getPose` and `Creeper#setIgnited` are not implemented; `isIgnited` answers `false`, and `getIgniter` throws.
 
 ## Track E1 as implemented
 
