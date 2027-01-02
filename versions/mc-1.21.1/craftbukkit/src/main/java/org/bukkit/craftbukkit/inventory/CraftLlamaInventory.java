@@ -8,7 +8,7 @@ import dev.brms.eris.mc1211.paper.LlamaSlots;
 import org.bukkit.inventory.InventoryHolder;
 
 /**
- * The inventory of a horse (ADR-071 W2). The bridge's view resolves the horse's container on every
+ * The inventory of a llama (ADR-071 W2). The bridge's view resolves the horse's container on every
  * call (ADR-057 section 8), so nothing is kept here.
  */
 @SuppressWarnings({"cast", "deprecation", "removal", "unchecked"})

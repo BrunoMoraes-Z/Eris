@@ -439,6 +439,13 @@ public final class ProjectilePotionGameTests {
         require(helper, pig.isSaddled() && living.isSaddled(), "saddled");
         living.setSaddled(false);
         require(helper, !pig.isSaddled(), "taken off");
+        var strider = helper.spawn(net.minecraft.world.entity.EntityType.STRIDER, 2, 2, 2);
+        var ridden = (dev.brms.eris.bridge.LivingEntityBridge) bridge(helper).entity(strider);
+        require(helper, !ridden.isSaddled(), "a strider without a saddle");
+        ridden.setSaddled(true);
+        require(helper, strider.isSaddled() && ridden.isSaddled(), "a saddled strider");
+        ridden.setSaddled(false);
+        require(helper, !strider.isSaddled(), "the strider's saddle taken off");
         require(
                 helper,
                 MixinAudit.isApplied("ArrowAccess") && MixinAudit.isApplied("PigAccess"),

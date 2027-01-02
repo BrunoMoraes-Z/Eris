@@ -27,6 +27,7 @@ import dev.brms.eris.mc1211.platform.TargetMixinSupport;
 import dev.brms.eris.mc1211.platform.mixin.EntityAccess;
 import dev.brms.eris.mc1211.platform.mixin.LivingEntityAccess;
 import dev.brms.eris.mc1211.platform.mixin.PigAccess;
+import dev.brms.eris.mc1211.platform.mixin.StriderAccess;
 import java.util.Optional;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -43,7 +44,9 @@ import net.minecraft.world.entity.EntitySelector;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Saddleable;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.Strider;
 import net.minecraft.world.entity.monster.Zoglin;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
@@ -57,7 +60,7 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 class McLivingEntity extends McEntity implements LivingEntityBridge {
     @Override
     public boolean isSaddled() {
-        return live() instanceof Pig pig && pig.isSaddled();
+        return live() instanceof Saddleable saddleable && saddleable.isSaddled();
     }
 
     @Override
@@ -65,6 +68,8 @@ class McLivingEntity extends McEntity implements LivingEntityBridge {
         bridge.requireMainThread("entity state change");
         if (live() instanceof Pig pig) {
             ((PigAccess) pig).eris$steering().setSaddle(saddled);
+        } else if (live() instanceof Strider strider) {
+            ((StriderAccess) strider).eris$steering().setSaddle(saddled);
         }
     }
 

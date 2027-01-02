@@ -257,10 +257,12 @@
 
 - Slime, magma cube, turtle, witch, warden, piglin, ender dragon, dragon fireball, sheep, strider, shulker, elder guardian, bat, evoker, illusioner, every `AbstractHorse` (a mod's by its game class, whatever its category) and skeleton horse have their own interfaces, and a beacon's state is a `Beacon`.
 - `HorseDifferentialTest` compares, with Paper build 133 and with the CraftBukkit facade off and on, the members of the eight vanilla horses and their inventory, and each other type from a spawn, `World#getEntities` and `EntitySpawnEvent`.
-- What the new interfaces add throws, except the members of `AbstractHorse`, the raid members of the witch, evoker and illusioner, and age. Among them: a slime's size, a sheep's colour and fleece, a strider's saddle, a shulker's colour, a piglin's inventory, a beacon's tier, effects and lock, a skeleton horse's trap.
+- What the new interfaces add throws, except the members of `AbstractHorse`, the raid members of the witch, evoker and illusioner, and age. Among them: a slime's size, a sheep's colour and fleece, a strider's boost and shivering, a shulker's colour, a piglin's inventory, the dragon's boss bar and parts, a beacon's tier, effects and lock, a skeleton horse's trap.
+- Answered: a strider's saddle, whether a piglin or zombified piglin is a baby, a beacon's custom name, and a dragon fireball's direction, yield (1) and incendiary (true); writes of the last two are ignored with one warning.
 - Writing a slime's size or wandering, a sheep's colour or fleece, or a shulker's colour is ignored with one warning.
 - A spawn by class of these types is refused; `spawnEntity` works.
 - Differences from Paper: a horse, donkey, mule, llama, camel or zombie horse is an `AbstractHorse` only, not its own subtype; a vanilla guardian is not a `Guardian` (the elder is); `openInventory` with a horse's inventory opens nothing.
+- GriefPrevention clears the inventory of an untamed horse on a right click, as on Paper; that now includes a mod's horse that carries items.
 
 **World init, tags and watchdog for WorldEdit (ADR-059 tracks B and C, 2026-12-25).**
 

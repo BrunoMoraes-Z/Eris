@@ -1294,6 +1294,7 @@ final class ErisObjects {
                 switch (held.entity().type()) {
                     case EntityData.SPAWNER -> new ErisCreatureSpawner(null, data, false, held);
                     case EntityData.BANNER -> new ErisBanner(null, data, false, held);
+                    case EntityData.BEACON -> new ErisBeacon(null, data, false, held);
                     default -> null;
                 };
         ErisBlockState state;

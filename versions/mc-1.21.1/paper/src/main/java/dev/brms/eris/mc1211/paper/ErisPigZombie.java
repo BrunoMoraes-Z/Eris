@@ -15,4 +15,19 @@ public class ErisPigZombie extends UnsupportedPigZombie {
     public ErisPigZombie(ErisServer server, LivingEntityBridge bridge) {
         super(server, bridge);
     }
+
+    /** As {@code CraftPiglinAbstract} and {@code CraftZombie}: the age tells a baby. */
+    @Override
+    public boolean isBaby() {
+        return !isAdult();
+    }
+
+    @Override
+    public void setBaby(boolean baby) {
+        if (baby) {
+            setBaby();
+        } else {
+            setAdult();
+        }
+    }
 }
