@@ -10,9 +10,14 @@ public interface RetainedWrapper {
 
     /**
      * The wrapper is now held by this game object: a new one after a dimension change, as Paper's
-     * {@code setHandle}. Keep it instead of the old one, which must not stay reachable. Runs inside
-     * {@code Entity#restoreFrom}, so it only stores the reference: no throwing, blocking or calls
-     * to the game, plugins or the bridge.
+     * {@code setHandle}, or after a player's respawn (Paper keeps the player's object there). Keep
+     * it instead of the old one, which must not stay reachable. Runs inside {@code
+     * Entity#restoreFrom}, or for a player when its bridge moves to the new object, so it only
+     * stores the reference: no throwing, blocking or calls to the game, plugins or the bridge.
+     *
+     * <p>The reference may be read on any thread, so the field is volatile. This is what makes
+     * {@code getHandle()} right off the server thread, where {@link EntityBridge#nativeHandle} may
+     * not be called.
      */
     @AnyThread
     void heldBy(Object gameEntity);

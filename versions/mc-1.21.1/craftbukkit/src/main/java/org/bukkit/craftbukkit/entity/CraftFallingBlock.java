@@ -31,4 +31,10 @@ public class CraftFallingBlock extends CraftFallingBlockBase implements FallingB
     public void known(BlockData state) {
         falling.known(state);
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.item.FallingBlockEntity getHandle() {
+        return (net.minecraft.world.entity.item.FallingBlockEntity) super.getHandle();
+    }
 }

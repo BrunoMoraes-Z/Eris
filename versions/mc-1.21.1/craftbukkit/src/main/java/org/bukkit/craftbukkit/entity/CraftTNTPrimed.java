@@ -24,4 +24,10 @@ public class CraftTNTPrimed extends CraftTNTPrimedBase {
     protected final TNTPrimed tntDelegate() {
         return tnt;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.item.PrimedTnt getHandle() {
+        return (net.minecraft.world.entity.item.PrimedTnt) super.getHandle();
+    }
 }

@@ -24,7 +24,9 @@ import net.minecraft.world.CompoundContainer;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
+import net.minecraft.world.entity.npc.InventoryCarrier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.ContainerEntity;
@@ -46,6 +48,8 @@ final class McInventory implements InventoryBridge {
         ENDER_CHEST,
         HORSE,
         ENTITY,
+        /** What a mob carries beside its equipment, keyed by the mob's UUID. */
+        CARRIED,
         /** A player's own crafting inventory, keyed by the player's UUID. */
         OWN_GRID,
         CUSTOM
@@ -158,6 +162,27 @@ final class McInventory implements InventoryBridge {
                         null,
                         menuKey);
         made.holder = entity;
+        return made;
+    }
+
+    /**
+     * The items a mob carries, an {@code InventoryCarrier} (ADR-071 "Mob data"), keyed by its UUID.
+     * The live mob is asked for its container on every operation, as for a container entity, so no
+     * copy is kept: once the mob is gone the view is empty and takes nothing.
+     */
+    static McInventory ofCarrier(ErisGameBridge bridge, McEntity mob) {
+        McInventory made =
+                new McInventory(
+                        bridge,
+                        Kind.CARRIED,
+                        mob.uuid(),
+                        () ->
+                                mob.live() instanceof InventoryCarrier carrier
+                                        ? carrier.getInventory()
+                                        : null,
+                        null,
+                        null);
+        made.holder = mob;
         return made;
     }
 
@@ -383,6 +408,7 @@ final class McInventory implements InventoryBridge {
         Container container = require();
         if (!stack.isEmpty()) {
             refuseIfDead(container);
+            refuseIfCarrierDead();
         }
         if (DEBUG_ORIGINLESS && stack.origin() == null && !stack.isEmpty()) {
             net.minecraft.world.item.ItemStack old = container.getItem(slot);
@@ -429,6 +455,18 @@ final class McInventory implements InventoryBridge {
         }
     }
 
+    /**
+     * Refuses to add to what a dead mob carries: the game dropped or discarded it already, so what
+     * is added later would be lost.
+     */
+    void refuseIfCarrierDead() {
+        if (kind == Kind.CARRIED
+                && holder.handle() instanceof LivingEntity mob
+                && mob.isDeadOrDying()) {
+            throw new IllegalStateException("The mob is dead: the item would be lost");
+        }
+    }
+
     @Override
     public int maxStackSize() {
         requireAccess("inventory max stack size");
@@ -443,7 +481,7 @@ final class McInventory implements InventoryBridge {
 
     @Override
     public Optional<EntityBridge> holderEntity() {
-        if (kind == Kind.HORSE || kind == Kind.ENTITY) {
+        if (kind == Kind.HORSE || kind == Kind.ENTITY || kind == Kind.CARRIED) {
             return Optional.of(holder);
         }
         if (owner == null) {
@@ -527,6 +565,10 @@ final class McInventory implements InventoryBridge {
 
     boolean isHorseInventory() {
         return kind == Kind.HORSE;
+    }
+
+    boolean isCarriedInventory() {
+        return kind == Kind.CARRIED;
     }
 
     boolean isPlayerInventory() {

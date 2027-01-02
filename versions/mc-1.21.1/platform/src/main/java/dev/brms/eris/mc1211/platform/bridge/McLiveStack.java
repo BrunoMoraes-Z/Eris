@@ -177,6 +177,7 @@ final class McLiveStack implements LiveStack {
         }
         if (container != null && next.getItem() != item) {
             McInventory.refuseIfDead(container);
+            home.refuseIfCarrierDead();
         }
         Item nextItem = next.getItem();
         if (nextItem == item) {

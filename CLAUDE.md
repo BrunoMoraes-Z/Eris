@@ -38,7 +38,7 @@ Model policy: engineers (`*-engineer`) and `eris-compat-tester` run on **Sonnet*
 ## Test scope
 Run what the change can break, not everything (areas and commands: `docs/TESTING.md`). Tests are grouped by area; a scope is the changed area plus the areas around it (item spawning means items, entities and whatever consumes them, such as inventories and hoppers).
 - While developing and fixing review findings: the GameTests of the changed area and only the system tests that exercise the change (`-Peris.differentials`). After a failure, rerun only the failing class.
-- One Gradle test run at a time per machine; queue the others.
+- At most two Gradle test runs at a time per machine, the second only with about 11 GB of memory free and never in the same worktree; queue the others. Measurements (MSPT, time) run alone.
 - Review: read the diff and attack it with targeted probes; do not repeat a run that already passed on the same commit.
 - Before main, once, on the final commit: build, then the GameTests of the scope and the Paper differentials that exercise the change (never a whole area of system tests); `MixinAuditTest` only when hooks or Mixins change. No `*ParityTest` and no test pack per delivery.
 - Full regression (every GameTest, system test, the parity tests and the test pack): once a day, at the end of the day (around midnight), on main. Failures are recorded and queued for a fix; changes are not reverted.

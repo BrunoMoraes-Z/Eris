@@ -26,4 +26,10 @@ public class CraftSmallFireball extends CraftSmallFireballBase {
     protected final org.bukkit.entity.SmallFireball fireballDelegate() {
         return fireball;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.SmallFireball getHandle() {
+        return (net.minecraft.world.entity.projectile.SmallFireball) super.getHandle();
+    }
 }

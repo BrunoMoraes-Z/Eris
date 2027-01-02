@@ -26,4 +26,10 @@ public class CraftThrownPotion extends CraftThrownPotionBase {
     protected final ThrownPotion typedDelegate() {
         return typed;
     }
+
+    /** Paper's typed handle. */
+    @Override
+    public net.minecraft.world.entity.projectile.ThrownPotion getHandle() {
+        return (net.minecraft.world.entity.projectile.ThrownPotion) super.getHandle();
+    }
 }

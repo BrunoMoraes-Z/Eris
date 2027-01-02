@@ -165,9 +165,46 @@ class BlockEntityDataTest {
         assertThat(state).isInstanceOf(org.bukkit.block.Beacon.class);
         assertThat(block.getState(false)).isInstanceOf(org.bukkit.block.Beacon.class);
         put(state, "a", "beacon");
+        var beacon = (org.bukkit.block.Beacon) state;
+        assertThat(beacon.getCustomName()).isNull();
+        beacon.setCustomName("Lamp");
+        assertThat(((org.bukkit.block.Beacon) state.copy()).getCustomName()).isEqualTo("Lamp");
         state.update();
         assertThat(read(block.getState(), "a")).isEqualTo("beacon");
         block.setType(Material.AIR);
+    }
+
+    /** ADR-071 G2: no read of these states throws, but a trial spawner's configurations. */
+    @Test
+    void theReadsOfTheNewStatesAnswer() throws Exception {
+        java.util.List<String> thrown = new java.util.ArrayList<>();
+        for (Material material :
+                java.util.List.of(Material.BEACON, Material.END_GATEWAY, Material.TRIAL_SPAWNER)) {
+            fake().blockData.clear();
+            Block block = place(material);
+            BlockState state = block.getState();
+            for (Class<?> api : state.getClass().getSuperclass().getInterfaces()) {
+                for (var method : api.getMethods()) {
+                    String declared = method.getDeclaringClass().getSimpleName();
+                    boolean own =
+                            declared.equals(api.getSimpleName()) || declared.equals("Lockable");
+                    if (!own
+                            || method.getReturnType() == void.class
+                            || method.getName().endsWith("Configuration")
+                            || method.getName().startsWith("set")) {
+                        continue;
+                    }
+                    try {
+                        method.invoke(state, new Object[method.getParameterCount()]);
+                    } catch (java.lang.reflect.InvocationTargetException e) {
+                        thrown.add(
+                                api.getSimpleName() + "#" + method.getName() + " " + e.getCause());
+                    }
+                }
+            }
+            block.setType(Material.AIR);
+        }
+        assertThat(thrown).isEmpty();
     }
 
     private FakeWorlds.FakeWorld fake() {

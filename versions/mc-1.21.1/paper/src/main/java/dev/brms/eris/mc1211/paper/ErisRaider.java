@@ -29,14 +29,17 @@ public class ErisRaider extends UnsupportedRaider {
         this.server = server;
     }
 
+    /** Null when the platform gives no view: reads are then neutral and writes ignored. */
     private RaiderBridge raider() {
-        return entityBridge()
-                .raider()
-                .orElseThrow(() -> new IllegalStateException("Not a raider: " + getType()));
+        return entityBridge().raider().orElse(null);
     }
 
     private void write(String method, java.util.function.Consumer<RaiderBridge> change) {
         RaiderBridge raider = raider();
+        if (raider == null) {
+            server.objects().ignoreWrite(method);
+            return;
+        }
         AsyncGuard.run(server, method, () -> change.accept(raider));
     }
 
@@ -49,6 +52,9 @@ public class ErisRaider extends UnsupportedRaider {
     @Override
     public Raid getRaid() {
         RaiderBridge raider = raider();
+        if (raider == null) {
+            return null;
+        }
         return server.readOnMainThread("raider raid", raider::raid)
                 .map(raid -> new ErisRaid(server, raid))
                 .orElse(null);
@@ -56,7 +62,7 @@ public class ErisRaider extends UnsupportedRaider {
 
     @Override
     public int getWave() {
-        return raider().wave();
+        return raider() == null ? 0 : raider().wave();
     }
 
     @Override
@@ -67,6 +73,9 @@ public class ErisRaider extends UnsupportedRaider {
 
     @Override
     public Block getPatrolTarget() {
+        if (raider() == null) {
+            return null;
+        }
         return raider().patrolTarget()
                 .map(target -> getWorld().getBlockAt(target.x(), target.y(), target.z()))
                 .orElse(null);
@@ -86,7 +95,7 @@ public class ErisRaider extends UnsupportedRaider {
 
     @Override
     public boolean isPatrolLeader() {
-        return raider().isPatrolLeader();
+        return raider() != null && raider().isPatrolLeader();
     }
 
     @Override
@@ -96,7 +105,7 @@ public class ErisRaider extends UnsupportedRaider {
 
     @Override
     public boolean isCanJoinRaid() {
-        return raider().canJoinRaid();
+        return raider() != null && raider().canJoinRaid();
     }
 
     @Override
@@ -106,7 +115,7 @@ public class ErisRaider extends UnsupportedRaider {
 
     @Override
     public int getTicksOutsideRaid() {
-        return raider().ticksOutsideRaid();
+        return raider() == null ? 0 : raider().ticksOutsideRaid();
     }
 
     @Override
@@ -117,7 +126,7 @@ public class ErisRaider extends UnsupportedRaider {
 
     @Override
     public boolean isCelebrating() {
-        return raider().isCelebrating();
+        return raider() != null && raider().isCelebrating();
     }
 
     @Override
@@ -131,6 +140,9 @@ public class ErisRaider extends UnsupportedRaider {
      */
     @Override
     public Sound getCelebrationSound() {
+        if (raider() == null) {
+            return Sound.ENTITY_PILLAGER_CELEBRATE;
+        }
         Sound sound =
                 raider().celebrationSoundKey()
                         .map(NamespacedKey::fromString)

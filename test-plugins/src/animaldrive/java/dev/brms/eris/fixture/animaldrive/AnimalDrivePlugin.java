@@ -23,6 +23,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Sheep;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
@@ -178,6 +179,9 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                         + name(event.getEntity())
                         + " "
                         + event.getColor()
+                        + (event.getEntity() instanceof Sheep sheep
+                                ? " was=" + sheep.getColor()
+                                : "")
                         + " by="
                         + (event.getPlayer() == null ? "null" : event.getPlayer().getName()));
         if (answer.equals("cancel")) {
@@ -411,6 +415,7 @@ public final class AnimalDrivePlugin extends JavaPlugin implements Listener {
                 15,
                 () -> {
                     say("amount " + label + " dye=" + held());
+                    say(label + ": colour=" + ((Sheep) sheep[0]).getColor());
                     report(label);
                     // The colour it got takes no second dye, so it raises nothing.
                     answer = "none";

@@ -16,6 +16,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.dedicated.DedicatedPlayerList;
 import net.minecraft.server.dedicated.DedicatedServer;
 import org.bukkit.World;
+import org.bukkit.command.SimpleCommandMap;
 
 /**
  * The {@code Server} of a server with the CraftBukkit facade (ADR-012). Plugins cast {@code
@@ -33,6 +34,27 @@ public final class CraftServer extends ErisServer {
     private final MinecraftServer console;
 
     /**
+     * Paper's field of this name, for plugins that read it off {@code getServer().getClass()} to
+     * register commands (ADR-012). It holds the server's one live command map. Paper declares it as
+     * {@code CraftCommandMap}, a class Eris does not have, so it is typed as the API superclass.
+     * Like the fields below it is for reading: a plugin's write to it is ignored.
+     */
+    private final SimpleCommandMap commandMap;
+
+    // The other fields of the plain server that carry Paper's names, so that turning the facade on
+    // takes no reflective lookup away. The last two are set once they exist. A plugin's write to
+    // one is ignored.
+    private final String bukkitVersion;
+    private final java.util.logging.Logger logger;
+    private final org.bukkit.help.HelpMap helpMap;
+    private final org.bukkit.plugin.messaging.Messenger messenger;
+
+    @SuppressWarnings("removal") // Paper's type, deprecated for removal
+    private volatile org.bukkit.plugin.SimplePluginManager pluginManager;
+
+    private volatile org.bukkit.scheduler.BukkitScheduler scheduler;
+
+    /**
      * Paper's {@code private final Map<String, World> worlds}, keyed by the lower-cased world name.
      * WorldEdit's and FastAsyncWorldEdit's adapters reach it with {@code
      * getDeclaredField("worlds")} and {@code setAccessible}: they read it and, to regenerate a
@@ -48,6 +70,18 @@ public final class CraftServer extends ErisServer {
     public CraftServer(GameBridge bridge, CraftFacade facade, MinecraftServer console) {
         super(bridge, facade);
         this.console = console;
+        this.commandMap = super.getCommandMap();
+        this.bukkitVersion = super.getBukkitVersion();
+        this.logger = super.getLogger();
+        this.helpMap = super.getHelpMap();
+        this.messenger = super.getMessenger();
+    }
+
+    @SuppressWarnings("removal")
+    @Override
+    protected void installed() {
+        pluginManager = (org.bukkit.plugin.SimplePluginManager) getPluginManager();
+        scheduler = getScheduler();
     }
 
     /**
@@ -65,7 +99,7 @@ public final class CraftServer extends ErisServer {
      * does not find a method that only a superclass declares.
      */
     @Override
-    public org.bukkit.command.SimpleCommandMap getCommandMap() {
+    public SimpleCommandMap getCommandMap() {
         return super.getCommandMap();
     }
 

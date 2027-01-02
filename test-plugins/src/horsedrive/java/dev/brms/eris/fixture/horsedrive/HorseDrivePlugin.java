@@ -8,7 +8,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import org.bukkit.DyeColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
@@ -25,6 +27,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Evoker;
 import org.bukkit.entity.Illusioner;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.MagmaCube;
 import org.bukkit.entity.Piglin;
 import org.bukkit.entity.PufferFish;
@@ -36,18 +39,23 @@ import org.bukkit.entity.Strider;
 import org.bukkit.entity.Tameable;
 import org.bukkit.entity.Turtle;
 import org.bukkit.entity.Vehicle;
+import org.bukkit.entity.Villager;
 import org.bukkit.entity.Warden;
 import org.bukkit.entity.Witch;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
 import org.bukkit.inventory.AbstractHorseInventory;
 import org.bukkit.inventory.ArmoredHorseInventory;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.LlamaInventory;
 import org.bukkit.inventory.SaddledHorseInventory;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.Vector;
 
 /**
  * Fixture (ADR-071 W2, ADR-057 track 5): {@code /horsedrive} spawns each vanilla horse, calls the
@@ -131,12 +139,187 @@ public final class HorseDrivePlugin extends JavaPlugin implements Listener {
         for (Map.Entry<EntityType, Class<? extends Entity>> mob : MOBS.entrySet()) {
             mob(world, at, mob.getKey(), mob.getValue());
         }
+        values(world, at);
+        inEvents(world, at);
         Block block = at.getBlock();
         block.setType(Material.BEACON);
         say("BEACON: state=" + (block.getState() instanceof Beacon));
         block.setType(Material.AIR);
         say("done yes");
         return true;
+    }
+
+    /** Each value is written and read in the same tick: the values of a spawn are random. */
+    private void values(World world, Location at) {
+        value(
+                world,
+                at,
+                EntityType.SLIME,
+                Slime.class,
+                slime -> {
+                    slime.setSize(3);
+                    return "size=" + slime.getSize();
+                });
+        value(
+                world,
+                at,
+                EntityType.SHEEP,
+                Sheep.class,
+                sheep -> {
+                    sheep.setColor(DyeColor.LIGHT_BLUE);
+                    sheep.setSheared(true);
+                    return "color=" + sheep.getColor() + " sheared=" + sheep.isSheared();
+                });
+        value(
+                world,
+                at,
+                EntityType.SHULKER,
+                Shulker.class,
+                shulker -> {
+                    String before = String.valueOf(shulker.getColor());
+                    shulker.setColor(DyeColor.RED);
+                    shulker.setPeek(0.5F);
+                    return "was="
+                            + before
+                            + " color="
+                            + shulker.getColor()
+                            + " peek="
+                            + shulker.getPeek();
+                });
+        value(
+                world,
+                at,
+                EntityType.PIGLIN,
+                Piglin.class,
+                piglin -> {
+                    piglin.setBaby(true);
+                    boolean baby = piglin.isBaby();
+                    piglin.setBaby(false);
+                    piglin.setImmuneToZombification(true);
+                    Inventory inventory = piglin.getInventory();
+                    inventory.setItem(0, new ItemStack(Material.DIAMOND, 3));
+                    return "baby="
+                            + baby
+                            + " adult="
+                            + !piglin.isBaby()
+                            + " immune="
+                            + piglin.isImmuneToZombification()
+                            + " slots="
+                            + inventory.getSize()
+                            + " first="
+                            + describeStack(piglin.getInventory().getItem(0));
+                });
+        value(
+                world,
+                at,
+                EntityType.ENDER_DRAGON,
+                EnderDragon.class,
+                dragon -> {
+                    dragon.setPhase(EnderDragon.Phase.CHARGE_PLAYER);
+                    return "phase=" + dragon.getPhase();
+                });
+        value(
+                world,
+                at,
+                EntityType.STRIDER,
+                Strider.class,
+                strider -> {
+                    strider.setSaddle(true);
+                    return "saddle=" + strider.hasSaddle();
+                });
+        value(
+                world,
+                at,
+                EntityType.DRAGON_FIREBALL,
+                DragonFireball.class,
+                ball -> {
+                    float yield = ball.getYield();
+                    ball.setYield(2.0F);
+                    ball.setVelocity(new Vector(0, 0.5, 0));
+                    return "yield="
+                            + yield
+                            + " then="
+                            + ball.getYield()
+                            + " direction="
+                            + ball.getDirection();
+                });
+        value(
+                world,
+                at,
+                EntityType.VILLAGER,
+                Villager.class,
+                villager -> {
+                    Inventory inventory = villager.getInventory();
+                    inventory.addItem(new ItemStack(Material.BREAD, 2));
+                    return "slots="
+                            + inventory.getSize()
+                            + " first="
+                            + describeStack(villager.getInventory().getItem(0));
+                });
+        value(
+                world,
+                at,
+                EntityType.COW,
+                LivingEntity.class,
+                cow -> {
+                    cow.setArrowsInBody(3);
+                    return "arrows=" + cow.getArrowsInBody();
+                });
+    }
+
+    private static String describeStack(ItemStack stack) {
+        return stack == null ? "none" : stack.getType() + "x" + stack.getAmount();
+    }
+
+    private <T extends Entity> void value(
+            World world, Location at, EntityType type, Class<T> api, Function<T, String> read) {
+        Entity spawned = world.spawnEntity(at, type);
+        try {
+            say("value " + type.name() + ": " + read.apply(api.cast(spawned)));
+        } catch (Throwable thrown) {
+            say("value " + type.name() + ": threw " + thrown.getClass().getSimpleName());
+        }
+        spawned.remove();
+    }
+
+    /** What a listener of damage and of death reads from the views. */
+    private void inEvents(World world, Location at) {
+        Slime slime = (Slime) world.spawnEntity(at, EntityType.SLIME);
+        slime.setSize(2);
+        Sheep sheep = (Sheep) world.spawnEntity(at, EntityType.SHEEP);
+        sheep.setColor(DyeColor.BLUE);
+        watching = true;
+        heard.clear();
+        slime.damage(1);
+        slime.damage(1000);
+        sheep.damage(1);
+        sheep.damage(1000);
+        watching = false;
+        say("heard " + String.join(" ", heard));
+    }
+
+    private boolean watching;
+    private final List<String> heard = new ArrayList<>();
+
+    @EventHandler
+    public void onDamage(EntityDamageEvent event) {
+        hear("damage", event.getEntity());
+    }
+
+    @EventHandler
+    public void onDeath(EntityDeathEvent event) {
+        hear("death", event.getEntity());
+    }
+
+    private void hear(String what, Entity entity) {
+        if (!watching) {
+            return;
+        }
+        if (entity instanceof Slime slime) {
+            heard.add(what + ":slime=" + slime.getSize());
+        } else if (entity instanceof Sheep sheep) {
+            heard.add(what + ":sheep=" + sheep.getColor());
+        }
     }
 
     private void mob(World world, Location at, EntityType type, Class<? extends Entity> api) {

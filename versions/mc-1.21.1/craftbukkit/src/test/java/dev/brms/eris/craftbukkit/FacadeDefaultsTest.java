@@ -42,7 +42,32 @@ class FacadeDefaultsTest {
                     "EnderCrystal",
                     "ArmorStand",
                     "SmallFireball",
-                    "LargeFireball");
+                    "LargeFireball",
+                    "Slime",
+                    "MagmaCube",
+                    "Turtle",
+                    "Witch",
+                    "Warden",
+                    "Piglin",
+                    "EnderDragon",
+                    "DragonFireball",
+                    "Sheep",
+                    "Strider",
+                    "Shulker",
+                    "ElderGuardian",
+                    "Bat",
+                    "Evoker",
+                    "Illusioner",
+                    "AbstractHorse",
+                    "SkeletonHorse",
+                    "ExperienceOrb",
+                    "Villager",
+                    "WanderingTrader",
+                    "Cod",
+                    "Salmon",
+                    "TropicalFish",
+                    "PufferFish",
+                    "Tadpole");
 
     /** Its default makes the same two writes as the override. */
     private static final String ALLOWED = "Mob#setLootTable(org.bukkit.loot.LootTable, long)";

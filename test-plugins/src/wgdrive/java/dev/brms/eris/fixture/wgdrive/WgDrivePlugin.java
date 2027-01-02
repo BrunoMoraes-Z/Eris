@@ -241,6 +241,24 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
             report("hit cow inside", hit.isCancelled(), "");
             cow.remove();
         });
+        // ---- Mobs of ADR-071 W2: what a stranger may do to them inside a region ----------------
+        at(() -> mob("strider saddle inside", world, EntityType.STRIDER, false, Material.SADDLE));
+        at(() -> mob("strider ride inside", world, EntityType.STRIDER, true, Material.AIR));
+        at(() -> mob("sheep shears inside", world, EntityType.SHEEP, false, Material.SHEARS));
+        at(() -> mob("horse saddle inside", world, EntityType.HORSE, false, Material.SADDLE));
+        at(() -> {
+            Entity strider =
+                    world.spawnEntity(new Location(world, 93.5, Y + 1, 93.5), EntityType.STRIDER);
+            alone(strider);
+            strider.teleport(new Location(world, 106.5, Y + 1, 107.5));
+            EntityDamageByEntityEvent hit =
+                    new EntityDamageByEntityEvent(
+                            actor, strider, EntityDamageEvent.DamageCause.ENTITY_ATTACK, 2.0);
+            call(hit);
+            report("strider hit inside", hit.isCancelled(), "");
+            strider.remove();
+        });
+
         // ---- Mob spawning ---------------------------------------------------------------------
         at(() -> spawn("spawn inside", new Location(world, 105.5, Y + 1, 105.5)));
         at(() -> spawn("spawn outside", new Location(world, 93.5, Y + 1, 105.5)));
@@ -583,6 +601,33 @@ public final class WgDrivePlugin extends JavaPlugin implements Listener {
                 label,
                 event.isCancelled(),
                 " useBlock=" + event.useInteractedBlock() + " useItem=" + event.useItemInHand());
+    }
+
+    /**
+     * Takes the jockey a spawn may have rolled off {@code mob}: an entity with a passenger is not
+     * teleported.
+     */
+    private static void alone(Entity mob) {
+        mob.getPassengers().forEach(Entity::remove);
+        mob.eject();
+    }
+
+    /** A right click on a mob standing inside the test region, holding {@code held}. */
+    private void mob(String label, World world, EntityType type, boolean saddled, Material held) {
+        Entity mob = world.spawnEntity(new Location(world, 93.5, Y + 1, 93.5), type);
+        alone(mob);
+        mob.teleport(new Location(world, 106.5, Y + 1, 107.5));
+        if (mob instanceof org.bukkit.entity.Steerable steerable) {
+            steerable.setSaddle(saddled);
+        }
+        bot.getInventory().setItemInMainHand(new ItemStack(held));
+        org.bukkit.event.player.PlayerInteractEntityEvent click =
+                new org.bukkit.event.player.PlayerInteractEntityEvent(
+                        actor, mob, EquipmentSlot.HAND);
+        call(click);
+        report(label, click.isCancelled(), "");
+        bot.getInventory().setItemInMainHand(null);
+        mob.remove();
     }
 
     private void spawn(String label, Location where) {
