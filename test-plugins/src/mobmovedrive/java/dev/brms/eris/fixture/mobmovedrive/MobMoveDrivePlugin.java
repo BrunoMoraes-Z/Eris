@@ -301,10 +301,11 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                         onGround(bot, false);
                         command(bot, FALL_FLYING, 0);
                     });
-            then(10, () -> say("start " + mode + ": gliding=" + bot.isGliding()));
+            // The client sends a cued packet when it gets to it.
+            then(30, () -> say("start " + mode + ": gliding=" + bot.isGliding()));
             then(1, () -> onGround(bot, true));
             then(
-                    10,
+                    30,
                     () -> {
                         say("land " + mode + ": gliding=" + bot.isGliding() + " " + seen);
                         answer = "";

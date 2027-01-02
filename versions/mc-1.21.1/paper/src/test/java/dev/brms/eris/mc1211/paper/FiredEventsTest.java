@@ -525,7 +525,8 @@ class FiredEventsTest {
                             new FakeWorlds.FakeLiving(bridge, "minecraft:creeper", movedAt), true));
             moving.mobsAnger.fire(
                     new dev.brms.eris.bridge.MobAnger(
-                            new FakeWorlds.FakeLiving(bridge, "minecraft:zombified_piglin", movedAt),
+                            new FakeWorlds.FakeLiving(
+                                    bridge, "minecraft:zombified_piglin", movedAt),
                             dev.brms.eris.bridge.MobAnger.Kind.ZOMBIFIED_PIGLIN,
                             Optional.of(player),
                             0,
