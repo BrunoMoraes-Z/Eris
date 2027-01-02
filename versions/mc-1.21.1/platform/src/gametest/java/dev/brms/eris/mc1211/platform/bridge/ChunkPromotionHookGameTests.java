@@ -520,6 +520,12 @@ public final class ChunkPromotionHookGameTests {
         player.setItemInHand(hand, shears);
         helper.getBlockState(at).useItemOn(shears, level, player, hand, up);
         helper.setBlock(at, Blocks.AIR);
+        // What was dropped here, or an earlier pass's stand, would leave no room for the stand.
+        level.getEntities(
+                        (Entity) null,
+                        new net.minecraft.world.phys.AABB(helper.absolutePos(at)).inflate(1),
+                        e -> !(e instanceof ServerPlayer))
+                .forEach(Entity::discard);
         var stands = new net.minecraft.world.item.ItemStack(Items.ARMOR_STAND);
         player.setItemInHand(hand, stands);
         stands.useOn(
