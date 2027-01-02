@@ -325,6 +325,7 @@
     "OrderProbeTeleportHighMixin",
     "OrderProbeTeleportLowMixin",
     "PlayerAccess",
+    "PlayerListSaveInvoker",
     "PlayerListJoinMixin",
     "PlayerListLoginMixin",
     "PlayerListMoveMixin",

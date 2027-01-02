@@ -283,7 +283,11 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         if (player == null) {
             return GameModeKind.SURVIVAL;
         }
-        return switch (player.gameMode.getGameModeForPlayer()) {
+        return kindOf(player.gameMode.getGameModeForPlayer());
+    }
+
+    private static GameModeKind kindOf(GameType type) {
+        return switch (type) {
             case CREATIVE -> GameModeKind.CREATIVE;
             case ADVENTURE -> GameModeKind.ADVENTURE;
             case SPECTATOR -> GameModeKind.SPECTATOR;
@@ -1317,5 +1321,288 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
         }
         titledMenu = opened ? player.containerMenu : null;
         return opened;
+    }
+
+    // ADR-072, piece B1: what a player does. The actions are in McPlayerActions.
+
+    @Override
+    public boolean isSprinting() {
+        ServerPlayer player = current();
+        return player != null && player.isSprinting();
+    }
+
+    @Override
+    public void setSprinting(boolean sprinting) {
+        bridge.requireMainThread("player sprinting");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.setSprinting(sprinting);
+        }
+    }
+
+    /**
+     * Not in {@code McLivingEntity} yet: the item in use is piece A2's, which moves these two there
+     * for every living entity.
+     */
+    @Override
+    public Optional<dev.brms.eris.bridge.ItemUse> itemUse() {
+        ServerPlayer player = current();
+        if (player == null || !player.isUsingItem()) {
+            return Optional.empty();
+        }
+        return Optional.of(
+                new dev.brms.eris.bridge.ItemUse(
+                        player.getUsedItemHand() == InteractionHand.OFF_HAND,
+                        player.getTicksUsingItem(),
+                        player.getUseItemRemainingTicks()));
+    }
+
+    @Override
+    public boolean isBlocking() {
+        ServerPlayer player = current();
+        return player != null && player.isBlocking();
+    }
+
+    @Override
+    public float attackStrength(float ticksAhead) {
+        ServerPlayer player = current();
+        return player == null ? 1 : player.getAttackStrengthScale(ticksAhead);
+    }
+
+    @Override
+    public float attackPeriod() {
+        ServerPlayer player = current();
+        return player == null ? 5 : player.getCurrentItemAttackStrengthDelay();
+    }
+
+    @Override
+    public void resetAttackStrength() {
+        bridge.requireMainThread("player attack strength");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.resetAttackStrengthTicker();
+        }
+    }
+
+    @Override
+    public int itemCooldown(String itemKey) {
+        bridge.requireMainThread("player item cooldown");
+        ServerPlayer player = current();
+        return player == null ? 0 : McPlayerActions.itemCooldown(player, itemKey);
+    }
+
+    @Override
+    public void setItemCooldown(String itemKey, int ticks) {
+        bridge.requireMainThread("player item cooldown");
+        ServerPlayer player = current();
+        if (player != null && player.connection != null) {
+            McPlayerActions.setItemCooldown(player, itemKey, ticks);
+        }
+    }
+
+    @Override
+    public float exhaustion() {
+        ServerPlayer player = current();
+        return player == null ? 0 : player.getFoodData().getExhaustionLevel();
+    }
+
+    @Override
+    public Optional<GameModeKind> previousGameMode() {
+        ServerPlayer player = current();
+        GameType previous = player == null ? null : player.gameMode.getPreviousGameModeForPlayer();
+        return previous == null ? Optional.empty() : Optional.of(kindOf(previous));
+    }
+
+    @Override
+    public Optional<LocationRecord> lastDeathPoint() {
+        ServerPlayer player = current();
+        if (player == null) {
+            return Optional.empty();
+        }
+        return player.getLastDeathLocation()
+                .map(at ->
+                        new LocationRecord(
+                                at.dimension().location().toString(),
+                                at.pos().getX(),
+                                at.pos().getY(),
+                                at.pos().getZ(),
+                                0,
+                                0));
+    }
+
+    @Override
+    public void setLastDeathPoint(LocationRecord place) {
+        bridge.requireMainThread("player last death point");
+        ServerPlayer player = current();
+        if (player == null) {
+            return;
+        }
+        if (place == null) {
+            player.setLastDeathLocation(Optional.empty());
+            return;
+        }
+        bridge.levelOf(place.worldKey())
+                .ifPresent(level ->
+                        player.setLastDeathLocation(
+                                Optional.of(
+                                        net.minecraft.core.GlobalPos.of(
+                                                level.dimension(),
+                                                BlockPos.containing(
+                                                        place.x(), place.y(), place.z())))));
+    }
+
+    @Override
+    public int sleepTicks() {
+        ServerPlayer player = current();
+        return player == null ? 0 : player.getSleepTimer();
+    }
+
+    @Override
+    public Optional<dev.brms.eris.bridge.BlockCoord> bed() {
+        ServerPlayer player = current();
+        if (player == null) {
+            return Optional.empty();
+        }
+        return player.getSleepingPos()
+                .map(at -> new dev.brms.eris.bridge.BlockCoord(at.getX(), at.getY(), at.getZ()));
+    }
+
+    @Override
+    public boolean sleepAt(int x, int y, int z, boolean force) {
+        bridge.requireMainThread("player sleep");
+        ServerPlayer player = current();
+        return player != null
+                && player.connection != null
+                && McPlayerActions.sleepAt(player, new BlockPos(x, y, z), force);
+    }
+
+    @Override
+    public void wakeUp(boolean setRespawnPoint) {
+        bridge.requireMainThread("player wake up");
+        ServerPlayer player = current();
+        if (player != null && player.connection != null && player.isSleeping()) {
+            player.stopSleepInBed(true, setRespawnPoint);
+        }
+    }
+
+    @Override
+    public Optional<dev.brms.eris.bridge.EntityBridge> fishingHook() {
+        bridge.requireMainThread("player fishing hook");
+        ServerPlayer player = current();
+        return player == null || player.fishing == null || player.fishing.isRemoved()
+                ? Optional.empty()
+                : Optional.of(bridge.entity(player.fishing));
+    }
+
+    @Override
+    public Optional<dev.brms.eris.bridge.EntityBridge> spectated() {
+        bridge.requireMainThread("player spectator target");
+        ServerPlayer player = current();
+        return player == null || player.getCamera() == player
+                ? Optional.empty()
+                : Optional.of(bridge.entity(player.getCamera()));
+    }
+
+    @Override
+    public void setSpectated(dev.brms.eris.bridge.EntityBridge entity) {
+        bridge.requireMainThread("player spectator target");
+        ServerPlayer player = current();
+        if (player == null || player.connection == null || !player.isSpectator()) {
+            return;
+        }
+        if (entity == null) {
+            player.setCamera(null);
+            return;
+        }
+        // A target that is gone changes nothing: it is not a request to stop spectating.
+        Entity target = entity instanceof McEntity wrapper ? wrapper.live() : null;
+        if (target != null && !target.isRemoved()) {
+            player.setCamera(target);
+        }
+    }
+
+    @Override
+    public void giveLevels(int levels) {
+        bridge.requireMainThread("player experience");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.giveExperienceLevels(levels);
+        }
+    }
+
+    @Override
+    public int experienceToNextLevel() {
+        bridge.requireMainThread("player experience");
+        ServerPlayer player = current();
+        return player == null ? 0 : player.getXpNeededForNextLevel();
+    }
+
+    @Override
+    public long idleMillis() {
+        ServerPlayer player = current();
+        return player == null
+                ? 0
+                : Math.max(0, net.minecraft.Util.getMillis() - player.getLastActionTime());
+    }
+
+    @Override
+    public void resetIdle() {
+        bridge.requireMainThread("player idle time");
+        ServerPlayer player = current();
+        if (player != null) {
+            player.resetLastActionTime();
+        }
+    }
+
+    @Override
+    public boolean breakBlock(int x, int y, int z) {
+        bridge.requireMainThread("player block break");
+        ServerPlayer player = current();
+        return player != null
+                && player.connection != null
+                && McPlayerActions.breakBlock(bridge, player, new BlockPos(x, y, z));
+    }
+
+    @Override
+    public float digSpeed(int x, int y, int z) {
+        bridge.requireMainThread("player dig speed");
+        ServerPlayer player = current();
+        return player == null ? 0 : McPlayerActions.digSpeed(player, new BlockPos(x, y, z));
+    }
+
+    @Override
+    public boolean dropHeld(boolean all) {
+        bridge.requireMainThread("player item drop");
+        ServerPlayer player = current();
+        return player != null && player.connection != null && McPlayerActions.dropHeld(player, all);
+    }
+
+    @Override
+    public void lookAt(dev.brms.eris.bridge.Vec3d place, boolean fromEyes) {
+        bridge.requireMainThread("player look");
+        ServerPlayer player = current();
+        if (player == null
+                || player.connection == null
+                || !(Double.isFinite(place.x())
+                        && Double.isFinite(place.y())
+                        && Double.isFinite(place.z()))) {
+            return;
+        }
+        player.lookAt(
+                fromEyes
+                        ? net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES
+                        : net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.FEET,
+                new net.minecraft.world.phys.Vec3(place.x(), place.y(), place.z()));
+    }
+
+    @Override
+    public void saveData() {
+        bridge.requireMainThread("player save");
+        ServerPlayer player = current();
+        // Only the object the player list holds: a stale one would write over newer files.
+        if (player != null && server.getPlayerList().getPlayer(uuid()) == player) {
+            ((dev.brms.eris.mc1211.platform.mixin.PlayerListSaveInvoker) server.getPlayerList())
+                    .eris$save(player);
+        }
     }
 }

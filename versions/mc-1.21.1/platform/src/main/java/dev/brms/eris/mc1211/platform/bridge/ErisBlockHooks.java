@@ -123,6 +123,19 @@ final class ErisBlockHooks
             boolean dropItems,
             boolean expEdited) {}
 
+    /**
+     * Runs a break that a plugin asks for in the middle of another one (ADR-072): what is pending
+     * for the outer break is kept, so its experience and {@code setDropItems(false)} still apply.
+     */
+    boolean nestedBreak(java.util.function.BooleanSupplier destroy) {
+        PendingDrops outer = pending;
+        try {
+            return destroy.getAsBoolean();
+        } finally {
+            pending = outer;
+        }
+    }
+
     ErisBlockHooks(ErisGameBridge bridge, System.Logger logger) {
         this.bridge = bridge;
         this.logger = logger;

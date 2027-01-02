@@ -72,6 +72,16 @@ final class BridgeReentry {
         return true;
     }
 
+    /** Whether the key is on the stack: its listener is running. */
+    static boolean holds(Kind kind, Object subject, long position) {
+        for (int i = 0; i < depth; i++) {
+            if (KINDS[i] == kind && SUBJECTS[i] == subject && POSITIONS[i] == position) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static void exit() {
         if (depth > 0) {
             depth--;
