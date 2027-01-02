@@ -75,7 +75,13 @@ public final class PluginSpawnRefusal {
         if (player instanceof ServerPlayer real
                 && !(player instanceof FakePlayer)
                 && real.connection != null) {
-            real.containerMenu.sendAllDataToRemote();
+            try {
+                real.containerMenu.sendAllDataToRemote();
+            } catch (RuntimeException e) {
+                // The refusal stands even if the client cannot be told (a mod's menu).
+                System.getLogger("eris")
+                        .log(System.Logger.Level.WARNING, "Could not resend an inventory: " + e);
+            }
         }
     }
 }

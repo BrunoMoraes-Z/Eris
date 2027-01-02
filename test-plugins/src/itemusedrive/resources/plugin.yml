@@ -1,0 +1,5 @@
+name: ItemUseDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.itemusedrive.ItemUseDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that buckets, picks, shears, names, places and breaks.
