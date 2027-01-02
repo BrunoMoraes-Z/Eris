@@ -319,37 +319,60 @@ public final class PurchaseGameTests {
     }
 
     /**
-     * A kick saves the player at once: the saved file and the world together hold what he had,
-     * once.
+     * A kick is not a cancel: the trade may be made or, where the player is removed inside the
+     * handler, refused. Either way the saved file and the world together hold what there was, once.
      */
-    @GameTest(template = "empty", batch = BATCH)
+    @GameTest(template = "empty", batch = BATCH + "_kick")
     public static void aPlayerKickedByTheHandlerLosesAndGainsNothing(GameTestHelper helper) {
-        for (Way way : Way.values()) {
-            Deal deal = deal(helper);
-            try (Subscription listening =
-                    listen(
-                            helper,
-                            deal.player,
-                            t ->
-                                    deal.player.connection.disconnect(
-                                            Component.literal("kicked")))) {
-                packet(deal, way);
-            }
-            require(helper, deal.player.hasDisconnected(), way + " still connected");
-            CompoundTag saved =
-                    helper.getLevel()
-                            .getServer()
-                            .getPlayerList()
-                            .load(deal.player)
-                            .orElseThrow();
-            int emeralds = saved(saved, "minecraft:emerald") + onGround(helper, Items.EMERALD);
-            require(helper, emeralds == EMERALDS, way + " emeralds " + emeralds);
-            int bread = saved(saved, "minecraft:bread") + onGround(helper, Items.BREAD);
-            require(helper, bread == held(way), way + " bread " + bread);
-            require(helper, deal.villager.getOffers().get(0).getUses() == 0, way + " uses");
-            finish(helper, deal.player);
+        kick(helper, 0);
+    }
+
+    /** One way after the other: the removal may come ticks after the click. */
+    private static void kick(GameTestHelper helper, int index) {
+        if (index == Way.values().length) {
+            helper.succeed();
+            return;
         }
-        helper.succeed();
+        Way way = Way.values()[index];
+        Deal deal = deal(helper);
+        Subscription listening =
+                listen(
+                        helper,
+                        deal.player,
+                        t -> deal.player.connection.disconnect(Component.literal("kicked")));
+        try (listening) {
+            packet(deal, way);
+        }
+        helper.runAfterDelay(
+                5,
+                () -> {
+                    require(helper, deal.player.hasDisconnected(), way + " still connected");
+                    CompoundTag saved =
+                            helper.getLevel()
+                                    .getServer()
+                                    .getPlayerList()
+                                    .load(deal.player)
+                                    .orElseThrow();
+                    int bread =
+                            saved(saved, "minecraft:bread")
+                                    + onGround(helper, Items.BREAD)
+                                    - held(way);
+                    int emeralds =
+                            saved(saved, "minecraft:emerald") + onGround(helper, Items.EMERALD);
+                    int trades = bread / 6;
+                    int most = way == Way.SHIFT ? 6 : 1;
+                    require(
+                            helper,
+                            bread == 6 * trades
+                                    && trades >= 0
+                                    && trades <= most
+                                    && emeralds == EMERALDS - 3 * trades
+                                    && deal.villager.getOffers().get(0).getUses() == trades,
+                            way + " bread " + bread + " emeralds " + emeralds + " uses "
+                                    + deal.villager.getOffers().get(0).getUses());
+                    finish(helper, deal.player);
+                    kick(helper, index + 1);
+                });
     }
 
     /** A take made from inside the event is not asked about, and the outer one is refused. */

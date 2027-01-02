@@ -200,7 +200,7 @@ final class ErisStationHooks
         }
         if (chosen != index && !gone(player)) {
             // The client has selected what it clicked.
-            player.containerMenu.sendAllDataToRemote();
+            resend(player);
         }
         return chosen;
     }
@@ -284,7 +284,7 @@ final class ErisStationHooks
                 || gone(player)
                 || !menu.getSlot(0).hasItem()) {
             if (!gone(player)) {
-                player.containerMenu.sendAllDataToRemote();
+                resend(player);
             }
             return null;
         }
@@ -315,6 +315,15 @@ final class ErisStationHooks
                         ? Optional.empty()
                         : BuiltInRegistries.MOB_EFFECT.getHolder(key).map(holder -> holder);
         return found.isPresent() ? found : games;
+    }
+
+    /** A resend that throws must not turn a refusal into an acceptance. */
+    private void resend(ServerPlayer player) {
+        try {
+            player.containerMenu.sendAllDataToRemote();
+        } catch (Throwable t) {
+            failed("window resend", t);
+        }
     }
 
     private static boolean gone(ServerPlayer player) {

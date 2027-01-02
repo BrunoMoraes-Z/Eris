@@ -628,7 +628,7 @@ The six events fire; no change to `bridge-api`. Sites read with `javap` in the P
 - **Payment and result.** The question comes before the slot gives anything. Afterwards the menu, the player, the villager, the result, the cursor, the target slot and the offer are looked at again, and the payments must pay the offer; else nothing moves and the window is resent.
 - **Counting.** `setIncreaseTradeUses(false)` skips `MerchantOffer#increaseUses` of the offer being taken, on any merchant; `setRewardExp(false)` skips `rewardTradeXp` of a villager or wandering trader, so no experience and no villager experience, as Paper. `TradeWithVillagerEvent` and the advancement trigger run either way.
 - **Replaced trade.** An untouched trade is the merchant's own offer. A replaced one is a new offer: it is paid and counted, the result handed out is still the one shown, and the merchant's uses do not move (as Paper).
-- **Anvil.** Levels and inputs are taken first. A cancel leaves the block and plays no sound. A block the handler changed, and a player the handler killed or kicked, leave the anvil alone.
+- **Anvil.** Levels and inputs are taken first. A cancel leaves the block and plays no sound. A block the handler changed, and a player the handler killed, leave the anvil alone. A kick is not a cancel (ADR-009): the use goes on.
 - **Cost:** without a listener each Mixin reads one static field; no payload is built.
 
 Where Eris differs from Paper:
@@ -636,7 +636,7 @@ Where Eris differs from Paper:
 - A replaced trade the payments do not pay is a refusal (Paper hands out the result for free).
 - `PlayerPurchaseEvent` is raised for every merchant that is no `AbstractVillager` and uses the vanilla menu (a mod's); Paper raises it only for a plugin's own merchant. Its `setRewardExp` cannot take away a mod merchant's own reward.
 - A take that no player click makes (a mod calling `onTake` directly) is not asked; machine players are not asked.
-- A handler that closes the window, removes the villager, kills or kicks the player, moves something onto the cursor or the target slot, or changes the payments so that another offer is active, refuses the trade.
+- A handler that closes the window, removes the villager, kills the player, moves something onto the cursor or the target slot, or changes the payments so that another offer is active, refuses the trade.
 - A stonecutter or loom key the menu does not offer leaves the player's pick (Paper's loom applies it anyway); the window is resent. A cancelled stonecutter pick leaves the old index (Paper sets the new one).
 - A stonecutter recipe of a mod's own type is shown as a `StonecuttingRecipe` with its key, result and the input in the window.
 - The beacon's secondary effect is shown as the client sent it; Paper first drops an impossible one.

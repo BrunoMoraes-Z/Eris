@@ -160,23 +160,49 @@ public final class StationChoiceGameTests {
     }
 
     @GameTest(template = "empty", batch = BATCH)
-    public static void aKickedOrDeadPlayerLeavesTheAnvilAlone(GameTestHelper helper) {
-        List<Consumer<ServerPlayer>> ways =
-                List.of(
-                        player -> player.connection.disconnect(Component.literal("kicked")),
-                        player -> player.setHealth(0));
-        for (int way = 0; way < ways.size(); way++) {
-            ServerPlayer player = join(helper);
-            AnvilMenu menu = anvil(helper, player);
-            Consumer<ServerPlayer> end = ways.get(way);
-            try (Subscription breaks = breaking(player);
-                    Subscription listening = damage(helper, player, d -> end.accept(player))) {
-                menu.clicked(2, 0, ClickType.QUICK_MOVE, player);
-            }
-            require(helper, helper.getBlockState(STATION).is(Blocks.ANVIL), way + " damaged");
-            finish(helper, player);
+    public static void aDeadPlayerLeavesTheAnvilAlone(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        AnvilMenu menu = anvil(helper, player);
+        try (Subscription breaks = breaking(player);
+                Subscription listening = damage(helper, player, d -> player.setHealth(0))) {
+            menu.clicked(2, 0, ClickType.QUICK_MOVE, player);
         }
+        require(helper, helper.getBlockState(STATION).is(Blocks.ANVIL), "damaged");
+        finish(helper, player);
         helper.succeed();
+    }
+
+    /** The use is paid for and saved once, whether or not the anvil is damaged. */
+    @GameTest(template = "empty", batch = BATCH + "_kick_anvil")
+    public static void aKickAtTheAnvilSavesWhatItMade(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        AnvilMenu menu = anvil(helper, player);
+        try (Subscription breaks = breaking(player);
+                Subscription listening =
+                        damage(
+                                helper,
+                                player,
+                                d -> player.connection.disconnect(Component.literal("kicked")))) {
+            menu.clicked(2, 0, ClickType.QUICK_MOVE, player);
+        }
+        helper.runAfterDelay(
+                5,
+                () -> {
+                    require(helper, player.hasDisconnected(), "still connected");
+                    var saved =
+                            helper.getLevel()
+                                    .getServer()
+                                    .getPlayerList()
+                                    .load(player)
+                                    .orElseThrow();
+                    require(helper, saved.getInt("XpLevel") == LEVELS - 1, "levels " + saved);
+                    var items = saved.getList("Inventory", net.minecraft.nbt.Tag.TAG_COMPOUND);
+                    int sticks = count(helper, player, Items.STICK);
+                    require(helper, items.size() == 1, "saved " + items);
+                    require(helper, sticks == 1, "sticks " + sticks);
+                    finish(helper, player);
+                    helper.succeed();
+                });
     }
 
     @GameTest(template = "empty", batch = BATCH)
@@ -329,10 +355,7 @@ public final class StationChoiceGameTests {
     @GameTest(template = "empty", batch = BATCH)
     public static void aBeaconChoiceIsDroppedWithTheWindow(GameTestHelper helper) {
         List<Consumer<ServerPlayer>> ways =
-                List.of(
-                        ServerPlayer::closeContainer,
-                        player -> player.setHealth(0),
-                        player -> player.connection.disconnect(Component.literal("kicked")));
+                List.of(ServerPlayer::closeContainer, player -> player.setHealth(0));
         for (int way = 0; way < ways.size(); way++) {
             ServerPlayer player = join(helper);
             BeaconMenu menu = beacon(helper, player);
@@ -348,6 +371,44 @@ public final class StationChoiceGameTests {
             finish(helper, player);
         }
         helper.succeed();
+    }
+
+    /** The payment is spent on the effect or still there: never both, never neither. */
+    @GameTest(template = "empty", batch = BATCH + "_kick_beacon")
+    public static void aKickAtTheBeaconSpendsThePaymentOnce(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        BeaconMenu menu = beacon(helper, player);
+        try (Subscription listening =
+                choices(
+                        helper,
+                        player,
+                        c -> player.connection.disconnect(Component.literal("kicked")))) {
+            effects(player);
+        }
+        helper.runAfterDelay(
+                5,
+                () -> {
+                    require(helper, player.hasDisconnected(), "still connected");
+                    int left = 0;
+                    AABB around = new AABB(helper.absolutePos(STAND)).inflate(8);
+                    for (ItemEntity entity :
+                            helper.getLevel()
+                                    .getEntitiesOfClass(ItemEntity.class, around, e -> true)) {
+                        left += entity.getItem().getCount();
+                    }
+                    left +=
+                            helper.getLevel()
+                                    .getServer()
+                                    .getPlayerList()
+                                    .load(player)
+                                    .orElseThrow()
+                                    .getList("Inventory", net.minecraft.nbt.Tag.TAG_COMPOUND)
+                                    .size();
+                    boolean set = menu.getPrimaryEffect() != null;
+                    require(helper, left == (set ? 0 : 1), "left " + left + " set " + set);
+                    finish(helper, player);
+                    helper.succeed();
+                });
     }
 
     // ---- Fixtures ----
