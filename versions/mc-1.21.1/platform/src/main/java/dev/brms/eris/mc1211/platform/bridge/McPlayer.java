@@ -54,8 +54,10 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
     }
 
     // The binding's wrapper, told about the new player object of a respawn; null before the
-    // player is admitted and once he left.
-    private volatile Object wrapper;
+    // player is admitted and once he left. Written and told under the lock, so that the last
+    // object it is told is the newest one, whichever thread retains it.
+    private Object wrapper;
+    private final Object wrapperLock = new Object();
 
     /**
      * Unlike an entity's, a player's wrapper is not given to the game object: the game builds a new
@@ -64,26 +66,31 @@ final class McPlayer extends McLivingEntity implements PlayerBridge, StackSender
      */
     @Override
     public void retainWrapper(Object held) {
-        wrapper = held;
-        Entity player = lastSeen();
-        if (player != null) {
-            tell(held, player);
+        synchronized (wrapperLock) {
+            wrapper = held;
+            tell();
         }
     }
 
     @Override
     void refreshed(Entity player) {
-        tell(wrapper, player);
+        tell();
     }
 
     /** The player left: his wrapper keeps the object it has. */
     void letGoOfWrapper() {
-        wrapper = null;
+        synchronized (wrapperLock) {
+            wrapper = null;
+        }
     }
 
-    private static void tell(Object wrapper, Entity player) {
-        if (wrapper instanceof RetainedWrapper retained) {
-            retained.heldBy(player);
+    /** Reads the object under the lock: a refresh writes it before it asks for the lock. */
+    private void tell() {
+        synchronized (wrapperLock) {
+            Entity player = lastSeen();
+            if (player != null && wrapper instanceof RetainedWrapper retained) {
+                retained.heldBy(player);
+            }
         }
     }
 

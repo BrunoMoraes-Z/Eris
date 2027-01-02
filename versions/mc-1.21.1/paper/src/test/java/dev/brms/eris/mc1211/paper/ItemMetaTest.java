@@ -155,6 +155,18 @@ class ItemMetaTest {
         assertThat(snapshot(crossbow).set()).doesNotContainKey("minecraft:charged_projectiles");
     }
 
+    /** The game's stack codec holds 1 to 99 and reads anything else as one. */
+    @Test
+    void aProjectileCountAboveTheCodecsIsCutToItsLargest() {
+        CrossbowMeta meta = (CrossbowMeta) stack("crossbow").getItemMeta();
+        ItemStack arrows = stack("arrow");
+        arrows.setAmount(127);
+
+        meta.addChargedProjectile(arrows);
+
+        assertThat(meta.getChargedProjectiles().get(0).getAmount()).isEqualTo(99);
+    }
+
     @Test
     void aCrossbowRefusesNoItemAndAnEmptyOne() {
         CrossbowMeta meta = (CrossbowMeta) stack("crossbow").getItemMeta();

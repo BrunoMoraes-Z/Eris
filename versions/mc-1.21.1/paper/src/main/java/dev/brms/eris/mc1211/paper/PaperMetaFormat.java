@@ -904,11 +904,17 @@ final class PaperMetaFormat {
 
     // --- a stack inside a component ------------------------------------------------------------
 
-    /** A stack as the game's codec writes it inside a component ({@code id}, count, patch). */
+    /** The highest count the game's stack codec holds. */
+    private static final int MAX_NESTED_COUNT = 99;
+
+    /**
+     * A stack as the game's codec writes it inside a component ({@code id}, count, patch). A count
+     * above what the codec holds is cut to it: the game would read such a stack back as one.
+     */
     static Map<String, Object> nestedStack(ItemSnapshot item) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", item.typeKey());
-        out.put("count", item.count());
+        out.put("count", Math.min(item.count(), MAX_NESTED_COUNT));
         Map<String, Object> inner = new LinkedHashMap<>();
         item.set().forEach((key, snbt) -> inner.put(key, Snbt.parse(snbt)));
         item.removed().forEach(key -> inner.put("!" + key, new LinkedHashMap<>()));
