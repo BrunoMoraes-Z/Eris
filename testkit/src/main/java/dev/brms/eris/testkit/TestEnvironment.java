@@ -306,6 +306,11 @@ public final class TestEnvironment {
         return required("eris.test.fixture.dispensedrive");
     }
 
+    /** The {@code physdrive} fixture plugin: neighbour updates and their events (ADR-071). */
+    public static Path physicsDrivePlugin() {
+        return required("eris.test.fixture.physdrive");
+    }
+
     /** The {@code primedrive} fixture plugin: TNT, bells, notes, placements (ADR-071). */
     public static Path primeDrivePlugin() {
         return required("eris.test.fixture.primedrive");

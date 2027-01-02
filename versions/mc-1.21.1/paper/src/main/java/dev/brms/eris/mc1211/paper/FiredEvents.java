@@ -415,7 +415,9 @@ public final class FiredEvents {
                     com.destroystokyo.paper.event.player.PlayerElytraBoostEvent.class,
                     com.destroystokyo.paper.event.player.PlayerReadyArrowEvent.class,
                     io.papermc.paper.event.entity.EntityLoadCrossbowEvent.class,
-                    org.bukkit.event.entity.ArrowBodyCountChangeEvent.class);
+                    org.bukkit.event.entity.ArrowBodyCountChangeEvent.class,
+                    // ADR-071 track H1: neighbour updates
+                    org.bukkit.event.block.BlockPhysicsEvent.class);
 
     private FiredEvents() {}
 

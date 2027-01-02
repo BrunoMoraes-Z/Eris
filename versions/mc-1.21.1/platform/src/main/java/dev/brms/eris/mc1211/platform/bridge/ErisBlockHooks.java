@@ -140,6 +140,7 @@ final class ErisBlockHooks
         this.levels = new ErisLevelChangeHooks(bridge, logger);
         this.signs = new ErisSignHooks(bridge, logger);
         this.actions = new ErisBlockActionHooks(bridge, logger);
+        this.physics = new ErisPhysicsHooks(logger);
         this.dispensers = new ErisDispenseHooks(bridge, logger);
         this.cooking = new ErisCookingHooks(bridge, logger);
         this.machines = new ErisMachineBlockHooks(dispensers, cooking);
@@ -215,6 +216,7 @@ final class ErisBlockHooks
         levels.close();
         signs.close();
         actions.close();
+        physics.close();
         dispensers.close();
         cooking.close();
         PlacementFrames.close(this);
@@ -307,6 +309,11 @@ final class ErisBlockHooks
     @Override
     public dev.brms.eris.bridge.GrowthHooks growth() {
         return growth;
+    }
+
+    @Override
+    public HookPoint<dev.brms.eris.bridge.BlockPhysics> physics() {
+        return physics.physics();
     }
 
     @Override

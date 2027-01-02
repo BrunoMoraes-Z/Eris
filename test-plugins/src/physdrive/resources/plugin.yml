@@ -1,0 +1,5 @@
+name: PhysDrive
+version: 1.0.0
+main: dev.brms.eris.fixture.physdrive.PhysDrivePlugin
+api-version: '1.21'
+description: Eris fixture (ADR-071) that makes neighbour updates and records BlockPhysicsEvent.

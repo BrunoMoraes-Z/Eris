@@ -1110,6 +1110,10 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> blockHooks.breakByBlock().subscribe(dispensing::onBreakByBlock),
                 io.papermc.paper.event.block.BlockBreakBlockEvent.class);
+        var physicsEvents = new PhysicsEvents(server, manager);
+        lazy(
+                () -> blockHooks.physics().subscribe(physicsEvents::onPhysics),
+                org.bukkit.event.block.BlockPhysicsEvent.class);
         var blockActions = new BlockActionEvents(server, manager);
         lazy(
                 () -> blockHooks.tntPrime().subscribe(blockActions::onTnt),
