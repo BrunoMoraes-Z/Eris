@@ -513,26 +513,25 @@ class FiredEventsTest {
             shots.combatBodyArrows.fire(new dev.brms.eris.bridge.BodyArrows(player, 0, 1, false));
             // ADR-071 track E2: movement states of mobs.
             var moving = bridge.blocks.adr071;
-            var spot = new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0);
+            var movedAt = new LocationRecord("minecraft:overworld", 1, 65, 1, 0, 0);
             moving.mobsGlide.fire(new dev.brms.eris.bridge.EntityToggle(player, true));
             moving.mobsSwim.fire(new dev.brms.eris.bridge.EntityToggle(player, true));
             moving.mobsPose.fire(new dev.brms.eris.bridge.PoseChange(player, "SWIMMING"));
             moving.mobsHorseJump.fire(
                     new dev.brms.eris.bridge.HorseJump(
-                            new FakeWorlds.FakeLiving(bridge, "minecraft:horse", spot), 1));
+                            new FakeWorlds.FakeLiving(bridge, "minecraft:horse", movedAt), 1));
             moving.mobsIgnite.fire(
                     new dev.brms.eris.bridge.CreeperIgnite(
-                            new FakeWorlds.FakeLiving(bridge, "minecraft:creeper", spot), true));
+                            new FakeWorlds.FakeLiving(bridge, "minecraft:creeper", movedAt), true));
             moving.mobsAnger.fire(
                     new dev.brms.eris.bridge.MobAnger(
-                            new FakeWorlds.FakeLiving(bridge, "minecraft:zombified_piglin", spot),
+                            new FakeWorlds.FakeLiving(bridge, "minecraft:zombified_piglin", movedAt),
                             dev.brms.eris.bridge.MobAnger.Kind.ZOMBIFIED_PIGLIN,
                             Optional.of(player),
                             0,
                             400));
-            var enderman = new FakeWorlds.FakeLiving(bridge, "minecraft:enderman", spot);
-            moving.mobsStare.fire(
-                    new dev.brms.eris.bridge.EndermanStare(enderman, player, false));
+            var enderman = new FakeWorlds.FakeLiving(bridge, "minecraft:enderman", movedAt);
+            moving.mobsStare.fire(new dev.brms.eris.bridge.EndermanStare(enderman, player, false));
             moving.mobsEscape.fire(
                     new dev.brms.eris.bridge.EndermanEscape(
                             enderman, dev.brms.eris.bridge.EndermanEscape.Reason.STARE));

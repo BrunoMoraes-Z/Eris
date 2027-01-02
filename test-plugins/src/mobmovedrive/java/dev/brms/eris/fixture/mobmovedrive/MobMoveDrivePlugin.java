@@ -448,10 +448,11 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     () -> {
                         bot.setNoDamageTicks(2000);
                         bot.teleport(facing(9.5, mode.equals("make") ? 180 : 0));
-                        enderman[0] = spawn(
-                                Enderman.class,
-                                EntityType.ENDERMAN,
-                                at(new Location(null, 0.5, Y, 9.5)));
+                        enderman[0] =
+                                spawn(
+                                        Enderman.class,
+                                        EntityType.ENDERMAN,
+                                        at(new Location(null, 0.5, Y, 9.5)));
                         subject = enderman[0];
                     });
             then(40, () -> {});
@@ -464,10 +465,11 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                     bot,
                     mode,
                     () -> {
-                        enderman[0] = spawn(
-                                Enderman.class,
-                                EntityType.ENDERMAN,
-                                at(new Location(null, 6.5, Y, 6.5)));
+                        enderman[0] =
+                                spawn(
+                                        Enderman.class,
+                                        EntityType.ENDERMAN,
+                                        at(new Location(null, 6.5, Y, 6.5)));
                         enderman[0].setAI(false);
                         from[0] = enderman[0].getLocation();
                         subject = enderman[0];
@@ -490,10 +492,11 @@ public final class MobMoveDrivePlugin extends JavaPlugin implements Listener {
                 () -> {
                     bot.setNoDamageTicks(2000);
                     bot.teleport(facing(3.5, 0));
-                    close[0] = spawn(
-                                Enderman.class,
-                                EntityType.ENDERMAN,
-                                at(new Location(null, 0.5, Y, 3.5)));
+                    close[0] =
+                            spawn(
+                                    Enderman.class,
+                                    EntityType.ENDERMAN,
+                                    at(new Location(null, 0.5, Y, 3.5)));
                     subject = close[0];
                 });
         then(40, () -> {});
