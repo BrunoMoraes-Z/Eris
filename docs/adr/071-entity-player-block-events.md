@@ -577,7 +577,7 @@ The nine events fire; no change to `bridge-api`. Sites read with `javap` in the 
 
 - **Ask, then look again.** Each exchange is asked before it happens; afterwards the player, the stacks, the block, the stand or frame and the menu are looked at again, and a change counts as a refusal. An unchanged stack stays the game's own object; an edited one is a new copy, and the stack it replaces is gone.
 - Differences from Paper: a handler that itself changes what is asked about refuses the exchange; a refused pick resends the held slot and an impossible slot is left to the game; a refused page returns the click as handled; machine players are not asked; a mod's lectern menu without a block entity and a mod's armour stand with its own entity type raise nothing; an edited book replaces the stack in the slot.
-- A player a handler kicked or killed gets a result that consumes the click, also where a plain refusal answers PASS (the pot), so that the game does not go on to use the held item. A frame edited on a turn or a removal first takes the old framed map's marker off its map.
+- A player who died or really left gets a result that consumes the click, also where a plain refusal answers PASS (the pot), so that the game does not go on to use the held item. A frame edited on a turn or a removal first takes the old framed map's marker off its map.
 - The `Lectern` of the page event is made for the event, with the book and the page before the turn. Outside events `Block#getState` of a lectern is not a `Lectern` yet, and `ItemFrame#getRotation` is not implemented.
 
 ## Track B5 as implemented
@@ -601,7 +601,7 @@ The eleven events fire; no change to `bridge-api`. Sites read with `javap` in th
 - **Order with mods.** A mod that cancels NeoForge's `PlayerSetSpawnEvent` or `AttackEntityEvent`, or takes the click with `onLeftClickEntity`, wins: the plugins are not asked.
 - **Test pack, jars scanned only:** Sophisticated Backpacks listens to NeoForge's `PlayerSetSpawnEvent` and can cancel it (sleeping bag); Twilight Forest, and the Infiniverse library inside Ars Nouveau, call `setRespawnPosition` (cause `UNKNOWN`). Tombstone only reads the point; Waystones does neither. Nothing was run with them.
 - **A lost point is asked before the new player is built,** so what a handler does to the player is carried over by `restoreFrom`. A respawn point set inside that handler is kept only when the event is cancelled: otherwise the event's own location is written over it, as on Paper.
-- A handler of `PlayerStopUsingItemEvent` that kicks the player stops the release: nothing is used up after the player was saved.
+- A handler of `PlayerStopUsingItemEvent` that kicks the player does not stop the release: see ADR-009 amendment I.
 
 Where Eris differs from Paper:
 
@@ -659,7 +659,7 @@ The seven events fire; no change to `bridge-api`. Sites read with `javap` in the
 - **A refusal keeps one side.** A bucket keeps the water bucket and the entity; a placement and a name tag keep the item; a refused harvest or shear leaves the block, the tool and its durability.
 - **A handler that changes what was asked about refuses it:** the entity removed, the block changed, the stack in the hand replaced or its count changed, the player gone.
 - **A refused name tag is offered twice** by the game (`Mob#interact`, then `Player#interactOn`), so a handler can be asked twice, as on Paper. A tag a handler took out of the hand is refused the second time without asking. In creative the second offer is a copy, so there the handler is asked again; nothing is consumed.
-- **A handler that kicks** (or kills) the player refuses the action, and the use answers `CONSUME` instead of Paper's `FAIL`, `PASS` or `SKIP_DEFAULT_BLOCK_INTERACTION`: `ServerPlayerGameMode` would go on to use the held stack after the inventory was saved. A refused harvest already answers `SUCCESS`.
+- **A handler that kills** the player (or one who really left) refuses the action, and the use answers `CONSUME` instead of Paper's `FAIL`, `PASS` or `SKIP_DEFAULT_BLOCK_INTERACTION`: `ServerPlayerGameMode` would go on to use the held stack after the inventory was saved or dropped. A refused harvest already answers `SUCCESS`.
 - **Eris's own give-back** of a player's stack (`ItemUseMixinSupport#dropUnasked`) asks nobody: a refusal would lose it.
 - **Promotion.** Nothing is asked inside a chunk promotion (`ChunkPromotionHookGameTests`). That includes the older `PlayerInteractEntityEvent` hook (`ErisGameplayHooks#fireEntityInteract`), which hung the server when a mod had a player use an entity there.
 - **Performance:** without a listener each site reads one volatile field. The drop condition, the only site not tied to a player's use, allocates 0 B (`NoPluginAllocationGameTests#entityDropHookAllocatesNothingWithoutPlugins`).

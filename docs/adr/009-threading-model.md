@@ -298,14 +298,16 @@ Paper removes inline (`disconnect0` calls `onDisconnect`) and guards the sites: 
 
 **Decision.** One guard at the removal instead of one at each hook:
 
-1. A disconnect of a play connection made on the server thread while a plugin handler is on the stack (a frame of `SimpleHookPoint#fire`, the tick start and end events excepted because they fire between actions) skips the inline removal. It covers `Player#kick`, bans, `/kick` run by a handler, a mod disconnecting under a handler, and every hook present or added later.
+1. A disconnect of a play connection made on the server thread while a plugin handler is on the stack skips the inline removal. The check runs only on a disconnect and takes the innermost `SimpleHookPoint#fire` frame; the tick start and end events do not count because they fire between actions. It covers `Player#kick`, bans, `/kick` run by a handler, a mod disconnecting under a handler, and every hook present or added later.
 2. `PlayerKickEvent`, its cancel and the disconnect packet stay where they were.
 3. The game's connection tick removes the player; a connection it does not tick is removed by a server task.
-4. Nothing more that the player sends is handled.
+4. Packets not yet dispatched are dropped (`shouldHandleMessage`). Chat or a command already queued on the server may still run [to verify].
 5. A kick outside any handler (a command, a scheduled task) is unchanged.
 
 Until the removal the player is online: `isOnline` answers true, the action the handler did not cancel completes, and `PlayerQuitEvent` comes afterwards. No contract changed (`PlayerBridge#kick` says only that it disconnects).
 
-A kicked player is not yet disconnected or removed inside the handler, so a hook that wants a kick to refuse the action asks `ErisKickState.leaving`, as the hand item hooks and the stop-using hook do. The guards that ask only `hasDisconnected` or `isRemoved` no longer see a kick; none is needed for the saved data, which is written after the action.
+**A kick is not a cancel.** An action whose event was not cancelled completes, and the player is saved after it. No hook refuses because of a kick; a plugin that wants to stop the action cancels the event. Hooks still refuse for a player who died, was removed or has really disconnected. Paper build 133 has no such check in the block and item use classes read; its `die` has one.
 
-Not covered: events the binding raises itself from inside a plugin's API call do not run under a hook; no game action is in progress there.
+Not covered: an event the binding raises inside a plugin's API call made outside any handler. The removal is then inline, as on Paper, and the binding method must check the player again after the event. The same call made inside a handler is covered by the outer hook.
+
+Without plugins the guard is off. While the server is stopping the removal stays inline.

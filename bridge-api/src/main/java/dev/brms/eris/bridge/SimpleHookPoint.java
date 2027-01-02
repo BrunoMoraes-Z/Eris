@@ -104,6 +104,8 @@ public final class SimpleHookPoint<E> implements HookPoint<E> {
      * wantsCancelled} supplier reads true now are called (ADR-028); plain handlers never see it.
      */
     @SuppressWarnings("unchecked")
+    // The platform finds running handlers on the stack by this class and method name (ADR-009,
+    // amendment I): renaming either changes when a kicked player is removed.
     public void fire(E event) {
         Snapshot snap = snapshot;
         // instanceof plus one interface call: no allocation on the non-vetoed fast path.
