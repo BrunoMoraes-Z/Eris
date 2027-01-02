@@ -1123,9 +1123,7 @@ public final class AnimalGameTests {
                         dyeing + ": items " + player.getInventory().countItem(item));
                 require(
                         helper,
-                        dyeing
-                                ? ((Sheep) animal).getColor() == DyeColor.BLUE
-                                : animal.isInLove(),
+                        dyeing ? ((Sheep) animal).getColor() == DyeColor.BLUE : animal.isInLove(),
                         "the use did not go on " + dyeing);
             } finally {
                 leave(player);
@@ -1247,12 +1245,7 @@ public final class AnimalGameTests {
             Bee fourth = spawn(helper, EntityType.BEE);
             List<dev.brms.eris.bridge.EnterBlock> seen = new ArrayList<>();
             try (Subscription plugin =
-                    on(
-                            hooks(helper).enterBlock(),
-                            p -> p.entity().uuid(),
-                            fourth,
-                            seen,
-                            p -> {})) {
+                    on(hooks(helper).enterBlock(), p -> p.entity().uuid(), fourth, seen, p -> {})) {
                 full.addOccupant(fourth);
             }
             require(helper, seen.isEmpty(), "a full hive asked");
