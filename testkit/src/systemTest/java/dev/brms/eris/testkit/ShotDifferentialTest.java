@@ -74,7 +74,7 @@ class ShotDifferentialTest {
 
     @Test
     void theShotEventsAreTheSameOnPaperAndOnEris() throws Exception {
-        Result result = DifferentialRun.both(actions());
+        Result result = DifferentialRun.bothTogetherIfTheyFit(actions());
 
         System.out.println(result.markdown());
         assertThat(result.failures()).isEmpty();
