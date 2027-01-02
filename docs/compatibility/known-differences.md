@@ -256,7 +256,7 @@
 **Mob types and the beacon state (ADR-071 W2, with ADR-057 track 5 step 4).**
 
 - Slime, magma cube, turtle, witch, warden, piglin, ender dragon, dragon fireball, sheep, strider, shulker, elder guardian, bat, evoker, illusioner, every `AbstractHorse` (a mod's by its game class, whatever its category) and skeleton horse have their own interfaces, and a beacon's state is a `Beacon`.
-- `HorseDifferentialTest` compares the members of the eight vanilla horses and their inventory with Paper build 133.
+- `HorseDifferentialTest` compares, with Paper build 133 and with the CraftBukkit facade off and on, the members of the eight vanilla horses and their inventory, and each other type from a spawn, `World#getEntities` and `EntitySpawnEvent`.
 - What the new interfaces add throws, except the members of `AbstractHorse`, the raid members of the witch, evoker and illusioner, and age. Among them: a slime's size, a sheep's colour and fleece, a strider's saddle, a shulker's colour, a piglin's inventory, a beacon's tier, effects and lock, a skeleton horse's trap.
 - Writing a slime's size or wandering, a sheep's colour or fleece, or a shulker's colour is ignored with one warning.
 - A spawn by class of these types is refused; `spawnEntity` works.

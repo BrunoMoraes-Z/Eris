@@ -25,15 +25,58 @@ class HorseDifferentialTest {
         "CAMEL",
     };
 
+    private static final String[] MOBS = {
+        "SLIME",
+        "MAGMA_CUBE",
+        "TURTLE",
+        "WITCH",
+        "WARDEN",
+        "PIGLIN",
+        "ENDER_DRAGON",
+        "DRAGON_FIREBALL",
+        "SHEEP",
+        "STRIDER",
+        "SHULKER",
+        "PUFFERFISH",
+        "ELDER_GUARDIAN",
+        "BAT",
+        "EVOKER",
+        "ILLUSIONER",
+        "SKELETON_HORSE",
+        "HORSE",
+    };
+
     @Test
-    void theHorseMembersAnswerAsOnPaper() throws Exception {
+    void theHorseMembersAndTheMobTypesAnswerAsOnPaper() throws Exception {
+        run("horse-members", "horsedrive", false);
+    }
+
+    @Test
+    void theyDoSoWithTheCraftBukkitFacade() throws Exception {
+        run("horse-members-facade", "horsedrive facade", true);
+    }
+
+    private static void run(String name, String command, boolean facade) throws Exception {
         FixtureScript.Builder script =
-                FixtureScript.named("horse-members")
+                FixtureScript.named(name)
                         .plugin(TestEnvironment.horseDrivePlugin())
+                        .prepare((target, server) -> {
+                            // A grant loads the CraftBukkit facade.
+                            if (facade && target == DifferentialRun.Target.ERIS) {
+                                ErisTomlFixture.grantNms(server, "HorseDrive");
+                            }
+                        })
                         .awaitConsole("enabled", "horses: enabled")
-                        .console("horsedrive", "horses: done yes");
+                        .console(command, "horses: done yes");
         for (String row : ROWS) {
             script.awaitConsole(row, "horses: " + row + ": .*");
+        }
+        for (String mob : MOBS) {
+            script.awaitConsole(mob, "horses: mob " + mob + ": .*");
+        }
+        script.awaitConsole("beacon", "horses: BEACON: .*");
+        if (facade) {
+            script.awaitConsole("facade", "horses: facade=.*");
         }
 
         Result result = DifferentialRun.both(script.stop().build());
@@ -46,6 +89,14 @@ class HorseDifferentialTest {
             assertThat(lines)
                     .contains("horses: " + row + ": shape horse=true")
                     .containsPattern("horses: " + row + ": .*saddle=SADDLE SADDLE;");
+        }
+        for (String mob : MOBS) {
+            assertThat(lines)
+                    .contains("horses: mob " + mob + ": returned=true listed=true event=true");
+        }
+        assertThat(lines).contains("horses: BEACON: state=true");
+        if (facade) {
+            assertThat(lines).contains("horses: facade=true");
         }
     }
 }
