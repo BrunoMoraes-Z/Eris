@@ -761,3 +761,14 @@ Where Eris differs from Paper:
 - **Handler changes.** Where the game would now apply the old block's reaction to a position the handler rewrote, the update ends there (see `known-differences.md`). Nothing is remembered per position, so a handler that keeps writing on every event loops as on Paper, up to the game's own `max-chained-neighbor-updates`.
 - **Payload.** `BlockRef`s (one when the source is the block), the payload and one supplier; the world key is cached. The binding builds `BlockPhysicsEvent` with one cached `BlockData` per state (`getChangedBlockData` clones).
 - **Not asked:** off the server thread, during a chunk promotion, and in a `WorldGenRegion`.
+
+### Measurement for choice 4
+
+`PhysicsPerfTest` (`:testkit:perfTest`, solo, 2027-01-02, one Windows development machine, one run): 192 observer clocks with redstone dust and lamps and 48 water channels filled and drained, about 48 000 events per tick on Eris (95 000 on Paper, which asks twice for `updateNeighborsAt`). Median of five windows of 200 ticks, main-thread CPU and allocation; 20 TPS held everywhere.
+
+| | no listener | empty listener | WorldGuard 7.0.12 |
+|---|---|---|---|
+| Paper | 11.2 ms/tick, 17.0 MB/tick | 10.9, 17.1 | 13.4, 17.1 |
+| Eris | 9.2 ms/tick, 9.6 MB/tick | 15.9, 21.9 | 19.6, 22.4 |
+
+Without a listener the allocation test reads the game's own figures (24 B per neighbour update, 856 B per block change), the same as with the Mixins left out. With an empty listener: 168 B and 1 816 B. Paper builds the event whether or not anything listens, so its listener adds little; Eris adds about 140 ns and 250 B per event for an empty listener and about 215 ns with WorldGuard. The scene is far heavier than an ordinary server. No switch was added: choice 4 is the owner's, and cutting the cost per event (world and block wrapper lookups, dispatch) comes first if these numbers matter.
