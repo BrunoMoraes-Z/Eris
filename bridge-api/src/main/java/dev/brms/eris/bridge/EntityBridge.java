@@ -33,8 +33,11 @@ public interface EntityBridge {
      * Keeps the plugin wrapper of this entity alive as long as the game entity (ADR-059 decision 8,
      * Paper's {@code Entity.bukkitEntity}): the game object holds a strong reference to {@code
      * wrapper}, and follows the entity to the new object of a dimension change. The platform never
-     * reads, saves or syncs it. A no-op when the entity is gone. Not for players, whose wrappers
-     * the binding holds itself.
+     * reads, saves or syncs it. A no-op when the entity is gone and for a machine.
+     *
+     * <p>A player's wrapper is held by the binding itself and is given here only to be told about
+     * the new object of a respawn ({@link RetainedWrapper#heldBy}, ADR-009 Amendment J). The
+     * platform lets go of it when the player leaves.
      */
     @AnyThread
     void retainWrapper(Object wrapper);
@@ -254,7 +257,8 @@ public interface EntityBridge {
      * name Minecraft types. {@code null} when the entity is gone. It can be a different object on
      * the next call (dimension change), so never cache it. Only {@code versions/*}{@code /platform}
      * and {@code versions/*}{@code /craftbukkit} may call it (ADR-012, roadmap G3); the facade's
-     * {@code CraftEntity#getHandle()} resolves it on each call.
+     * {@code CraftEntity#getHandle()} resolves it on each call. Off the server thread a wrapper
+     * answers the object {@link RetainedWrapper#heldBy} gave it last (ADR-009 Amendment J).
      */
     @MainThread
     Object nativeHandle();
@@ -667,6 +671,18 @@ public interface EntityBridge {
      */
     @AnyThread
     default Optional<RaiderBridge> raider() {
+        return Optional.empty();
+    }
+
+    // --- ADR-071 "Mob data" --------------------------------------------------------------------
+
+    /**
+     * What an experience orb has beyond an entity; present exactly when the entity's game class is
+     * the game's {@code ExperienceOrb} or a subclass. Like {@link #raider()} it is fixed per game
+     * class, so it is present for an orb that is gone too, and may be kept.
+     */
+    @AnyThread
+    default Optional<ExperienceOrbBridge> experienceOrb() {
         return Optional.empty();
     }
 }
