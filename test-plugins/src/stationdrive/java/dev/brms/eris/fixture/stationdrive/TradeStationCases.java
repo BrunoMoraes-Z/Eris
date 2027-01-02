@@ -82,7 +82,7 @@ final class TradeStationCases implements Listener {
                             List.of(
                                     "click", "shift", "number", "offhand", "drop", "cancel-click",
                                     "cancel-shift", "cancel-number", "cancel-drop", "cancel-third",
-                                    "unrewarded", "cheaper", "close", "full")) {
+                                    "unrewarded", "cheaper", "full")) {
                         cases.add(() -> trade(name));
                     }
                     for (String name : List.of("watch", "cancel", "damaged", "broken")) {
@@ -132,13 +132,6 @@ final class TradeStationCases implements Listener {
             }
         }
         player.getInventory().setItem(9, new ItemStack(Material.EMERALD, 20));
-        if (name.equals("full")) {
-            for (int slot = 0; slot < 36; slot++) {
-                if (slot != 9) {
-                    player.getInventory().setItem(slot, new ItemStack(Material.DIRT, 64));
-                }
-            }
-        }
         Bukkit.dispatchCommand(
                 Bukkit.getConsoleSender(),
                 "execute at ErisBot run summon minecraft:wandering_trader ~2 ~ ~"
@@ -159,11 +152,24 @@ final class TradeStationCases implements Listener {
                     plugin.later(
                             2 * CUE,
                             () -> {
+                                // After the payment moved, so that no slot stays free.
+                                if (name.equals("full")) {
+                                    fill(player);
+                                }
                                 listener = name;
                                 cue("windowclick " + windows + " 2 " + take(name));
                             });
                     plugin.later(3 * CUE, () -> traded(name, trader));
                 });
+    }
+
+    private static void fill(Player player) {
+        for (int slot = 0; slot < 36; slot++) {
+            ItemStack there = player.getInventory().getItem(slot);
+            if (there == null || there.getType().isAir()) {
+                player.getInventory().setItem(slot, new ItemStack(Material.DIRT, 64));
+            }
+        }
     }
 
     /** The click mode and button of a case. */
@@ -242,7 +248,6 @@ final class TradeStationCases implements Listener {
                 cheaper.addIngredient(new ItemStack(Material.EMERALD, 1));
                 event.setTrade(cheaper);
             }
-            case "close" -> event.getPlayer().closeInventory();
             default -> {}
         }
     }

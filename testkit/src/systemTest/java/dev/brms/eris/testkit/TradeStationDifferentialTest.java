@@ -31,7 +31,6 @@ class TradeStationDifferentialTest {
                     "cancel-third",
                     "unrewarded",
                     "cheaper",
-                    "close",
                     "full",
                     "anvil-watch",
                     "anvil-cancel",
@@ -63,16 +62,19 @@ class TradeStationDifferentialTest {
             }
         }
 
+        script.collectConsole("has the following block data|Found no elements matching");
+
         Result result = DifferentialRun.both(script.stop().build());
         System.out.println(result.markdown());
 
         result.requireMatch();
         // Both sides could agree on nothing: the events must really have been raised.
         assertThat(result.markdown())
-                .containsPattern("i6 click event \\[1 PlayerTradeEvent villager=WANDERING_TRADER")
-                .containsPattern("i6 anvil-watch event \\[state=CHIPPED")
-                .containsPattern("i6 cutter-watch event \\[1 ")
-                .containsPattern("i6 loom-watch event \\[1 ")
-                .containsPattern("i6 beacon-watch event \\[1 ");
+                .containsPattern("i6 click event 1 PlayerTradeEvent villager=WANDERING_TRADER")
+                .containsPattern("i6 anvil-watch event state=CHIPPED")
+                .containsPattern("i6 cutter-watch event 1 \\[")
+                .containsPattern("i6 loom-watch event 1 \\[")
+                .containsPattern("i6 beacon-watch event 1 \\[")
+                .contains("minecraft:speed");
     }
 }

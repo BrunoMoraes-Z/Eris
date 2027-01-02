@@ -318,6 +318,22 @@ public final class PurchaseGameTests {
         helper.succeed();
     }
 
+    /** The game grows the cursor stack it holds: an equal one in its place would lose the bread. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anEqualCursorInPlaceOfTheHeldOneRefuses(GameTestHelper helper) {
+        Deal deal = deal(helper);
+        try (Subscription listening =
+                listen(
+                        helper,
+                        deal.player,
+                        t -> deal.menu.setCarried(deal.menu.getCarried().copy()))) {
+            take(deal, Way.ONTO_CURSOR);
+        }
+        check(helper, deal, 0, Way.ONTO_CURSOR.toString());
+        finish(helper, deal.player);
+        helper.succeed();
+    }
+
     /**
      * A kick is not a cancel: the trade may be made or, where the player is removed inside the
      * handler, refused. Either way the saved file and the world together hold what there was, once.
@@ -564,9 +580,15 @@ public final class PurchaseGameTests {
         int found = 0;
         for (int i = 0; i < items.size(); i++) {
             CompoundTag item = items.getCompound(i);
+            // An entry of a bundle's list is the stack itself; of the inventory too.
             if (item.getString("id").equals(id)) {
                 found += item.getInt("count");
             }
+            found +=
+                    saved(
+                            item.getCompound("components")
+                                    .getList("minecraft:bundle_contents", Tag.TAG_COMPOUND),
+                            id);
         }
         return found;
     }

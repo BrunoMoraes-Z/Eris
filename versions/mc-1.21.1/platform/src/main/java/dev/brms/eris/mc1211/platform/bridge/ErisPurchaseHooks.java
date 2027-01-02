@@ -83,8 +83,11 @@ final class ErisPurchaseHooks implements TradeMixinSupport.Handler {
         }
         Entity trader = menu.trader instanceof Entity entity ? entity : null;
         boolean wasRemoved = trader != null && trader.isRemoved();
-        ItemStack shown = slot.getItem().copy();
-        ItemStack carried = menu.getCarried().copy();
+        // The game goes on with these very stacks: an equal copy in their place is not them.
+        ItemStack shownStack = slot.getItem();
+        ItemStack shown = shownStack.copy();
+        ItemStack carriedStack = menu.getCarried();
+        ItemStack carried = carriedStack.copy();
         MerchantPurchase payload = null;
         MerchantTrade was = null;
         asking = true;
@@ -114,8 +117,8 @@ final class ErisPurchaseHooks implements TradeMixinSupport.Handler {
                 && !player.hasDisconnected()
                 && !player.isRemoved()
                 && (trader == null || wasRemoved || !trader.isRemoved())
-                && ItemStack.matches(slot.getItem(), shown)
-                && ItemStack.matches(menu.getCarried(), carried)
+                && same(slot.getItem(), shownStack, shown)
+                && same(menu.getCarried(), carriedStack, carried)
                 && menu.tradeContainer.getActiveOffer() == offer) {
             // An untouched trade is the merchant's own offer, never one rebuilt from the copy.
             taken = payload.trade().equals(was) ? offer : offer(payload.trade());
@@ -129,6 +132,11 @@ final class ErisPurchaseHooks implements TradeMixinSupport.Handler {
         boolean reward = !villager || payload.rewardExperience();
         return new TradeMixinSupport.Take(
                 taken, payload.countUse(), reward, payload.trade().experienceReward());
+    }
+
+    /** Whether {@code now} is the stack that was there, unchanged; two empty stacks are. */
+    private static boolean same(ItemStack now, ItemStack stack, ItemStack was) {
+        return now.isEmpty() && was.isEmpty() || now == stack && ItemStack.matches(now, was);
     }
 
     private MerchantPurchase payload(ServerPlayer player, MerchantMenu menu, MerchantOffer offer) {

@@ -667,6 +667,8 @@ The six events fire; no change to `bridge-api`. Sites read with `javap` in the P
 Where Eris differs from Paper:
 
 - A replaced trade the payments do not pay is a refusal (Paper hands out the result for free).
+- A handler that closes the window refuses the trade; Paper gives the result free, with the payment back.
+- A recipe changed in place counts as a replaced one. On Paper it is the merchant's own offer, which keeps the edit and counts the use; in Eris the edit is for this trade only and the use is not counted. The payload cannot tell an edit from `setTrade`: a contract gap.
 - `PlayerPurchaseEvent` is raised for every merchant that is no `AbstractVillager` and uses the vanilla menu (a mod's); Paper raises it only for a plugin's own merchant. Its `setRewardExp` cannot take away a mod merchant's own reward.
 - A take that no player click makes (a mod calling `onTake` directly) is not asked; machine players are not asked.
 - A handler that closes the window, removes the villager, kills the player, moves something onto the cursor or the target slot, or changes the payments so that another offer is active, refuses the trade.
