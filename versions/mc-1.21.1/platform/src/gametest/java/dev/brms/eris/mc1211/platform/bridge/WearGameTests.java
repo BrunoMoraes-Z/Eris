@@ -18,30 +18,48 @@ import dev.brms.eris.mc1211.platform.PluginService;
 import dev.brms.eris.mc1211.platform.TestModWear;
 import dev.brms.eris.mc1211.platform.WearMixinSupport;
 import io.netty.channel.embedded.EmbeddedChannel;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundCooldownPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.ThrownEnderpearl;
 import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingUseTotemEvent;
@@ -114,7 +132,9 @@ public final class WearGameTests {
     }
 
     private static void remove(GameTestHelper helper, Mock mock) {
-        helper.getLevel().getServer().getPlayerList().remove(mock.player());
+        if (!mock.player().hasDisconnected()) {
+            helper.getLevel().getServer().getPlayerList().remove(mock.player());
+        }
     }
 
     /** The durations of the cooldown packets of {@code item} sent since the last call. */
@@ -157,7 +177,8 @@ public final class WearGameTests {
                         "CooldownInstanceAccess",
                         "ShieldDisableMixin",
                         "TridentItemWearMixin",
-                        "TotemUseMixin")) {
+                        "TotemUseMixin",
+                        "EnderpearlWearMixin")) {
             require(helper, MixinAudit.isApplied(mixin), mixin + " was not applied");
         }
         helper.succeed();
@@ -627,5 +648,266 @@ public final class WearGameTests {
         }
         equal(helper, totems(zombie), 1, "totems");
         helper.succeed();
+    }
+
+    /** How many of an item a kick saved with the player. */
+    private static int saved(GameTestHelper helper, ServerPlayer player, Item item) {
+        Path file =
+                helper.getLevel()
+                        .getServer()
+                        .getWorldPath(LevelResource.PLAYER_DATA_DIR)
+                        .resolve(player.getUUID() + ".dat");
+        try {
+            CompoundTag data = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+            ListTag inventory = data.getList("Inventory", Tag.TAG_COMPOUND);
+            String key = BuiltInRegistries.ITEM.getKey(item).toString();
+            int count = 0;
+            for (int i = 0; i < inventory.size(); i++) {
+                if (inventory.getCompound(i).getString("id").equals(key)) {
+                    count += inventory.getCompound(i).getInt("count");
+                }
+            }
+            return count;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static int dropped(GameTestHelper helper, Item item) {
+        return helper
+                .getLevel()
+                .getEntitiesOfClass(
+                        ItemEntity.class,
+                        new AABB(helper.absolutePos(AT)).inflate(8),
+                        entity -> entity.getItem().is(item))
+                .stream()
+                .mapToInt(entity -> entity.getItem().getCount())
+                .sum();
+    }
+
+    private static <T extends Entity> int flying(GameTestHelper helper, Class<T> type) {
+        return helper.getLevel()
+                .getEntitiesOfClass(type, new AABB(helper.absolutePos(AT)).inflate(8))
+                .size();
+    }
+
+    private static void kick(ServerPlayer player) {
+        player.connection.disconnect(Component.literal("by a handler"));
+    }
+
+    /** Nothing of the item is in the world, and the saved player has all of it. */
+    private static void kept(GameTestHelper helper, Mock mock, Item item, int count) {
+        require(helper, mock.player().hasDisconnected(), "the kick did not disconnect at once");
+        equal(helper, saved(helper, mock.player(), item), count, "saved " + item);
+        equal(helper, dropped(helper, item), 0, "dropped " + item);
+    }
+
+    private static void release(GameTestHelper helper, ServerPlayer player, ItemStack trident) {
+        player.startUsingItem(InteractionHand.MAIN_HAND);
+        trident.releaseUsing(helper.getLevel(), player, trident.getUseDuration(player) - 20);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickAtATridentThrowKeepsOneTrident(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        ItemStack trident = new ItemStack(Items.TRIDENT);
+        mock.player().setItemInHand(InteractionHand.MAIN_HAND, trident);
+        try (Subscription s = items(helper).itemDamage().subscribe(e -> kick(mock.player()))) {
+            release(helper, mock.player(), trident);
+        }
+        kept(helper, mock, Items.TRIDENT, 1);
+        equal(helper, flying(helper, ThrownTrident.class), 0, "thrown tridents");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickAtTheArmorOfALethalHitDropsNothing(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        ServerPlayer player = mock.player();
+        for (int i = 0; i < 70; i++) {
+            player.tick();
+        }
+        player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        player.getInventory().add(new ItemStack(Items.DIAMOND, 5));
+        try (Subscription s = items(helper).itemDamage().subscribe(e -> kick(player))) {
+            player.invulnerableTime = 0;
+            player.hurt(player.damageSources().cactus(), 200);
+        }
+        require(helper, player.isDeadOrDying(), "the hit was not lethal");
+        kept(helper, mock, Items.DIAMOND, 5);
+        kept(helper, mock, Items.IRON_CHESTPLATE, 1);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickAtABreakKeepsTheItem(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        ItemStack shears = new ItemStack(Items.SHEARS);
+        shears.setDamageValue(shears.getMaxDamage() - 1);
+        mock.player().setItemInHand(InteractionHand.MAIN_HAND, shears);
+        try (Subscription s = items(helper).itemBreak().subscribe(e -> kick(mock.player()))) {
+            wear(shears, 1, mock.player());
+        }
+        kept(helper, mock, Items.SHEARS, 1);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickAtACooldownThrowsNoPearl(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        ItemStack pearls = new ItemStack(Items.ENDER_PEARL, 4);
+        mock.player().setItemInHand(InteractionHand.MAIN_HAND, pearls);
+        try (Subscription s = items(helper).cooldown().subscribe(e -> kick(mock.player()))) {
+            pearls.use(helper.getLevel(), mock.player(), InteractionHand.MAIN_HAND);
+        }
+        kept(helper, mock, Items.ENDER_PEARL, 4);
+        equal(helper, flying(helper, ThrownEnderpearl.class), 0, "thrown pearls");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickAtAShieldDisableKeepsTheShield(GameTestHelper helper) {
+        Subscription[] held = new Subscription[1];
+        block(
+                helper,
+                mock -> held[0] = items(helper).shieldDisable().subscribe(e -> kick(mock.player())),
+                mock -> {
+                    held[0].close();
+                    kept(helper, mock, Items.SHIELD, 1);
+                });
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickAtARiptideKeepsTheTrident(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        try {
+            ServerPlayer player = mock.player();
+            ItemStack trident = riptideTrident(helper, player);
+            try (Subscription s = items(helper).riptide().subscribe(e -> kick(player))) {
+                release(helper, player, trident);
+            }
+            kept(helper, mock, Items.TRIDENT, 1);
+        } finally {
+            helper.setBlock(AT, Blocks.AIR);
+            helper.setBlock(AT.above(), Blocks.AIR);
+        }
+        helper.succeed();
+    }
+
+    private static void kickAtADeath(GameTestHelper helper, boolean totem, boolean cancel) {
+        Mock mock = mock(helper);
+        ServerPlayer player = mock.player();
+        for (int i = 0; i < 70; i++) {
+            player.tick();
+        }
+        if (totem) {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+        }
+        player.getInventory().add(new ItemStack(Items.DIAMOND, 5));
+        try (Subscription s =
+                combat(helper)
+                        .resurrect()
+                        .subscribe(e -> {
+                            kick(player);
+                            e.cancelled(cancel);
+                        })) {
+            player.invulnerableTime = 0;
+            player.hurt(player.damageSources().generic(), 1000);
+        }
+        require(helper, player.isDeadOrDying(), "the hit was not lethal");
+        kept(helper, mock, Items.DIAMOND, 5);
+        kept(helper, mock, Items.TOTEM_OF_UNDYING, totem ? 1 : 0);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickAtAResurrectLosesAndDoublesNothing(GameTestHelper helper) {
+        kickAtADeath(helper, true, false);
+        kickAtADeath(helper, true, true);
+        kickAtADeath(helper, false, false);
+        kickAtADeath(helper, false, true);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aTridentAHandlerEmptiesOrMovesIsNotThrown(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        try {
+            ServerPlayer player = mock.player();
+            ItemStack emptied = new ItemStack(Items.TRIDENT);
+            player.setItemInHand(InteractionHand.MAIN_HAND, emptied);
+            try (Subscription s = items(helper).itemDamage().subscribe(e -> e.item().setCount(0))) {
+                release(helper, player, emptied);
+            }
+            equal(helper, flying(helper, ThrownTrident.class), 0, "thrown after emptying");
+            require(helper, player.getInventory().isEmpty(), "the emptied trident stayed");
+
+            ItemStack moved = new ItemStack(Items.TRIDENT);
+            player.setItemInHand(InteractionHand.MAIN_HAND, moved);
+            try (Subscription s =
+                    items(helper)
+                            .itemDamage()
+                            .subscribe(e -> {
+                                player.setItemInHand(InteractionHand.OFF_HAND, moved.copy());
+                                player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                            })) {
+                release(helper, player, moved);
+            }
+            equal(helper, flying(helper, ThrownTrident.class), 0, "thrown after moving");
+            equal(helper, player.getInventory().countItem(Items.TRIDENT), 1, "tridents");
+        } finally {
+            remove(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aResendThatThrowsKeepsTheRefusal(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        ServerPlayer player = mock.player();
+        var menu = player.containerMenu;
+        try {
+            ItemStack pickaxe = new ItemStack(Items.IRON_PICKAXE);
+            player.setItemInHand(InteractionHand.MAIN_HAND, pickaxe);
+            player.containerMenu =
+                    new ChestMenu(
+                            MenuType.GENERIC_9x1,
+                            1,
+                            player.getInventory(),
+                            new SimpleContainer(9),
+                            1) {
+                        @Override
+                        public void sendAllDataToRemote() {
+                            throw new IllegalStateException("eris-test resend failed");
+                        }
+                    };
+            try (Subscription s = items(helper).itemDamage().subscribe(e -> e.cancelled(true))) {
+                wear(pickaxe, 3, player);
+            }
+            equal(helper, pickaxe.getDamageValue(), 0, "a refused damage");
+        } finally {
+            player.containerMenu = menu;
+            remove(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    /** A riptide trident in the main hand of a player standing in water. */
+    private static ItemStack riptideTrident(GameTestHelper helper, ServerPlayer player) {
+        BlockPos feet = helper.absolutePos(AT);
+        helper.setBlock(AT, Blocks.WATER);
+        helper.setBlock(AT.above(), Blocks.WATER);
+        player.moveTo(feet.getX() + 0.5, feet.getY(), feet.getZ() + 0.5, 0, 0);
+        player.baseTick();
+        require(helper, player.isInWaterOrRain(), "not in water");
+        ItemStack trident = new ItemStack(Items.TRIDENT);
+        trident.enchant(
+                helper.getLevel()
+                        .registryAccess()
+                        .lookupOrThrow(Registries.ENCHANTMENT)
+                        .getOrThrow(Enchantments.RIPTIDE),
+                1);
+        player.setItemInHand(InteractionHand.MAIN_HAND, trident);
+        return trident;
     }
 }

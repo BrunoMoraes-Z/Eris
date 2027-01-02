@@ -580,7 +580,9 @@ The seven events fire; no change to `bridge-api`. Sites read with `javap` in the
 Where Eris differs from Paper:
 
 - A mod item that takes its damage itself is asked only about what reaches the game's code, and `originalDamage` is that figure.
-- A trident broken by an edited damage at the throw is not thrown (the thrown one would hold an empty stack, which cannot be saved).
+- A trident that a damage handler broke, emptied or took out of the inventory is not thrown (an emptied one cannot be saved, a moved one would stay beside the thrown one).
+- A thrown trident wears before it is launched here, so `PlayerItemDamageEvent` is raised for a throw that is then refused (the durability is restored). Paper raises it only after a successful throw.
+- **A handler that kicks.** The kick saves and removes the player at once, so nothing more moves: no damage, no totem, no thrown trident or pearl, no riptide push, no shield disable, and no death. NeoForge's `ServerPlayer#die` would drop the inventory that was just saved (Paper's returns for a removed player), so the totem check answers that such a player is saved. This holds while a plugin listens to one of these events; a kick from another event before a lethal hit is not covered by this track.
 - `PlayerItemBreakEvent#getBrokenItem` is a copy (the contract carries a snapshot).
 - The cooldown of a disabled shield goes to the item in use, as NeoForge does for a mod's shield; Paper always gives it to `SHIELD`.
 - A mod that saves an entity by its own injection (the chorus totem of Artifacts 13.2.5, read) raises no `EntityResurrectEvent`.

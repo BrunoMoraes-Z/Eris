@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.mojang.logging.LogUtils;
 import dev.brms.eris.mc1211.platform.WearMixinSupport;
 import java.util.Map;
 import net.minecraft.network.protocol.game.ClientboundCooldownPacket;
@@ -46,7 +47,13 @@ abstract class ItemCooldownsWearMixin {
                             : Math.max(
                                     0,
                                     ((CooldownInstanceAccess) running).eris$endTime() - tickCount);
-            player.connection.send(new ClientboundCooldownPacket(item, left));
+            try {
+                player.connection.send(new ClientboundCooldownPacket(item, left));
+            } catch (RuntimeException failure) {
+                // The refusal stands; only the client's bar is wrong.
+                LogUtils.getLogger()
+                        .error("Could not take a refused cooldown off a client", failure);
+            }
         }
     }
 }

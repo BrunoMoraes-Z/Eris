@@ -13,6 +13,7 @@
     "ShieldDisableMixin",
     "TridentItemWearMixin",
     "TotemUseMixin",
+    "EnderpearlWearMixin",
     "DropperMachineMixin",
     "ArmorItemDispenseMixin",
     "WornBehaviourMixin",

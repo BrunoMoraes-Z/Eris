@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform;
 
 import javax.annotation.Nullable;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -70,7 +71,7 @@ public final class WearMixinSupport {
 
     // Server thread only.
     private static int shieldTicks = NOT_ASKED;
-    private static ItemStack brokenByEdit;
+    private static ItemStack heldTrident;
 
     private WearMixinSupport() {}
 
@@ -88,8 +89,37 @@ public final class WearMixinSupport {
         riptide = riptideHandler;
         totem = totemHandler;
         if (damageHandler == null) {
-            brokenByEdit = null;
+            heldTrident = null;
         }
+    }
+
+    /** Switches off what {@code held} still holds; what a newer handler installed stays. */
+    public static void clear(Object held) {
+        set(
+                damage == held ? null : damage,
+                breaking == held ? null : breaking,
+                cooldown == held ? null : cooldown,
+                shield == held ? null : shield,
+                riptide == held ? null : riptide,
+                totem == held ? null : totem);
+    }
+
+    /** Whether a plugin listens to any of these hooks. */
+    public static boolean listening() {
+        return damage != null
+                || breaking != null
+                || cooldown != null
+                || shield != null
+                || riptide != null
+                || totem != null;
+    }
+
+    /**
+     * Whether {@code entity} is a player whose connection is gone. A handler that kicks saves and
+     * removes the player at once: what the game would still do acts on an inventory already saved.
+     */
+    public static boolean gone(Entity entity) {
+        return entity instanceof ServerPlayer player && player.hasDisconnected();
     }
 
     @Nullable
@@ -134,17 +164,39 @@ public final class WearMixinSupport {
         return previous;
     }
 
-    /** A plugin's edit of the damage is about to break {@code stack}. */
-    public static void breakingByEdit(ItemStack stack) {
-        brokenByEdit = stack;
+    /** The trident a plugin is being asked about lies in its holder's inventory. */
+    public static void askedAboutHeld(ItemStack trident) {
+        heldTrident = trident;
     }
 
-    /** Whether {@code stack} was emptied by a plugin's edit of its damage; forgets it. */
-    public static boolean brokeByEdit(ItemStack stack) {
-        if (brokenByEdit != stack) {
+    /**
+     * Whether the trident may still fly: a handler of its damage may have emptied or broken it,
+     * taken it out of the inventory (the game would then leave the copy behind) or kicked the
+     * thrower. The game itself does none of this, so nothing changes without a listener.
+     */
+    public static boolean throwable(ItemStack trident, LivingEntity thrower) {
+        boolean held = heldTrident == trident;
+        if (held) {
+            heldTrident = null;
+        }
+        if (!listening()) {
+            return true;
+        }
+        if (trident.isEmpty() || gone(thrower)) {
             return false;
         }
-        brokenByEdit = null;
-        return stack.isEmpty();
+        return !held
+                || !(thrower instanceof Player player)
+                || player.hasInfiniteMaterials()
+                || holds(player, trident);
+    }
+
+    private static boolean holds(Player player, ItemStack stack) {
+        for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+            if (player.getInventory().getItem(slot) == stack) {
+                return true;
+            }
+        }
+        return false;
     }
 }

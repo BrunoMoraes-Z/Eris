@@ -29,6 +29,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TridentItem;
 import net.neoforged.neoforge.common.EffectCures;
 import net.neoforged.neoforge.common.util.FakePlayer;
 
@@ -129,13 +130,14 @@ final class ErisWearHooks
 
     synchronized void close() {
         closed = true;
-        WearMixinSupport.set(null, null, null, null, null, null);
+        WearMixinSupport.clear(this);
     }
 
     /** Whether plugins hear about what this entity does. */
     private static boolean asked(LivingEntity entity) {
         return entity != null
                 && !(entity instanceof FakePlayer)
+                && !WearMixinSupport.gone(entity)
                 && entity.level() instanceof ServerLevel level
                 && level.getServer().isSameThread()
                 && !PromotionGuard.active();
@@ -152,6 +154,9 @@ final class ErisWearHooks
             String type;
             try {
                 live = liveStack(holder, stack);
+                if (stack.getItem() instanceof TridentItem && inInventory(holder, stack)) {
+                    WearMixinSupport.askedAboutHeld(stack);
+                }
                 type = live.typeKey();
                 payload = new ItemDamage(bridge.living(holder), live, damage, original);
                 damageHook.fire(payload);
@@ -162,20 +167,41 @@ final class ErisWearHooks
             if ((payload.cancelled() || answer != damage)
                     && holder instanceof ServerPlayer player) {
                 // As Paper: the client may have counted the damage itself.
-                PluginSpawnRefusal.resync(player);
+                resync(player);
             }
-            // A handler emptied or replaced the item: nothing is left to damage.
-            if (stack.isEmpty() || !stack.isDamageableItem() || !type.equals(live.typeKey())) {
+            // A handler emptied or replaced the item, or kicked its holder: nothing is left to
+            // damage.
+            if (WearMixinSupport.gone(holder)
+                    || stack.isEmpty()
+                    || !stack.isDamageableItem()
+                    || !type.equals(live.typeKey())) {
                 return 0;
-            }
-            if (answer != damage && answer >= stack.getMaxDamage() - stack.getDamageValue()) {
-                WearMixinSupport.breakingByEdit(stack);
             }
             return answer;
         } catch (Throwable t) {
             failed("player.itemDamage", t);
             return damage;
         }
+    }
+
+    /** A failure to resend must not turn the plugin's answer into the game's. */
+    private void resync(ServerPlayer player) {
+        try {
+            PluginSpawnRefusal.resync(player);
+        } catch (Throwable t) {
+            failed("player.itemDamage resend", t);
+        }
+    }
+
+    private static boolean inInventory(LivingEntity holder, ItemStack stack) {
+        if (holder instanceof ServerPlayer player) {
+            for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+                if (player.getInventory().getItem(slot) == stack) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** A view of the stack's own slot in a player's inventory, else of the object itself. */
@@ -282,7 +308,8 @@ final class ErisWearHooks
             } finally {
                 asking.remove(entity);
             }
-            return !payload.cancelled();
+            // A kicked player keeps the totem it was saved with.
+            return !payload.cancelled() && !WearMixinSupport.gone(entity);
         } catch (Throwable t) {
             failed("entity.resurrect", t);
             return true;
@@ -300,6 +327,10 @@ final class ErisWearHooks
                 resurrectHook.fire(payload);
             } finally {
                 asking.remove(entity);
+            }
+            if (WearMixinSupport.gone(entity)) {
+                // Saved and removed: nothing more happens to it, its death included.
+                return true;
             }
             if (payload.cancelled()) {
                 return false;

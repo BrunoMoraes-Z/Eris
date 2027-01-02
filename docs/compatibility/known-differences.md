@@ -286,7 +286,8 @@
 **Wear and totems (ADR-071 track I2).**
 
 - Items of mods that take damage through their own `IItemExtension#damageItem` or their own code raise no `PlayerItemDamageEvent` for what they absorb.
-- A trident that a plugin's damage breaks at the throw is not thrown.
+- A trident that a damage handler breaks, empties or moves at the throw is not thrown.
+- A kick from a handler of these events stops whatever would still move an item or kill the player.
 - `PlayerItemBreakEvent#getBrokenItem` is a copy: changing it has no effect.
 - A mod that saves an entity from death by its own means (the chorus totem of Artifacts) raises no `EntityResurrectEvent`.
 - Details: ADR-071, "Track I2 as implemented".

@@ -66,6 +66,18 @@ abstract class TotemUseMixin {
     }
 
     /**
+     * Target: every return of the totem check, which every death passes. Reason: a handler that
+     * kicked the player saved it with its inventory; NeoForge's {@code die} would drop that
+     * inventory too (Paper's returns for a removed player).
+     */
+    @ModifyReturnValue(method = "checkTotemDeathProtection", at = @At("RETURN"), require = 1)
+    private boolean eris$gone(boolean saved) {
+        return saved
+                || WearMixinSupport.listening()
+                        && WearMixinSupport.gone((LivingEntity) (Object) this);
+    }
+
+    /**
      * Target: the end of the totem check (not the early return for a source that bypasses it).
      * Reason: Paper asks, already cancelled, about a death without a totem.
      */
