@@ -118,6 +118,7 @@
     "CommandSourceStackAccess",
     "CommandsMixin",
     "CompoundContainerAccess",
+    "MerchantOfferAccess",
     "AbstractPiglinAccess",
     "PiglinAccess",
     "ShulkerAccess",

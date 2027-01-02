@@ -99,6 +99,7 @@
 **Trades and stations (ADR-071 track I6, 2027-01-01).**
 
 - A trade a plugin replaces with one the payment does not cover is refused; Paper hands out the result for free.
+- Editing the recipe of the event changes the merchant's offer, as on Paper; an edit that leaves it out of stock refuses that purchase, and an edited price the payment does not cover is refused with the ingredients unchanged.
 - `PlayerPurchaseEvent` is raised for a mod's merchant too; Paper raises it for a plugin's own merchant only.
 - A stonecutter or loom key the window does not offer leaves the player's pick.
 - Only vanilla anvil, stonecutter, loom, beacon and merchant menus, and only real players' clicks, are asked.

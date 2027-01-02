@@ -176,6 +176,57 @@ class StationEventsTest {
         assertThat(purchase().trade().specialPrice()).isEqualTo(-2);
     }
 
+    /** The recipe of the event is the merchant's offer, as on Paper (ADR-071 G5). */
+    @Test
+    void aRecipeChangedInPlaceIsAnEditOfTheOffer() {
+        listen(PlayerPurchaseEvent.class);
+        also =
+                e -> {
+                    ((PlayerPurchaseEvent) e).getTrade().setUses(5);
+                    ((PlayerPurchaseEvent) e).setCancelled(true);
+                };
+        MerchantPurchase purchase = purchase();
+
+        assertThat(purchase.editedOffer())
+                .hasValueSatisfying(t -> assertThat(t.uses()).isEqualTo(5));
+        assertThat(purchase.tradeReplaced()).isFalse();
+    }
+
+    @Test
+    void anotherRecipeReplacesTheTradeEvenWithEqualValues() {
+        listen(PlayerPurchaseEvent.class);
+        also =
+                e -> {
+                    PlayerPurchaseEvent event = (PlayerPurchaseEvent) e;
+                    MerchantRecipe was = event.getTrade();
+                    MerchantRecipe same =
+                            new MerchantRecipe(
+                                    was.getResult(),
+                                    was.getUses(),
+                                    was.getMaxUses(),
+                                    was.hasExperienceReward(),
+                                    was.getVillagerExperience(),
+                                    was.getPriceMultiplier(),
+                                    was.getDemand(),
+                                    was.getSpecialPrice());
+                    same.setIngredients(was.getIngredients());
+                    event.setTrade(same);
+                };
+        MerchantPurchase purchase = purchase();
+
+        assertThat(purchase.tradeReplaced()).isTrue();
+        assertThat(purchase.editedOffer()).isEmpty();
+    }
+
+    @Test
+    void anUntouchedPurchaseNeitherEditsNorReplaces() {
+        listen(PlayerPurchaseEvent.class);
+        MerchantPurchase purchase = purchase();
+
+        assertThat(purchase.tradeReplaced()).isFalse();
+        assertThat(purchase.editedOffer()).isEmpty();
+    }
+
     @Test
     void theAnvilEventCarriesAndChangesTheState() {
         listen(AnvilDamagedEvent.class);
