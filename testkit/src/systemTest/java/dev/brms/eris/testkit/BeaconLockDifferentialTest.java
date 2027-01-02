@@ -46,7 +46,7 @@ class BeaconLockDifferentialTest {
                 .contains("e6 removed event deactivated BEACON")
                 .contains("e6 lock-watch event check CHEST DEFAULT")
                 .contains("e6 lock-allow after open=CHEST")
-                .contains("e6 lock-beacon-allow after open=WINDOW");
+                .contains("e6 lock-beacon-allow after open=BEACON");
     }
 
     private static Observed withoutChat(Observed side) {

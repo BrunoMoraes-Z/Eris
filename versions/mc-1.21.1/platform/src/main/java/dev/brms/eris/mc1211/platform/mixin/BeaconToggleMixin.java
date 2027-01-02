@@ -32,9 +32,18 @@ abstract class BeaconToggleMixin implements BeaconMixinSupport.Leaving {
 
     @Unique private boolean eris$left;
 
+    /** Told off for an unload that did not happen: the next count is told as from off. */
+    @Unique private boolean eris$off;
+
     @Override
     public void eris$leaving() {
         this.eris$left = true;
+    }
+
+    @Override
+    public void eris$kept() {
+        this.eris$left = false;
+        this.eris$off = true;
     }
 
     /**
@@ -58,7 +67,8 @@ abstract class BeaconToggleMixin implements BeaconMixinSupport.Leaving {
             @Local(argsOnly = true) BeaconBlockEntity beacon) {
         if (BeaconMixinSupport.toggle() != null) {
             BeaconToggleMixin self = (BeaconToggleMixin) (Object) beacon;
-            self.eris$was = self.levels > 0 ? 1 : -1;
+            self.eris$was = self.levels > 0 && !self.eris$off ? 1 : -1;
+            self.eris$off = false;
         }
         return original.call(level, x, y, z);
     }
@@ -90,14 +100,19 @@ abstract class BeaconToggleMixin implements BeaconMixinSupport.Leaving {
 
     /**
      * Target: {@code setRemoved}. Reason: as Paper 1.21.1, every removal of a beacon's block entity
-     * is a deactivation, an active one or not. A chunk unload is told by {@code BeaconUnloadMixin}
-     * before the removal, and is not told again here.
+     * is a deactivation, an active one or not. A chunk unload is told by {@code
+     * ChunkMapUnloadMixin} before the removal; the removals of the unload itself are not told,
+     * whoever placed the beacon: the chunk no longer counts as loaded, and a handler asked from
+     * inside the iteration of the block entities could change them.
      */
     @Inject(method = "setRemoved", at = @At("HEAD"), require = 1)
     private void eris$removed(CallbackInfo info) {
         BeaconMixinSupport.Toggle handler = BeaconMixinSupport.toggle();
         BeaconBlockEntity self = (BeaconBlockEntity) (Object) this;
-        if (handler != null && !this.eris$left && self.getLevel() instanceof ServerLevel server) {
+        if (handler != null
+                && !this.eris$left
+                && self.getLevel() instanceof ServerLevel server
+                && server.isLoaded(self.getBlockPos())) {
             handler.toggled(server, self.getBlockPos(), false);
         }
     }

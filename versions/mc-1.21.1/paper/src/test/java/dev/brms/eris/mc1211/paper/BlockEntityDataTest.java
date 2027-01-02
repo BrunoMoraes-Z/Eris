@@ -174,6 +174,32 @@ class BlockEntityDataTest {
         block.setType(Material.AIR);
     }
 
+    /** ADR-063 Amendment B: the effects and the lock of a beacon. */
+    @Test
+    void theBeaconStateCarriesItsLockAndEffects() {
+        fake().blockData.clear();
+        Block block = place(Material.BEACON);
+        var beacon = (org.bukkit.block.Beacon) block.getState();
+        assertThat(beacon.isLocked()).isFalse();
+        beacon.setLock("secret");
+        beacon.setPrimaryEffect(org.bukkit.potion.PotionEffectType.SPEED);
+        assertThat(beacon.isLocked()).isTrue();
+        assertThat(beacon.getLock()).isEqualTo("secret");
+        assertThat(beacon.getPrimaryEffect().getType())
+                .isEqualTo(org.bukkit.potion.PotionEffectType.SPEED);
+        assertThat(beacon.getSecondaryEffect()).isNull();
+        beacon.update();
+        var again = (org.bukkit.block.Beacon) block.getState();
+        assertThat(again.getLock()).isEqualTo("secret");
+        again.setLock(null);
+        again.setPrimaryEffect(null);
+        again.update();
+        var cleared = (org.bukkit.block.Beacon) block.getState();
+        assertThat(cleared.isLocked()).isFalse();
+        assertThat(cleared.getPrimaryEffect()).isNull();
+        block.setType(Material.AIR);
+    }
+
     /** ADR-071 G2: no read of these states throws, but a trial spawner's configurations. */
     @Test
     void theReadsOfTheNewStatesAnswer() throws Exception {

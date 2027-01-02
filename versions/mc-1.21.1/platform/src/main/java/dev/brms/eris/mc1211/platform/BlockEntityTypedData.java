@@ -11,6 +11,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.entity.BeaconBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SkullBlockEntity;
 
@@ -44,7 +45,7 @@ public final class BlockEntityTypedData {
                     "minecraft:banner",
                     List.of("patterns", "CustomName"),
                     "minecraft:beacon",
-                    List.of("CustomName"),
+                    List.of("Levels", "primary_effect", "secondary_effect", "CustomName", "Lock"),
                     "minecraft:sign",
                     List.of("front_text", "back_text", "is_waxed"),
                     "minecraft:hanging_sign",
@@ -86,9 +87,18 @@ public final class BlockEntityTypedData {
         CompoundTag tag = entity.saveWithoutMetadata(level.registryAccess());
         for (String key : keys) {
             Tag value = values.get(key);
-            if (value != null) {
+            // A beacon's tier is the game's own count and is never loaded.
+            if (value != null && !key.equals("Levels")) {
                 tag.put(key, value);
             }
+        }
+        // The game keeps a beacon's name when the key is absent, and reads an empty one badly.
+        boolean clearName =
+                entity instanceof BeaconBlockEntity
+                        && values.get("CustomName") instanceof StringTag none
+                        && none.getAsString().isEmpty();
+        if (clearName) {
+            tag.remove("CustomName");
         }
         // A head without an owner: loading a tag without a profile keeps the old one.
         boolean clearOwner =
@@ -103,6 +113,9 @@ public final class BlockEntityTypedData {
         entity.loadWithComponents(tag, level.registryAccess());
         if (clearOwner) {
             ((SkullBlockEntity) entity).setOwner(null);
+        }
+        if (clearName) {
+            ((BeaconBlockEntity) entity).setCustomName(null);
         }
         entity.setChanged();
         var state = level.getBlockState(pos);

@@ -503,8 +503,6 @@
     "BeaconToggleMixin",
     "BeaconLockMixin",
     "ContainerLockMixin",
-    "BeaconUnloadMixin",
-    "ServerChunkCachePinMixin",
     "BundleTakeMixin"
   ],
   "injectors": {

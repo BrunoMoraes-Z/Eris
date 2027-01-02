@@ -546,6 +546,7 @@ public class ErisInventory extends UnsupportedInventory {
     /** The type the menu key of a container that is no station names, or null. */
     private static InventoryType containerType(String menu) {
         return switch (menu) {
+            case "minecraft:beacon" -> InventoryType.BEACON;
             case "minecraft:hopper" -> InventoryType.HOPPER;
             case "minecraft:generic_3x3" -> InventoryType.DISPENSER;
             case "minecraft:furnace" -> InventoryType.FURNACE;

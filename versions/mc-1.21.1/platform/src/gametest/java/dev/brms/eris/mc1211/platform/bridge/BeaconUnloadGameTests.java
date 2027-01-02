@@ -82,19 +82,22 @@ public final class BeaconUnloadGameTests {
                 .thenExecute(() -> {
                     require(helper, ChunkMixinSupport.handler() == null, "premise: a listener");
                     Subscription listening =
-                            listen(helper, level, toggle -> {
-                                if (claimed.get() != null) {
-                                    return;
-                                }
-                                boolean isWest = toggle.block().pos().x() == left.getX();
-                                level.getBlockState(isWest ? right : left);
-                                // As a generation task would, so the workers do not decide.
-                                ChunkHolder holder =
-                                        chunkMap.getVisibleChunkIfPresent(
-                                                (isWest ? east : west).toLong());
-                                holder.increaseGenerationRefCount();
-                                claimed.set(holder);
-                            });
+                            listen(
+                                    helper,
+                                    level,
+                                    toggle -> {
+                                        if (claimed.get() != null) {
+                                            return;
+                                        }
+                                        boolean isWest = toggle.block().pos().x() == left.getX();
+                                        level.getBlockState(isWest ? right : left);
+                                        // As a generation task would, so the workers do not decide.
+                                        ChunkHolder holder =
+                                                chunkMap.getVisibleChunkIfPresent(
+                                                        (isWest ? east : west).toLong());
+                                        holder.increaseGenerationRefCount();
+                                        claimed.set(holder);
+                                    });
                     CountDownLatch saved = new CountDownLatch(1);
                     Thread watchdog =
                             new Thread(() -> {
@@ -152,17 +155,21 @@ public final class BeaconUnloadGameTests {
         var empty = bridge(helper).itemCodec().snapshot(ItemStack.EMPTY);
         List<String> seen = new ArrayList<>();
         Subscription listening =
-                listen(helper, level, toggle -> {
-                    if (toggle.block().pos().x() >> 4 != pos.x
-                            || toggle.block().pos().z() >> 4 != pos.z) {
-                        return;
-                    }
-                    seen.add(toggle.kind().name());
-                    ((ChestBlockEntity) level.getBlockEntity(chest)).removeItem(0, 5);
-                    world.blockInventory(bridged.getX(), bridged.getY(), bridged.getZ(), false)
-                            .orElseThrow()
-                            .set(0, empty);
-                });
+                listen(
+                        helper,
+                        level,
+                        toggle -> {
+                            if (toggle.block().pos().x() >> 4 != pos.x
+                                    || toggle.block().pos().z() >> 4 != pos.z) {
+                                return;
+                            }
+                            seen.add(toggle.kind().name());
+                            ((ChestBlockEntity) level.getBlockEntity(chest)).removeItem(0, 5);
+                            world.blockInventory(
+                                            bridged.getX(), bridged.getY(), bridged.getZ(), false)
+                                    .orElseThrow()
+                                    .set(0, empty);
+                        });
         release(level, pos);
         level.getChunkSource().save(true);
         helper.startSequence()
@@ -194,18 +201,21 @@ public final class BeaconUnloadGameTests {
         level.getChunkSource().save(true);
         List<Integer> seen = new ArrayList<>();
         Subscription listening =
-                listen(helper, level, toggle -> {
-                    if (toggle.block().pos().x() >> 4 != pos.x
-                            || toggle.block().pos().z() >> 4 != pos.z) {
-                        return;
-                    }
-                    seen.add(toggle.block().pos().x());
-                    if (seen.size() == 1) {
-                        boolean first = toggle.block().pos().x() == beacon.getX();
-                        level.removeBlock(first ? other : beacon, false);
-                        level.removeBlock(stone, false);
-                    }
-                });
+                listen(
+                        helper,
+                        level,
+                        toggle -> {
+                            if (toggle.block().pos().x() >> 4 != pos.x
+                                    || toggle.block().pos().z() >> 4 != pos.z) {
+                                return;
+                            }
+                            seen.add(toggle.block().pos().x());
+                            if (seen.size() == 1) {
+                                boolean first = toggle.block().pos().x() == beacon.getX();
+                                level.removeBlock(first ? other : beacon, false);
+                                level.removeBlock(stone, false);
+                            }
+                        });
         release(level, pos);
         level.getChunkSource().save(true);
         helper.startSequence()
@@ -237,7 +247,8 @@ public final class BeaconUnloadGameTests {
         BlockPos chest = at(pos, 12, 12).atY(100);
         level.setChunkForced(pos.x, pos.z, true);
         level.getChunk(pos.x, pos.z);
-        for (BlockPos base : BlockPos.betweenClosed(beacon.offset(-1, -1, -1), beacon.offset(1, -1, 1))) {
+        for (BlockPos base :
+                BlockPos.betweenClosed(beacon.offset(-1, -1, -1), beacon.offset(1, -1, 1))) {
             level.setBlock(base, Blocks.IRON_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
         }
         level.setBlock(beacon, Blocks.BEACON.defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -246,20 +257,23 @@ public final class BeaconUnloadGameTests {
         List<BeaconToggle.Kind> seen = new ArrayList<>();
         boolean[] revive = {false};
         Subscription listening =
-                listen(helper, level, toggle -> {
-                    if (toggle.block().pos().x() != beacon.getX()
-                            || toggle.block().pos().z() != beacon.getZ()) {
-                        return;
-                    }
-                    seen.add(toggle.kind());
-                    if (toggle.kind() == BeaconToggle.Kind.OFF && revive[0]) {
-                        revive[0] = false;
-                        level.getChunkSource().addRegionTicket(REVIVE, pos, 2, pos);
-                        world.chunkAsync(pos.x, pos.z, true, false);
-                        level.getChunk(pos.x + 20, pos.z);
-                        ((ChestBlockEntity) level.getBlockEntity(chest)).removeItem(0, 5);
-                    }
-                });
+                listen(
+                        helper,
+                        level,
+                        toggle -> {
+                            if (toggle.block().pos().x() != beacon.getX()
+                                    || toggle.block().pos().z() != beacon.getZ()) {
+                                return;
+                            }
+                            seen.add(toggle.kind());
+                            if (toggle.kind() == BeaconToggle.Kind.OFF && revive[0]) {
+                                revive[0] = false;
+                                level.getChunkSource().addRegionTicket(REVIVE, pos, 2, pos);
+                                world.chunkAsync(pos.x, pos.z, true, false);
+                                level.getChunk(pos.x + 20, pos.z);
+                                ((ChestBlockEntity) level.getBlockEntity(chest)).removeItem(0, 5);
+                            }
+                        });
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(seen.contains(BeaconToggle.Kind.ON), "on"))
                 .thenExecute(() -> {
@@ -312,8 +326,7 @@ public final class BeaconUnloadGameTests {
 
     private static void chest(ServerLevel level, BlockPos pos) {
         level.setBlock(pos, Blocks.CHEST.defaultBlockState(), Block.UPDATE_CLIENTS);
-        ((ChestBlockEntity) level.getBlockEntity(pos))
-                .setItem(0, new ItemStack(Items.DIAMOND, 5));
+        ((ChestBlockEntity) level.getBlockEntity(pos)).setItem(0, new ItemStack(Items.DIAMOND, 5));
     }
 
     private static int diamonds(ServerLevel level, BlockPos pos) {

@@ -28,6 +28,9 @@ final class EntityData {
     static final String BEACON = "minecraft:beacon";
     static final String HANGING_SIGN = "minecraft:hanging_sign";
 
+    private static final java.util.List<String> BEACON_TAKEN_AWAY =
+            java.util.List.of("primary_effect", "secondary_effect", "CustomName", "Lock");
+
     private static final java.util.Set<String> SKULLS =
             java.util.Set.of(
                     "player",
@@ -201,6 +204,12 @@ final class EntityData {
                 out.putIfAbsent("profile", "");
             } else {
                 out.remove("profile");
+            }
+        }
+        if (type.equals(BEACON)) {
+            // A write keeps an absent key, and a state is a snapshot: absent is taken away.
+            for (String key : BEACON_TAKEN_AWAY) {
+                out.putIfAbsent(key, "");
             }
         }
         try {

@@ -1,6 +1,6 @@
 # ADR-063: Container and tile block states
 
-- Status: accepted for the binding (no `bridge-api` change); Amendment A accepted by `eris-architect` with changes; Amendment B (beacons) decided, not implemented
+- Status: accepted for the binding (no `bridge-api` change); Amendment A accepted by `eris-architect` with changes; Amendment B (beacons) implemented with ADR-071 E6
 - Date: 2026-12-26
 - Relates to: ADR-022 (block states, Amendment E), ADR-019 Amendment A (block entity data), ADR-039 (holders of transfers)
 
@@ -60,7 +60,7 @@ Read with `javap` on Paper 1.21.1 build 133 and the pinned NeoForge: `CraftCreat
 - `BlockStateMeta` of the other block items (chest, furnace and the rest) still throws.
 - Command blocks, lecterns, jukeboxes, custom names of containers, locks and timers are still not carried. Beacons: Amendment B.
 
-## Amendment B: beacons (2027-01-02, ruling of `eris-architect`, not implemented)
+## Amendment B: beacons (2027-01-02, ruling of `eris-architect`)
 
 The pair of Amendment A also carries the vanilla `minecraft:beacon`. No new method.
 

@@ -15,6 +15,7 @@ import dev.brms.eris.bridge.PlayerBridge;
 import dev.brms.eris.bridge.SimpleHookPoint;
 import dev.brms.eris.bridge.Tri;
 import dev.brms.eris.mc1211.platform.BeaconMixinSupport;
+import dev.brms.eris.mc1211.platform.ChunkMixinSupport;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -24,6 +25,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -33,7 +35,6 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BeaconBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 /**
@@ -112,46 +113,58 @@ final class ErisBeaconHooks
     }
 
     @Override
-    public void unloading(ServerLevel level, LevelChunk chunk) {
+    public List<BeaconMixinSupport.Leaving> unloading(ServerLevel level, ChunkHolder holder) {
         try {
-            if (!toggleHook.hasSubscribers() || !level.getServer().isSameThread()) {
-                return;
+            if (!toggleHook.hasSubscribers()
+                    || bridge.isStopping()
+                    || level.getServer().isStopped()
+                    || !level.getServer().isSameThread()
+                    || !(holder.getLatestChunk() instanceof LevelChunk chunk)) {
+                return List.of();
             }
-            List<BlockEntity> beacons = null;
-            for (BlockEntity entity : chunk.getBlockEntities().values()) {
-                if (entity instanceof BeaconBlockEntity) {
-                    if (beacons == null) {
-                        beacons = new ArrayList<>(1);
-                    }
-                    beacons.add(entity);
+            List<BlockPos> beacons = new ArrayList<>(0);
+            List<BeaconMixinSupport.Leaving> marked = new ArrayList<>(0);
+            // All marked first: a handler that breaks another one must not hear it twice.
+            mark(chunk, marked, beacons);
+            if (beacons.isEmpty()) {
+                return marked;
+            }
+            McWorld world = bridge.worldOf(level);
+            LevelChunk before = ChunkMixinSupport.offer(level, holder, chunk);
+            try {
+                if (world != null) {
+                    world.chunkOffered(chunk);
                 }
+                for (BlockPos pos : beacons) {
+                    toggled(level, pos, false);
+                }
+            } finally {
+                if (world != null) {
+                    world.chunkWithdrawn(chunk);
+                }
+                ChunkMixinSupport.withdraw(holder, before);
+                // A beacon the handler placed goes with the chunk too.
+                mark(chunk, marked, null);
             }
-            if (beacons == null) {
-                return;
-            }
-            departing(level, chunk, beacons);
+            return marked;
         } catch (RuntimeException | LinkageError e) {
             failed("beacon.unload", e);
+            return List.of();
         }
     }
 
-    /** Tells {@code beacons} off with {@code chunk}, which every read meanwhile answers. */
-    private void departing(ServerLevel level, LevelChunk chunk, List<BlockEntity> beacons) {
-        McWorld world = bridge.worldOf(level);
-        BeaconMixinSupport.Pinning cache = (BeaconMixinSupport.Pinning) level.getChunkSource();
-        ChunkAccess previous = cache.eris$pin(chunk);
-        try {
-            if (world != null) {
-                world.chunkOffered(chunk);
-            }
-            for (BlockEntity beacon : beacons) {
-                ((BeaconMixinSupport.Leaving) beacon).eris$leaving();
-                toggled(level, beacon.getBlockPos(), false);
-            }
-        } finally {
-            cache.eris$pin(previous);
-            if (world != null) {
-                world.chunkWithdrawn(chunk);
+    /** Marks the beacons of {@code chunk} not in {@code marked} yet, and notes where they are. */
+    private static void mark(
+            LevelChunk chunk, List<BeaconMixinSupport.Leaving> marked, List<BlockPos> positions) {
+        for (BlockEntity entity : chunk.getBlockEntities().values()) {
+            if (entity instanceof BeaconBlockEntity
+                    && entity instanceof BeaconMixinSupport.Leaving beacon
+                    && !marked.contains(beacon)) {
+                beacon.eris$leaving();
+                marked.add(beacon);
+                if (positions != null) {
+                    positions.add(entity.getBlockPos());
+                }
             }
         }
     }

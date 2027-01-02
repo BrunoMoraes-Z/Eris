@@ -2,15 +2,15 @@
 
 package dev.brms.eris.mc1211.platform;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.LockCode;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.chunk.ChunkAccess;
-import net.minecraft.world.level.chunk.LevelChunk;
 
 /**
  * Entry of the beacon and container lock Mixins into the bridge (ADR-071 E6). Each switch is one
@@ -24,25 +24,20 @@ public final class BeaconMixinSupport {
         void toggled(ServerLevel level, BlockPos pos, boolean on);
 
         /**
-         * {@code chunk} is about to drop its block entities: every beacon in it is told off now,
-         * while they are all still in place.
+         * The chunk of {@code holder} is about to be saved and dropped, while the holder can still
+         * be taken back: every beacon in it is told off now. Reads and writes of the chunk reach
+         * the departing object. Returns the beacons marked as told.
          */
-        void unloading(ServerLevel level, LevelChunk chunk);
-    }
-
-    /** Implemented by the Mixin on the chunk source. */
-    public interface Pinning {
-        /**
-         * Makes reads of {@code chunk} answer that object until another call; null releases it.
-         * Returns the chunk pinned before.
-         */
-        ChunkAccess eris$pin(ChunkAccess chunk);
+        List<Leaving> unloading(ServerLevel level, ChunkHolder holder);
     }
 
     /** Implemented by the Mixin on the beacon. */
     public interface Leaving {
-        /** This beacon was told off for its chunk's unload: its removal is not told again. */
+        /** The beacon goes with its chunk: its removal is not told again. */
         void eris$leaving();
+
+        /** The chunk stays after all: the beacon counts as off until it counts its base again. */
+        void eris$kept();
     }
 
     public interface Effect {

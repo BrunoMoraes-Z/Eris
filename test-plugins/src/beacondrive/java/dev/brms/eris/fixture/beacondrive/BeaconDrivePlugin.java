@@ -23,7 +23,6 @@ import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryOpenEvent;
-import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
@@ -46,7 +45,6 @@ public final class BeaconDrivePlugin extends JavaPlugin implements Listener {
     private Block beacon;
     private Block chest;
     private Block lockedBeacon;
-    private Block opening;
 
     @Override
     public void onEnable() {
@@ -210,7 +208,6 @@ public final class BeaconDrivePlugin extends JavaPlugin implements Listener {
     private void lock(String name, Block block) {
         String label = block.equals(chest) ? name : "beacon-" + name;
         mode = name;
-        opening = block;
         seen.clear();
         player.closeInventory();
         player.getInventory().clear();
@@ -238,10 +235,9 @@ public final class BeaconDrivePlugin extends JavaPlugin implements Listener {
                                         "e6 lock-"
                                                 + label
                                                 + " after open="
-                                                + window(
-                                                        player.getOpenInventory()
-                                                                .getTopInventory()
-                                                                .getType())
+                                                + player.getOpenInventory()
+                                                        .getTopInventory()
+                                                        .getType()
                                                 + " hand="
                                                 + hand.getType()
                                                 + "x"
@@ -320,13 +316,6 @@ public final class BeaconDrivePlugin extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onOpen(InventoryOpenEvent event) {
-        seen.add("open " + window(event.getInventory().getType()));
-    }
-
-    // The type of a beacon's window is a known gap of the runtime: only that it opened is compared.
-    private String window(InventoryType type) {
-        return opening != null && opening.equals(lockedBeacon) && type != InventoryType.CRAFTING
-                ? "WINDOW"
-                : type.name();
+        seen.add("open " + event.getInventory().getType());
     }
 }
