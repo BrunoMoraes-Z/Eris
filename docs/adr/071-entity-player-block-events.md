@@ -636,7 +636,7 @@ The seven events fire; no change to `bridge-api`. Sites read with `javap` in the
 Where Eris differs from Paper:
 
 - A mod item that takes its damage itself is asked only about what reaches the game's code, and `originalDamage` is that figure.
-- A trident or ender pearl that a handler broke, emptied or took out of the inventory is not thrown (an emptied one would fly with an empty stack, a moved one would stay beside the thrown one). A pearl is then not consumed either.
+- A trident or ender pearl that a handler broke, emptied or took out of the inventory is not thrown (an emptied one would fly with an empty stack, a moved one would stay beside the thrown one). A pearl is then not consumed either. A cooldown handler that puts the same item in the same number back into the hand, to edit it, does not stop the throw: the pearl is used up from that stack.
 - A thrown trident wears before it is launched here, so `PlayerItemDamageEvent` is raised for a throw that is then refused (the durability is restored). Paper raises it only after a successful throw.
 - `PlayerItemBreakEvent#getBrokenItem` is a copy (the contract carries a snapshot).
 - The cooldown of a disabled shield goes to the item in use, as NeoForge does for a mod's shield; Paper always gives it to `SHIELD`.

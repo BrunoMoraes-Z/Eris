@@ -5,7 +5,7 @@ package dev.brms.eris.mc1211.platform.mixin;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
-import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
+import com.llamalad7.mixinextras.sugar.ref.LocalIntRef;
 import dev.brms.eris.mc1211.platform.WearMixinSupport;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -21,6 +21,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** ADR-071 track I2: {@code PlayerRiptideEvent}, and a throw a damage handler made impossible. */
 @Mixin(value = TridentItem.class, priority = ProtectionMixinPriority.VALUE)
 abstract class TridentItemWearMixin {
+
+    private static final int ASKED = 1;
+    private static final int ASKED_HELD = 2;
 
     /**
      * Target: the push of a riptide. Reason: the arguments are the velocity Paper reports. Always
@@ -47,8 +50,8 @@ abstract class TridentItemWearMixin {
     }
 
     /**
-     * Target: the start of the release. Reason: whether the trident lies in the inventory before a
-     * plugin is asked about its damage.
+     * Target: the start of the release. Reason: whether a plugin will be asked about the damage (a
+     * handler may unregister itself), and whether the trident lies in the inventory before that.
      */
     @Inject(method = "releaseUsing", at = @At("HEAD"), require = 1)
     private void eris$held(
@@ -57,9 +60,12 @@ abstract class TridentItemWearMixin {
             LivingEntity thrower,
             int timeLeft,
             CallbackInfo ci,
-            @Share("eris$held") LocalBooleanRef held) {
-        if (WearMixinSupport.damage() != null && thrower instanceof Player player) {
-            held.set(WearMixinSupport.holds(player, trident));
+            @Share("eris$asked") LocalIntRef asked) {
+        if (WearMixinSupport.damage() != null) {
+            asked.set(
+                    thrower instanceof Player player && WearMixinSupport.holds(player, trident)
+                            ? ASKED_HELD
+                            : ASKED);
         }
     }
 
@@ -80,8 +86,8 @@ abstract class TridentItemWearMixin {
             Entity thrown,
             @Local(argsOnly = true) ItemStack trident,
             @Local(argsOnly = true) LivingEntity thrower,
-            @Share("eris$held") LocalBooleanRef held) {
-        return WearMixinSupport.damage() == null
-                || WearMixinSupport.throwable(trident, thrower, held.get());
+            @Share("eris$asked") LocalIntRef asked) {
+        return asked.get() == 0
+                || WearMixinSupport.throwable(trident, thrower, asked.get() == ASKED_HELD);
     }
 }

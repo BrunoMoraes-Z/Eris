@@ -23,10 +23,12 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ClientboundCooldownPacket;
 import net.minecraft.server.level.ServerPlayer;
@@ -37,6 +39,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ThrownEnderpearl;
 import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.inventory.ChestMenu;
@@ -758,6 +761,161 @@ public final class WearGameTests {
                 .getEntitiesOfClass(
                         ThrownEnderpearl.class, new AABB(helper.absolutePos(AT)).inflate(8))
                 .size();
+    }
+
+    /** An equal copy put back into the hand, as a lore edit does, still throws and is spent. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aPearlPutBackAsACopyStillFlies(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        try {
+            ServerPlayer player = mock.player();
+            for (int count : new int[] {1, 4}) {
+                player.getInventory().clearContent();
+                ItemStack pearls = new ItemStack(Items.ENDER_PEARL, count);
+                player.setItemInHand(InteractionHand.MAIN_HAND, pearls);
+                int before = pearls(helper);
+                try (Subscription s =
+                        items(helper)
+                                .cooldown()
+                                .subscribe(e -> {
+                                    ItemStack edited = pearls.copy();
+                                    edited.set(
+                                            DataComponents.CUSTOM_NAME,
+                                            Component.literal("marked"));
+                                    player.setItemInHand(InteractionHand.MAIN_HAND, edited);
+                                })) {
+                    throwPearl(helper, player);
+                }
+                equal(helper, pearls(helper) - before, 1, "thrown of " + count);
+                equal(
+                        helper,
+                        player.getInventory().countItem(Items.ENDER_PEARL),
+                        count - 1,
+                        "left of " + count);
+                if (count > 1) {
+                    require(
+                            helper,
+                            player.getMainHandItem().has(DataComponents.CUSTOM_NAME),
+                            "the edit was lost");
+                }
+                player.getCooldowns().removeCooldown(Items.ENDER_PEARL);
+            }
+        } finally {
+            remove(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    /** A handler that unregisters itself, the last listener, is still checked. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aHandlerThatUnregistersItselfIsStillChecked(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        try {
+            ServerPlayer player = mock.player();
+            Subscription[] held = new Subscription[1];
+            ItemStack pearls = new ItemStack(Items.ENDER_PEARL, 4);
+            player.setItemInHand(InteractionHand.MAIN_HAND, pearls);
+            held[0] =
+                    items(helper)
+                            .cooldown()
+                            .subscribe(e -> {
+                                held[0].close();
+                                player.setItemInHand(
+                                        InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+                            });
+            int before = pearls(helper);
+            throwPearl(helper, player);
+            require(helper, WearMixinSupport.cooldown() == null, "the handler stayed");
+            equal(helper, pearls(helper) - before, 0, "thrown pearls");
+
+            ItemStack trident = new ItemStack(Items.TRIDENT);
+            player.setItemInHand(InteractionHand.MAIN_HAND, trident);
+            held[0] =
+                    items(helper)
+                            .itemDamage()
+                            .subscribe(e -> {
+                                held[0].close();
+                                e.item().setCount(0);
+                            });
+            release(helper, player, trident);
+            require(helper, WearMixinSupport.damage() == null, "the handler stayed");
+            equal(helper, flying(helper, ThrownTrident.class), 0, "thrown tridents");
+        } finally {
+            remove(helper, mock);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * One trident with listeners on the damage, the launch and the spawn: accepted, refused by
+     * either, or kept, exactly one can be had afterwards.
+     */
+    @GameTest(template = "empty", batch = "eris_wear_combined")
+    public static void aThrowHeardByThreeHooksLeavesOneTrident(GameTestHelper helper) {
+        Mock mock = mock(helper);
+        try {
+            ServerPlayer player = mock.player();
+            for (String answer : new String[] {"accept", "cancel", "nospawn", "keep"}) {
+                player.getInventory().clearContent();
+                helper.getLevel()
+                        .getEntitiesOfClass(
+                                ThrownTrident.class, new AABB(helper.absolutePos(AT)).inflate(8))
+                        .forEach(net.minecraft.world.entity.Entity::discard);
+                ItemStack trident = new ItemStack(Items.TRIDENT);
+                player.setItemInHand(InteractionHand.MAIN_HAND, trident);
+                int[] asked = new int[2];
+                try (Subscription damage = items(helper).itemDamage().subscribe(e -> asked[0]++);
+                        Subscription launch =
+                                items(helper)
+                                        .launch()
+                                        .subscribe(e -> {
+                                            asked[1]++;
+                                            e.cancelled(answer.equals("cancel"));
+                                            e.consume(!answer.equals("keep"));
+                                        });
+                        Subscription spawn =
+                                bridge(helper)
+                                        .entityHooks()
+                                        .spawn()
+                                        .subscribe(e -> {
+                                            var where = e.entity().location();
+                                            if (answer.equals("nospawn")
+                                                    && Math.abs(where.x() - player.getX()) < 2
+                                                    && Math.abs(where.z() - player.getZ()) < 2) {
+                                                e.cancelled(true);
+                                            }
+                                        })) {
+                    release(helper, player, trident);
+                }
+                equal(helper, asked[0], 1, answer + ": damage questions");
+                equal(helper, asked[1], 1, answer + ": launch questions");
+                var flying =
+                        helper.getLevel()
+                                .getEntitiesOfClass(
+                                        ThrownTrident.class,
+                                        new AABB(helper.absolutePos(AT)).inflate(8),
+                                        entity -> !entity.isRemoved());
+                boolean refused = answer.equals("cancel") || answer.equals("nospawn");
+                equal(helper, flying.size(), refused ? 0 : 1, answer + ": flying");
+                long takeable =
+                        flying.stream()
+                                .filter(entity -> entity.pickup == AbstractArrow.Pickup.ALLOWED)
+                                .count();
+                int carried = player.getInventory().countItem(Items.TRIDENT);
+                equal(helper, carried + (int) takeable, 1, answer + ": tridents");
+                if (!answer.equals("accept")) {
+                    equal(
+                            helper,
+                            player.getMainHandItem().getDamageValue(),
+                            0,
+                            answer + ": durability");
+                }
+                flying.forEach(net.minecraft.world.entity.Entity::discard);
+            }
+        } finally {
+            remove(helper, mock);
+        }
+        helper.succeed();
     }
 
     @GameTest(template = "empty", batch = BATCH)

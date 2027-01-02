@@ -4,6 +4,7 @@ package dev.brms.eris.mc1211.platform;
 
 import javax.annotation.Nullable;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -149,6 +150,28 @@ public final class WearMixinSupport {
             }
         }
         return false;
+    }
+
+    /**
+     * The stack a thrown pearl is used up from, or {@code null} when none may fly. A handler of the
+     * cooldown may have put an equal stack back into the hand (to edit it): the pearl then comes
+     * out of that one. A stack that was emptied, or whose place holds something else, throws
+     * nothing.
+     *
+     * @param asked the stack the use began with
+     * @param count its size then
+     */
+    @Nullable
+    public static ItemStack pearlSource(
+            ItemStack asked, Player thrower, InteractionHand hand, int count) {
+        if (asked.isEmpty()) {
+            return null;
+        }
+        if (thrower.hasInfiniteMaterials() || holds(thrower, asked)) {
+            return asked;
+        }
+        ItemStack now = thrower.getItemInHand(hand);
+        return now.is(asked.getItem()) && now.getCount() == count ? now : null;
     }
 
     /**

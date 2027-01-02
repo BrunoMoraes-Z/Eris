@@ -3,8 +3,12 @@
 package dev.brms.eris.mc1211.platform.mixin;
 
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Cancellable;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalIntRef;
 import dev.brms.eris.mc1211.platform.WearMixinSupport;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
@@ -16,6 +20,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -24,6 +29,22 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(value = EnderpearlItem.class, priority = ProtectionMixinPriority.VALUE)
 abstract class EnderpearlWearMixin {
+
+    /**
+     * Target: the start of the use. Reason: the size of the stack, noted only when a plugin will be
+     * asked, so that a handler which unregisters itself is still checked.
+     */
+    @Inject(method = "use", at = @At("HEAD"), require = 1)
+    private void eris$asked(
+            Level level,
+            Player player,
+            InteractionHand hand,
+            CallbackInfoReturnable<InteractionResultHolder<ItemStack>> ci,
+            @Share("eris$pearls") LocalIntRef pearls) {
+        if (WearMixinSupport.cooldown() != null) {
+            pearls.set(player.getItemInHand(hand).getCount());
+        }
+    }
 
     /**
      * Target: the pearl joining the level. Reason: a pearl taken away must not fly. The stack is
@@ -41,16 +62,19 @@ abstract class EnderpearlWearMixin {
             Level level,
             Entity pearl,
             @Local(argsOnly = true) Player thrower,
-            @Local ItemStack stack) {
-        return WearMixinSupport.cooldown() == null
-                || WearMixinSupport.throwable(stack, thrower, true);
+            @Local(argsOnly = true) InteractionHand hand,
+            @Local ItemStack stack,
+            @Share("eris$pearls") LocalIntRef pearls) {
+        return pearls.get() == 0
+                || WearMixinSupport.pearlSource(stack, thrower, hand, pearls.get()) != null;
     }
 
     /**
-     * Target: the consumption of the thrown pearl. Reason: a pearl that did not fly is not used up.
-     * The use then ends with what the hand holds now, so the game does not write over it.
+     * Target: the consumption of the thrown pearl. Reason: a pearl that did not fly is not used up,
+     * and one thrown after a handler put an equal stack into the hand comes out of that stack. A
+     * throw a plugin lets the player keep never reaches here.
      */
-    @WrapWithCondition(
+    @WrapOperation(
             method = "use",
             at =
                     @At(
@@ -58,17 +82,26 @@ abstract class EnderpearlWearMixin {
                             target =
                                     "Lnet/minecraft/world/item/ItemStack;consume(ILnet/minecraft/world/entity/LivingEntity;)V"),
             require = 1)
-    private boolean eris$consumed(
+    private void eris$consumed(
             ItemStack stack,
             int amount,
             LivingEntity consumer,
+            Operation<Void> original,
             @Local(argsOnly = true) Player user,
             @Local(argsOnly = true) InteractionHand hand,
+            @Share("eris$pearls") LocalIntRef pearls,
             @Cancellable CallbackInfoReturnable<InteractionResultHolder<ItemStack>> ci) {
-        if (WearMixinSupport.cooldown() == null || WearMixinSupport.throwable(stack, user, true)) {
-            return true;
+        if (pearls.get() == 0) {
+            original.call(stack, amount, consumer);
+            return;
         }
-        ci.setReturnValue(InteractionResultHolder.success(user.getItemInHand(hand)));
-        return false;
+        ItemStack source = WearMixinSupport.pearlSource(stack, user, hand, pearls.get());
+        if (source != null) {
+            original.call(source, amount, consumer);
+        }
+        // The use ends with what the hand holds, so that the game does not write over it.
+        if (source != stack) {
+            ci.setReturnValue(InteractionResultHolder.success(user.getItemInHand(hand)));
+        }
     }
 }

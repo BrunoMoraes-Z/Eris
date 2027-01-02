@@ -2,6 +2,7 @@
 
 package dev.brms.eris.mc1211.platform.bridge;
 
+import static dev.brms.eris.mc1211.platform.bridge.WearGameTests.bridge;
 import static dev.brms.eris.mc1211.platform.bridge.WearGameTests.combat;
 import static dev.brms.eris.mc1211.platform.bridge.WearGameTests.equal;
 import static dev.brms.eris.mc1211.platform.bridge.WearGameTests.items;
@@ -16,6 +17,7 @@ import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -63,9 +65,15 @@ public final class WearKickGameTests {
         player.connection.disconnect(Component.literal("by a handler"));
     }
 
+    /** The projectiles of {@code owner}; its saved data names the owner, also after it left. */
     private static <T extends Entity> int flying(GameTestHelper helper, Class<T> type, UUID owner) {
         return helper.getLevel()
-                .getEntitiesOfClass(type, new AABB(helper.absolutePos(AT)).inflate(16))
+                .getEntitiesOfClass(
+                        type,
+                        new AABB(helper.absolutePos(AT)).inflate(16),
+                        entity ->
+                                owner.equals(
+                                        entity.saveWithoutId(new CompoundTag()).getUUID("Owner")))
                 .size();
     }
 
@@ -316,5 +324,72 @@ public final class WearKickGameTests {
                 player,
                 false,
                 back -> equal(helper, back.getMainHandItem().getDamageValue(), 3, "saved damage"));
+    }
+
+    /** One trident with listeners on the damage, the launch and the spawn; one of them kicks. */
+    private static void kickAtACombinedThrow(GameTestHelper helper, String from) {
+        ServerPlayer player = player(helper);
+        ItemStack trident = new ItemStack(Items.TRIDENT);
+        player.setItemInHand(InteractionHand.MAIN_HAND, trident);
+        UUID id = player.getUUID();
+        int[] kicks = new int[1];
+        Runnable kick =
+                () -> {
+                    kicks[0]++;
+                    kick(player);
+                };
+        try (Subscription damage =
+                        items(helper)
+                                .itemDamage()
+                                .subscribe(e -> {
+                                    if (from.equals("damage")) {
+                                        kick.run();
+                                    }
+                                });
+                Subscription launch =
+                        items(helper)
+                                .launch()
+                                .subscribe(e -> {
+                                    if (from.equals("launch")) {
+                                        kick.run();
+                                    }
+                                });
+                Subscription spawn =
+                        bridge(helper)
+                                .entityHooks()
+                                .spawn()
+                                .subscribe(e -> {
+                                    var where = e.entity().location();
+                                    if (from.equals("spawn")
+                                            && Math.abs(where.x() - player.getX()) < 2
+                                            && Math.abs(where.z() - player.getZ()) < 2) {
+                                        kick.run();
+                                    }
+                                })) {
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            trident.releaseUsing(helper.getLevel(), player, trident.getUseDuration(player) - 20);
+        }
+        equal(helper, kicks[0], 1, "kicks from " + from);
+        int thrown = flying(helper, ThrownTrident.class, id);
+        rejoin(
+                helper,
+                player,
+                false,
+                back -> equal(helper, thrown + held(helper, back, Items.TRIDENT), 1, "tridents"));
+    }
+
+    @GameTest(template = "empty", batch = "eris_wear_kick_combined_damage")
+    public static void aKickAtTheDamageOfAHeardThrowKeepsOneTrident(GameTestHelper helper) {
+        kickAtACombinedThrow(helper, "damage");
+    }
+
+    @GameTest(template = "empty", batch = "eris_wear_kick_combined_launch")
+    public static void aKickAtTheLaunchOfAHeardThrowKeepsOneTrident(GameTestHelper helper) {
+        kickAtACombinedThrow(helper, "launch");
+    }
+
+    @GameTest(template = "empty", batch = "eris_wear_kick_combined_spawn")
+    public static void aKickAtTheSpawnOfAHeardThrowKeepsOneTrident(GameTestHelper helper) {
+        kickAtACombinedThrow(helper, "spawn");
     }
 }

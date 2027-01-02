@@ -121,7 +121,6 @@ final class ErisHooks implements PlayerHooks {
     private final ErisExperienceHooks experience;
     private final ErisPlayerItemHooks items;
     private final ErisPlayerMomentHooks moments;
-    private final ErisPlayerItemHooks items;
     // Server thread only: the player a plugin's respawn is replacing right now.
     private ServerPlayer pluginRespawn;
     private final Object loginPoolLock = new Object();
@@ -168,7 +167,6 @@ final class ErisHooks implements PlayerHooks {
         this.experience = new ErisExperienceHooks(bridge, logger);
         this.items = new ErisPlayerItemHooks(bridge);
         this.moments = new ErisPlayerMomentHooks(bridge, logger);
-        this.items = new ErisPlayerItemHooks(bridge);
         NeoForge.EVENT_BUS.addListener(joinListener);
         NeoForge.EVENT_BUS.addListener(quitListener);
         NeoForge.EVENT_BUS.addListener(CHAT_PRIORITY, true, ServerChatEvent.class, chatListener);

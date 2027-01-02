@@ -293,7 +293,7 @@
 
 **Hands, stands, frames, pots, lecterns and books (ADR-071 track I1).**
 
-- A handler that changes the hands, the slot, the stand, the frame, the pot or the lectern it is being asked about, or that kicks the player, counts as a refusal (Paper goes on in part).
+- A handler that changes the hands, the slot, the stand, the frame, the pot or the lectern it is being asked about, or that kills the player, counts as a refusal (Paper goes on in part).
 - A refused block pick resends the held slot (Paper sends nothing), and an impossible slot is left to the game.
 - Machine players of mods raise none of these events; a mod's own lectern menu without a lectern block entity raises no page event, and an armour stand of a mod with its own entity type raises no manipulate event.
 - A save or signature that a handler edited replaces the stack in the slot (Paper rewrites it in place).
