@@ -220,8 +220,7 @@ public final class RespawnKeepGameTests {
         END
     }
 
-    private static ServerPlayer respawn(
-            GameTestHelper helper, ServerPlayer player, Mode mode) {
+    private static ServerPlayer respawn(GameTestHelper helper, ServerPlayer player, Mode mode) {
         ServerPlayer next =
                 helper.getLevel()
                         .getServer()
@@ -243,9 +242,9 @@ public final class RespawnKeepGameTests {
     }
 
     /**
-     * The handler takes, moves or clears what is there, and a mod then moves, adds to or damages it:
-     * nothing is doubled in any way of respawning. Where the inventory is copied, the handler's edit
-     * is copied with it; after a death that leaves it behind, what a mod kept stays the mod's.
+     * The handler takes, moves or clears what is there, and a mod then moves, adds to or damages
+     * it: nothing is doubled in any way of respawning. Where the inventory is copied, the handler's
+     * edit is copied with it; after a death that leaves it behind, what a mod kept stays the mod's.
      */
     @GameTest(template = "empty", batch = BATCH)
     public static void aModTouchingWhatAHandlerEditedDoublesNothing(GameTestHelper helper) {
@@ -267,8 +266,7 @@ public final class RespawnKeepGameTests {
         helper.succeed();
     }
 
-    private static void editAndTouch(
-            GameTestHelper helper, Mode mode, String edit, String mod) {
+    private static void editAndTouch(GameTestHelper helper, Mode mode, String edit, String mod) {
         String what = mode + " " + edit + " " + mod;
         ServerPlayer player = player(helper);
         UUID id = player.getUUID();
@@ -319,21 +317,20 @@ public final class RespawnKeepGameTests {
         try (Subscription s =
                 bridge().hooks()
                         .respawn()
-                        .subscribe(
-                                e -> {
-                                    Inventory inventory = old.getInventory();
-                                    switch (edit) {
-                                        case "take" -> {
-                                            inventory.removeItem(10, 3);
-                                            inventory.removeItemNoUpdate(11);
-                                        }
-                                        case "move" -> {
-                                            move(inventory, 10, 20);
-                                            move(inventory, 11, 21);
-                                        }
-                                        default -> inventory.clearContent();
-                                    }
-                                })) {
+                        .subscribe(e -> {
+                            Inventory inventory = old.getInventory();
+                            switch (edit) {
+                                case "take" -> {
+                                    inventory.removeItem(10, 3);
+                                    inventory.removeItemNoUpdate(11);
+                                }
+                                case "move" -> {
+                                    move(inventory, 10, 20);
+                                    move(inventory, 11, 21);
+                                }
+                                default -> inventory.clearContent();
+                            }
+                        })) {
             player = respawn(helper, player, mode);
         } finally {
             NeoForge.EVENT_BUS.unregister(clone);
@@ -364,8 +361,7 @@ public final class RespawnKeepGameTests {
         player.kill();
         try (Subscription s =
                         hooks.respawn().subscribe(e -> give(e.player(), 1, Items.EMERALD, 2));
-                Subscription t =
-                        hooks.respawn().subscribe(e -> move(old.getInventory(), 1, 12))) {
+                Subscription t = hooks.respawn().subscribe(e -> move(old.getInventory(), 1, 12))) {
             player = respawn(helper, player);
         }
         equal(helper, held(player, Items.EMERALD), 2, "the gift");
@@ -433,10 +429,8 @@ public final class RespawnKeepGameTests {
         player.kill();
         try (Subscription s =
                 hooks.respawn()
-                        .subscribe(
-                                e ->
-                                        old.containerMenu.setCarried(
-                                                new ItemStack(Items.EMERALD, 4)))) {
+                        .subscribe(e ->
+                                old.containerMenu.setCarried(new ItemStack(Items.EMERALD, 4)))) {
             player = respawn(helper, player);
         }
         equal(helper, held(player, Items.EMERALD), 4, "the cursor's");

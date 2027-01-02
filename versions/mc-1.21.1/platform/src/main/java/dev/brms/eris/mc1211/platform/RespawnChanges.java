@@ -29,8 +29,8 @@ import net.minecraft.world.level.GameRules;
  * built, so that {@code restoreFrom} and the mods find it as without plugins, and only what they
  * gained is given to the new player after the mods restored theirs. What they took or moved of what
  * the death left there (kept by a mod, which carries it over by itself) is not repeated: a gain is
- * never replayed without its loss. Server thread only; both maps are empty unless a plugin handles a
- * respawn.
+ * never replayed without its loss. Server thread only; both maps are empty unless a plugin handles
+ * a respawn.
  */
 public final class RespawnChanges {
 
@@ -68,8 +68,8 @@ public final class RespawnChanges {
     }
 
     /**
-     * After the handlers, before the new player is built in {@code destination}: notes what is to be
-     * given and, when the inventory is left behind, undoes the edits in it.
+     * After the handlers, before the new player is built in {@code destination}: notes what is to
+     * be given and, when the inventory is left behind, undoes the edits in it.
      */
     public static void settle(ServerPlayer old, ServerLevel destination, boolean keepEverything) {
         Snapshot before = WATCHED.isEmpty() ? null : WATCHED.remove(old);
@@ -182,7 +182,8 @@ public final class RespawnChanges {
                 free < 0 && like >= 0 && !stack.isEmpty();
                 like = inventory.getSlotWithRemainingSpace(stack)) {
             ItemStack held = inventory.getItem(like);
-            int moved = Math.min(stack.getCount(), inventory.getMaxStackSize(held) - held.getCount());
+            int moved =
+                    Math.min(stack.getCount(), inventory.getMaxStackSize(held) - held.getCount());
             if (moved <= 0) {
                 break;
             }
