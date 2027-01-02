@@ -13,11 +13,12 @@ import java.util.TreeMap;
  * included.
  *
  * <p>The limit: an invented answer is worse than an exception where a plugin acts on it. A member
- * belongs here only if a wrong value cannot make a plugin destroy, hand out or unprotect
- * something. So an arrow's item and pickup, an item's owner, whether a display is hidden or fixed,
- * what an enderman carries and the like throw until a contract answers them truly. A value is what
- * Eris knows through another member, or the game's usual one; {@code docs/compatibility/known-differences.md}
- * lists each, and {@code EntityReadsTest} what still throws.
+ * belongs here only if a wrong value cannot make a plugin destroy, hand out or unprotect something.
+ * So an arrow's item and pickup, an item's owner, whether a display is hidden or fixed, what an
+ * enderman carries and the like throw until a contract answers them truly. A value is what Eris
+ * knows through another member, or the game's usual one; {@code
+ * docs/compatibility/known-differences.md} lists each, and {@code EntityReadsTest} what still
+ * throws.
  *
  * <p>Keys are {@code Interface#method(ParameterSimpleNames)} of the declaring interface;
  * expressions are the body of a {@code return} in the stub, with parameters {@code p0}, {@code p1}.

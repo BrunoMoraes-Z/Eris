@@ -40,8 +40,8 @@ class EntityReadsTest {
             new LocationRecord("minecraft:overworld", 4, 64, 4, 0, 0);
 
     /**
-     * Still throwing, as {@code Interface#method}: an invented answer could mislead a protection, or
-     * cost an item where a plugin reads and then removes or hands out (ADR-071, "Reads of
+     * Still throwing, as {@code Interface#method}: an invented answer could mislead a protection,
+     * or cost an item where a plugin reads and then removes or hands out (ADR-071, "Reads of
      * entities"). They wait for their contracts; the podium is Paper's own field.
      */
     private static final Set<String> STILL_THROWING =
