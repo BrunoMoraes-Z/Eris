@@ -13,12 +13,14 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.DisconnectionDetails;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
 import net.minecraft.network.protocol.game.ServerboundSwingPacket;
@@ -28,11 +30,14 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.Snowball;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
@@ -112,11 +117,7 @@ public final class KickInHandlerGameTests {
                     player.getItemInHand(InteractionHand.MAIN_HAND),
                     InteractionHand.MAIN_HAND);
         }
-        int thrown =
-                helper.getLevel()
-                        .getEntitiesOfClass(
-                                Snowball.class, around(helper), b -> b.getOwner() == player)
-                        .size();
+        int thrown = flying(helper, Snowball.class, player);
         settle(helper, player, Items.SNOWBALL, thrown, 5, calls);
     }
 
@@ -209,6 +210,7 @@ public final class KickInHandlerGameTests {
                         .subscribe(e -> kickOnce(helper, player, calls))) {
             player.hurt(player.damageSources().genericKill(), 1000);
         }
+        require(helper, player.isDeadOrDying(), "the hit was not lethal");
         settle(helper, player, Items.DIAMOND, ground(helper, Items.DIAMOND), 5, calls);
     }
 
@@ -224,16 +226,91 @@ public final class KickInHandlerGameTests {
                         .subscribe(e -> kickOnce(helper, player, calls))) {
             player.hurt(player.damageSources().genericKill(), 1000);
         }
+        require(helper, player.isDeadOrDying(), "the hit was not lethal");
         settle(helper, player, Items.DIAMOND, ground(helper, Items.DIAMOND), 5, calls);
     }
 
-    /** A kick command a handler runs takes the same path as {@code Player#kick}. */
     @GameTest(template = "empty", batch = BATCH)
-    public static void aKickCommandRunByAHandlerIsDeliveredAfterTheAction(GameTestHelper helper) {
+    public static void aKickFromASnowballLaunchLosesAndCopiesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        hold(player, Items.SNOWBALL, 5);
+        int[] calls = new int[1];
+        try (Subscription s = onLaunch(helper, player, calls)) {
+            player.gameMode.useItem(
+                    player,
+                    helper.getLevel(),
+                    player.getItemInHand(InteractionHand.MAIN_HAND),
+                    InteractionHand.MAIN_HAND);
+        }
+        int thrown = flying(helper, Snowball.class, player);
+        settle(helper, player, Items.SNOWBALL, thrown, 5, calls);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickFromABowShotLosesAndCopiesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        int[] calls = new int[1];
+        try (Subscription s = onShot(helper, player, calls)) {
+            shootBow(helper, player);
+        }
+        settle(helper, player, Items.ARROW, flying(helper, Arrow.class, player), 5, calls);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickFromABowArrowLaunchLosesAndCopiesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        int[] calls = new int[1];
+        try (Subscription s = onLaunch(helper, player, calls)) {
+            shootBow(helper, player);
+        }
+        settle(helper, player, Items.ARROW, flying(helper, Arrow.class, player), 5, calls);
+    }
+
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aKickFromACrossbowShotLosesAndCopiesNothing(GameTestHelper helper) {
+        ServerPlayer player = join(helper);
+        ItemStack crossbow = new ItemStack(Items.CROSSBOW);
+        crossbow.set(
+                DataComponents.CHARGED_PROJECTILES,
+                ChargedProjectiles.of(new ItemStack(Items.ARROW)));
+        player.getInventory().selected = 0;
+        player.getInventory().setItem(0, crossbow);
+        int[] calls = new int[1];
+        try (Subscription s = onShot(helper, player, calls)) {
+            player.gameMode.useItem(
+                    player,
+                    helper.getLevel(),
+                    player.getItemInHand(InteractionHand.MAIN_HAND),
+                    InteractionHand.MAIN_HAND);
+        }
+        int shot = flying(helper, Arrow.class, player);
+        require(helper, calls[0] > 0, "the handler was not asked");
+        helper.runAfterDelay(
+                SETTLE,
+                () -> {
+                    require(helper, !listed(helper, player), "still listed");
+                    CompoundTag data =
+                            helper.getLevel()
+                                    .getServer()
+                                    .getPlayerList()
+                                    .load(player)
+                                    .orElseThrow();
+                    String saved = data.getList("Inventory", Tag.TAG_COMPOUND).toString();
+                    int loaded = saved.contains("minecraft:arrow") ? 1 : 0;
+                    require(
+                            helper,
+                            loaded + shot == 1,
+                            "saved " + loaded + " + world " + shot + " != 1: " + saved);
+                    helper.succeed();
+                });
+    }
+
+    /** What {@code /kick}, a ban or a mod does under a handler takes the same path. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aDisconnectUnderAHandlerIsDeliveredAfterTheAction(GameTestHelper helper) {
         ServerPlayer player = join(helper);
         ItemEntity item = lying(helper, new ItemStack(Items.DIAMOND, 5));
         int[] calls = new int[1];
-        var server = helper.getLevel().getServer();
         try (Subscription s =
                 bridge(helper)
                         .inventoryHooks()
@@ -242,13 +319,9 @@ public final class KickInHandlerGameTests {
                                 e -> {
                                     if (e.player().uuid().equals(player.getUUID())
                                             && calls[0]++ == 0) {
-                                        server.getCommands()
-                                                .performPrefixedCommand(
-                                                        server.createCommandSourceStack()
-                                                                .withSuppressedOutput(),
-                                                        "kick "
-                                                                + player.getGameProfile()
-                                                                        .getName());
+                                        player.connection.disconnect(
+                                                Component.translatable(
+                                                        "multiplayer.disconnect.kicked"));
                                     }
                                 })) {
             item.playerTouch(player);
@@ -450,6 +523,53 @@ public final class KickInHandlerGameTests {
 
     // --- helpers ---------------------------------------------------------------------------
 
+    private static void shootBow(GameTestHelper helper, ServerPlayer player) {
+        ItemStack bow = new ItemStack(Items.BOW);
+        player.getInventory().selected = 0;
+        player.getInventory().setItem(0, bow);
+        player.getInventory().setItem(1, new ItemStack(Items.ARROW, 5));
+        player.startUsingItem(InteractionHand.MAIN_HAND);
+        bow.releaseUsing(helper.getLevel(), player, bow.getUseDuration(player) - 20);
+    }
+
+    /** What the binding raises {@code ProjectileLaunchEvent} from. */
+    private static Subscription onLaunch(
+            GameTestHelper helper, ServerPlayer player, int[] calls) {
+        return bridge(helper)
+                .entityHooks()
+                .spawn()
+                .subscribe(
+                        e -> {
+                            if (e.entity() instanceof McEntity made
+                                    && made.handle() instanceof Projectile projectile
+                                    && projectile.getOwner() == player) {
+                                kickOnce(helper, player, calls);
+                            }
+                        });
+    }
+
+    private static Subscription onShot(GameTestHelper helper, ServerPlayer player, int[] calls) {
+        return bridge(helper)
+                .entityHooks()
+                .projectiles()
+                .shootBow()
+                .subscribe(
+                        e -> {
+                            if (e.shooter().uuid().equals(player.getUUID())) {
+                                kickOnce(helper, player, calls);
+                            }
+                        });
+    }
+
+    private static int flying(
+            GameTestHelper helper,
+            Class<? extends Projectile> type,
+            ServerPlayer shooter) {
+        return helper.getLevel()
+                .getEntitiesOfClass(type, around(helper), p -> p.getOwner() == shooter)
+                .size();
+    }
+
     private static void kickOnce(GameTestHelper helper, ServerPlayer player, int[] calls) {
         if (calls[0]++ == 0) {
             bridge(helper).wrap(player).kick("bye");
@@ -495,6 +615,8 @@ public final class KickInHandlerGameTests {
     private static void useOnFloor(GameTestHelper helper, ServerPlayer player) {
         helper.setBlock(FLOOR, Blocks.OBSIDIAN);
         helper.setBlock(ABOVE, Blocks.AIR);
+        // Out of the way of the block to be placed.
+        player.moveTo(Vec3.atCenterOf(helper.absolutePos(ABOVE.east(2))));
         BlockPos floor = helper.absolutePos(FLOOR);
         player.gameMode.useItemOn(
                 player,
