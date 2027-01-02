@@ -367,6 +367,18 @@ As on Paper, what a plugin does to the inventory or the ender chest in `PlayerRe
 - A refused `EntityDropItemEvent` loses the item as on Paper, but the code that dropped it still gets the item entity (Paper gets null), so a mod never receives a null it does not expect.
 - A handler of a bucket, harvest, shear, name or placement event that changes the hand's stack or the block refuses the action; a bucket edited to nothing does too.
 
+## Animal events (ADR-071, track E1)
+
+- [ ] A refused `EntityEnterLoveModeEvent` keeps the food (Paper uses it up before it asks). A horse, llama or camel that the food also heals, ages or tames still takes it.
+- [ ] `TameableDeathMessageEvent` comes after the pet's `EntityDeathEvent`, where Paper asks before; a death that a mod cancels asks nothing.
+- [ ] A handler that removes the bee or breaks the hive refuses the bee's entry; Paper stores it anyway.
+- [ ] A handler that removes the animal, empties the hand or swaps the stack refuses the love or the dye.
+- [ ] A handler that removes the child of a birth refuses the birth; Paper resets the parents and drops the experience.
+- [ ] A dye colour of a mod has no `DyeColor` constant: no dye event. A pet death message a handler sets to null is not sent.
+- [ ] Machine players (ADR-040) are asked about neither love nor dye, and are nobody's breeder.
+- [ ] A mod animal that overrides `spawnChildFromBreeding`, `mobInteract` or `setInSittingPose` without reaching the game's method is not asked; a mod that calls `finalizeSpawnChildFromBreeding` directly is not asked.
+- [ ] A child of a bred animal now says `BREEDING` in `CreatureSpawnEvent` (it said `DEFAULT`).
+
 ## Material enum extension (stage 2)
 
 - [ ] ADR-029 (accepted with Amendment A): stage 2 of modded content is mandatory, not opt-in; `Material` changed at build time (Amendment A, 2026-12-25), `MaterialTags` isolated from modded constants, persisted name table, saved items kept when a mod is removed.

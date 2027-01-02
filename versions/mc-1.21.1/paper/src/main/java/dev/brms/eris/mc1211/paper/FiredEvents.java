@@ -283,6 +283,16 @@ public final class FiredEvents {
                     com.destroystokyo.paper.event.player.PlayerAttackEntityCooldownResetEvent.class,
                     com.destroystokyo.paper.event.player.PlayerConnectionCloseEvent.class,
                     org.bukkit.event.player.PlayerRecipeDiscoverEvent.class,
+                    // ADR-071 E1: animals
+                    org.bukkit.event.entity.EntityBreedEvent.class,
+                    org.bukkit.event.entity.EntityEnterLoveModeEvent.class,
+                    io.papermc.paper.event.entity.EntityFertilizeEggEvent.class,
+                    io.papermc.paper.event.entity.EntityDyeEvent.class,
+                    org.bukkit.event.entity.SheepDyeWoolEvent.class,
+                    org.bukkit.event.entity.SheepRegrowWoolEvent.class,
+                    io.papermc.paper.event.entity.EntityToggleSitEvent.class,
+                    io.papermc.paper.event.entity.TameableDeathMessageEvent.class,
+                    org.bukkit.event.entity.EntityEnterBlockEvent.class,
                     // ADR-070: raids
                     org.bukkit.event.raid.RaidTriggerEvent.class,
                     org.bukkit.event.raid.RaidSpawnWaveEvent.class,

@@ -110,6 +110,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     private final ErisCombatHooks combat;
     private final ErisMobHooks mobs;
     private final ErisEntityLifeHooks life;
+    private final ErisAnimalHooks animals;
     private final Consumer<EntityJoinLevelEvent> joinListener = this::onJoin;
     private final Consumer<EntityTeleportEvent> teleportListener = this::onTeleport;
     private final AtomicInteger dropped = new AtomicInteger();
@@ -170,6 +171,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         this.combat = new ErisCombatHooks(bridge, logger);
         this.mobs = new ErisMobHooks(bridge, logger);
         this.life = new ErisEntityLifeHooks(bridge, logger);
+        this.animals = new ErisAnimalHooks(bridge, logger);
         this.playerDeaths = new ErisPlayerDeathHook(bridge, logger, () -> drop("player death"));
         NeoForge.EVENT_BUS.addListener(
                 EventPriority.LOW, true, EntityJoinLevelEvent.class, joinListener);
@@ -191,6 +193,7 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
         combat.close();
         mobs.close();
         life.close();
+        animals.close();
         playerDeaths.close();
         NeoForge.EVENT_BUS.unregister(joinListener);
         NeoForge.EVENT_BUS.unregister(teleportListener);
@@ -209,6 +212,11 @@ final class ErisEntityHooks implements EntityHooks, PortalMixinSupport.Causes {
     @Override
     public dev.brms.eris.bridge.HookPoint<dev.brms.eris.bridge.EntityUnleash> unleash() {
         return leashes.unleash();
+    }
+
+    @Override
+    public dev.brms.eris.bridge.AnimalHooks animals() {
+        return animals;
     }
 
     @Override

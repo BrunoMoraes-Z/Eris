@@ -478,6 +478,38 @@ class FiredEventsTest {
                             java.net.InetAddress.getLoopbackAddress()));
             moments.playerRecipeDiscover.fire(
                     new dev.brms.eris.bridge.RecipeDiscover(player, "minecraft:bread"));
+            // ADR-071 E1: animals.
+            var farm = new LocationRecord(overworld.key(), 1, 65, 1, 0, 0);
+            var cow = new FakeWorlds.FakeLiving(bridge, "minecraft:cow", farm);
+            var sheep = new FakeWorlds.FakeLiving(bridge, "minecraft:sheep", farm);
+            var wolf = new FakeWorlds.FakeLiving(bridge, "minecraft:wolf", farm);
+            bridge.blocks.adr071.animalsBreed.fire(
+                    new dev.brms.eris.bridge.EntityBreed(
+                            cow,
+                            cow,
+                            cow,
+                            java.util.Optional.of(player),
+                            java.util.Optional.empty(),
+                            1));
+            bridge.blocks.adr071.animalsLove.fire(
+                    new dev.brms.eris.bridge.EnterLove(cow, java.util.Optional.empty(), 600));
+            bridge.blocks.adr071.animalsFertilize.fire(
+                    new dev.brms.eris.bridge.FertilizeEgg(
+                            cow, cow, java.util.Optional.empty(), java.util.Optional.empty(), 1));
+            bridge.blocks.adr071.animalsDye.fire(
+                    new dev.brms.eris.bridge.EntityDye(wolf, "red", java.util.Optional.empty()));
+            bridge.blocks.adr071.animalsDye.fire(
+                    new dev.brms.eris.bridge.EntityDye(sheep, "red", java.util.Optional.empty()));
+            bridge.blocks.adr071.animalsRegrow.fire(new dev.brms.eris.bridge.SheepRegrow(sheep));
+            bridge.blocks.adr071.animalsSit.fire(new dev.brms.eris.bridge.EntitySit(wolf, true));
+            bridge.blocks.adr071.animalsPetDeath.fire(
+                    new dev.brms.eris.bridge.PetDeathMessage(wolf, "{\"text\":\"x\"}"));
+            bridge.blocks.adr071.animalsEnterBlock.fire(
+                    new dev.brms.eris.bridge.EnterBlock(
+                            cow,
+                            new dev.brms.eris.bridge.BlockRef(
+                                    "minecraft:overworld",
+                                    new dev.brms.eris.bridge.BlockCoord(1, 64, 1))));
             // ADR-070: raids.
             var raid = new FakeEventContracts.FakeRaid();
             bridge.raidsHooks.trigger.fire(new dev.brms.eris.bridge.RaidTrigger(raid, player));

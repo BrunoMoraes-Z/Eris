@@ -815,6 +815,35 @@ public final class PaperBinding implements AutoCloseable {
         lazy(
                 () -> hooks.respawned().subscribe(spawnEvents::onRespawned),
                 com.destroystokyo.paper.event.player.PlayerPostRespawnEvent.class);
+        // ADR-071 track E1: animals.
+        var animalEvents = new AnimalEvents(server, manager);
+        var animals = entityHooks.animals();
+        lazy(
+                () -> animals.breed().subscribe(animalEvents::onBreed),
+                org.bukkit.event.entity.EntityBreedEvent.class);
+        lazy(
+                () -> animals.love().subscribe(animalEvents::onLove),
+                org.bukkit.event.entity.EntityEnterLoveModeEvent.class);
+        lazy(
+                () -> animals.fertilize().subscribe(animalEvents::onFertilize),
+                io.papermc.paper.event.entity.EntityFertilizeEggEvent.class);
+        // SheepDyeWoolEvent shares this event's handler list.
+        lazy(
+                () -> animals.dye().subscribe(animalEvents::onDye),
+                io.papermc.paper.event.entity.EntityDyeEvent.class,
+                org.bukkit.event.entity.SheepDyeWoolEvent.class);
+        lazy(
+                () -> animals.regrow().subscribe(animalEvents::onRegrow),
+                org.bukkit.event.entity.SheepRegrowWoolEvent.class);
+        lazy(
+                () -> animals.sit().subscribe(animalEvents::onSit),
+                io.papermc.paper.event.entity.EntityToggleSitEvent.class);
+        lazy(
+                () -> animals.petDeath().subscribe(animalEvents::onPetDeath),
+                io.papermc.paper.event.entity.TameableDeathMessageEvent.class);
+        lazy(
+                () -> animals.enterBlock().subscribe(animalEvents::onEnterBlock),
+                org.bukkit.event.entity.EntityEnterBlockEvent.class);
         // ADR-070 track R: raid events.
         var raidEvents = new RaidEvents(server, manager);
         lazy(

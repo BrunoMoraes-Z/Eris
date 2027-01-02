@@ -1444,6 +1444,56 @@ public final class NoPluginAllocationGameTests {
         helper.succeed();
     }
 
+    /** ADR-071 track E1: sitting is set every tick by the cat goals. */
+    @GameTest(template = "empty", batch = "eris_alloc")
+    public static void animalHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
+            throws Throwable {
+        if (dev.brms.eris.mc1211.platform.AnimalMixinSupport.sit() != null
+                || dev.brms.eris.mc1211.platform.AnimalMixinSupport.love() != null) {
+            helper.fail("a plugin listens: the measurement needs none");
+        }
+        ServerPlayer player = player(helper);
+        var wolf = helper.spawn(net.minecraft.world.entity.EntityType.WOLF, new BlockPos(2, 2, 2));
+        var fox = helper.spawn(net.minecraft.world.entity.EntityType.FOX, new BlockPos(2, 2, 2));
+        var panda =
+                helper.spawn(net.minecraft.world.entity.EntityType.PANDA, new BlockPos(2, 2, 2));
+        var horse =
+                helper.spawn(net.minecraft.world.entity.EntityType.HORSE, new BlockPos(2, 2, 2));
+        try {
+            var stick =
+                    new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STICK);
+            java.util.Map<String, HookCall> calls = new java.util.LinkedHashMap<>();
+            calls.put("tameableSit", () -> wolf.setInSittingPose(false));
+            calls.put("foxSit", () -> fox.setSitting(false));
+            calls.put("pandaSit", () -> panda.sit(false));
+            calls.put("horseFed", () -> booleanSink = horse.fedFood(player, stick) == null);
+            java.util.List<String> failures = new java.util.ArrayList<>();
+            for (var entry : calls.entrySet()) {
+                long idle = smallestRound(entry.getValue());
+                System.out.println(
+                        "ERIS-ALLOC animals "
+                                + entry.getKey()
+                                + " idle bytes="
+                                + idle
+                                + "/"
+                                + PER_CALL_SAMPLES);
+                if (idle != 0) {
+                    failures.add(entry.getKey() + " allocates " + idle + " B with no plugin");
+                }
+            }
+            if (!failures.isEmpty()) {
+                helper.fail(String.join("; ", failures));
+            }
+        } finally {
+            wolf.discard();
+            fox.discard();
+            panda.discard();
+            horse.discard();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
     /** ADR-071 track I3: the arrow lookup and the arrow count are passed through untouched. */
     @GameTest(template = "empty", batch = "eris_alloc")
     public static void shotHooksAllocateNothingWithoutPlugins(GameTestHelper helper)
